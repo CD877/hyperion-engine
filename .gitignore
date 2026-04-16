@@ -92,3 +92,6 @@ logs/
 .parcel-cache/
 tmp/
 temp/
+
+# Claude Code local settings
+.claude/

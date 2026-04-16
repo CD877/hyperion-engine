@@ -1,0 +1,6 @@
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+  const url = `${API_URL.replace(/\/$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
+  return fetch(url, { cache: "no-store", ...init });
+}
