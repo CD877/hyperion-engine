@@ -12,7 +12,7 @@ export function ApiStatus() {
   useEffect(() => {
     let cancelled = false;
     apiFetch("/healthz")
-      .then((res) => (res.ok ? "ok" : "error"))
+      .then((res) => (res.ok ? ("ok" as const) : ("error" as const)))
       .catch(() => "error" as const)
       .then((next) => {
         if (!cancelled) setStatus(next);
