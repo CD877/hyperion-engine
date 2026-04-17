@@ -298,6 +298,8 @@ Solo-dev pragmatic, not exhaustive. The goal is catching real regressions and av
 
 ## 10. Risks
 
+> **Security posture note.** Security-class risks (auth forgery, data exposure, secrets leakage, supply chain, XSS/CSRF, session management) live in [`docs/SECURITY.md`](../SECURITY.md) as the living source of truth. This section lists *product* and *execution* risks only. When a product risk has a security dimension, SECURITY.md is authoritative — if a posture claim here disagrees with SECURITY.md, SECURITY.md wins and this section is updated.
+
 1. **Steam API rate limits bite harder than expected.** 100k/day in theory, much less in practice. *Mitigation:* aggressive Redis caching, exponential backoff, daily refresh (not per-request), batch achievement fetches for top-played games only.
 
 2. **Embeddings capture genre, not playstyle.** `sentence-transformers` on tags + descriptions may cluster by genre, missing cross-genre "long narrative RPG" similarities. *Mitigation:* during week 5–6 self-validation, inspect nearest-neighbours for games you know well. If too genre-bound, add review text to embedding input (reviews mention playstyle more than tags do). Fine-tuning is a last resort.
