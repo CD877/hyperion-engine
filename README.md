@@ -42,4 +42,34 @@ hyperion/
 └── scripts/                # cross-platform task runner entries
 ```
 
-Only `docs/` exists right now — the rest lands in stage A week 1.
+## Getting started
+
+Prerequisites: Docker Desktop, [`uv`](https://docs.astral.sh/uv/), Node 20, and
+[pnpm 9](https://pnpm.io). On Windows, pnpm installs cleanly via
+`npm i -g pnpm@9`; on macOS, the same command or Corepack both work.
+
+```bash
+# 1. services (Postgres + pgvector, Redis) in Docker
+./scripts/dev.sh           # macOS / Linux
+scripts\dev.cmd            # Windows
+
+# 2. backend (new terminal)
+cd backend
+uv sync
+cp .env.example .env
+uv run uvicorn hyperion.main:create_app --factory --port 8000 --reload
+
+# 3. frontend (new terminal)
+cd frontend
+pnpm install
+cp .env.example .env.local
+pnpm dev
+
+# 4. sanity-check the wiring
+curl http://localhost:8000/readyz    # 200 if Postgres + Redis are both reachable
+# then open http://localhost:3000 — the "API: ok" pill confirms the stack
+```
+
+Stop the services with `cd infra && docker compose down`.
+Per-tier READMEs live in [`backend/`](backend/README.md) and
+[`frontend/`](frontend/README.md).
