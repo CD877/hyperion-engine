@@ -92,6 +92,7 @@ logs/
 .parcel-cache/
 tmp/
 temp/
+*.tsbuildinfo
 
 # Claude Code local settings
 .claude/
