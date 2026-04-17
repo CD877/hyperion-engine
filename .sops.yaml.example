@@ -1,0 +1,11 @@
+# sops + age configuration for Hyperion.
+# Copy to `.sops.yaml` and replace the placeholder recipient with your age
+# public key (get it via: grep '^# public key:' ~/.config/sops/age/keys.txt).
+# See docs/secrets.md for the full workflow.
+
+creation_rules:
+  - path_regex: '^\.env$'
+    key_groups:
+      - age:
+          # Add one entry per contributor with decrypt rights.
+          - age1REPLACE_ME_WITH_YOUR_AGE_PUBLIC_KEY

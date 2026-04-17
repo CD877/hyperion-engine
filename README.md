@@ -44,32 +44,35 @@ hyperion/
 
 ## Getting started
 
-Prerequisites: Docker Desktop, [`uv`](https://docs.astral.sh/uv/), Node 20, and
-[pnpm 9](https://pnpm.io). On Windows, pnpm installs cleanly via
-`npm i -g pnpm@9`; on macOS, the same command or Corepack both work.
+Prerequisites: Docker Desktop, [`uv`](https://docs.astral.sh/uv/), Node 20,
+[pnpm 9](https://pnpm.io), [`just`](https://just.systems/), [`age`](https://github.com/FiloSottile/age),
+[`sops`](https://github.com/getsops/sops), and [`gitleaks`](https://github.com/gitleaks/gitleaks).
+See [`docs/secrets.md`](docs/secrets.md) for the one-time secrets setup.
 
 ```bash
-# 1. services (Postgres + pgvector, Redis) in Docker
-./scripts/dev.sh           # macOS / Linux
-scripts\dev.cmd            # Windows
+# One-time: after first clone (and after installing tools above)
+just bootstrap             # verifies age+sops, decrypts root .env, splits to per-tier,
+                           # installs pre-commit hook. Idempotent; re-run anytime.
+just edit-secrets          # fill in STEAM_API_KEY, STEAM_ID, etc.
+just bootstrap             # regenerate per-tier files with your real values
 
-# 2. backend (new terminal)
-cd backend
-uv sync
-cp .env.example .env
-uv run uvicorn hyperion.main:create_app --factory --port 8000 --reload
+# Daily: bring up Postgres + Redis (backend + frontend run on host)
+just dev                   # includes bootstrap for free
 
-# 3. frontend (new terminal)
-cd frontend
-pnpm install
-cp .env.example .env.local
-pnpm dev
+# Each in its own terminal:
+cd backend && uv sync && uv run uvicorn hyperion.main:create_app --factory --port 8000 --reload
+cd frontend && pnpm install && pnpm dev
 
-# 4. sanity-check the wiring
+# Sanity-check the wiring
 curl http://localhost:8000/readyz    # 200 if Postgres + Redis are both reachable
-# then open http://localhost:3000 — the "API: ok" pill confirms the stack
+# open http://localhost:3000 — the "API: ok" pill confirms the stack
+
+# Stop services
+just down
 ```
 
-Stop the services with `cd infra && docker compose down`.
-Per-tier READMEs live in [`backend/`](backend/README.md) and
-[`frontend/`](frontend/README.md).
+**Before your first push**: run `just bootstrap` to install the pre-commit hook. Until the CI secret-scan workflow lands, the local hook is the only secret-leak guard between your changes and GitHub.
+
+Security posture, threat model, and A → B gate: [`docs/SECURITY.md`](docs/SECURITY.md).
+Secrets workflow (Mac + Windows): [`docs/secrets.md`](docs/secrets.md).
+Per-tier READMEs live in [`backend/`](backend/README.md) and [`frontend/`](frontend/README.md).
