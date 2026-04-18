@@ -12,6 +12,7 @@ import secrets as _secrets
 
 os.environ.setdefault("SESSION_SECRET", _secrets.token_urlsafe(48))
 os.environ.setdefault("NONCE_SECRET", _secrets.token_urlsafe(48))
+os.environ.setdefault("CSRF_SECRET", _secrets.token_urlsafe(48))
 
 from collections.abc import AsyncIterator  # noqa: E402
 

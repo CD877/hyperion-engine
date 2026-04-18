@@ -11,6 +11,8 @@ from hyperion.db import dispose_engine
 from hyperion.redis_client import close_redis, get_redis
 from hyperion.routes.health import router as health_router
 from hyperion.routes.me import router as me_router
+from hyperion.routes.recommend import router as recommend_router
+from hyperion.security.csrf import router as csrf_router
 
 
 @asynccontextmanager
@@ -39,5 +41,7 @@ def create_app() -> FastAPI:
     app.include_router(health_router)
     app.include_router(auth_router)
     app.include_router(me_router)
+    app.include_router(csrf_router)
+    app.include_router(recommend_router)
 
     return app

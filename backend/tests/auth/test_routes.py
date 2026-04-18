@@ -80,11 +80,16 @@ async def test_logout_without_session_returns_401(auth_client: AsyncClient) -> N
 async def test_logout_with_valid_session_destroys_it_and_clears_cookie(
     auth_client: AsyncClient, fake_redis: FakeRedis
 ) -> None:
+    """Logout requires session + CSRF (deliverable 5). The flow is:
+    GET /api/csrf → read token → POST /auth/logout with X-CSRF-Token."""
+    from hyperion.security.csrf import mint_token
+
     settings = get_settings()
     attrs = await session.create_session(steam_id=76561198000000000)
     auth_client.cookies.set(settings.session_cookie_name, attrs["value"])
+    token = mint_token(attrs["value"])
 
-    response = await auth_client.post("/auth/logout")
+    response = await auth_client.post("/auth/logout", headers={"X-CSRF-Token": token})
     assert response.status_code == 204
 
     # Server-side record gone.
@@ -94,6 +99,16 @@ async def test_logout_with_valid_session_destroys_it_and_clears_cookie(
     set_cookie = response.headers.get("set-cookie", "")
     assert settings.session_cookie_name in set_cookie
     assert "Max-Age=0" in set_cookie or 'expires=Thu, 01 Jan 1970' in set_cookie.lower()
+
+
+async def test_logout_with_session_but_no_csrf_is_forbidden(
+    auth_client: AsyncClient,
+) -> None:
+    settings = get_settings()
+    attrs = await session.create_session(steam_id=76561198000000001)
+    auth_client.cookies.set(settings.session_cookie_name, attrs["value"])
+    response = await auth_client.post("/auth/logout")
+    assert response.status_code == 403
 
 
 # --- /me -----------------------------------------------------------------

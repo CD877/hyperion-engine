@@ -1,0 +1,54 @@
+"""Per-user entitlement counters.
+
+SECURITY.md §4.4: the free-tier "3 refreshes per day" is a server-side
+counter in this module, not a client flag. Separate from the rate limiter
+(which throttles by the minute) — this tracks daily entitlements.
+
+Key shape: `quota:{steam_id}:{YYYY-MM-DD}` (UTC day). User-keyed
+namespace — flushed on DELETE /me per SECURITY.md §5.4.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from fastapi import HTTPException, status
+
+from hyperion import redis_client
+from hyperion.config import get_settings
+
+
+class QuotaExceeded(HTTPException):
+    def __init__(self, retry_after: int) -> None:
+        super().__init__(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="daily refresh quota exceeded",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+
+def _day_key_for(steam_id: int, now: datetime | None = None) -> str:
+    current = now or datetime.now(timezone.utc)
+    return f"quota:{steam_id}:{current.strftime('%Y-%m-%d')}"
+
+
+async def consume_refresh(steam_id: int, limit: int | None = None) -> int:
+    """Atomically increment the per-user daily refresh counter. Raises
+    `QuotaExceeded` (HTTP 429 with Retry-After) when the call would go
+    over `limit`. Returns the post-increment count.
+
+    `limit` defaults to `Settings.free_tier_refresh_limit_per_day` —
+    Stage B can pass a higher limit for Pro users.
+    """
+    settings = get_settings()
+    effective_limit = limit if limit is not None else settings.free_tier_refresh_limit_per_day
+    key = _day_key_for(steam_id)
+    redis = redis_client.get_redis()
+    count = await redis.incr(key)
+    if count == 1:
+        # First hit today — set TTL to 48h so yesterday's keys expire naturally.
+        await redis.expire(key, 60 * 60 * 48)
+    if count > effective_limit:
+        ttl = await redis.ttl(key)
+        raise QuotaExceeded(retry_after=max(1, ttl))
+    return count

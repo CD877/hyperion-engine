@@ -21,18 +21,22 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hyperion.auth import nonce, session, steam
-from hyperion.auth.deps import require_session
 from hyperion.auth.models import User
 from hyperion.auth.session import CurrentUser
 from hyperion.config import get_settings
 from hyperion.db import get_sessionmaker
+from hyperion.security.csrf import require_csrf
+from hyperion.security.ratelimit import rate_limit
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 _AUTH_FAILED_REDIRECT = "/?error=auth_failed"
 
 
-@router.get("/steam/login")
+@router.get(
+    "/steam/login",
+    dependencies=[Depends(rate_limit("login", limit=30, window_s=60))],
+)
 async def steam_login() -> RedirectResponse:
     settings = get_settings()
     issued = await nonce.issue()
@@ -100,8 +104,7 @@ async def steam_callback(request: Request) -> RedirectResponse:
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-async def logout(current_user: CurrentUser = Depends(require_session)) -> Response:
-    # TODO(deliverable 5): layer `require_csrf` on top of `require_session`.
+async def logout(current_user: CurrentUser = Depends(require_csrf)) -> Response:
     await session.destroy_session(current_user.session_id)
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     settings = get_settings()

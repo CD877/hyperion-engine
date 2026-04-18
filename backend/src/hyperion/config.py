@@ -44,7 +44,17 @@ class Settings(BaseSettings):
     nonce_ttl_seconds: int = 600  # 10 minutes
     nonce_cookie_name: str = "hyperion_auth_nonce"
 
-    @field_validator("session_secret", "nonce_secret")
+    # ---- CSRF synchronizer token (SECURITY.md §4.7) ----
+    csrf_secret: SecretStr
+
+    # ---- Entitlements (SECURITY.md §4.4 — server-side, not a client flag) ----
+    free_tier_refresh_limit_per_day: int = 3
+
+    # ---- Rate limiter defaults (SECURITY.md §4.4) ----
+    rate_limit_login_per_minute: int = 30
+    rate_limit_recommend_per_minute: int = 60
+
+    @field_validator("session_secret", "nonce_secret", "csrf_secret")
     @classmethod
     def _secret_must_not_be_empty(cls, v: SecretStr) -> SecretStr:
         if not v.get_secret_value():

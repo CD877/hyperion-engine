@@ -26,3 +26,15 @@ async def require_session(request: Request) -> CurrentUser:
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
     return user
+
+
+async def optional_session(request: Request) -> CurrentUser | None:
+    """Like `require_session` but returns None instead of raising when the
+    caller is anonymous. Used by the rate limiter so anonymous routes can
+    fall back to IP-keyed buckets.
+    """
+    settings = get_settings()
+    session_id = request.cookies.get(settings.session_cookie_name)
+    if session_id is None:
+        return None
+    return await refresh_session(session_id)
