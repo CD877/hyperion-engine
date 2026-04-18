@@ -1,0 +1,50 @@
+version: 2
+
+# Weekly bumps across the four ecosystems Hyperion uses. PRs are opened
+# for human review; nothing auto-merges. Security-flagged PRs (marked
+# with `dependencies` + `security` labels) should take priority per
+# SECURITY.md §4.5.
+#
+# When adding a new ecosystem (e.g. terraform at Stage B), add an entry
+# here.
+
+updates:
+  - package-ecosystem: pip
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 10
+    labels:
+      - dependencies
+      - python
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 10
+    labels:
+      - dependencies
+      - javascript
+
+  - package-ecosystem: docker
+    directory: /infra
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - docker
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - github-actions
