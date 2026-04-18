@@ -1,21 +1,26 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from hyperion.auth.routes import router as auth_router
 from hyperion.config import get_settings
 from hyperion.db import dispose_engine
 from hyperion.redis_client import close_redis, get_redis
 from hyperion.routes.health import router as health_router
+from hyperion.routes.me import router as me_router
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     get_redis()
+    app.state.http_client = httpx.AsyncClient(timeout=10.0)
     try:
         yield
     finally:
+        await app.state.http_client.aclose()
         await close_redis()
         await dispose_engine()
 
@@ -32,5 +37,7 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(health_router)
+    app.include_router(auth_router)
+    app.include_router(me_router)
 
     return app
