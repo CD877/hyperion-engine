@@ -80,7 +80,9 @@ Postgres and Redis store data in Docker-managed named volumes (`hyperion_pgdata`
 - **macOS / Windows (Docker Desktop)**: inside the Docker VM, under `/var/lib/docker/volumes/hyperion_pgdata/_data`. Accessible via `docker volume inspect hyperion_pgdata` or the Docker Desktop UI, not directly from the host filesystem.
 - **Linux (native Docker)**: `/var/lib/docker/volumes/hyperion_pgdata/_data` on the host filesystem directly.
 
-Back up with `docker exec hyperion-postgres pg_dump …` into a file on the host (proper backup tooling lands with deliverable 8). Volumes persist across `just down`; remove them explicitly with `docker volume rm hyperion_pgdata hyperion_redisdata` if you need a clean slate.
+Run `just backup` to dump Postgres into the `pgbackups` named volume (`/backups/hyperion-<timestamp>.sql.gz` inside the Postgres container, gzipped, rolling 30-day retention). `just restore --latest` reverses it — refuses to run against a non-empty database unless `FORCE=1` is set. Volumes persist across `just down`; remove them explicitly with `docker volume rm hyperion_pgdata hyperion_pgbackups hyperion_redisdata` if you need a clean slate.
+
+**Before Stage B, retarget `scripts/backup.sh` at off-host storage** (Backblaze B2 / S3 / equivalent) and **test restore end-to-end against a non-production database at least once before any paying user exists.** SECURITY.md §7 gate item: "Backup restore tested at least once on a non-production database." The current Stage A setup keeps backups on the same host as the database — if the host dies, backups die with it. Acceptable for a single-author personal tool, unacceptable for public Pro users.
 
 **Note — the Compose setup is hardened, not deployment-complete.** A real Stage A deployment to Hetzner additionally requires a backend Dockerfile + service entry, a frontend Dockerfile or static-export strategy, TLS via the Tailscale sidecar, and the backup hook (deliverable 8 of the security baseline). Do not mistake "hardened" for "deployable."
 

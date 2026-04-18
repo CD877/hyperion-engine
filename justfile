@@ -41,6 +41,19 @@ migrate-status:
 migrate-new message:
     @cd backend && uv run alembic revision --autogenerate -m "{{message}}"
 
+# Dump Postgres to the pgbackups named volume. Stage A: local only.
+# Before Stage B, retarget this at B2/S3/Backblaze and test restore.
+backup:
+    @bash scripts/backup.sh
+
+# Restore the latest backup from the pgbackups volume. Refuses to run
+# against a non-empty database unless FORCE=1. Usage:
+#   just restore             # list available backups
+#   just restore --latest    # restore most recent
+#   just restore <filename>  # restore specific file
+restore *args:
+    @bash scripts/restore.sh {{args}}
+
 # Stop datastores. Backend / frontend are managed via their own terminals.
 down:
     @docker compose -f infra/docker-compose.yml down

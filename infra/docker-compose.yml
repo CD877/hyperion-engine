@@ -29,6 +29,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - pgbackups:/backups
       - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     networks:
       - hyperion
@@ -68,4 +69,5 @@ networks:
 
 volumes:
   pgdata:
+  pgbackups:
   redisdata:
