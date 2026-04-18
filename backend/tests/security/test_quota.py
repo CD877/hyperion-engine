@@ -42,7 +42,7 @@ async def test_default_limit_comes_from_settings() -> None:
     from hyperion.config import get_settings
 
     s = get_settings()
-    for i in range(s.free_tier_refresh_limit_per_day):
+    for _ in range(s.free_tier_refresh_limit_per_day):
         await quota.consume_refresh(steam_id=30)
     with pytest.raises(quota.QuotaExceeded):
         await quota.consume_refresh(steam_id=30)

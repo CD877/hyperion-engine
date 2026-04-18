@@ -20,12 +20,12 @@ from hyperion.auth.steam import (
 )
 from hyperion.config import get_settings
 
-
 # --- parse_claimed_id -----------------------------------------------------
 
 
 def test_parse_claimed_id_accepts_valid() -> None:
-    assert parse_claimed_id("https://steamcommunity.com/openid/id/76561198000000000") == 76561198000000000
+    claimed_id = "https://steamcommunity.com/openid/id/76561198000000000"
+    assert parse_claimed_id(claimed_id) == 76561198000000000
 
 
 def test_parse_claimed_id_rejects_wrong_host() -> None:
@@ -69,8 +69,9 @@ def test_regex_anchored_at_both_ends() -> None:
 
 def _base_signed_payload() -> dict[str, str]:
     """Minimal valid payload with all required fields signed."""
+    signed = "claimed_id,identity,return_to,response_nonce,op_endpoint,assoc_handle,sig,mode"
     return {
-        "openid.signed": "claimed_id,identity,return_to,response_nonce,op_endpoint,assoc_handle,sig,mode",
+        "openid.signed": signed,
         "openid.claimed_id": "https://steamcommunity.com/openid/id/76561198000000000",
         "openid.identity": "https://steamcommunity.com/openid/id/76561198000000000",
         "openid.return_to": "http://localhost:8000/auth/steam/callback?nonce=abc",
@@ -159,6 +160,9 @@ def test_build_login_url_uses_op_endpoint_from_settings() -> None:
     )
     settings = get_settings()
     assert url.startswith(settings.steam_openid_op_endpoint + "?")
-    assert "openid.return_to=http%3A%2F%2Flocalhost%3A8000%2Fauth%2Fsteam%2Fcallback%3Fnonce%3Dxyz" in url
+    expected_rt = (
+        "openid.return_to=http%3A%2F%2Flocalhost%3A8000%2Fauth%2Fsteam%2Fcallback%3Fnonce%3Dxyz"
+    )
+    assert expected_rt in url
     assert "openid.mode=checkid_setup" in url
     assert "openid.ns=http%3A%2F%2Fspecs.openid.net%2Fauth%2F2.0" in url

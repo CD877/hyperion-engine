@@ -7,8 +7,6 @@ real request paths) lives in tests/security/test_no_secret_leak.py.
 
 from __future__ import annotations
 
-import pytest
-
 from hyperion.observability.logging import mask_query_string
 
 

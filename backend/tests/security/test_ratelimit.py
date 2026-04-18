@@ -16,7 +16,6 @@ from hyperion.auth import session
 from hyperion.config import get_settings
 from hyperion.security.ratelimit import _check_and_increment, rate_limit
 
-
 # --- Low-level _check_and_increment ---------------------------------------
 
 
@@ -51,9 +50,7 @@ async def test_redis_error_fails_closed() -> None:
     """If Redis is unreachable, the limiter raises 503 — never silently
     allows the request through."""
     with patch.object(redis_client, "get_redis") as mock_get:
-        mock_get.return_value = AsyncMock(
-            incr=AsyncMock(side_effect=RedisError("redis down"))
-        )
+        mock_get.return_value = AsyncMock(incr=AsyncMock(side_effect=RedisError("redis down")))
         with pytest.raises(HTTPException) as exc:
             await _check_and_increment("ratelimit:test:carol", limit=10, window_s=60)
         assert exc.value.status_code == 503
@@ -93,9 +90,7 @@ async def test_dep_uses_steam_id_when_authenticated(
 
     attrs = await session.create_session(steam_id=42)
     settings = get_settings()
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as c:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         c.cookies.set(settings.session_cookie_name, attrs["value"])
         r1 = await c.get("/t")
         r2 = await c.get("/t")
@@ -115,9 +110,7 @@ async def test_dep_uses_ip_when_anonymous(fake_redis: FakeRedis) -> None:
     async def endpoint() -> dict:
         return {"ok": True}
 
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as c:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         r1 = await c.get("/t")
         r2 = await c.get("/t")
     assert r1.status_code == 200

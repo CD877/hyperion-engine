@@ -38,6 +38,7 @@ _log = structlog.get_logger("hyperion.auth")
 def _client_ip(request: Request) -> str | None:
     return request.client.host if request.client else None
 
+
 _AUTH_FAILED_REDIRECT = "/?error=auth_failed"
 
 

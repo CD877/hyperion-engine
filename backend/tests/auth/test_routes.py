@@ -98,7 +98,7 @@ async def test_logout_with_valid_session_destroys_it_and_clears_cookie(
     # Cookie cleared on the response.
     set_cookie = response.headers.get("set-cookie", "")
     assert settings.session_cookie_name in set_cookie
-    assert "Max-Age=0" in set_cookie or 'expires=Thu, 01 Jan 1970' in set_cookie.lower()
+    assert "Max-Age=0" in set_cookie or "expires=Thu, 01 Jan 1970" in set_cookie.lower()
 
 
 async def test_logout_with_session_but_no_csrf_is_forbidden(

@@ -35,7 +35,7 @@ router = APIRouter(tags=["recommend"])
 )
 async def recommend(
     current_user: Annotated[CurrentUser, Depends(require_csrf)],
-) -> dict:
+) -> dict[str, object]:
     await quota.consume_refresh(current_user.steam_id)
     settings = get_settings()
     return {

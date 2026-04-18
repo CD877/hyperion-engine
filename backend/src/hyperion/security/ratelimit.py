@@ -69,9 +69,7 @@ def _identity_for(request: Request, current_user: CurrentUser | None) -> str:
     return f"ip:{client_host}"
 
 
-def rate_limit(
-    scope: str, limit: int, window_s: int
-) -> Callable[..., Coroutine[Any, Any, None]]:
+def rate_limit(scope: str, limit: int, window_s: int) -> Callable[..., Coroutine[Any, Any, None]]:
     """FastAPI dependency factory. Builds a dep that enforces the limit
     on every call, keyed by steam_id when the caller is authenticated
     and by IP when anonymous.

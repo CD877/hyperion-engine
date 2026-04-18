@@ -16,9 +16,7 @@ from hyperion.security.csrf import mint_token
 @pytest.fixture
 async def api_client() -> AsyncIterator[AsyncClient]:
     app = create_app()
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as c:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c
 
 
@@ -85,9 +83,7 @@ async def test_mutating_route_rejects_wrong_csrf_token(
     settings = get_settings()
     attrs = await session.create_session(steam_id=3)
     api_client.cookies.set(settings.session_cookie_name, attrs["value"])
-    r = await api_client.post(
-        "/auth/logout", headers={"X-CSRF-Token": "0" * 64}
-    )
+    r = await api_client.post("/auth/logout", headers={"X-CSRF-Token": "0" * 64})
     assert r.status_code == 403
 
 
@@ -99,9 +95,7 @@ async def test_mutating_route_rejects_token_for_different_session(
     api_client.cookies.set(settings.session_cookie_name, attrs["value"])
     # Mint a token for a DIFFERENT session id.
     foreign_token = mint_token("not-my-session-id")
-    r = await api_client.post(
-        "/auth/logout", headers={"X-CSRF-Token": foreign_token}
-    )
+    r = await api_client.post("/auth/logout", headers={"X-CSRF-Token": foreign_token})
     assert r.status_code == 403
 
 
@@ -112,15 +106,11 @@ async def test_mutating_route_accepts_valid_csrf_token(
     attrs = await session.create_session(steam_id=5)
     api_client.cookies.set(settings.session_cookie_name, attrs["value"])
     token = mint_token(attrs["value"])
-    r = await api_client.post(
-        "/auth/logout", headers={"X-CSRF-Token": token}
-    )
+    r = await api_client.post("/auth/logout", headers={"X-CSRF-Token": token})
     assert r.status_code == 204
 
 
 async def test_require_csrf_fails_on_anonymous_first(api_client: AsyncClient) -> None:
     # No session, no cookie — require_session fires before require_csrf.
-    r = await api_client.post(
-        "/auth/logout", headers={"X-CSRF-Token": "anything"}
-    )
+    r = await api_client.post("/auth/logout", headers={"X-CSRF-Token": "anything"})
     assert r.status_code == 401

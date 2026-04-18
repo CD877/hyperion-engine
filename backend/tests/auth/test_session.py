@@ -12,7 +12,6 @@ from fakeredis.aioredis import FakeRedis
 from hyperion.auth import session
 from hyperion.config import get_settings
 
-
 # --- create_session -------------------------------------------------------
 
 
@@ -81,9 +80,7 @@ async def test_refresh_session_rejects_over_absolute_cap(fake_redis: FakeRedis) 
     """A 91-day-old session is rejected even if idle TTL is fresh."""
     s = get_settings()
     session_id = "fake-id-over-cap"
-    old_created_at = datetime.now(UTC) - timedelta(
-        seconds=s.session_absolute_ttl_seconds + 60
-    )
+    old_created_at = datetime.now(UTC) - timedelta(seconds=s.session_absolute_ttl_seconds + 60)
     await fake_redis.set(
         f"session:{session_id}",
         json.dumps({"steam_id": 42, "created_at": old_created_at.isoformat()}),

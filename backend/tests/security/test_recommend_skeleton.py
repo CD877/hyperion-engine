@@ -17,9 +17,7 @@ from hyperion.security.csrf import mint_token
 @pytest.fixture
 async def api_client() -> AsyncIterator[AsyncClient]:
     app = create_app()
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as c:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c
 
 

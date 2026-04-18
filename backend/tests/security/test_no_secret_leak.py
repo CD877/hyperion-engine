@@ -14,7 +14,6 @@ paths. Runs exercise the paths that most plausibly touch secrets:
 
 from __future__ import annotations
 
-import os
 from collections.abc import AsyncIterator
 
 import pytest
@@ -25,7 +24,6 @@ from hyperion.auth import session
 from hyperion.config import get_settings
 from hyperion.main import create_app
 from hyperion.security.csrf import mint_token
-
 
 # Deliberately-distinctive sentinel values so a grep would find them
 # unambiguously if they leaked.
@@ -38,9 +36,7 @@ async def logged_app() -> AsyncIterator[AsyncClient]:
     """App + AsyncClient. `capture_logs` in the test body grabs everything
     structlog emits during the `with` block."""
     app = create_app()
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as c:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c
 
 
@@ -83,9 +79,7 @@ async def test_login_success_log_does_not_contain_session_secret(
     token = mint_token(attrs["value"])
 
     with structlog.testing.capture_logs() as cap:
-        r = await logged_app.post(
-            "/auth/logout", headers={"X-CSRF-Token": token}
-        )
+        r = await logged_app.post("/auth/logout", headers={"X-CSRF-Token": token})
     assert r.status_code == 204
 
     dumped = str(cap)
