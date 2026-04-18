@@ -82,6 +82,8 @@ Postgres and Redis store data in Docker-managed named volumes (`hyperion_pgdata`
 
 Back up with `docker exec hyperion-postgres pg_dump …` into a file on the host (proper backup tooling lands with deliverable 8). Volumes persist across `just down`; remove them explicitly with `docker volume rm hyperion_pgdata hyperion_redisdata` if you need a clean slate.
 
+**Note — the Compose setup is hardened, not deployment-complete.** A real Stage A deployment to Hetzner additionally requires a backend Dockerfile + service entry, a frontend Dockerfile or static-export strategy, TLS via the Tailscale sidecar, and the backup hook (deliverable 8 of the security baseline). Do not mistake "hardened" for "deployable."
+
 Security posture, threat model, and A → B gate: [`docs/SECURITY.md`](docs/SECURITY.md).
 Secrets workflow (Mac + Windows): [`docs/secrets.md`](docs/secrets.md).
 Per-tier READMEs live in [`backend/`](backend/README.md) and [`frontend/`](frontend/README.md).

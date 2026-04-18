@@ -278,6 +278,7 @@ Mirrors the product gate from design-spec §2/§8 (≥3 acted-on recommendations
 ### Deployment gates
 - [ ] No Postgres port on any public IP. Verified by `nmap` of the deployed VPS's public interface.
 - [ ] No Redis port on any public IP. Same verification.
+- [ ] Redis authentication verified end-to-end: `redis-cli -a $REDIS_PASSWORD ping` succeeds AND `redis-cli ping` (no auth) is refused. Paired check — catches the healthcheck-vs-server-config mismatch class where one pass masks the other's failure.
 - [ ] Dev defaults rotated: `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `SESSION_SECRET`, `NONCE_SECRET`, `CSRF_SECRET` all rotated from `.env.example` values. Prior sessions flushed from Redis.
 - [ ] CSP deployed and no unexpected report-only violations for 7 days.
 - [ ] HSTS deployed (once TLS is Cloudflare-terminated rather than Tailscale-terminated).
