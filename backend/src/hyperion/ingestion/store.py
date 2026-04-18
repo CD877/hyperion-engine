@@ -1,0 +1,95 @@
+"""Write a complete ingestion run to the database in a single transaction.
+
+The caller owns the transaction (session.begin()). This function never
+commits. All SQL uses parameterized SQLAlchemy — no f-string SQL (SR6).
+"""
+
+from datetime import datetime
+
+from sqlalchemy import func
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from hyperion.ingestion.parsers import OwnedGameRow, PlayerSummaryRow
+from hyperion.models.owned_game import OwnedGame
+from hyperion.models.player_summary import PlayerSummary
+from hyperion.models.playtime_snapshot import PlaytimeSnapshot
+
+
+async def write_ingestion(
+    session: AsyncSession,
+    snapshot_at: datetime,
+    owned: list[OwnedGameRow],
+    recent: dict[int, int],
+    summary: PlayerSummaryRow,
+) -> None:
+    # 1. Upsert player_summary
+    stmt = pg_insert(PlayerSummary).values(
+        steam_id=summary.steam_id,
+        persona_name=summary.persona_name,
+        avatar_url=summary.avatar_url,
+        profile_url=summary.profile_url,
+        last_logoff=summary.last_logoff,
+        updated_at=func.now(),
+    )
+    stmt = stmt.on_conflict_do_update(
+        index_elements=["steam_id"],
+        set_={
+            "persona_name": stmt.excluded.persona_name,
+            "avatar_url": stmt.excluded.avatar_url,
+            "profile_url": stmt.excluded.profile_url,
+            "last_logoff": stmt.excluded.last_logoff,
+            "updated_at": func.now(),
+        },
+    )
+    await session.execute(stmt)
+
+    # 2. Upsert owned_games (merge 2-week playtime)
+    if owned:
+        game_values = [
+            {
+                "steam_id": g.steam_id,
+                "app_id": g.app_id,
+                "playtime_forever": g.playtime_forever,
+                "playtime_windows_forever": g.playtime_windows_forever,
+                "playtime_mac_forever": g.playtime_mac_forever,
+                "playtime_linux_forever": g.playtime_linux_forever,
+                "playtime_deck_forever": g.playtime_deck_forever,
+                "playtime_2weeks": recent.get(g.app_id),
+                "rtime_last_played": g.rtime_last_played,
+                "updated_at": func.now(),
+            }
+            for g in owned
+        ]
+        game_stmt = pg_insert(OwnedGame).values(game_values)
+        game_stmt = game_stmt.on_conflict_do_update(
+            index_elements=["steam_id", "app_id"],
+            set_={
+                "playtime_forever": game_stmt.excluded.playtime_forever,
+                "playtime_windows_forever": game_stmt.excluded.playtime_windows_forever,
+                "playtime_mac_forever": game_stmt.excluded.playtime_mac_forever,
+                "playtime_linux_forever": game_stmt.excluded.playtime_linux_forever,
+                "playtime_deck_forever": game_stmt.excluded.playtime_deck_forever,
+                "playtime_2weeks": game_stmt.excluded.playtime_2weeks,
+                "rtime_last_played": game_stmt.excluded.rtime_last_played,
+                "updated_at": func.now(),
+            },
+        )
+        await session.execute(game_stmt)
+
+    # 3. Bulk insert playtime_snapshots (unique constraint handles duplicates)
+    if owned:
+        snapshot_values = [
+            {
+                "steam_id": g.steam_id,
+                "app_id": g.app_id,
+                "snapshot_at": snapshot_at,
+                "playtime_forever": g.playtime_forever,
+                "playtime_2weeks": recent.get(g.app_id),
+                "rtime_last_played": g.rtime_last_played,
+            }
+            for g in owned
+        ]
+        snap_stmt = pg_insert(PlaytimeSnapshot).values(snapshot_values)
+        snap_stmt = snap_stmt.on_conflict_do_nothing()
+        await session.execute(snap_stmt)
