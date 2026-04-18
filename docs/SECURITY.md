@@ -251,7 +251,7 @@ Stage A ships a **minimal skeleton** so the shape is locked and the data model s
 
 ### 5.5 Cloudflare WAF + bot mitigation
 
-**Stage B scope.** Once the Tailnet perimeter drops, Hyperion is on the open internet. Cloudflare in front for TLS termination, rate-limit fallback (outside our `ratelimit:` namespace), WAF rules for OWASP top-10 classes, bot-fight mode, DDoS mitigation.
+**Stage B scope.** Once the Tailnet perimeter drops, Hyperion is on the open internet. Cloudflare in front for TLS termination, rate-limit fallback (outside our `ratelimit:` namespace), WAF rules for OWASP top-10 classes, bot-fight mode, DDoS mitigation. Stage B additionally requires `security.ratelimit.redis_limiter` to read client IPs from `X-Forwarded-For` via a configured trusted-proxy list (Cloudflare's published ranges), not the raw header — the Stage A limiter reads `request.client.host` directly, which is correct behind Tailscale but forgeable behind a proxy.
 
 **Trigger to Stage A.** First DNS record pointing at the VPS's public IP. (Tailscale MagicDNS hostnames are technically public DNS records; the trigger is specifically a record resolving to the VPS's public IP.) The "Tailnet-only → public + Cloudflare" change is one config + DNS cutover; it lands before the first friend tester invites a non-tester.
 
