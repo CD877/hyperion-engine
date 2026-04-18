@@ -27,6 +27,20 @@ dev: bootstrap
 frontend:
     @cd frontend && pnpm install --silent && pnpm dev
 
+# Run pending database migrations against the configured DATABASE_URL.
+# SECURITY.md §4 SR7: migrations run only when explicitly invoked — the
+# FastAPI process does not auto-migrate on startup.
+migrate:
+    @cd backend && uv run alembic upgrade head
+
+# Show current migration revision.
+migrate-status:
+    @cd backend && uv run alembic current
+
+# Create a new migration stub. Usage: just migrate-new "message here"
+migrate-new message:
+    @cd backend && uv run alembic revision --autogenerate -m "{{message}}"
+
 # Stop datastores. Backend / frontend are managed via their own terminals.
 down:
     @docker compose -f infra/docker-compose.yml down
