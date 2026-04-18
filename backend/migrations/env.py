@@ -12,12 +12,11 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-from hyperion.config import get_settings
-from hyperion.db import Base
-
 # Import every module that defines ORM models so Base.metadata contains them.
 # New model modules added in future PRs go here too, else autogenerate misses them.
 from hyperion.auth import models as _auth_models  # noqa: F401
+from hyperion.config import get_settings
+from hyperion.db import Base
 
 config = context.config
 

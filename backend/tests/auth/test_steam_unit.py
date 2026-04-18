@@ -6,7 +6,7 @@ Hostile end-to-end fixtures for `verify_callback` live in
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -118,33 +118,33 @@ def test_extract_signed_fields_rejects_required_field_not_in_signed_list() -> No
 
 
 def test_timestamp_accepts_within_tolerance() -> None:
-    now = datetime(2026, 4, 18, 14, 30, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 4, 18, 14, 30, 0, tzinfo=UTC)
     nonce = "2026-04-18T14:28:00Zrandom"
     check_response_nonce_timestamp(nonce, now=now)  # 2 min past — fine
 
 
 def test_timestamp_rejects_too_old() -> None:
-    now = datetime(2026, 4, 18, 14, 30, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 4, 18, 14, 30, 0, tzinfo=UTC)
     nonce = "2026-04-18T14:20:00Zrandom"  # 10 min past
     with pytest.raises(InvalidOpenIdCallback, match="outside tolerance"):
         check_response_nonce_timestamp(nonce, now=now)
 
 
 def test_timestamp_rejects_too_future() -> None:
-    now = datetime(2026, 4, 18, 14, 30, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 4, 18, 14, 30, 0, tzinfo=UTC)
     nonce = "2026-04-18T14:40:00Zrandom"  # 10 min future
     with pytest.raises(InvalidOpenIdCallback, match="outside tolerance"):
         check_response_nonce_timestamp(nonce, now=now)
 
 
 def test_timestamp_rejects_malformed() -> None:
-    now = datetime(2026, 4, 18, 14, 30, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 4, 18, 14, 30, 0, tzinfo=UTC)
     with pytest.raises(InvalidOpenIdCallback, match="malformed"):
         check_response_nonce_timestamp("not-a-timestamp-at-all", now=now)
 
 
 def test_timestamp_rejects_too_short() -> None:
-    now = datetime(2026, 4, 18, 14, 30, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 4, 18, 14, 30, 0, tzinfo=UTC)
     with pytest.raises(InvalidOpenIdCallback, match="too short"):
         check_response_nonce_timestamp("short", now=now)
 

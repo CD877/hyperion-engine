@@ -16,6 +16,8 @@ deliverables. This route exists now to lock in the security shape:
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends
 
 from hyperion.auth.session import CurrentUser
@@ -31,7 +33,9 @@ router = APIRouter(tags=["recommend"])
     "/recommend",
     dependencies=[Depends(rate_limit("recommend", limit=60, window_s=60))],
 )
-async def recommend(current_user: CurrentUser = Depends(require_csrf)) -> dict:
+async def recommend(
+    current_user: Annotated[CurrentUser, Depends(require_csrf)],
+) -> dict:
     await quota.consume_refresh(current_user.steam_id)
     settings = get_settings()
     return {

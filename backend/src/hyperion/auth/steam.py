@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 import urllib.parse
 from collections.abc import Mapping
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
 
@@ -123,10 +123,10 @@ def check_response_nonce_timestamp(
         raise InvalidOpenIdCallback("response_nonce too short")
     ts_str = response_nonce[:_RESPONSE_NONCE_ISO_LEN]
     try:
-        ts = datetime.strptime(ts_str, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        ts = datetime.strptime(ts_str, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
     except ValueError as e:
         raise InvalidOpenIdCallback("malformed response_nonce timestamp") from e
-    current = now or datetime.now(timezone.utc)
+    current = now or datetime.now(UTC)
     if abs(current - ts) > _RESPONSE_NONCE_TOLERANCE:
         raise InvalidOpenIdCallback("response_nonce timestamp outside tolerance")
 

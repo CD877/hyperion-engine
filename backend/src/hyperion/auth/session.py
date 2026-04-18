@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import secrets
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import TypedDict
 
 from hyperion import redis_client
@@ -58,7 +58,7 @@ async def create_session(steam_id: int) -> SessionCookieAttrs:
     session_id = secrets.token_urlsafe(32)
     payload = {
         "steam_id": steam_id,
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_at": datetime.now(UTC).isoformat(),
     }
     await redis_client.get_redis().set(
         f"session:{session_id}",
@@ -85,7 +85,7 @@ async def refresh_session(session_id: str) -> CurrentUser | None:
     except (ValueError, KeyError, TypeError):
         return None
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if (now - created_at).total_seconds() > settings.session_absolute_ttl_seconds:
         await redis.delete(f"session:{session_id}")
         return None

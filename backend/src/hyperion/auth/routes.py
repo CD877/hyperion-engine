@@ -13,6 +13,8 @@ blocks naive cross-origin form posts.
 
 from __future__ import annotations
 
+from typing import Annotated
+
 import httpx
 import structlog
 from fastapi import APIRouter, Depends, Request, Response, status
@@ -108,9 +110,8 @@ async def steam_callback(request: Request) -> RedirectResponse:
         )
         return RedirectResponse(_AUTH_FAILED_REDIRECT, status_code=status.HTTP_302_FOUND)
 
-    async with get_sessionmaker()() as db:
-        async with db.begin():
-            await _upsert_user(db, steam_id)
+    async with get_sessionmaker()() as db, db.begin():
+        await _upsert_user(db, steam_id)
 
     cookie_attrs = await session.create_session(steam_id)
     _log.info("auth.login.success", steam_id=steam_id, client=client)
@@ -123,7 +124,7 @@ async def steam_callback(request: Request) -> RedirectResponse:
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(
     request: Request,
-    current_user: CurrentUser = Depends(require_csrf),
+    current_user: Annotated[CurrentUser, Depends(require_csrf)],
 ) -> Response:
     await session.destroy_session(current_user.session_id)
     _log.info(

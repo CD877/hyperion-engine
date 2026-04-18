@@ -15,7 +15,7 @@ single host so Redis-down is a "everything is broken" scenario anyway.
 from __future__ import annotations
 
 from collections.abc import Callable, Coroutine
-from typing import Any
+from typing import Annotated, Any
 
 import structlog
 from fastapi import Depends, HTTPException, Request, status
@@ -82,7 +82,7 @@ def rate_limit(
 
     async def dep(
         request: Request,
-        current_user: CurrentUser | None = Depends(optional_session),
+        current_user: Annotated[CurrentUser | None, Depends(optional_session)],
     ) -> None:
         identity = _identity_for(request, current_user)
         key = f"ratelimit:{scope}:{identity}"

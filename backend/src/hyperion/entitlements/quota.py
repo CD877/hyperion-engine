@@ -10,7 +10,7 @@ namespace — flushed on DELETE /me per SECURITY.md §5.4.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import HTTPException, status
 
@@ -28,7 +28,7 @@ class QuotaExceeded(HTTPException):
 
 
 def _day_key_for(steam_id: int, now: datetime | None = None) -> str:
-    current = now or datetime.now(timezone.utc)
+    current = now or datetime.now(UTC)
     return f"quota:{steam_id}:{current.strftime('%Y-%m-%d')}"
 
 

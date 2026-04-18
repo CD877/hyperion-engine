@@ -58,7 +58,9 @@ class Settings(BaseSettings):
     @classmethod
     def _secret_must_not_be_empty(cls, v: SecretStr) -> SecretStr:
         if not v.get_secret_value():
-            raise ValueError("must not be empty; generate via `just bootstrap` or `just gen-password`")
+            raise ValueError(
+                "must not be empty; generate via `just bootstrap` or `just gen-password`"
+            )
         return v
 
 

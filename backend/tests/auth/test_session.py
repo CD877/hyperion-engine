@@ -5,7 +5,7 @@ fixation, idle expiry, absolute expiry, logout.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fakeredis.aioredis import FakeRedis
 
@@ -81,7 +81,7 @@ async def test_refresh_session_rejects_over_absolute_cap(fake_redis: FakeRedis) 
     """A 91-day-old session is rejected even if idle TTL is fresh."""
     s = get_settings()
     session_id = "fake-id-over-cap"
-    old_created_at = datetime.now(timezone.utc) - timedelta(
+    old_created_at = datetime.now(UTC) - timedelta(
         seconds=s.session_absolute_ttl_seconds + 60
     )
     await fake_redis.set(

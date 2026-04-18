@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
@@ -40,7 +41,7 @@ def mint_token(session_id: str) -> str:
 
 async def require_csrf(
     request: Request,
-    current_user: CurrentUser = Depends(require_session),
+    current_user: Annotated[CurrentUser, Depends(require_session)],
 ) -> CurrentUser:
     """Validate X-CSRF-Token against the expected value for this session.
     Returns the authenticated CurrentUser on success so routes can use
@@ -57,7 +58,9 @@ async def require_csrf(
 
 
 @router.get("/csrf")
-async def csrf(current_user: CurrentUser = Depends(require_session)) -> dict[str, str]:
+async def csrf(
+    current_user: Annotated[CurrentUser, Depends(require_session)],
+) -> dict[str, str]:
     """Return the CSRF token for the caller's session. The frontend
     calls this once after login and caches the token in memory; every
     mutating request attaches it as `X-CSRF-Token`.

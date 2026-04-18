@@ -24,7 +24,7 @@ actually happen.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs
 
 import httpx
@@ -62,7 +62,7 @@ class SteamStub:
 
 def _now_response_nonce() -> str:
     """Build a response_nonce whose embedded ISO timestamp is 'now'."""
-    prefix = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    prefix = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     return f"{prefix}random-suffix-1234"
 
 
@@ -188,7 +188,7 @@ async def test_nonce_replay_rejected() -> None:
 async def test_nonce_timestamp_outside_tolerance() -> None:
     issued = await nonce.issue()
     payload = _valid_payload(issued.nonce)
-    old_ts = (datetime.now(timezone.utc) - timedelta(minutes=10)).strftime(
+    old_ts = (datetime.now(UTC) - timedelta(minutes=10)).strftime(
         "%Y-%m-%dT%H:%M:%SZ"
     )
     payload["openid.response_nonce"] = f"{old_ts}stale-random-suffix"
