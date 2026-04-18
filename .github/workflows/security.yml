@@ -13,6 +13,12 @@ jobs:
   gitleaks:
     name: gitleaks (secret scan)
     runs-on: ubuntu-latest
+    # gitleaks-action@v2 calls GET /repos/{owner}/{repo}/pulls/{n}/commits on
+    # PR events; without pull-requests: read on the default GITHUB_TOKEN that
+    # returns 403 "Resource not accessible by integration".
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,7 +48,11 @@ jobs:
         run: uv python install 3.12
 
       - name: Export runtime requirements from uv.lock
-        run: uv export --format requirements-txt --no-dev --no-hashes --output-file /tmp/requirements.txt
+        # --no-emit-project skips the self-reference line that would otherwise
+        # make pip-audit try to pip install the current project (it only sees
+        # /home/runner/work/Hyperion/Hyperion, not the backend/ subdir with
+        # pyproject.toml).
+        run: uv export --format requirements-txt --no-dev --no-hashes --no-emit-project --output-file /tmp/requirements.txt
 
       - name: Audit
         uses: pypa/gh-action-pip-audit@v1.1.0
