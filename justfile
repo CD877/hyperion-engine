@@ -2,6 +2,11 @@
 # Prereqs: just, bash (Git Bash on Windows), age, sops, docker, uv, pnpm.
 # See docs/secrets.md for one-time setup.
 
+# Use bash consistently across platforms. On Windows this requires Git Bash
+# to be on PATH — Git for Windows ships it at C:\Program Files\Git\bin\bash.exe.
+# `just`'s own default is `sh -cu` which doesn't exist on vanilla Windows.
+set shell := ["bash", "-c"]
+
 # Default: list available recipes.
 default:
     @just --list --unsorted
