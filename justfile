@@ -12,16 +12,22 @@ default:
 bootstrap:
     @bash scripts/bootstrap.sh
 
-# Bring up Postgres + Redis in Docker (backend + frontend run on host).
-# Runs bootstrap first so env state is current.
+# Bring up Postgres + Redis in Docker (wait for healthchecks), then start
+# the backend on host with auto-reload in the foreground. Runs bootstrap
+# first so env state is current. Frontend runs separately via `just frontend`.
 dev: bootstrap
-    @docker compose --env-file infra/.env -f infra/docker-compose.yml up -d
+    @docker compose --env-file infra/.env -f infra/docker-compose.yml up -d --wait postgres redis
     @echo ""
-    @echo "Services up. Next steps (each in its own terminal):"
-    @echo "  backend:   cd backend && uv sync && uv run uvicorn hyperion.main:create_app --factory --port 8000 --reload"
-    @echo "  frontend:  cd frontend && pnpm install && pnpm dev"
+    @echo "Datastores healthy. Starting backend on host (Ctrl+C to stop; datastores keep running)..."
+    @echo "Frontend: open a second terminal and run 'just frontend'."
+    @echo ""
+    @cd backend && uv sync --quiet && uv run uvicorn hyperion.main:create_app --factory --port 8000 --reload
 
-# Stop services.
+# Frontend dev server (host). Assumes `just dev` is already running in another terminal.
+frontend:
+    @cd frontend && pnpm install --silent && pnpm dev
+
+# Stop datastores. Backend / frontend are managed via their own terminals.
 down:
     @docker compose -f infra/docker-compose.yml down
 

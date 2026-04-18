@@ -73,6 +73,15 @@ just down
 
 **Before your first push**: run `just bootstrap` to install the pre-commit hook. Until the CI secret-scan workflow lands, the local hook is the only secret-leak guard between your changes and GitHub.
 
+## Data persistence
+
+Postgres and Redis store data in Docker-managed named volumes (`hyperion_pgdata`, `hyperion_redisdata`). Paths on disk:
+
+- **macOS / Windows (Docker Desktop)**: inside the Docker VM, under `/var/lib/docker/volumes/hyperion_pgdata/_data`. Accessible via `docker volume inspect hyperion_pgdata` or the Docker Desktop UI, not directly from the host filesystem.
+- **Linux (native Docker)**: `/var/lib/docker/volumes/hyperion_pgdata/_data` on the host filesystem directly.
+
+Back up with `docker exec hyperion-postgres pg_dump …` into a file on the host (proper backup tooling lands with deliverable 8). Volumes persist across `just down`; remove them explicitly with `docker volume rm hyperion_pgdata hyperion_redisdata` if you need a clean slate.
+
 Security posture, threat model, and A → B gate: [`docs/SECURITY.md`](docs/SECURITY.md).
 Secrets workflow (Mac + Windows): [`docs/secrets.md`](docs/secrets.md).
 Per-tier READMEs live in [`backend/`](backend/README.md) and [`frontend/`](frontend/README.md).
