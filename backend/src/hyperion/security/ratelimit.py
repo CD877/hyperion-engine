@@ -17,12 +17,15 @@ from __future__ import annotations
 from collections.abc import Callable, Coroutine
 from typing import Any
 
+import structlog
 from fastapi import Depends, HTTPException, Request, status
 from redis.exceptions import RedisError
 
 from hyperion import redis_client
 from hyperion.auth.deps import optional_session
 from hyperion.auth.session import CurrentUser
+
+_log = structlog.get_logger("hyperion.ratelimit")
 
 
 async def _check_and_increment(key: str, limit: int, window_s: int) -> None:
@@ -37,6 +40,13 @@ async def _check_and_increment(key: str, limit: int, window_s: int) -> None:
         if count > limit:
             ttl = await redis.ttl(key)
             retry_after = max(1, ttl)
+            _log.warning(
+                "ratelimit.exceeded",
+                key=key,
+                count=count,
+                limit=limit,
+                retry_after_s=retry_after,
+            )
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 headers={"Retry-After": str(retry_after)},
@@ -44,6 +54,7 @@ async def _check_and_increment(key: str, limit: int, window_s: int) -> None:
             )
     except RedisError as e:
         # Fail closed — if we can't enforce the limit, refuse the request.
+        _log.error("ratelimit.redis_error", key=key, error_type=type(e).__name__)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="rate limiter unavailable",

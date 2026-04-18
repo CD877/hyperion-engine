@@ -9,6 +9,15 @@ name: hyperion
 # Image digest pinning satisfies SECURITY.md §4.5 (supply chain). Refresh
 # digests via Dependabot PRs or manual bumps; never move off pinned digests.
 
+# Shared logging config — json-file driver with rotation so container
+# logs can't fill the VPS disk. 3 files × 10MB = 30MB max per service.
+# SECURITY.md §2: "Logs kept local (Docker json-file + rotation); no SIEM."
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
     image: pgvector/pgvector:pg16@sha256:6f2fedef8e4311682b3a5989a21bf527d3310ab5421258ad6e41e52955c16294
@@ -23,6 +32,7 @@ services:
       - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     networks:
       - hyperion
+    logging: *default-logging
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
@@ -44,6 +54,7 @@ services:
       - redisdata:/data
     networks:
       - hyperion
+    logging: *default-logging
     healthcheck:
       test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "--no-auth-warning", "ping"]
       interval: 5s

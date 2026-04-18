@@ -84,6 +84,12 @@ Back up with `docker exec hyperion-postgres pg_dump …` into a file on the host
 
 **Note — the Compose setup is hardened, not deployment-complete.** A real Stage A deployment to Hetzner additionally requires a backend Dockerfile + service entry, a frontend Dockerfile or static-export strategy, TLS via the Tailscale sidecar, and the backup hook (deliverable 8 of the security baseline). Do not mistake "hardened" for "deployable."
 
+## Logs
+
+Backend logs are structured JSON on stderr via `structlog`. Every request produces an `event: request.complete` entry with `method`, `path` (no query string — avoids leaking nonces), `client`, `status_code`, `duration_ms`. Auth successes/failures and rate-limit hits emit their own events (`auth.login.*`, `ratelimit.exceeded`). The `mask_query_string` processor replaces `key=`, `password=`, `token=`, `secret=`, `sig=` query params with `***` on any URL-shaped string.
+
+Container stdout/stderr is captured by Docker's `json-file` driver with rotation: 10 MB per file, 3 files retained (30 MB max per service). Inspect live with `docker logs -f hyperion-postgres` or `docker logs -f hyperion-redis`. Host-side processes (`uvicorn`, `pnpm dev`) log to the terminal they were started in.
+
 Security posture, threat model, and A → B gate: [`docs/SECURITY.md`](docs/SECURITY.md).
 Secrets workflow (Mac + Windows): [`docs/secrets.md`](docs/secrets.md).
 Per-tier READMEs live in [`backend/`](backend/README.md) and [`frontend/`](frontend/README.md).

@@ -8,11 +8,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from hyperion.auth.routes import router as auth_router
 from hyperion.config import get_settings
 from hyperion.db import dispose_engine
+from hyperion.observability.logging import configure_logging
+from hyperion.observability.middleware import AccessLogMiddleware
 from hyperion.redis_client import close_redis, get_redis
 from hyperion.routes.health import router as health_router
 from hyperion.routes.me import router as me_router
 from hyperion.routes.recommend import router as recommend_router
 from hyperion.security.csrf import router as csrf_router
+
+configure_logging()
 
 
 @asynccontextmanager
@@ -30,6 +34,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     app = FastAPI(title="Hyperion", version="0.1.0", lifespan=lifespan)
 
+    app.add_middleware(AccessLogMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[get_settings().frontend_url],
