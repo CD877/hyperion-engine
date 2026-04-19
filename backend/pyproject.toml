@@ -16,6 +16,8 @@ dependencies = [
     "alembic>=1.13",
     "itsdangerous>=2.2",
     "structlog>=24.4",
+    "pgvector>=0.3.0",
+    "howlongtobeatpy>=1.0.21",
 ]
 
 [dependency-groups]
