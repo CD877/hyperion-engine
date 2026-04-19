@@ -21,7 +21,7 @@ bootstrap:
 # the backend on host with auto-reload in the foreground. Runs bootstrap
 # first so env state is current. Frontend runs separately via `just frontend`.
 dev: bootstrap
-    @docker compose --env-file infra/.env -f infra/docker-compose.yml up -d --wait postgres redis
+    @docker compose --env-file infra/.env -f infra/docker-compose.yml -f infra/docker-compose.override.yml up -d --wait postgres redis
     @echo ""
     @echo "Datastores healthy. Starting backend on host (Ctrl+C to stop; datastores keep running)..."
     @echo "Frontend: open a second terminal and run 'just frontend'."
