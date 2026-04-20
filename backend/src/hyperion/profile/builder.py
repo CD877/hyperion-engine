@@ -80,7 +80,14 @@ async def build_profile(session: AsyncSession, steam_id: int) -> PlayerProfile:
     game_embeddings: list[tuple[list[float], int]] = []
     tag_playtimes: dict[str, int] = {}
 
-    for cg in catalog_games:
+    # Cap to top-10 most-played games so the taste embedding isn't diluted
+    # by a large library of unplayed purchases.
+    _TOP_N_FOR_EMBEDDING = 10
+    for cg in sorted(
+        catalog_games,
+        key=lambda g: playtime_by_app.get(g.app_id, 0),
+        reverse=True,
+    )[:_TOP_N_FOR_EMBEDDING]:
         pt = playtime_by_app.get(cg.app_id, 0)
         if cg.embedding:
             game_embeddings.append((cg.embedding, pt))
