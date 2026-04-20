@@ -11,6 +11,22 @@ from hyperion.ingestion.errors import SteamApiError
 
 
 @dataclass(frozen=True)
+class AchievementRow:
+    steam_id: int
+    app_id: int
+    api_name: str
+    achieved: bool
+    unlock_time: datetime | None
+
+
+@dataclass(frozen=True)
+class AchievementPctRow:
+    app_id: int
+    api_name: str
+    percent: float
+
+
+@dataclass(frozen=True)
 class OwnedGameRow:
     steam_id: int
     app_id: int
@@ -124,3 +140,63 @@ def parse_player_summary(payload: object, steam_id: int) -> PlayerSummaryRow:
         profile_url=profile_url,
         last_logoff=_rtime_to_dt(p.get("lastlogoff")),
     )
+
+
+def parse_player_achievements(payload: object, steam_id: int, app_id: int) -> list[AchievementRow]:
+    """Parse GetPlayerAchievements response. Returns [] when game has no stats."""
+    if not isinstance(payload, dict):
+        raise SteamApiError("malformed GetPlayerAchievements response")
+    stats = payload.get("playerstats")
+    if not isinstance(stats, dict):
+        raise SteamApiError("malformed GetPlayerAchievements response")
+    # success=0 means game has no achievement schema — treat as empty
+    if not stats.get("success", True):
+        return []
+    achievements = stats.get("achievements")
+    if not isinstance(achievements, list):
+        return []
+
+    rows: list[AchievementRow] = []
+    for entry in achievements:
+        if not isinstance(entry, dict):
+            continue
+        api_name = entry.get("apiname")
+        if not isinstance(api_name, str):
+            continue
+        achieved = bool(entry.get("achieved", 0))
+        rows.append(
+            AchievementRow(
+                steam_id=steam_id,
+                app_id=app_id,
+                api_name=api_name,
+                achieved=achieved,
+                unlock_time=_rtime_to_dt(entry.get("unlocktime")) if achieved else None,
+            )
+        )
+    return rows
+
+
+def parse_achievement_percentages(payload: object, app_id: int) -> list[AchievementPctRow]:
+    """Parse GetGlobalAchievementPercentagesForApp response."""
+    if not isinstance(payload, dict):
+        return []
+    outer = payload.get("achievementpercentages")
+    if not isinstance(outer, dict):
+        return []
+    achievements = outer.get("achievements")
+    if not isinstance(achievements, list):
+        return []
+
+    rows: list[AchievementPctRow] = []
+    for entry in achievements:
+        if not isinstance(entry, dict):
+            continue
+        name = entry.get("name")
+        pct = entry.get("percent")
+        if not isinstance(name, str):
+            continue
+        try:
+            rows.append(AchievementPctRow(app_id=app_id, api_name=name, percent=float(pct or 0)))
+        except (TypeError, ValueError):
+            continue
+    return rows

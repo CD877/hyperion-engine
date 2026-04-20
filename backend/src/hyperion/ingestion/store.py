@@ -10,8 +10,15 @@ from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from hyperion.ingestion.parsers import OwnedGameRow, PlayerSummaryRow
+from hyperion.ingestion.parsers import (
+    AchievementPctRow,
+    AchievementRow,
+    OwnedGameRow,
+    PlayerSummaryRow,
+)
+from hyperion.models.game_achievement_pct import GameAchievementPct
 from hyperion.models.owned_game import OwnedGame
+from hyperion.models.player_achievement import PlayerAchievement
 from hyperion.models.player_summary import PlayerSummary
 from hyperion.models.playtime_snapshot import PlaytimeSnapshot
 
@@ -93,3 +100,54 @@ async def write_ingestion(
         snap_stmt = pg_insert(PlaytimeSnapshot).values(snapshot_values)
         snap_stmt = snap_stmt.on_conflict_do_nothing()
         await session.execute(snap_stmt)
+
+
+async def upsert_achievements(session: AsyncSession, rows: list[AchievementRow]) -> int:
+    if not rows:
+        return 0
+    values = [
+        {
+            "steam_id": r.steam_id,
+            "app_id": r.app_id,
+            "api_name": r.api_name,
+            "achieved": r.achieved,
+            "unlock_time": r.unlock_time,
+            "updated_at": func.now(),
+        }
+        for r in rows
+    ]
+    stmt = pg_insert(PlayerAchievement).values(values)
+    stmt = stmt.on_conflict_do_update(
+        index_elements=["steam_id", "app_id", "api_name"],
+        set_={
+            "achieved": stmt.excluded.achieved,
+            "unlock_time": stmt.excluded.unlock_time,
+            "updated_at": func.now(),
+        },
+    )
+    await session.execute(stmt)
+    return len(rows)
+
+
+async def upsert_achievement_pcts(session: AsyncSession, rows: list[AchievementPctRow]) -> int:
+    if not rows:
+        return 0
+    values = [
+        {
+            "app_id": r.app_id,
+            "api_name": r.api_name,
+            "percent": r.percent,
+            "updated_at": func.now(),
+        }
+        for r in rows
+    ]
+    stmt = pg_insert(GameAchievementPct).values(values)
+    stmt = stmt.on_conflict_do_update(
+        index_elements=["app_id", "api_name"],
+        set_={
+            "percent": stmt.excluded.percent,
+            "updated_at": func.now(),
+        },
+    )
+    await session.execute(stmt)
+    return len(rows)

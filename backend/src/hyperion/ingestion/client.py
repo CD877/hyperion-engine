@@ -16,9 +16,13 @@ from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponen
 from hyperion.config import get_settings
 from hyperion.ingestion.errors import SteamApiError
 from hyperion.ingestion.parsers import (
+    AchievementPctRow,
+    AchievementRow,
     OwnedGameRow,
     PlayerSummaryRow,
+    parse_achievement_percentages,
     parse_owned_games,
+    parse_player_achievements,
     parse_player_summary,
     parse_recently_played,
 )
@@ -114,3 +118,32 @@ class SteamApiClient:
             {"steamids": steam_id},
         )
         return parse_player_summary(payload, steam_id)
+
+    async def get_player_achievements(
+        self, steam_id: int, app_id: int
+    ) -> list[AchievementRow]:
+        """Returns [] when the game has no achievement schema."""
+        try:
+            payload = await self._get(
+                "ISteamUserStats/GetPlayerAchievements/v1",
+                {"steamid": steam_id, "appid": app_id, "l": "en"},
+            )
+        except httpx.HTTPStatusError as exc:
+            # 400 = game has no stats endpoint; treat as no achievements
+            if exc.response.status_code == 400:
+                return []
+            raise
+        return parse_player_achievements(payload, steam_id, app_id)
+
+    async def get_achievement_percentages(self, app_id: int) -> list[AchievementPctRow]:
+        """Global unlock rates — does not require user auth."""
+        try:
+            payload = await self._get(
+                "ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2",
+                {"gameid": app_id},
+            )
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code in (400, 403, 404):
+                return []
+            raise
+        return parse_achievement_percentages(payload, app_id)

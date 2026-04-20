@@ -3,6 +3,7 @@
 Usage:
     python -m hyperion.catalog seed [--limit N] [--delay S] [--max-pages N]
     python -m hyperion.catalog enrich [--batch-size N]
+    python -m hyperion.catalog embed [--batch-size N]
 
 Both commands require POSTGRES_* env vars (or database_url in settings).
 """
@@ -45,6 +46,16 @@ async def _run_seed(limit: int, delay: float, max_pages: int) -> None:
     )
 
 
+async def _run_embed(batch_size: int) -> None:
+    from hyperion.catalog.embedder import embed_catalog
+
+    sessionmaker = get_sessionmaker()
+    async with sessionmaker() as session, session.begin():
+        result = await embed_catalog(session, batch_size=batch_size)
+    await dispose_engine()
+    log.info("embed complete — %s", result)
+
+
 async def _run_enrich(batch_size: int) -> None:
     from hyperion.catalog.enrich import enrich_hltb
 
@@ -83,6 +94,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "--batch-size", type=int, default=200, help="Games per progress log (default: 200)"
     )
 
+    embed_p = sub.add_parser("embed", help="Compute sentence-transformer embeddings for catalog")
+    embed_p.add_argument(
+        "--batch-size", type=int, default=256, help="Rows per embedding batch (default: 256)"
+    )
+
     return parser
 
 
@@ -98,6 +114,8 @@ def main() -> None:
         asyncio.run(_run_seed(limit=args.limit, delay=args.delay, max_pages=args.max_pages))
     elif args.command == "enrich":
         asyncio.run(_run_enrich(batch_size=args.batch_size))
+    elif args.command == "embed":
+        asyncio.run(_run_embed(batch_size=args.batch_size))
     else:
         parser.print_help()
         sys.exit(1)

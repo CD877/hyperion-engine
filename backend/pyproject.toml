@@ -19,6 +19,8 @@ dependencies = [
     "tenacity>=8.0",
     "pgvector>=0.3.0",
     "howlongtobeatpy>=1.0.21",
+    "sentence-transformers>=3.0",
+    "numpy>=1.26",
 ]
 
 [dependency-groups]
