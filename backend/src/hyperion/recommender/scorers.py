@@ -14,8 +14,8 @@ from hyperion.models.catalog_game import CatalogGame
 from hyperion.profile.models import PlayerProfile
 
 # Playstyle trait weights (must sum to 1.0)
-_SESSION_W    = 0.35
-_ACHIEVE_W    = 0.30
+_SESSION_W = 0.35
+_ACHIEVE_W = 0.30
 _DIFFICULTY_W = 0.20
 _STICKINESS_W = 0.15
 
@@ -49,7 +49,9 @@ class SimilarScorer:
         top3_names: list[str] | None = None,
     ) -> None:
         self._top3 = top3_embeddings
-        self._top3_names = top3_names or [f"your top game #{i+1}" for i in range(len(top3_embeddings))]
+        self._top3_names = top3_names or [
+            f"your top game #{i + 1}" for i in range(len(top3_embeddings))
+        ]
 
     def score(
         self,
@@ -62,10 +64,12 @@ class SimilarScorer:
                 continue
             sims = [
                 (_cosine(game.embedding, emb), name)
-                for emb, name in zip(self._top3, self._top3_names)
+                for emb, name in zip(self._top3, self._top3_names, strict=False)
             ]
             best_sim, best_name = max(sims, key=lambda x: x[0])
-            results.append(ScoredGame(game=game, raw_score=best_sim, reasons=[f"Similar to {best_name}"]))
+            results.append(
+                ScoredGame(game=game, raw_score=best_sim, reasons=[f"Similar to {best_name}"])
+            )
         results.sort(key=lambda s: s.raw_score, reverse=True)
         return results
 
@@ -102,13 +106,17 @@ class PlaystyleScorer:
         desired = target_hours.get(profile.session_profile, 10.0)
         game_hours = game.hltb_main_hours or (game.avg_playtime_forever / 60.0)
         ratio = min(game_hours, desired) / max(game_hours, desired, 0.01)
-        components.append((ratio, _SESSION_W, f"Matches your {profile.session_profile} session style"))
+        components.append(
+            (ratio, _SESSION_W, f"Matches your {profile.session_profile} session style")
+        )
 
         # Achievement depth fit (completionist proxy via review ratio)
         total_reviews = game.positive + game.negative
         review_ratio = game.positive / total_reviews if total_reviews > 0 else 0.5
         achieve_fit = 1.0 - abs(review_ratio - profile.completionist)
-        components.append((achieve_fit, _ACHIEVE_W, "Achievement depth matches your completionist score"))
+        components.append(
+            (achieve_fit, _ACHIEVE_W, "Achievement depth matches your completionist score")
+        )
 
         # Difficulty fit
         difficulty_proxy = 1.0 - review_ratio

@@ -20,16 +20,17 @@ from hyperion.models.owned_game import OwnedGame
 from hyperion.profile.models import PlayerProfile
 from hyperion.recommender.diversify import mmr_rerank, normalize_scores
 from hyperion.recommender.retrieval import fetch_candidates
-from hyperion.recommender.scorers import PlaystyleScorer, SimilarScorer, ScoredGame
+from hyperion.recommender.scorers import PlaystyleScorer, ScoredGame, SimilarScorer
 
 log = logging.getLogger(__name__)
 
 _MMR_LAMBDA = 0.7
-_MMR_POOL   = 20
+_MMR_POOL = 20
 
 
 async def _load_profile(session: AsyncSession, steam_id: int) -> PlayerProfile | None:
     from hyperion.profile.builder import build_profile
+
     profile = await build_profile(session, steam_id)
     if not profile.taste_embedding:
         return None
@@ -53,9 +54,7 @@ async def _top3_games(
         return [], []
 
     app_ids = [g.app_id for g in top_owned]
-    cat_result = await session.execute(
-        select(CatalogGame).where(CatalogGame.app_id.in_(app_ids))
-    )
+    cat_result = await session.execute(select(CatalogGame).where(CatalogGame.app_id.in_(app_ids)))
     cat_by_id = {g.app_id: g for g in cat_result.scalars()}
 
     embeddings: list[list[float]] = []
@@ -70,20 +69,22 @@ async def _top3_games(
     return embeddings, names
 
 
-def _format_response(scored: list[ScoredGame]) -> list[dict]:
+def _format_response(scored: list[ScoredGame]) -> list[dict[str, object]]:
     out = []
     for s in scored:
         g = s.game
         tags = list(g.tags.keys())[:5] if isinstance(g.tags, dict) else []
-        out.append({
-            "app_id": g.app_id,
-            "name": g.name,
-            "cover_url": g.cover_url,
-            "score": round(s.raw_score, 4),
-            "reasons": s.reasons,
-            "hltb_main_hours": g.hltb_main_hours,
-            "tags": tags,
-        })
+        out.append(
+            {
+                "app_id": g.app_id,
+                "name": g.name,
+                "cover_url": g.cover_url,
+                "score": round(s.raw_score, 4),
+                "reasons": s.reasons,
+                "hltb_main_hours": g.hltb_main_hours,
+                "tags": tags,
+            }
+        )
     return out
 
 
@@ -92,7 +93,7 @@ async def run_recommendation(
     steam_id: int,
     mode: str,
     limit: int = 10,
-) -> list[dict] | None:
+) -> list[dict[str, object]] | None:
     """Run the full recommendation pipeline. Returns None if profile is missing."""
     profile = await _load_profile(session, steam_id)
     if profile is None:
@@ -111,7 +112,9 @@ async def run_recommendation(
         scored = scorer.score(candidates, taste_embedding=profile.taste_embedding)
     elif mode == "playstyle":
         scorer_ps = PlaystyleScorer()
-        scored = scorer_ps.score(candidates, taste_embedding=profile.taste_embedding, profile=profile)
+        scored = scorer_ps.score(
+            candidates, taste_embedding=profile.taste_embedding, profile=profile
+        )
     else:
         raise ValueError(f"Unknown mode: {mode!r}")
 

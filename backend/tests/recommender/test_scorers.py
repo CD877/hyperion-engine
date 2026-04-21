@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import numpy as np
-import pytest
 
 from hyperion.models.catalog_game import CatalogGame
 from hyperion.profile.models import PlayerProfile
@@ -46,9 +45,9 @@ def _make_game(
 
 class TestSimilarScorer:
     def _make_candidates(self) -> list[CatalogGame]:
-        similar     = _make_game(1, _embed(1.0))
-        dissimilar  = _make_game(2, _embed(-1.0))
-        mid         = _make_game(3, _embed(0.5))
+        similar = _make_game(1, _embed(1.0))
+        dissimilar = _make_game(2, _embed(-1.0))
+        mid = _make_game(3, _embed(0.5))
         return [similar, dissimilar, mid]
 
     def test_similar_game_ranks_first(self) -> None:
@@ -81,9 +80,10 @@ class TestSimilarScorer:
 
 class TestPlaystyleScorer:
     def test_long_game_ranks_higher_for_marathon_player(self) -> None:
-        long_game  = _make_game(1, _embed(0.5), avg_playtime=3600, hltb_main_hours=80.0)
-        short_game = _make_game(2, _embed(0.5), avg_playtime=60,   hltb_main_hours=2.0)
+        long_game = _make_game(1, _embed(0.5), avg_playtime=3600, hltb_main_hours=80.0)
+        short_game = _make_game(2, _embed(0.5), avg_playtime=60, hltb_main_hours=2.0)
         from datetime import UTC, datetime
+
         profile = PlayerProfile.__new__(PlayerProfile)
         profile.steam_id = 1
         profile.computed_at = datetime.now(UTC)
@@ -97,13 +97,16 @@ class TestPlaystyleScorer:
         profile.genre_fingerprint = {}
 
         scorer = PlaystyleScorer()
-        results = scorer.score([long_game, short_game], taste_embedding=_embed(0.5), profile=profile)
+        results = scorer.score(
+            [long_game, short_game], taste_embedding=_embed(0.5), profile=profile
+        )
         ranked_ids = [r.game.app_id for r in results]
         assert ranked_ids.index(1) < ranked_ids.index(2)
 
     def test_reasons_non_empty(self) -> None:
         game = _make_game(1, _embed(0.5), avg_playtime=600, hltb_main_hours=20.0)
         from datetime import UTC, datetime
+
         profile = PlayerProfile.__new__(PlayerProfile)
         profile.steam_id = 1
         profile.computed_at = datetime.now(UTC)

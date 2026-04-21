@@ -20,7 +20,7 @@ from hyperion.models.owned_game import OwnedGame
 
 _POOL_SIZE = 200
 _MIN_REVIEWS = 50
-_ABANDONED_PLAYTIME_MINUTES = 120   # >2hrs
+_ABANDONED_PLAYTIME_MINUTES = 120  # >2hrs
 _ABANDONED_INACTIVE_DAYS = 90
 
 
@@ -58,7 +58,7 @@ async def fetch_candidates(
         select(CatalogGame)
         .where(
             CatalogGame.embedding.isnot(None),
-            CatalogGame.app_id.not_in(excluded_ids) if excluded_ids else True,
+            CatalogGame.app_id.not_in(excluded_ids) if excluded_ids else True,  # type: ignore[arg-type]
             (CatalogGame.positive + CatalogGame.negative) >= _MIN_REVIEWS,
         )
         .order_by(CatalogGame.embedding.cosine_distance(taste_embedding))

@@ -37,9 +37,7 @@ class TestNormalizeScores:
         assert max(scores) == pytest.approx(1.0)
 
     def test_relative_order_preserved(self) -> None:
-        scored = [_make_scored(1, 0.9, 1.0),
-                  _make_scored(2, 0.5, 0.5),
-                  _make_scored(3, 0.1, 0.1)]
+        scored = [_make_scored(1, 0.9, 1.0), _make_scored(2, 0.5, 0.5), _make_scored(3, 0.1, 0.1)]
         normalized = normalize_scores(scored)
         scores = [s.raw_score for s in normalized]
         assert scores[0] > scores[1] > scores[2]
@@ -59,7 +57,7 @@ class TestMMRRerank:
     def test_diverse_result_beats_duplicates(self) -> None:
         """Five near-identical games + one different: MMR should pick the different one."""
         near_dupes = [_make_scored(i, 0.9 - i * 0.01, 1.0) for i in range(5)]
-        different  = _make_scored(99, 0.7, -1.0)
+        different = _make_scored(99, 0.7, -1.0)
         candidates = near_dupes + [different]
         result = mmr_rerank(candidates, k=3, lam=0.7)
         result_ids = [r.game.app_id for r in result]
