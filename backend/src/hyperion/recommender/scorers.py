@@ -60,7 +60,7 @@ class SimilarScorer:
     ) -> list[ScoredGame]:
         results: list[ScoredGame] = []
         for game in candidates:
-            if not game.embedding:
+            if game.embedding is None or len(game.embedding) == 0:
                 continue
             sims = [
                 (_cosine(game.embedding, emb), name)
@@ -85,7 +85,7 @@ class PlaystyleScorer:
     ) -> list[ScoredGame]:
         results: list[ScoredGame] = []
         for game in candidates:
-            if not game.embedding:
+            if game.embedding is None or len(game.embedding) == 0:
                 continue
             taste_sim = _cosine(game.embedding, taste_embedding)
             trait_score, reasons = self._trait_match(game, profile)

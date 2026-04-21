@@ -57,11 +57,11 @@ def mmr_rerank(
         best_val = float("-inf")
         for i, cand in enumerate(remaining):
             relevance = cand.raw_score
-            if selected and cand.game.embedding:
+            if selected and cand.game.embedding is not None and len(cand.game.embedding) > 0:
                 max_sim = max(
                     _cosine_np(cand.game.embedding, s.game.embedding)
                     for s in selected
-                    if s.game.embedding
+                    if s.game.embedding is not None and len(s.game.embedding) > 0
                 )
             else:
                 max_sim = 0.0

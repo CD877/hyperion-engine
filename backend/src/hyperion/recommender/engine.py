@@ -61,9 +61,9 @@ async def _top3_games(
     names: list[str] = []
     for owned in top_owned:
         cat = cat_by_id.get(owned.app_id)
-        if cat and cat.embedding:
+        if cat and cat.embedding is not None and len(cat.embedding) > 0:
             playtime_h = owned.playtime_forever // 60
-            embeddings.append(cat.embedding)
+            embeddings.append(list(cat.embedding))
             names.append(f"{playtime_h}hrs in {cat.name}")
 
     return embeddings, names

@@ -89,8 +89,8 @@ async def build_profile(session: AsyncSession, steam_id: int) -> PlayerProfile:
         reverse=True,
     )[:_TOP_N_FOR_EMBEDDING]:
         pt = playtime_by_app.get(cg.app_id, 0)
-        if cg.embedding:
-            game_embeddings.append((cg.embedding, pt))
+        if cg.embedding is not None and len(cg.embedding) > 0:
+            game_embeddings.append((list(cg.embedding), pt))
         if isinstance(cg.tags, dict):
             for tag in cg.tags:
                 tag_playtimes[tag] = tag_playtimes.get(tag, 0) + pt
