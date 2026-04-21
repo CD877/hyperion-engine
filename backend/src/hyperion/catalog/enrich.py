@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 from howlongtobeatpy import HowLongToBeat  # type: ignore[import-untyped]
 from sqlalchemy import select, update
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from hyperion.models.catalog_game import CatalogGame
 
@@ -63,17 +63,22 @@ async def _lookup_hltb(
 
 
 async def enrich_hltb(
-    session: AsyncSession,
+    sessionmaker: async_sessionmaker[AsyncSession],
     batch_size: int = 200,
 ) -> EnrichResult:
-    """Enrich catalog_games rows that have NULL hltb_main_hours."""
+    """Enrich catalog_games rows that have NULL hltb_main_hours.
+
+    Each concurrent worker gets its own session — SQLAlchemy async sessions
+    are not safe for concurrent use across coroutines.
+    """
     t0 = time.monotonic()
 
-    # Fetch app_ids + names for unenriched rows
-    stmt = select(CatalogGame.app_id, CatalogGame.name).where(
-        CatalogGame.hltb_main_hours.is_(None)
-    )
-    rows = list((await session.execute(stmt)).fetchall())
+    # Fetch app_ids + names for unenriched rows on a single read session
+    async with sessionmaker() as read_session:
+        stmt = select(CatalogGame.app_id, CatalogGame.name).where(
+            CatalogGame.hltb_main_hours.is_(None)
+        )
+        rows = list((await read_session.execute(stmt)).fetchall())
     log.info("enriching %d games with HLTB data (batch_size=%d)", len(rows), batch_size)
 
     sem = asyncio.Semaphore(_CONCURRENCY)
@@ -90,8 +95,8 @@ async def enrich_hltb(
             total_not_found += 1
             return
 
-        async with session.begin():
-            await session.execute(
+        async with sessionmaker() as write_session, write_session.begin():
+            await write_session.execute(
                 update(CatalogGame)
                 .where(CatalogGame.app_id == app_id)
                 .values(

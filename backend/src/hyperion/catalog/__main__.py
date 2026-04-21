@@ -60,8 +60,7 @@ async def _run_enrich(batch_size: int) -> None:
     from hyperion.catalog.enrich import enrich_hltb
 
     sessionmaker = get_sessionmaker()
-    async with sessionmaker() as session:
-        result = await enrich_hltb(session, batch_size=batch_size)
+    result = await enrich_hltb(sessionmaker, batch_size=batch_size)
     await dispose_engine()
     log.info(
         "enrich complete — processed=%d enriched=%d not_found=%d elapsed=%.1fs",

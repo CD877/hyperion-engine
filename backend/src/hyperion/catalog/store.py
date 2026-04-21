@@ -20,6 +20,11 @@ async def upsert_catalog_batch(
     if not apps:
         return 0
 
+    # Deduplicate by app_id within the batch — Postgres rejects ON CONFLICT DO UPDATE
+    # if the same row is affected twice by one statement (CardinalityViolationError).
+    # Later occurrences win, matching the semantics of an idempotent upsert stream.
+    deduped: dict[int, SteamSpyApp] = {a.app_id: a for a in apps}
+
     values = [
         {
             "app_id": a.app_id,
@@ -32,7 +37,7 @@ async def upsert_catalog_batch(
             "cover_url": a.cover_url,
             "updated_at": func.now(),
         }
-        for a in apps
+        for a in deduped.values()
     ]
 
     stmt = pg_insert(CatalogGame).values(values)
