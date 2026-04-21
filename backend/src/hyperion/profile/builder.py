@@ -1,0 +1,112 @@
+"""Orchestrate profile computation from DB data."""
+
+from __future__ import annotations
+
+import logging
+from datetime import UTC, datetime
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from hyperion.models.catalog_game import CatalogGame
+from hyperion.models.game_achievement_pct import GameAchievementPct
+from hyperion.models.owned_game import OwnedGame
+from hyperion.models.player_achievement import PlayerAchievement
+from hyperion.profile.embedding import compute_taste_embedding
+from hyperion.profile.models import PlayerProfile
+from hyperion.profile.traits import (
+    compute_avg_session_hours,
+    compute_completionist,
+    compute_difficulty_seeker,
+    compute_genre_fingerprint,
+    compute_recency_drift,
+    compute_session_profile,
+    compute_stickiness,
+)
+
+log = logging.getLogger(__name__)
+
+# Heuristic: assume an average session is ~45 minutes; derive session count from playtime
+_AVG_SESSION_MINUTES = 45
+
+
+async def build_profile(session: AsyncSession, steam_id: int) -> PlayerProfile:
+    now = datetime.now(UTC)
+
+    # --- owned games ---
+    games_result = await session.execute(
+        select(OwnedGame).where(OwnedGame.steam_id == steam_id)
+    )
+    games = list(games_result.scalars())
+
+    total_owned = len(games)
+    games_with_playtime = sum(1 for g in games if g.playtime_forever > 30)
+    total_playtime_minutes = sum(g.playtime_forever for g in games)
+    total_2weeks_minutes = sum(g.playtime_2weeks or 0 for g in games)
+    num_sessions_estimate = max(1, total_playtime_minutes // _AVG_SESSION_MINUTES)
+    game_app_ids = {g.app_id for g in games}
+    playtime_by_app = {g.app_id: g.playtime_forever for g in games}
+
+    # --- achievements ---
+    ach_result = await session.execute(
+        select(PlayerAchievement).where(PlayerAchievement.steam_id == steam_id)
+    )
+    achievements = list(ach_result.scalars())
+    total_achievements = len(achievements)
+    achieved_count = sum(1 for a in achievements if a.achieved)
+
+    # --- difficulty: avg global pct of achievements the player has unlocked ---
+    difficulty_seeker = 0.0
+    if achieved_count > 0:
+        achieved_names = {(a.app_id, a.api_name) for a in achievements if a.achieved}
+        pct_result = await session.execute(
+            select(GameAchievementPct.percent).where(
+                func.row(GameAchievementPct.app_id, GameAchievementPct.api_name).in_(
+                    [(app_id, api_name) for app_id, api_name in achieved_names]
+                )
+            )
+        )
+        pcts = [row[0] for row in pct_result]
+        if pcts:
+            avg_pct = sum(pcts) / len(pcts)
+            difficulty_seeker = compute_difficulty_seeker(avg_pct)
+
+    # --- catalog embeddings + genre fingerprint ---
+    catalog_result = await session.execute(
+        select(CatalogGame).where(CatalogGame.app_id.in_(game_app_ids))
+    )
+    catalog_games = list(catalog_result.scalars())
+
+    game_embeddings: list[tuple[list[float], int]] = []
+    tag_playtimes: dict[str, int] = {}
+
+    # Cap to top-10 most-played games so the taste embedding isn't diluted
+    # by a large library of unplayed purchases.
+    _TOP_N_FOR_EMBEDDING = 10
+    for cg in sorted(
+        catalog_games,
+        key=lambda g: playtime_by_app.get(g.app_id, 0),
+        reverse=True,
+    )[:_TOP_N_FOR_EMBEDDING]:
+        pt = playtime_by_app.get(cg.app_id, 0)
+        if cg.embedding:
+            game_embeddings.append((cg.embedding, pt))
+        if isinstance(cg.tags, dict):
+            for tag in cg.tags:
+                tag_playtimes[tag] = tag_playtimes.get(tag, 0) + pt
+
+    taste_embedding = compute_taste_embedding(game_embeddings)
+    avg_session_hours = compute_avg_session_hours(total_playtime_minutes, num_sessions_estimate)
+
+    return PlayerProfile(
+        steam_id=steam_id,
+        computed_at=now,
+        taste_embedding=taste_embedding,
+        completionist=compute_completionist(achieved_count, total_achievements),
+        avg_session_hours=avg_session_hours,
+        stickiness=compute_stickiness(games_with_playtime, total_owned),
+        recency_drift=compute_recency_drift(total_2weeks_minutes, total_playtime_minutes),
+        difficulty_seeker=difficulty_seeker,
+        genre_fingerprint=compute_genre_fingerprint(tag_playtimes),
+        session_profile=compute_session_profile(avg_session_hours),
+    )

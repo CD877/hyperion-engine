@@ -1,39 +1,73 @@
 name: hyperion
 
+# Production baseline. No external ports on any datastore — all access
+# is via the internal `hyperion` Docker network. `docker-compose.override.yml`
+# (auto-merged by Compose in dev) re-exposes 127.0.0.1:5432 / :6379 so the
+# host-side backend + psql/redis-cli sessions can reach them without
+# breaking prod's "no public port" posture.
+#
+# Image digest pinning satisfies SECURITY.md §4.5 (supply chain). Refresh
+# digests via Dependabot PRs or manual bumps; never move off pinned digests.
+
+# Shared logging config — json-file driver with rotation so container
+# logs can't fill the VPS disk. 3 files × 10MB = 30MB max per service.
+# SECURITY.md §2: "Logs kept local (Docker json-file + rotation); no SIEM."
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:pg16@sha256:6f2fedef8e4311682b3a5989a21bf527d3310ab5421258ad6e41e52955c16294
     container_name: hyperion-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
-    ports:
-      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - pgbackups:/backups
       - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - hyperion
+    logging: *default-logging
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 10
+      start_period: 10s
 
   redis:
-    image: redis:7-alpine
+    image: redis:7-alpine@sha256:84b07a33a16c4584d2933128ffb28b66ee4d3284ac9dc327a5170782d5cf5b27
     container_name: hyperion-redis
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:6379:6379"
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD}
+      - --appendonly
+      - "yes"
     volumes:
       - redisdata:/data
+    networks:
+      - hyperion
+    logging: *default-logging
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "--no-auth-warning", "ping"]
       interval: 5s
       timeout: 5s
       retries: 10
+      start_period: 10s
+
+networks:
+  hyperion:
+    driver: bridge
 
 volumes:
   pgdata:
+  pgbackups:
   redisdata:

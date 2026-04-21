@@ -1,0 +1,18 @@
+# Dev-only overlay, auto-merged by Compose when running from the repo.
+# Rebinds datastore ports to localhost so the host-side backend and
+# ad-hoc psql/redis-cli sessions can reach them. Prod deploys do not
+# use this file (Compose only merges override files when present and
+# picks them up from the working directory automatically — keep this
+# out of production image deploys).
+#
+# SECURITY.md §4.2: binding to 127.0.0.1 (not 0.0.0.0) means these
+# ports are never exposed beyond the host's loopback interface.
+
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  redis:
+    ports:
+      - "127.0.0.1:6379:6379"

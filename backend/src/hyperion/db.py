@@ -6,8 +6,14 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.orm import DeclarativeBase
 
 from hyperion.config import get_settings
+
+
+class Base(DeclarativeBase):
+    """Shared declarative Base for all ORM models across modules."""
+
 
 _engine: AsyncEngine | None = None
 _sessionmaker: async_sessionmaker[AsyncSession] | None = None

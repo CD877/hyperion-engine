@@ -1,0 +1,35 @@
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from pgvector.sqlalchemy import Vector  # type: ignore[import-untyped]
+from sqlalchemy import BigInteger, DateTime, Float, Index, Integer, Text, func
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from hyperion.db import Base
+
+
+class CatalogGame(Base):
+    __tablename__ = "catalog_games"
+    __table_args__ = (Index("idx_catalog_positive", "positive"),)
+
+    app_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    tags: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, server_default="{}")
+    positive: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    negative: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    owners_min: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
+    avg_playtime_forever: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    cover_url: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    hltb_main_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
+    hltb_extra_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
+    hltb_completionist_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(384), nullable=True)
+    seeded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

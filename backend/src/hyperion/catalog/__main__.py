@@ -1,0 +1,125 @@
+"""Catalog management CLI.
+
+Usage:
+    python -m hyperion.catalog seed [--limit N] [--delay S] [--max-pages N]
+    python -m hyperion.catalog enrich [--batch-size N]
+    python -m hyperion.catalog embed [--batch-size N]
+
+Both commands require POSTGRES_* env vars (or database_url in settings).
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import logging
+import sys
+
+from hyperion.config import get_settings
+from hyperion.db import dispose_engine, get_sessionmaker
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+)
+log = logging.getLogger(__name__)
+
+
+async def _run_seed(limit: int, delay: float, max_pages: int) -> None:
+    from hyperion.catalog.seeder import seed_catalog
+
+    sessionmaker = get_sessionmaker()
+    async with sessionmaker() as session:
+        result = await seed_catalog(
+            session,
+            limit=limit,
+            request_delay_s=delay,
+            max_pages=max_pages,
+        )
+    await dispose_engine()
+    log.info(
+        "seed complete — pages=%d raw=%d upserted=%d elapsed=%.1fs",
+        result.pages_fetched,
+        result.total_raw,
+        result.total_upserted,
+        result.elapsed_s,
+    )
+
+
+async def _run_embed(batch_size: int) -> None:
+    from hyperion.catalog.embedder import embed_catalog
+
+    sessionmaker = get_sessionmaker()
+    async with sessionmaker() as session, session.begin():
+        result = await embed_catalog(session, batch_size=batch_size)
+    await dispose_engine()
+    log.info("embed complete — %s", result)
+
+
+async def _run_enrich(batch_size: int) -> None:
+    from hyperion.catalog.enrich import enrich_hltb
+
+    sessionmaker = get_sessionmaker()
+    async with sessionmaker() as session:
+        result = await enrich_hltb(session, batch_size=batch_size)
+    await dispose_engine()
+    log.info(
+        "enrich complete — processed=%d enriched=%d not_found=%d elapsed=%.1fs",
+        result.total_processed,
+        result.total_enriched,
+        result.total_not_found,
+        result.elapsed_s,
+    )
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="python -m hyperion.catalog")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    seed_p = sub.add_parser("seed", help="Seed catalog from SteamSpy")
+    seed_p.add_argument(
+        "--limit", type=int, default=20_000, help="Max games to store (default: 20000)"
+    )
+    seed_p.add_argument(
+        "--delay", type=float, default=1.1,
+        help="Seconds between SteamSpy requests (default: 1.1)"
+    )
+    seed_p.add_argument(
+        "--max-pages", type=int, default=100,
+        help="Max SteamSpy pages to fetch (default: 100)"
+    )
+
+    enrich_p = sub.add_parser("enrich", help="Enrich catalog with HLTB hours")
+    enrich_p.add_argument(
+        "--batch-size", type=int, default=200, help="Games per progress log (default: 200)"
+    )
+
+    embed_p = sub.add_parser("embed", help="Compute sentence-transformer embeddings for catalog")
+    embed_p.add_argument(
+        "--batch-size", type=int, default=256, help="Rows per embedding batch (default: 256)"
+    )
+
+    return parser
+
+
+def main() -> None:
+    # Validate settings eagerly so bad config fails before any I/O
+    settings = get_settings()
+    log.info("connecting to %s", settings.database_url.split("@")[-1])
+
+    parser = _build_parser()
+    args = parser.parse_args()
+
+    if args.command == "seed":
+        asyncio.run(_run_seed(limit=args.limit, delay=args.delay, max_pages=args.max_pages))
+    elif args.command == "enrich":
+        asyncio.run(_run_enrich(batch_size=args.batch_size))
+    elif args.command == "embed":
+        asyncio.run(_run_embed(batch_size=args.batch_size))
+    else:
+        parser.print_help()
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
