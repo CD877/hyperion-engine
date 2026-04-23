@@ -2,24 +2,24 @@
 
 > Read this before doing anything. It's the single source of truth for where the project is right now. Update it at the end of each session.
 
-**Last updated:** 2026-04-23
-**Current stage:** Stage A, W7-10 complete. Recommendation engine shipped + quality pass done (tags backfilled, dedup, Playstyle reasons fixed) + recommendation UI shipped at `/recommend`.
+**Last updated:** 2026-04-23 (late session)
+**Current stage:** Stage A engine feature-complete per spec §5. All three modes live (Similar + Playstyle + Mood), UI at `/recommend` with three-tab toggle. Validation gate (≥3 picks acted on) is the only remaining Stage A deliverable and is a user action, not a code task.
 
 ---
 
 ## Where we are
 
-Recommendation engine is live end-to-end, backend + frontend. `POST /recommend` accepts `mode: "similar" | "playstyle"` + `limit`, returns ranked games with human-readable reasons. UI at `/recommend` with mode toggle, skeleton loader, and typed error states. Tested locally against real Steam data (steam_id 76561198000001001).
+Recommendation engine is live end-to-end, backend + frontend. `POST /recommend` accepts `mode: "similar" | "playstyle" | "mood"` + `limit`, returns ranked games with human-readable reasons. UI at `/recommend` with three-tab mode toggle, skeleton loader, and typed error states. Tested locally against real Steam data (steam_id 76561198000001001).
 
 **Architecture:**
-- `backend/src/hyperion/recommender/` — four files: `retrieval.py` (pgvector kNN + filters), `scorers.py` (SimilarScorer + PlaystyleScorer + ScoredGame), `diversify.py` (normalize + MMR), `engine.py` (orchestrator)
+- `backend/src/hyperion/recommender/` — four files: `retrieval.py` (pgvector kNN + filters), `scorers.py` (SimilarScorer + PlaystyleScorer + **MoodScorer** + ScoredGame), `diversify.py` (normalize + MMR), `engine.py` (orchestrator)
 - `backend/src/hyperion/routes/recommend.py` — FastAPI route, auth via `require_csrf`, rate-limited, quota-consumed
 - `frontend/src/app/recommend/page.tsx` — client page with Similar/Playstyle tabs
 - `frontend/src/components/recommendation-card.tsx` — per-pick card (cover, score badge, reasons, tags). Matches the DNA card aesthetic.
 - `frontend/src/lib/api.ts` — `recommend()` helper with cookie + `X-CSRF-Token` plumbing, typed `ApiError`, one-shot token-refresh retry on 403.
 - All work on `main`. `feat/gamer-dna-card` was merged and local branch deleted; remote still exists at `origin/feat/gamer-dna-card`.
 
-**Test state:** 185 passed, 4 skipped, 2 pre-existing failures (unrelated: `tests/ingestion/test_integration.py::test_invalid_steam_id_rejected[0]`, `tests/security/test_ratelimit.py::test_dep_uses_ip_when_anonymous`). Do not chase these unless asked.
+**Test state:** 191 passed, 4 skipped, 2 pre-existing failures (unrelated: `tests/ingestion/test_integration.py::test_invalid_steam_id_rejected[0]`, `tests/security/test_ratelimit.py::test_dep_uses_ip_when_anonymous`). Do not chase these unless asked.
 
 ---
 
@@ -126,33 +126,27 @@ asyncio.run(main())
 
 ## Next session — suggested entry point
 
-Per the Stage A spec (docs/specs/2026-04-14-hyperion-design.md §5), Stage A ships **three** recommendation modes. Two are live (Similar, Playstyle). One remains: **Mode 3 — Mood**.
+Stage A engine is feature-complete per spec §5. **The only remaining Stage A deliverable is the validation gate: author acts on ≥3 recommendations they wouldn't have found otherwise.** That's you actually clicking/buying/playing games from `/recommend`, not more code.
 
-### Mood mode — what the spec calls for
+### Path A — hit the gate, then move to Stage B prep
 
-> "Right now, this week." Uses `recent_context` heavily. Detects the dominant pattern in the last 30 days and reinforces it.
->
-> ```
-> score = cosine(game.embed, recent_context_centroid) * 1.0
->       + session_length_match(game, recent_sessions) * 0.5
-> ```
+1. Run `/recommend` in all three modes against your real library.
+2. Bookmark picks worth trying. If you find ≥3, Stage A is done.
+3. Next session: decide whether to push into Stage B work (Stripe + Pro tier, LLM Taste Narrative, Sale Radar, affiliate links, public Steam OAuth UX, ~4x catalog expansion to full Steam) or polish what's here first.
 
-Pre-work for this session:
-1. Check `PlayerProfile` — does it carry a `recent_context` / last-30-day signal today? If not, the profile builder needs a new field populated from the recency-weighted slice of `owned_games`.
-2. Add `MoodScorer` next to SimilarScorer / PlaystyleScorer in `scorers.py`. Will be the simplest of the three scorers — two terms.
-3. Expand the `mode` Literal in `routes/recommend.py` and the `engine.run_recommendation` dispatch.
-4. Add `"mood"` tab to the frontend mode toggle. No other UI changes needed — cards render the same shape.
-5. Tests + real-user smoke check.
+### Path B — polish before gate (if the current output feels off)
 
-### Alternative entry: hit the Stage A gate first
+Landing spots, rough priority:
 
-The validation gate (≥3 picks acted on) doesn't strictly require Mood to land. If the author runs `/recommend` today and finds 3 actionable picks from Similar/Playstyle alone, Stage A is arguably met and the next session is better spent preparing for Stage B (public launch prep, affiliate link wiring) rather than Mood. Worth a gut-check before sinking time into Mode 3.
+1. **Structured explanation traces** — spec §5 calls for a rich `explanation` object (trait contributions, nearest-neighbor refs, score breakdown). We return a flat `reasons: string[]`. The raw data exists in `ScoredGame` — just needs a schema + formatter. Pro-tier LLM narration eventually reads this object.
+2. **Tag distinctiveness (TF-IDF)** — Playstyle's top tag often surfaces generic tags (Singleplayer 0.27) over distinctive ones (Strategy, Anime). Down-weight by global catalog frequency. Cheap, isolated to `_tag_overlap`.
+3. **Mood reason enrichment** — the recent-anchor case currently emits "Matches what you've been playing lately" + optional session-rhythm line. Could cite specific recently-played titles the candidate resembles, mirroring Similar's "Similar to 732hrs in Civ VI" pattern.
+4. **Add DB-write retry in `tag_details.py`** — Docker-sleep gotcha. Low priority, no long ingest jobs queued.
+5. **Two pre-existing test failures** — still not chased.
 
-### Optional polish, not blocking
+### Non-blocking data-coverage note
 
-- **Tag distinctiveness** — Playstyle's tag matcher picks the top tag by raw weighted overlap. Generic tags (Singleplayer 0.27, Multiplayer 0.25 in this user's fingerprint) often win over distinctive ones (Strategy, Anime). TF-IDF-style down-weighting by global catalog frequency would sharpen matches like "Call of Duty: MWII → Singleplayer" into something more useful. Cheap change, isolated to `_tag_overlap`.
-- **Add DB-write retry in `tag_details.py`** — Docker-sleep gotcha from previous session. Low priority since no more long ingest jobs are planned near-term.
-- **Two pre-existing test failures** — still not chased. Unchanged list in the "Open issues" section.
+Catalog is ~20k games (SteamSpy top by ownership). Full Steam is ~80k. Long-tail indies and low-owner games are absent from candidates. Spec §2 flags this as a Stage B deliverable ("Catalog expanded from ~20k to full Steam catalog"), so leaving alone.
 
 ---
 
