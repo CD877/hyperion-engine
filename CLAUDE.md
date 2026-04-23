@@ -2,8 +2,8 @@
 
 > Read this before doing anything. It's the single source of truth for where the project is right now. Update it at the end of each session.
 
-**Last updated:** 2026-04-23 (late session)
-**Current stage:** Stage A engine feature-complete per spec §5. All three modes live (Similar + Playstyle + Mood), UI at `/recommend` with three-tab toggle. Validation gate (≥3 picks acted on) is the only remaining Stage A deliverable and is a user action, not a code task.
+**Last updated:** 2026-04-23 (late session, post-IDF)
+**Current stage:** Stage A engine feature-complete per spec §5. All three modes live (Similar + Playstyle + Mood), UI at `/recommend`. TF-IDF tag weighting shipped on Playstyle. Validation gate (≥3 picks acted on) is the only remaining Stage A deliverable and is a user action, not a code task.
 
 ---
 
@@ -12,14 +12,14 @@
 Recommendation engine is live end-to-end, backend + frontend. `POST /recommend` accepts `mode: "similar" | "playstyle" | "mood"` + `limit`, returns ranked games with human-readable reasons. UI at `/recommend` with three-tab mode toggle, skeleton loader, and typed error states. Tested locally against real Steam data (steam_id 76561198000001001).
 
 **Architecture:**
-- `backend/src/hyperion/recommender/` — four files: `retrieval.py` (pgvector kNN + filters), `scorers.py` (SimilarScorer + PlaystyleScorer + **MoodScorer** + ScoredGame), `diversify.py` (normalize + MMR), `engine.py` (orchestrator)
+- `backend/src/hyperion/recommender/` — five files: `retrieval.py` (pgvector kNN + filters), `scorers.py` (SimilarScorer + PlaystyleScorer + **MoodScorer** + ScoredGame), `diversify.py` (normalize + MMR), `engine.py` (orchestrator), `tag_idf.py` (cached log-IDF weights over catalog tags, consumed by Playstyle)
 - `backend/src/hyperion/routes/recommend.py` — FastAPI route, auth via `require_csrf`, rate-limited, quota-consumed
 - `frontend/src/app/recommend/page.tsx` — client page with Similar/Playstyle tabs
 - `frontend/src/components/recommendation-card.tsx` — per-pick card (cover, score badge, reasons, tags). Matches the DNA card aesthetic.
 - `frontend/src/lib/api.ts` — `recommend()` helper with cookie + `X-CSRF-Token` plumbing, typed `ApiError`, one-shot token-refresh retry on 403.
 - All work on `main`. `feat/gamer-dna-card` was merged and local branch deleted; remote still exists at `origin/feat/gamer-dna-card`.
 
-**Test state:** 191 passed, 4 skipped, 2 pre-existing failures (unrelated: `tests/ingestion/test_integration.py::test_invalid_steam_id_rejected[0]`, `tests/security/test_ratelimit.py::test_dep_uses_ip_when_anonymous`). Do not chase these unless asked.
+**Test state:** 197 passed, 4 skipped, 2 pre-existing failures (unrelated: `tests/ingestion/test_integration.py::test_invalid_steam_id_rejected[0]`, `tests/security/test_ratelimit.py::test_dep_uses_ip_when_anonymous`). Do not chase these unless asked.
 
 ---
 
@@ -139,10 +139,24 @@ Stage A engine is feature-complete per spec §5. **The only remaining Stage A de
 Landing spots, rough priority:
 
 1. **Structured explanation traces** — spec §5 calls for a rich `explanation` object (trait contributions, nearest-neighbor refs, score breakdown). We return a flat `reasons: string[]`. The raw data exists in `ScoredGame` — just needs a schema + formatter. Pro-tier LLM narration eventually reads this object.
-2. **Tag distinctiveness (TF-IDF)** — Playstyle's top tag often surfaces generic tags (Singleplayer 0.27) over distinctive ones (Strategy, Anime). Down-weight by global catalog frequency. Cheap, isolated to `_tag_overlap`.
+2. **Tag signal weight ≥ trait signals in Playstyle** — with IDF shipped, Singleplayer correctly demotes but obvious noise (Monster Energy Supercross scoring 85%) still makes the top-10. Root cause: session/achievement/difficulty/stickiness fits fire near-1.0 for ~every candidate and collectively outweigh tags (0.70 vs 0.30). Option A: raise `_TAGS_W` to 0.45-0.50 and rebalance. Option B: add a penalty for candidates whose top tag has zero overlap with profile's genre_fingerprint (so "racing game for a strategy player" gets pushed down regardless of how trait-compatible it is).
 3. **Mood reason enrichment** — the recent-anchor case currently emits "Matches what you've been playing lately" + optional session-rhythm line. Could cite specific recently-played titles the candidate resembles, mirroring Similar's "Similar to 732hrs in Civ VI" pattern.
 4. **Add DB-write retry in `tag_details.py`** — Docker-sleep gotcha. Low priority, no long ingest jobs queued.
 5. **Two pre-existing test failures** — still not chased.
+
+### IDF weights — calibration notes for future tuning
+
+Real numbers for this user's top genres (all from `tag_idf.get_tag_idf` on the current 19k catalog):
+
+| Tag | IDF | Notes |
+|---|---:|---|
+| Singleplayer | 0.405 | floor — ubiquitous |
+| Multiplayer | 1.327 | ~50% coverage, NOT as generic as assumed |
+| Great Soundtrack | 1.905 | high — distinctive signal |
+| Strategy | 1.368 | similar to Multiplayer |
+| Anime | 1.820 | high — distinctive |
+
+Lesson: the "generic tag" assumption only applies to Singleplayer in our catalog. Multiplayer and Strategy have comparable IDF, so when a user's profile weights Multiplayer higher (0.24 vs Strategy 0.14) the math correctly surfaces Multiplayer matches — that's not a bug, it's the scorer reading the player's real preferences. The lingering noise is not an IDF problem.
 
 ### Non-blocking data-coverage note
 
