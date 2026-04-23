@@ -11,6 +11,7 @@ Stages:
 from __future__ import annotations
 
 import logging
+import re
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,6 +27,41 @@ log = logging.getLogger(__name__)
 
 _MMR_LAMBDA = 0.7
 _MMR_POOL = 20
+
+_NAME_NORMALIZE_RE = re.compile(r"[^a-z0-9]+")
+
+
+def _normalize_name(name: str) -> str:
+    """Collapse Steam store duplicates: 'Civ IV', 'Sid Meier's Civilization IV (Complete)' etc.
+
+    Lowercases, strips punctuation/whitespace, and drops common edition suffixes.
+    """
+    lowered = name.lower()
+    lowered = re.sub(
+        r"\b(goty|game of the year|complete|deluxe|gold|definitive|enhanced|"
+        r"ultimate|special|anniversary|remastered|hd|edition)\b",
+        "",
+        lowered,
+    )
+    return _NAME_NORMALIZE_RE.sub("", lowered)
+
+
+def _dedupe_by_name(scored: list[ScoredGame]) -> list[ScoredGame]:
+    """Remove duplicate titles, keeping the first (highest-scoring) occurrence.
+
+    Steam has multiple store entries per game (base + Complete + GOTY) that share
+    embeddings, so MMR's diversity penalty doesn't separate them. Dedupe by
+    normalized display name before re-ranking.
+    """
+    seen: set[str] = set()
+    out: list[ScoredGame] = []
+    for s in scored:
+        key = _normalize_name(s.game.name)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        out.append(s)
+    return out
 
 
 async def _load_profile(session: AsyncSession, steam_id: int) -> PlayerProfile | None:
@@ -119,6 +155,7 @@ async def run_recommendation(
         raise ValueError(f"Unknown mode: {mode!r}")
 
     scored = normalize_scores(scored)
+    scored = _dedupe_by_name(scored)
     diverse = mmr_rerank(scored[:_MMR_POOL], k=limit, lam=_MMR_LAMBDA)
 
     log.info(

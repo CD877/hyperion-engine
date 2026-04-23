@@ -4,8 +4,9 @@ Usage:
     python -m hyperion.catalog seed [--limit N] [--delay S] [--max-pages N]
     python -m hyperion.catalog enrich [--batch-size N]
     python -m hyperion.catalog embed [--batch-size N]
+    python -m hyperion.catalog tag-details [--batch-size N] [--limit N]
 
-Both commands require POSTGRES_* env vars (or database_url in settings).
+All commands require POSTGRES_* env vars (or database_url in settings).
 """
 
 from __future__ import annotations
@@ -56,6 +57,21 @@ async def _run_embed(batch_size: int) -> None:
     log.info("embed complete — %s", result)
 
 
+async def _run_tag_details(batch_size: int, limit: int | None) -> None:
+    from hyperion.catalog.tag_details import fetch_tag_details
+
+    sessionmaker = get_sessionmaker()
+    result = await fetch_tag_details(sessionmaker, batch_size=batch_size, limit=limit)
+    await dispose_engine()
+    log.info(
+        "tag-details complete — processed=%d updated=%d empty=%d elapsed=%.1fs",
+        result.total_processed,
+        result.total_updated,
+        result.total_empty,
+        result.elapsed_s,
+    )
+
+
 async def _run_enrich(batch_size: int) -> None:
     from hyperion.catalog.enrich import enrich_hltb
 
@@ -98,6 +114,18 @@ def _build_parser() -> argparse.ArgumentParser:
         "--batch-size", type=int, default=256, help="Rows per embedding batch (default: 256)"
     )
 
+    tag_p = sub.add_parser(
+        "tag-details", help="Fetch per-game tags from SteamSpy ?request=appdetails"
+    )
+    tag_p.add_argument(
+        "--batch-size", type=int, default=200,
+        help="Games per progress log (default: 200)"
+    )
+    tag_p.add_argument(
+        "--limit", type=int, default=None,
+        help="Max rows to process this run (default: all)"
+    )
+
     return parser
 
 
@@ -115,6 +143,8 @@ def main() -> None:
         asyncio.run(_run_enrich(batch_size=args.batch_size))
     elif args.command == "embed":
         asyncio.run(_run_embed(batch_size=args.batch_size))
+    elif args.command == "tag-details":
+        asyncio.run(_run_tag_details(batch_size=args.batch_size, limit=args.limit))
     else:
         parser.print_help()
         sys.exit(1)

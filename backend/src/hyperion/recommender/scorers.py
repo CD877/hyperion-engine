@@ -14,10 +14,11 @@ from hyperion.models.catalog_game import CatalogGame
 from hyperion.profile.models import PlayerProfile
 
 # Playstyle trait weights (must sum to 1.0)
-_SESSION_W = 0.35
-_ACHIEVE_W = 0.30
-_DIFFICULTY_W = 0.20
-_STICKINESS_W = 0.15
+_SESSION_W = 0.25
+_ACHIEVE_W = 0.20
+_DIFFICULTY_W = 0.15
+_STICKINESS_W = 0.10
+_TAGS_W = 0.30
 
 # Playstyle mode blend
 _TASTE_BLEND = 0.20
@@ -128,8 +129,64 @@ class PlaystyleScorer:
         stickiness_fit = 1.0 - abs(has_hltb - profile.stickiness)
         components.append((stickiness_fit, _STICKINESS_W, "Game length suits your play habits"))
 
+        # Tag overlap with the user's genre fingerprint. Produces per-game reason
+        # text so cards don't all cite the same two generic traits.
+        tag_fit, tag_reason, tag_named = _tag_overlap(game, profile)
+        components.append((tag_fit, _TAGS_W, tag_reason))
+
         total = sum(score * weight for score, weight, _ in components)
         ranked = sorted(components, key=lambda c: c[0] * c[1], reverse=True)
-        reasons = [r for _, _, r in ranked[:2]]
+
+        # Reason selection: when the tag component surfaced a concrete shared tag,
+        # always surface it as reason #1 — even when its weighted contribution is
+        # outranked by session/achievement fits that fire near-1.0 for most games.
+        # The goal is per-card reason variety, not raw contribution ranking.
+        if tag_named:
+            other = next(r for f, w, r in ranked if r != tag_reason)
+            reasons = [tag_reason, other]
+        else:
+            reasons = [r for _, _, r in ranked[:2]]
 
         return total, reasons
+
+
+def _tag_overlap(
+    game: CatalogGame, profile: PlayerProfile
+) -> tuple[float, str, bool]:
+    """Score how well a game's tags align with the user's top genres.
+
+    Returns (fit 0-1, reason string, named-match flag). The reason names the
+    strongest shared tag, giving each card per-game reason variety instead of
+    generic trait text. The named flag is True when a concrete tag was found —
+    the caller uses it to force the tag reason into the surfaced reasons list.
+    """
+    if not isinstance(game.tags, dict) or not game.tags or not profile.genre_fingerprint:
+        return 0.0, "Tagged similarly to games you play", False
+
+    # Normalize game tag votes to 0-1 (fraction of the top tag's vote count).
+    max_votes = max(game.tags.values()) if game.tags else 1
+    if max_votes <= 0:
+        return 0.0, "Tagged similarly to games you play", False
+
+    # For each tag the user cares about, score = profile_weight * game_tag_strength.
+    contributions: list[tuple[float, str]] = []
+    total_fit = 0.0
+    for tag, profile_weight in profile.genre_fingerprint.items():
+        votes = game.tags.get(tag, 0)
+        if votes <= 0:
+            continue
+        strength = votes / max_votes
+        contrib = profile_weight * strength
+        total_fit += contrib
+        contributions.append((contrib, tag))
+
+    if not contributions:
+        return 0.0, "Tagged differently from games you usually play", False
+
+    contributions.sort(reverse=True)
+    top_tag = contributions[0][1]
+    # Clamp fit to [0, 1]. profile weights are non-negative and strengths ≤ 1,
+    # but multiple matches can accumulate — cap to keep component comparable.
+    fit = min(total_fit, 1.0)
+    reason = f"Matches your {top_tag} preference"
+    return fit, reason, True
