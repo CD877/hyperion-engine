@@ -24,6 +24,21 @@ _TAGS_W = 0.30
 _TASTE_BLEND = 0.20
 _TRAIT_BLEND = 0.80
 
+# Mood mode blend weights (per spec §5 — Mode 3 — Mood).
+# Raw score = cosine(game, recent_context_centroid) * _MOOD_TASTE_W
+#           + session_length_match(game, recent_sessions) * _MOOD_SESSION_W
+# normalize_scores() later rescales the top candidate to 1.0.
+_MOOD_TASTE_W = 1.0
+_MOOD_SESSION_W = 0.5
+
+# Session-profile target hours, shared by Playstyle + Mood scorers.
+_SESSION_TARGET_HOURS: dict[str, float] = {
+    "short": 2.0,
+    "medium": 10.0,
+    "long": 30.0,
+    "marathon": 60.0,
+}
+
 
 @dataclass
 class ScoredGame:
@@ -103,8 +118,7 @@ class PlaystyleScorer:
         components: list[tuple[float, float, str]] = []
 
         # Session length fit
-        target_hours = {"short": 2.0, "medium": 10.0, "long": 30.0, "marathon": 60.0}
-        desired = target_hours.get(profile.session_profile, 10.0)
+        desired = _SESSION_TARGET_HOURS.get(profile.session_profile, 10.0)
         game_hours = game.hltb_main_hours or (game.avg_playtime_forever / 60.0)
         ratio = min(game_hours, desired) / max(game_hours, desired, 0.01)
         components.append(
@@ -190,3 +204,94 @@ def _tag_overlap(
     fit = min(total_fit, 1.0)
     reason = f"Matches your {top_tag} preference"
     return fit, reason, True
+
+
+class MoodScorer:
+    """Ranks candidates by "right now, this week" resonance (spec §5 — Mode 3).
+
+    Anchor signals come from the player's last-2-week activity:
+      - `recent_taste_embedding`: playtime_2weeks-weighted centroid of played games
+      - `recent_session_profile`: session-length bucket from recent playtime
+
+    When the user has no recent activity the scorer falls back to the lifetime
+    `taste_embedding` + `session_profile`, so the endpoint still returns picks
+    for dormant users — they just lean on lifetime taste instead of "recent."
+
+    Score formula (normalize_scores re-scales top candidate to 1.0 downstream):
+        raw = cosine(game.embedding, anchor_emb) * _MOOD_TASTE_W
+            + session_length_match(game, anchor_session) * _MOOD_SESSION_W
+    """
+
+    def score(
+        self,
+        candidates: list[CatalogGame],
+        profile: PlayerProfile,
+    ) -> list[ScoredGame]:
+        using_recent = bool(profile.recent_taste_embedding)
+        anchor_emb = (
+            profile.recent_taste_embedding
+            if using_recent
+            else profile.taste_embedding
+        )
+        anchor_session = profile.recent_session_profile or profile.session_profile
+
+        if not anchor_emb:
+            # No taste signal at all — nothing to score against.
+            return []
+
+        results: list[ScoredGame] = []
+        for game in candidates:
+            if game.embedding is None or len(game.embedding) == 0:
+                continue
+
+            taste_sim = _cosine(game.embedding, anchor_emb)
+            session_fit = _session_length_match(game, anchor_session)
+
+            raw = taste_sim * _MOOD_TASTE_W + session_fit * _MOOD_SESSION_W
+            reasons = _mood_reasons(
+                taste_sim=taste_sim,
+                session_fit=session_fit,
+                anchor_session=anchor_session,
+                using_recent=using_recent,
+            )
+            results.append(ScoredGame(game=game, raw_score=raw, reasons=reasons))
+
+        results.sort(key=lambda s: s.raw_score, reverse=True)
+        return results
+
+
+def _session_length_match(game: CatalogGame, session_profile: str) -> float:
+    """Return a 0-1 fit score between the game's expected length and the session bucket.
+
+    Uses HLTB main_hours when available, otherwise avg_playtime_forever.
+    """
+    desired = _SESSION_TARGET_HOURS.get(session_profile, 10.0)
+    game_hours = game.hltb_main_hours or (game.avg_playtime_forever / 60.0)
+    if game_hours <= 0:
+        return 0.0
+    return min(game_hours, desired) / max(game_hours, desired, 0.01)
+
+
+def _mood_reasons(
+    taste_sim: float,
+    session_fit: float,
+    anchor_session: str,
+    using_recent: bool,
+) -> list[str]:
+    """Generate 1-2 human-readable reasons for a Mood pick.
+
+    Primary reason cites the anchor signal (recent vs. lifetime). Secondary
+    reason cites the session-length fit when it's meaningfully strong.
+    """
+    primary = (
+        "Matches what you've been playing lately"
+        if using_recent
+        else "Matches your overall taste"
+    )
+    reasons = [primary]
+    if session_fit >= 0.7 and anchor_session:
+        reasons.append(f"Fits your {anchor_session}-session rhythm")
+    elif taste_sim < 0.3:
+        # Low taste overlap — be honest about why it's still here
+        reasons.append("A change of pace from your usual picks")
+    return reasons

@@ -29,6 +29,8 @@ def _make_profile() -> PlayerProfile:
     p.avg_session_hours = 2.0
     p.recency_drift = 0.1
     p.genre_fingerprint = {}
+    p.recent_taste_embedding = []
+    p.recent_session_profile = ""
     return p
 
 
@@ -107,10 +109,35 @@ async def test_recommend_invalid_mode_returns_422(api_client: AsyncClient) -> No
     token = await _login(api_client, steam_id=76561198000000000)
     resp = await api_client.post(
         "/recommend",
-        json={"mode": "mood", "limit": 10},
+        json={"mode": "banana", "limit": 10},
         headers={"X-CSRF-Token": token},
     )
     assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_recommend_mood_mode_accepted(api_client: AsyncClient) -> None:
+    """Mood is a valid mode (spec §5 Mode 3). Empty candidates → 200 with []."""
+    token = await _login(api_client, steam_id=76561198000000000)
+
+    with (
+        patch("hyperion.recommender.engine._load_profile", new_callable=AsyncMock) as mock_profile,
+        patch("hyperion.recommender.engine.fetch_candidates", new_callable=AsyncMock) as mock_fetch,
+        patch("hyperion.entitlements.quota.consume_refresh", new_callable=AsyncMock),
+    ):
+        mock_profile.return_value = _make_profile()
+        mock_fetch.return_value = []
+
+        resp = await api_client.post(
+            "/recommend",
+            json={"mode": "mood", "limit": 10},
+            headers={"X-CSRF-Token": token},
+        )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["mode"] == "mood"
+    assert data["recommendations"] == []
 
 
 @pytest.mark.asyncio

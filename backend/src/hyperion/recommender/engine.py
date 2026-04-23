@@ -21,7 +21,7 @@ from hyperion.models.owned_game import OwnedGame
 from hyperion.profile.models import PlayerProfile
 from hyperion.recommender.diversify import mmr_rerank, normalize_scores
 from hyperion.recommender.retrieval import fetch_candidates
-from hyperion.recommender.scorers import PlaystyleScorer, ScoredGame, SimilarScorer
+from hyperion.recommender.scorers import MoodScorer, PlaystyleScorer, ScoredGame, SimilarScorer
 
 log = logging.getLogger(__name__)
 
@@ -151,6 +151,9 @@ async def run_recommendation(
         scored = scorer_ps.score(
             candidates, taste_embedding=profile.taste_embedding, profile=profile
         )
+    elif mode == "mood":
+        scorer_mood = MoodScorer()
+        scored = scorer_mood.score(candidates, profile=profile)
     else:
         raise ValueError(f"Unknown mode: {mode!r}")
 

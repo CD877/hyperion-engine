@@ -49,12 +49,12 @@ export interface Recommendation {
 
 export interface RecommendResponse {
   steam_id: number;
-  mode: "similar" | "playstyle";
+  mode: "similar" | "playstyle" | "mood";
   recommendations: Recommendation[];
 }
 
 export async function recommend(
-  mode: "similar" | "playstyle",
+  mode: "similar" | "playstyle" | "mood",
   limit = 10,
 ): Promise<RecommendResponse> {
   let token = await getCsrfToken();

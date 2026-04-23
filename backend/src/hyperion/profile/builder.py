@@ -98,6 +98,32 @@ async def build_profile(session: AsyncSession, steam_id: int) -> PlayerProfile:
     taste_embedding = compute_taste_embedding(game_embeddings)
     avg_session_hours = compute_avg_session_hours(total_playtime_minutes, num_sessions_estimate)
 
+    # --- recent context for Mood mode ---
+    # "Right now, this week" signal per spec §5. Uses playtime_2weeks as Steam's
+    # own definition of recent activity. Empty output when the user hasn't played
+    # anything in the last 2 weeks — Mood scorer falls back to lifetime taste.
+    recent_weights: dict[int, int] = {
+        g.app_id: (g.playtime_2weeks or 0)
+        for g in games
+        if (g.playtime_2weeks or 0) > 0
+    }
+    recent_embeddings: list[tuple[list[float], int]] = []
+    if recent_weights:
+        for cg in catalog_games:
+            weight = recent_weights.get(cg.app_id)
+            if weight and cg.embedding is not None and len(cg.embedding) > 0:
+                recent_embeddings.append((list(cg.embedding), weight))
+
+    recent_taste_embedding = compute_taste_embedding(recent_embeddings)
+
+    recent_session_profile = ""
+    if total_2weeks_minutes > 0:
+        recent_sessions_estimate = max(1, total_2weeks_minutes // _AVG_SESSION_MINUTES)
+        recent_avg_hours = compute_avg_session_hours(
+            total_2weeks_minutes, recent_sessions_estimate
+        )
+        recent_session_profile = compute_session_profile(recent_avg_hours)
+
     return PlayerProfile(
         steam_id=steam_id,
         computed_at=now,
@@ -109,4 +135,6 @@ async def build_profile(session: AsyncSession, steam_id: int) -> PlayerProfile:
         difficulty_seeker=difficulty_seeker,
         genre_fingerprint=compute_genre_fingerprint(tag_playtimes),
         session_profile=compute_session_profile(avg_session_hours),
+        recent_taste_embedding=recent_taste_embedding,
+        recent_session_profile=recent_session_profile,
     )

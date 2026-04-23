@@ -6,7 +6,7 @@ import numpy as np
 
 from hyperion.models.catalog_game import CatalogGame
 from hyperion.profile.models import PlayerProfile
-from hyperion.recommender.scorers import PlaystyleScorer, SimilarScorer
+from hyperion.recommender.scorers import MoodScorer, PlaystyleScorer, SimilarScorer
 
 
 def _norm(v: list[float]) -> list[float]:
@@ -95,6 +95,8 @@ class TestPlaystyleScorer:
         profile.avg_session_hours = 4.0
         profile.recency_drift = 0.1
         profile.genre_fingerprint = {}
+        profile.recent_taste_embedding = []
+        profile.recent_session_profile = ""
 
         scorer = PlaystyleScorer()
         results = scorer.score(
@@ -118,7 +120,96 @@ class TestPlaystyleScorer:
         profile.avg_session_hours = 2.0
         profile.recency_drift = 0.1
         profile.genre_fingerprint = {}
+        profile.recent_taste_embedding = []
+        profile.recent_session_profile = ""
 
         scorer = PlaystyleScorer()
         results = scorer.score([game], taste_embedding=_embed(0.5), profile=profile)
         assert len(results[0].reasons) >= 1
+
+
+def _mood_profile(
+    *,
+    recent_embedding: list[float] | None,
+    recent_session: str = "",
+    lifetime_embedding: list[float] | None = None,
+    lifetime_session: str = "medium",
+) -> PlayerProfile:
+    from datetime import UTC, datetime
+
+    p = PlayerProfile.__new__(PlayerProfile)
+    p.steam_id = 1
+    p.computed_at = datetime.now(UTC)
+    p.taste_embedding = lifetime_embedding if lifetime_embedding is not None else _embed(0.5)
+    p.session_profile = lifetime_session
+    p.completionist = 0.5
+    p.difficulty_seeker = 0.5
+    p.stickiness = 0.5
+    p.avg_session_hours = 2.0
+    p.recency_drift = 0.1
+    p.genre_fingerprint = {}
+    p.recent_taste_embedding = recent_embedding if recent_embedding is not None else []
+    p.recent_session_profile = recent_session
+    return p
+
+
+class TestMoodScorer:
+    def test_recent_anchor_wins_over_lifetime_when_present(self) -> None:
+        """When the recent embedding is set, scoring ranks against it, not taste."""
+        # Lifetime taste points one way, recent context the other.
+        lifetime = _embed(-1.0)
+        recent = _embed(1.0)
+        matches_recent = _make_game(1, _embed(1.0))
+        matches_lifetime = _make_game(2, _embed(-1.0))
+
+        profile = _mood_profile(
+            recent_embedding=recent,
+            recent_session="medium",
+            lifetime_embedding=lifetime,
+        )
+        results = MoodScorer().score([matches_recent, matches_lifetime], profile=profile)
+        assert results[0].game.app_id == 1
+
+    def test_falls_back_to_lifetime_when_no_recent_activity(self) -> None:
+        """Empty recent_taste_embedding → scorer uses lifetime taste_embedding."""
+        matches_lifetime = _make_game(1, _embed(1.0))
+        mismatch = _make_game(2, _embed(-1.0))
+
+        profile = _mood_profile(
+            recent_embedding=[],  # no recent activity
+            lifetime_embedding=_embed(1.0),
+        )
+        results = MoodScorer().score([matches_lifetime, mismatch], profile=profile)
+        assert results[0].game.app_id == 1
+
+    def test_returns_empty_when_no_taste_signal_at_all(self) -> None:
+        """No recent AND no lifetime taste → nothing to anchor on, return []."""
+        profile = _mood_profile(recent_embedding=[], lifetime_embedding=[])
+        results = MoodScorer().score([_make_game(1, _embed(0.5))], profile=profile)
+        assert results == []
+
+    def test_reason_cites_recent_vs_lifetime(self) -> None:
+        """Primary reason names whether the pick matches recent vs. lifetime taste."""
+        recent_profile = _mood_profile(recent_embedding=_embed(0.5), recent_session="medium")
+        lifetime_profile = _mood_profile(recent_embedding=[], lifetime_embedding=_embed(0.5))
+        game = _make_game(1, _embed(0.5))
+
+        recent_reasons = MoodScorer().score([game], profile=recent_profile)[0].reasons
+        lifetime_reasons = MoodScorer().score([game], profile=lifetime_profile)[0].reasons
+
+        assert any("lately" in r.lower() for r in recent_reasons)
+        assert any("overall taste" in r.lower() for r in lifetime_reasons)
+
+    def test_session_length_boosts_matching_games(self) -> None:
+        """Games whose length matches the recent session profile rank higher."""
+        # Both match the recent embedding equally; only session length differs.
+        short_game = _make_game(1, _embed(1.0), hltb_main_hours=2.0, avg_playtime=120)
+        long_game = _make_game(2, _embed(1.0), hltb_main_hours=60.0, avg_playtime=3600)
+
+        profile = _mood_profile(
+            recent_embedding=_embed(1.0),
+            recent_session="short",
+        )
+        results = MoodScorer().score([short_game, long_game], profile=profile)
+        ranked = [r.game.app_id for r in results]
+        assert ranked.index(1) < ranked.index(2)

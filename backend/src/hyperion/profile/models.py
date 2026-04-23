@@ -36,3 +36,12 @@ class PlayerProfile:
 
     # Session profile: "short" | "medium" | "long" | "marathon"
     session_profile: str = "medium"
+
+    # --- Recent-context signals (drive Mood mode) ---
+    # Embedding of games played in the last 2 weeks, playtime_2weeks-weighted.
+    # Empty when the user has no recent activity — Mood falls back to taste_embedding.
+    recent_taste_embedding: list[float] = field(default_factory=list)
+
+    # Session profile computed from recent 2-week activity alone. Empty string when
+    # no recent activity; Mood falls back to lifetime session_profile in that case.
+    recent_session_profile: str = ""

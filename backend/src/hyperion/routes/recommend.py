@@ -24,7 +24,7 @@ router = APIRouter(tags=["recommend"])
 
 
 class RecommendRequest(BaseModel):
-    mode: Literal["similar", "playstyle"]
+    mode: Literal["similar", "playstyle", "mood"]
     limit: int = Field(default=10, ge=1, le=20)
 
 

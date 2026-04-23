@@ -11,7 +11,7 @@ import {
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-type Mode = "similar" | "playstyle";
+type Mode = "similar" | "playstyle" | "mood";
 
 const MODE_COPY: Record<Mode, { label: string; blurb: string }> = {
   similar: {
@@ -21,6 +21,10 @@ const MODE_COPY: Record<Mode, { label: string; blurb: string }> = {
   playstyle: {
     label: "Playstyle",
     blurb: "Games that fit your session length, tag taste, and trophy habits.",
+  },
+  mood: {
+    label: "Mood",
+    blurb: "Right now, this week — picks that echo what you've been playing lately.",
   },
 };
 
