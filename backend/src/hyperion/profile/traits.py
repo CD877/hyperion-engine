@@ -41,11 +41,19 @@ def compute_difficulty_seeker(avg_global_unlock_pct: float) -> float:
 
 def compute_genre_fingerprint(
     tag_playtimes: dict[str, int],
-    top_n: int = 5,
+    top_n: int = 15,
 ) -> dict[str, float]:
     """
     Given {tag: total_playtime_minutes}, return top_n tags normalised to sum=1.
     Returns {} when no data.
+
+    Why top-15 by default: generic tags (Singleplayer, Multiplayer) appear on
+    nearly every game and crowd out distinctive genre tags. For a user with
+    broad taste — e.g. heavy on Civ AND fighting games — niche tags like
+    Fighting, 2D Fighter, 4X, Turn-Based land around rank 9-14 and need the
+    wider top_n to be visible. Downstream scorers apply IDF weighting so
+    generic tags already lose ranking power; capping too tight just hides
+    real signal without helping.
     """
     if not tag_playtimes:
         return {}
