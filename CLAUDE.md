@@ -2,8 +2,8 @@
 
 > Read this before doing anything. It's the single source of truth for where the project is right now. Update it at the end of each session.
 
-**Last updated:** 2026-04-23 (late session, post behavioural-traits)
-**Current stage:** Stage A engine feature-complete per spec §5. All three modes live. Playstyle has TF-IDF + mode-tag-filtered genre-alignment. **Behavioural-trait inference from 12.9 yrs of achievement unlock_time landed — PlayerProfile now carries real session stats, binge coefficient, weekday/hour distributions, completion-curve archetype. Signals are plumbed into the profile but not yet consumed by scorers.** Validation gate (≥3 picks acted on) is still the only Stage A deliverable that isn't code.
+**Last updated:** 2026-04-23 (late session, post behavioural-trait consumption)
+**Current stage:** Stage A engine feature-complete per spec §5. All three modes live. Playstyle has TF-IDF + mode-tag-filtered genre-alignment + **real session-length fit from clustered unlock timestamps**. MoodScorer consumes behavioural traits too (session-fit + timing affinity + dropped-curve penalty). Validation gate (≥3 picks acted on) is still the only Stage A deliverable that isn't code.
 
 ---
 
@@ -19,7 +19,7 @@ Recommendation engine is live end-to-end, backend + frontend. `POST /recommend` 
 - `frontend/src/lib/api.ts` — `recommend()` helper with cookie + `X-CSRF-Token` plumbing, typed `ApiError`, one-shot token-refresh retry on 403.
 - All work on `main`. `feat/gamer-dna-card` was merged and local branch deleted; remote still exists at `origin/feat/gamer-dna-card`.
 
-**Test state:** 217 passed, 4 skipped, 2 pre-existing failures (unrelated: `tests/ingestion/test_integration.py::test_invalid_steam_id_rejected[0]`, `tests/security/test_ratelimit.py::test_dep_uses_ip_when_anonymous`). Do not chase these unless asked.
+**Test state:** 227 passed, 4 skipped, 2 pre-existing failures (unrelated: `tests/ingestion/test_integration.py::test_invalid_steam_id_rejected[0]`, `tests/security/test_ratelimit.py::test_dep_uses_ip_when_anonymous`). Do not chase these unless asked.
 
 ---
 
@@ -138,7 +138,7 @@ Stage A engine is feature-complete per spec §5. **The only remaining Stage A de
 
 Landing spots, rough priority:
 
-1. **Consume the new behavioural traits in scorers** ← highest leverage now. PlaystyleScorer's session-length fit currently reads `profile.session_profile` (bucket derived from the fake 45-min constant). Switch to `profile.inferred_median_session_hours` / `inferred_p90_session_hours` for real per-player session math. Could also add a **new Mood component**: hour-of-day affinity when scoring (if user peaks at 22-23:00, pick shorter HLTB-main games if query arrives at 22:30, leaning on median; pick deeper games if query arrives Sunday afternoon, leaning on p90). This is where the 12.9 yrs of data finally flows into rankings.
+1. ~~**Consume the new behavioural traits in scorers**~~ — DONE. Playstyle + Mood now read inferred_median/p90/binge for session-fit. Mood additionally consumes weekday/hour distributions for timing-affinity reason text and dropped-curve penalty for long games. Timing affinity is uniform per-request so it doesn't change rankings — only reason-text colour — because we can't tell which *specific* game fits *this specific time* from Steam's data alone.
 2. **Structured explanation traces** — spec §5 calls for a rich `explanation` object (trait contributions, nearest-neighbor refs, score breakdown). We return a flat `reasons: string[]`. The raw data exists in `ScoredGame` — just needs a schema + formatter. Pro-tier LLM narration eventually reads this object. Now even richer with the behavioural fields — e.g. "matches your Sunday-evening binge pattern."
 3. **Start forward-looking weekly playtime snapshots** — write a scheduled task that snapshots `owned_games.playtime_forever` every week into a `playtime_snapshots` table. Diff week-over-week = weekly playtime per game. Complements unlock_time (which only exists for achievement-holders) and captures *non-achievement games* in the timeline. Cheap: one query/week, tiny storage. After 6 months, we have a real "what were you into in July vs December" view. Stage A local-only is fine for this — Docker runs → snapshotter runs.
 4. **Cross-platform "already played" blocklist** — real user limitation surfaced during gate check: RE2 was recommended because user doesn't own it on Steam even though they played it on PS5/XSX. Hyperion has zero visibility into non-Steam play history. Simple fix: user-maintained blocklist table + small UI for adding entries. Filter applied alongside the existing owned-games filter in `retrieval.fetch_candidates`. Half-session feature, non-trivial value for anyone with multi-platform play.
