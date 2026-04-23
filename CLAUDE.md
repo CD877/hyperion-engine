@@ -2,8 +2,8 @@
 
 > Read this before doing anything. It's the single source of truth for where the project is right now. Update it at the end of each session.
 
-**Last updated:** 2026-04-23 (late session, post genre-alignment)
-**Current stage:** Stage A engine feature-complete per spec §5. All three modes live (Similar + Playstyle + Mood), UI at `/recommend`. TF-IDF tag weighting + mode-tag-filtered genre-alignment penalty shipped on Playstyle. Validation gate (≥3 picks acted on) is the only remaining Stage A deliverable and is a user action, not a code task.
+**Last updated:** 2026-04-23 (late session, post behavioural-traits)
+**Current stage:** Stage A engine feature-complete per spec §5. All three modes live. Playstyle has TF-IDF + mode-tag-filtered genre-alignment. **Behavioural-trait inference from 12.9 yrs of achievement unlock_time landed — PlayerProfile now carries real session stats, binge coefficient, weekday/hour distributions, completion-curve archetype. Signals are plumbed into the profile but not yet consumed by scorers.** Validation gate (≥3 picks acted on) is still the only Stage A deliverable that isn't code.
 
 ---
 
@@ -19,7 +19,7 @@ Recommendation engine is live end-to-end, backend + frontend. `POST /recommend` 
 - `frontend/src/lib/api.ts` — `recommend()` helper with cookie + `X-CSRF-Token` plumbing, typed `ApiError`, one-shot token-refresh retry on 403.
 - All work on `main`. `feat/gamer-dna-card` was merged and local branch deleted; remote still exists at `origin/feat/gamer-dna-card`.
 
-**Test state:** 199 passed, 4 skipped, 2 pre-existing failures (unrelated: `tests/ingestion/test_integration.py::test_invalid_steam_id_rejected[0]`, `tests/security/test_ratelimit.py::test_dep_uses_ip_when_anonymous`). Do not chase these unless asked.
+**Test state:** 217 passed, 4 skipped, 2 pre-existing failures (unrelated: `tests/ingestion/test_integration.py::test_invalid_steam_id_rejected[0]`, `tests/security/test_ratelimit.py::test_dep_uses_ip_when_anonymous`). Do not chase these unless asked.
 
 ---
 
@@ -138,12 +138,38 @@ Stage A engine is feature-complete per spec §5. **The only remaining Stage A de
 
 Landing spots, rough priority:
 
-1. **Structured explanation traces** — spec §5 calls for a rich `explanation` object (trait contributions, nearest-neighbor refs, score breakdown). We return a flat `reasons: string[]`. The raw data exists in `ScoredGame` — just needs a schema + formatter. Pro-tier LLM narration eventually reads this object.
-2. **Cross-platform "already played" blocklist** — real user limitation surfaced during gate check: RE2 was recommended because user doesn't own it on Steam even though they played it on PS5/XSX. Hyperion has zero visibility into non-Steam play history. Simple fix: user-maintained blocklist table + small UI for adding entries. Filter applied alongside the existing owned-games filter in `retrieval.fetch_candidates`. Half-session feature, non-trivial value for anyone with multi-platform play.
-3. **Expand `compute_genre_fingerprint` from top-5 to top-15** — the genre-alignment penalty over-penalises strategy-adjacent candidates (CoH 3, DoW III) because their RTS/Wargame signatures don't intersect the user's top-5 fingerprint (Singleplayer, Multiplayer, Great Soundtrack, Strategy, Anime) even when the user would probably enjoy them. A broader fingerprint would include 4X, Turn-Based Strategy, RTS (if user owns any) and reduce the false-positive rate.
-4. **Mood reason enrichment** — the recent-anchor case currently emits "Matches what you've been playing lately" + optional session-rhythm line. Could cite specific recently-played titles the candidate resembles, mirroring Similar's "Similar to 732hrs in Civ VI" pattern.
-5. **Add DB-write retry in `tag_details.py`** — Docker-sleep gotcha. Low priority, no long ingest jobs queued.
-6. **Two pre-existing test failures** — still not chased.
+1. **Consume the new behavioural traits in scorers** ← highest leverage now. PlaystyleScorer's session-length fit currently reads `profile.session_profile` (bucket derived from the fake 45-min constant). Switch to `profile.inferred_median_session_hours` / `inferred_p90_session_hours` for real per-player session math. Could also add a **new Mood component**: hour-of-day affinity when scoring (if user peaks at 22-23:00, pick shorter HLTB-main games if query arrives at 22:30, leaning on median; pick deeper games if query arrives Sunday afternoon, leaning on p90). This is where the 12.9 yrs of data finally flows into rankings.
+2. **Structured explanation traces** — spec §5 calls for a rich `explanation` object (trait contributions, nearest-neighbor refs, score breakdown). We return a flat `reasons: string[]`. The raw data exists in `ScoredGame` — just needs a schema + formatter. Pro-tier LLM narration eventually reads this object. Now even richer with the behavioural fields — e.g. "matches your Sunday-evening binge pattern."
+3. **Start forward-looking weekly playtime snapshots** — write a scheduled task that snapshots `owned_games.playtime_forever` every week into a `playtime_snapshots` table. Diff week-over-week = weekly playtime per game. Complements unlock_time (which only exists for achievement-holders) and captures *non-achievement games* in the timeline. Cheap: one query/week, tiny storage. After 6 months, we have a real "what were you into in July vs December" view. Stage A local-only is fine for this — Docker runs → snapshotter runs.
+4. **Cross-platform "already played" blocklist** — real user limitation surfaced during gate check: RE2 was recommended because user doesn't own it on Steam even though they played it on PS5/XSX. Hyperion has zero visibility into non-Steam play history. Simple fix: user-maintained blocklist table + small UI for adding entries. Filter applied alongside the existing owned-games filter in `retrieval.fetch_candidates`. Half-session feature, non-trivial value for anyone with multi-platform play.
+5. **Expand `compute_genre_fingerprint` from top-5 to top-15** — the genre-alignment penalty over-penalises strategy-adjacent candidates (CoH 3, DoW III) because their RTS/Wargame signatures don't intersect the user's top-5 fingerprint. A broader fingerprint would include 4X, Turn-Based Strategy, RTS (if user owns any) and reduce the false-positive rate.
+6. **Reverse-engineer Steam Year in Review** — HTML page at `store.steampowered.com/yearinreview/{steam_id}/{year}/` renders real per-year playtime per game for 2022-2025 but data is lazy-loaded client-side. Annual granularity historical is narrower than the unlock_time path (~3yrs vs 12.9yrs) but CAPTURES non-achievement games. Worth it if the per-week snapshot path doesn't move fast enough on its own.
+7. **Mood reason enrichment** — could cite specific recently-played titles the candidate resembles, mirroring Similar's "Similar to 732hrs in Civ VI" pattern.
+8. **Add DB-write retry in `tag_details.py`** — Docker-sleep gotcha. Low priority, no long ingest jobs queued.
+9. **Two pre-existing test failures** — still not chased.
+
+### Retroactive play-history data sources — evidence + status
+
+| Source | Status | Coverage for test user |
+|---|---|---|
+| Achievement `unlock_time` (already stored + now analysed) | ✅ shipped via session_analysis.py | 831 events / 42 games / 12.9 yrs |
+| `rtime_last_played` per game (already stored) | ✅ used in profile.builder | 1 timestamp per game |
+| Weekly playtime snapshots going forward | ⬜ not built | starts day we ship — no retrospective |
+| Steam Year in Review 2022-2025 | ⬜ not built, data is scrapeable | 3-4 yrs annual granularity, covers non-achievement games |
+| Steam reviews (timestamp + hours-at-review anchor) | ❌ unavailable for this user (no reviews written) | — |
+| Wayback Machine profile snapshots | ❌ zero archived for this user | — |
+| Cross-platform (PSN / Xbox / HLTB completion log) | ⬜ user-initiated only, Stage B+ territory | — |
+
+### Behavioural signature — captured this session
+
+12.9 years of achievement-unlock data inferred:
+- 352 sessions across 42 games
+- Median session 0.50 h, P90 3.00 h (old `avg_session_hours` heuristic said 0.75 h — was wrong)
+- Binge coefficient 0.983 (borderline spiky — short sessions with long-tail deep binges)
+- Achievement velocity 1.88 unlocks/hr
+- Dominant curve "steady" (not a rusher, not a back-loader)
+- Sunday = 26.3% of play weight
+- Hour peak 22:00-23:00 UTC, dead window 04:00-10:00
 
 ### Playstyle recommendation quality — current state for strategy-leaning user
 
