@@ -2,8 +2,8 @@
 
 > Read this before doing anything. It's the single source of truth for where the project is right now. Update it at the end of each session.
 
-**Last updated:** 2026-04-23 (late session, post-IDF)
-**Current stage:** Stage A engine feature-complete per spec §5. All three modes live (Similar + Playstyle + Mood), UI at `/recommend`. TF-IDF tag weighting shipped on Playstyle. Validation gate (≥3 picks acted on) is the only remaining Stage A deliverable and is a user action, not a code task.
+**Last updated:** 2026-04-23 (late session, post genre-alignment)
+**Current stage:** Stage A engine feature-complete per spec §5. All three modes live (Similar + Playstyle + Mood), UI at `/recommend`. TF-IDF tag weighting + mode-tag-filtered genre-alignment penalty shipped on Playstyle. Validation gate (≥3 picks acted on) is the only remaining Stage A deliverable and is a user action, not a code task.
 
 ---
 
@@ -19,7 +19,7 @@ Recommendation engine is live end-to-end, backend + frontend. `POST /recommend` 
 - `frontend/src/lib/api.ts` — `recommend()` helper with cookie + `X-CSRF-Token` plumbing, typed `ApiError`, one-shot token-refresh retry on 403.
 - All work on `main`. `feat/gamer-dna-card` was merged and local branch deleted; remote still exists at `origin/feat/gamer-dna-card`.
 
-**Test state:** 197 passed, 4 skipped, 2 pre-existing failures (unrelated: `tests/ingestion/test_integration.py::test_invalid_steam_id_rejected[0]`, `tests/security/test_ratelimit.py::test_dep_uses_ip_when_anonymous`). Do not chase these unless asked.
+**Test state:** 199 passed, 4 skipped, 2 pre-existing failures (unrelated: `tests/ingestion/test_integration.py::test_invalid_steam_id_rejected[0]`, `tests/security/test_ratelimit.py::test_dep_uses_ip_when_anonymous`). Do not chase these unless asked.
 
 ---
 
@@ -139,10 +139,22 @@ Stage A engine is feature-complete per spec §5. **The only remaining Stage A de
 Landing spots, rough priority:
 
 1. **Structured explanation traces** — spec §5 calls for a rich `explanation` object (trait contributions, nearest-neighbor refs, score breakdown). We return a flat `reasons: string[]`. The raw data exists in `ScoredGame` — just needs a schema + formatter. Pro-tier LLM narration eventually reads this object.
-2. **Tag signal weight ≥ trait signals in Playstyle** — with IDF shipped, Singleplayer correctly demotes but obvious noise (Monster Energy Supercross scoring 85%) still makes the top-10. Root cause: session/achievement/difficulty/stickiness fits fire near-1.0 for ~every candidate and collectively outweigh tags (0.70 vs 0.30). Option A: raise `_TAGS_W` to 0.45-0.50 and rebalance. Option B: add a penalty for candidates whose top tag has zero overlap with profile's genre_fingerprint (so "racing game for a strategy player" gets pushed down regardless of how trait-compatible it is).
-3. **Mood reason enrichment** — the recent-anchor case currently emits "Matches what you've been playing lately" + optional session-rhythm line. Could cite specific recently-played titles the candidate resembles, mirroring Similar's "Similar to 732hrs in Civ VI" pattern.
-4. **Add DB-write retry in `tag_details.py`** — Docker-sleep gotcha. Low priority, no long ingest jobs queued.
-5. **Two pre-existing test failures** — still not chased.
+2. **Cross-platform "already played" blocklist** — real user limitation surfaced during gate check: RE2 was recommended because user doesn't own it on Steam even though they played it on PS5/XSX. Hyperion has zero visibility into non-Steam play history. Simple fix: user-maintained blocklist table + small UI for adding entries. Filter applied alongside the existing owned-games filter in `retrieval.fetch_candidates`. Half-session feature, non-trivial value for anyone with multi-platform play.
+3. **Expand `compute_genre_fingerprint` from top-5 to top-15** — the genre-alignment penalty over-penalises strategy-adjacent candidates (CoH 3, DoW III) because their RTS/Wargame signatures don't intersect the user's top-5 fingerprint (Singleplayer, Multiplayer, Great Soundtrack, Strategy, Anime) even when the user would probably enjoy them. A broader fingerprint would include 4X, Turn-Based Strategy, RTS (if user owns any) and reduce the false-positive rate.
+4. **Mood reason enrichment** — the recent-anchor case currently emits "Matches what you've been playing lately" + optional session-rhythm line. Could cite specific recently-played titles the candidate resembles, mirroring Similar's "Similar to 732hrs in Civ VI" pattern.
+5. **Add DB-write retry in `tag_details.py`** — Docker-sleep gotcha. Low priority, no long ingest jobs queued.
+6. **Two pre-existing test failures** — still not chased.
+
+### Playstyle recommendation quality — current state for strategy-leaning user
+
+After the mode-tag-filtered genre-alignment penalty, steam_id 76561198000001001 (Civ VI + UMVC3 heavy-play, Strategy + Anime distinctive) sees:
+
+- Top-6 all strategy/RPG-tagged: Halo Wars, Banner Saga 3, Witcher Adventure, Supreme Commander 2, Civ IV Warlords, Civ III
+- One CoD entry survives at #7 with a 0.7 penalty applied (trait fits are genuinely high, penalty is firm but not a kill)
+- CoD MWII / Monster Energy Supercross dropped out of top-10 entirely
+- CoH 3 and DoW III collateral-penalised (false positive — see Path B item #3)
+
+Considered a net-positive tradeoff vs. pre-penalty output which led with CoD Black Ops III at 98%.
 
 ### IDF weights — calibration notes for future tuning
 
