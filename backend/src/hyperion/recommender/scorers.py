@@ -24,6 +24,39 @@ _TAGS_W = 0.30
 _TASTE_BLEND = 0.20
 _TRAIT_BLEND = 0.80
 
+# Multiplicative penalty applied when a candidate's distinctive tags (top-3 by
+# strength × IDF — its "genre signature") share zero overlap with the user's
+# genre_fingerprint. Targets false positives like "recommend a shooter to a
+# strategy player because the shooter has Multiplayer tagged." 0.7 is severe
+# but not crushing — genuinely on-signal traits can still push picks through.
+_GENRE_MISMATCH_FACTOR = 0.7
+_SIGNATURE_TOP_N = 3
+# Tags below this IDF are too ubiquitous (Singleplayer floors at ≈ 0.4) to
+# count as "distinctive taste signal." Filtered out of the user's fingerprint
+# before the overlap check.
+_DISTINCTIVE_TAG_IDF_MIN = 0.6
+# "Mode" tags describe HOW you play (solo vs co-op vs competitive), not WHAT
+# you play. They have non-floor IDF in our catalog (Multiplayer ≈ 1.33) but
+# they're not actually genre signal — a shooter and a strategy game can both
+# be Multiplayer. Dropping them from the alignment check on both sides stops
+# Multiplayer-tagged shooters from matching Multiplayer-tagged strategy fans.
+_MODE_TAGS: frozenset[str] = frozenset(
+    {
+        "Singleplayer",
+        "Multiplayer",
+        "Co-op",
+        "Online Co-Op",
+        "Local Co-Op",
+        "Local Multiplayer",
+        "PvP",
+        "PvE",
+        "MMO",
+        "Massively Multiplayer",
+        "Cross-Platform Multiplayer",
+        "Split Screen",
+    }
+)
+
 # Mood mode blend weights (per spec §5 — Mode 3 — Mood).
 # Raw score = cosine(game, recent_context_centroid) * _MOOD_TASTE_W
 #           + session_length_match(game, recent_sessions) * _MOOD_SESSION_W
@@ -113,6 +146,12 @@ class PlaystyleScorer:
             taste_sim = _cosine(game.embedding, taste_embedding)
             trait_score, reasons = self._trait_match(game, profile, tag_idf)
             raw = taste_sim * _TASTE_BLEND + trait_score * _TRAIT_BLEND
+            # Penalise off-genre candidates: when the game's distinctive tags
+            # share nothing with the user's fingerprint, knock the score down
+            # so "shooter for a strategy player" doesn't reach the top-10 just
+            # because session/achievement traits fire near-1.0 for every game.
+            alignment = _genre_alignment(game, profile, tag_idf)
+            raw *= alignment
             results.append(ScoredGame(game=game, raw_score=raw, reasons=reasons))
         results.sort(key=lambda s: s.raw_score, reverse=True)
         return results
@@ -222,6 +261,60 @@ def _tag_overlap(
     fit = min(total_fit, 1.0)
     reason = f"Matches your {top_tag} preference"
     return fit, reason, True
+
+
+def _genre_alignment(
+    game: CatalogGame,
+    profile: PlayerProfile,
+    tag_idf: dict[str, float] | None,
+) -> float:
+    """Return 1.0 when the candidate's distinctive tags overlap with the user's
+    genre fingerprint, else `_GENRE_MISMATCH_FACTOR`.
+
+    "Distinctive tags" = top-N of the game's tags ranked by strength × IDF.
+    Generic tags (Multiplayer/Singleplayer with IDF near the floor) are
+    naturally de-prioritised; niche tags (Fighting, FPS, Racing, Roguelike)
+    surface. When none of those appear in the user's preferred genres the
+    candidate gets penalised — it's a real mismatch even if other traits fit.
+
+    No penalty when we lack signal to judge (no tags on either side, or no
+    IDF map) — alignment defaults to 1.0 to avoid false-penalising the test
+    suite's synthetic fixtures that don't pipe IDF through.
+    """
+    if not isinstance(game.tags, dict) or not game.tags or not profile.genre_fingerprint:
+        return 1.0
+    if tag_idf is None:
+        return 1.0
+
+    max_votes = max(game.tags.values()) if game.tags else 1
+    if max_votes <= 0:
+        return 1.0
+
+    # Skip mode tags when ranking the game's signature — they're not genre signal.
+    scored = [
+        (votes / max_votes * tag_idf.get(tag, 1.0), tag)
+        for tag, votes in game.tags.items()
+        if tag not in _MODE_TAGS
+    ]
+    scored.sort(reverse=True)
+    signature = {tag for _, tag in scored[:_SIGNATURE_TOP_N]}
+
+    # Only count genuinely distinctive profile tags for overlap — excluding
+    # Singleplayer/Multiplayer etc. that show up in nearly every fingerprint.
+    distinctive_profile_tags = {
+        tag
+        for tag in profile.genre_fingerprint
+        if tag not in _MODE_TAGS
+        and tag_idf.get(tag, 1.0) >= _DISTINCTIVE_TAG_IDF_MIN
+    }
+    if not distinctive_profile_tags:
+        # User has no distinctive preferences we can judge against — don't
+        # penalise. Happens for users whose entire fingerprint is generic tags.
+        return 1.0
+
+    if signature & distinctive_profile_tags:
+        return 1.0
+    return _GENRE_MISMATCH_FACTOR
 
 
 class MoodScorer:

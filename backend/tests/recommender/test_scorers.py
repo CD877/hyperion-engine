@@ -170,6 +170,99 @@ class TestPlaystyleScorer:
         assert any("Strategy" in r for r in with_idf[0].reasons)
         assert not any("Multiplayer" in r for r in with_idf[0].reasons)
 
+    def test_genre_mismatch_penalty_drops_off_genre_pick(self) -> None:
+        """A shooter-signature game for a strategy-tagged user takes a 0.7 hit."""
+        from datetime import UTC, datetime
+
+        # "CoD-shaped" candidate: distinctive tags are FPS / Shooter / Zombies.
+        # None overlap with the strategy-leaning user's fingerprint.
+        shooter = _make_game(
+            1,
+            _embed(0.5),
+            tags={"FPS": 100, "Shooter": 100, "Zombies": 80, "Multiplayer": 60},
+        )
+        # "Halo-Wars-shaped" candidate: distinctive tag IS in the user's fingerprint.
+        strategy = _make_game(
+            2,
+            _embed(0.5),
+            tags={"Strategy": 100, "RTS": 90, "Sci-fi": 70, "Multiplayer": 60},
+        )
+
+        profile = PlayerProfile.__new__(PlayerProfile)
+        profile.steam_id = 1
+        profile.computed_at = datetime.now(UTC)
+        profile.taste_embedding = _embed(0.5)
+        profile.session_profile = "medium"
+        profile.completionist = 0.5
+        profile.difficulty_seeker = 0.5
+        profile.stickiness = 0.5
+        profile.avg_session_hours = 2.0
+        profile.recency_drift = 0.1
+        profile.genre_fingerprint = {"Strategy": 0.30, "Multiplayer": 0.20}
+        profile.recent_taste_embedding = []
+        profile.recent_session_profile = ""
+
+        # Tuned IDF: Multiplayer is generic → low weight, so it never wins the
+        # distinctive-tag signature. Shooter/FPS and Strategy/RTS are distinctive.
+        idf = {
+            "FPS": 2.0,
+            "Shooter": 2.0,
+            "Zombies": 1.8,
+            "Multiplayer": 0.4,
+            "Strategy": 1.5,
+            "RTS": 1.8,
+            "Sci-fi": 1.4,
+        }
+
+        scorer = PlaystyleScorer()
+        results = scorer.score(
+            [shooter, strategy],
+            taste_embedding=_embed(0.5),
+            profile=profile,
+            tag_idf=idf,
+        )
+        by_id = {r.game.app_id: r.raw_score for r in results}
+        # Strategy pick must outscore shooter after penalty even with identical
+        # session/achievement/taste fits.
+        assert by_id[2] > by_id[1]
+        # The shooter's absolute score should be measurably knocked down.
+        # Without the penalty both games score near-identically; with 0.7
+        # applied, the shooter should trail the strategy pick by a clear margin.
+        assert by_id[2] - by_id[1] > 0.05
+
+    def test_genre_alignment_noop_without_idf(self) -> None:
+        """Without an IDF map the penalty is skipped — preserves legacy tests."""
+        from datetime import UTC, datetime
+
+        shooter = _make_game(1, _embed(0.5), tags={"FPS": 100})
+        profile = PlayerProfile.__new__(PlayerProfile)
+        profile.steam_id = 1
+        profile.computed_at = datetime.now(UTC)
+        profile.taste_embedding = _embed(0.5)
+        profile.session_profile = "medium"
+        profile.completionist = 0.5
+        profile.difficulty_seeker = 0.5
+        profile.stickiness = 0.5
+        profile.avg_session_hours = 2.0
+        profile.recency_drift = 0.1
+        profile.genre_fingerprint = {"Strategy": 0.5}
+        profile.recent_taste_embedding = []
+        profile.recent_session_profile = ""
+
+        # No tag_idf passed — penalty must not fire.
+        scorer = PlaystyleScorer()
+        res_no_idf = scorer.score(
+            [shooter], taste_embedding=_embed(0.5), profile=profile
+        )
+        # With IDF and a mismatch, the same game should score strictly lower.
+        res_idf = scorer.score(
+            [shooter],
+            taste_embedding=_embed(0.5),
+            profile=profile,
+            tag_idf={"FPS": 2.0, "Strategy": 1.5},
+        )
+        assert res_no_idf[0].raw_score > res_idf[0].raw_score
+
     def test_idf_unknown_tag_defaults_to_one(self) -> None:
         """Tags absent from the IDF map get weight 1.0 — no crashes, no surprises."""
         from datetime import UTC, datetime
