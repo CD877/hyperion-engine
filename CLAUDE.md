@@ -2,18 +2,21 @@
 
 > Read this before doing anything. It's the single source of truth for where the project is right now. Update it at the end of each session.
 
-**Last updated:** 2026-04-22 (PM session)
-**Current stage:** Stage A, W7-8 complete. Recommendation engine shipped + quality pass done (tags backfilled, dedup, Playstyle reasons fixed).
+**Last updated:** 2026-04-23
+**Current stage:** Stage A, W7-10 complete. Recommendation engine shipped + quality pass done (tags backfilled, dedup, Playstyle reasons fixed) + recommendation UI shipped at `/recommend`.
 
 ---
 
 ## Where we are
 
-Recommendation engine is live end-to-end. `POST /recommend` accepts `mode: "similar" | "playstyle"` + `limit`, returns ranked games with human-readable reasons. Tested locally against real Steam data (steam_id 76561198000001001).
+Recommendation engine is live end-to-end, backend + frontend. `POST /recommend` accepts `mode: "similar" | "playstyle"` + `limit`, returns ranked games with human-readable reasons. UI at `/recommend` with mode toggle, skeleton loader, and typed error states. Tested locally against real Steam data (steam_id 76561198000001001).
 
 **Architecture:**
 - `backend/src/hyperion/recommender/` — four files: `retrieval.py` (pgvector kNN + filters), `scorers.py` (SimilarScorer + PlaystyleScorer + ScoredGame), `diversify.py` (normalize + MMR), `engine.py` (orchestrator)
 - `backend/src/hyperion/routes/recommend.py` — FastAPI route, auth via `require_csrf`, rate-limited, quota-consumed
+- `frontend/src/app/recommend/page.tsx` — client page with Similar/Playstyle tabs
+- `frontend/src/components/recommendation-card.tsx` — per-pick card (cover, score badge, reasons, tags). Matches the DNA card aesthetic.
+- `frontend/src/lib/api.ts` — `recommend()` helper with cookie + `X-CSRF-Token` plumbing, typed `ApiError`, one-shot token-refresh retry on 403.
 - All work on `main`. `feat/gamer-dna-card` was merged and local branch deleted; remote still exists at `origin/feat/gamer-dna-card`.
 
 **Test state:** 185 passed, 4 skipped, 2 pre-existing failures (unrelated: `tests/ingestion/test_integration.py::test_invalid_steam_id_rejected[0]`, `tests/security/test_ratelimit.py::test_dep_uses_ip_when_anonymous`). Do not chase these unless asked.
@@ -123,13 +126,33 @@ asyncio.run(main())
 
 ## Next session — suggested entry point
 
-Recommendation-quality pass done. The Stage A validation gate is ≥3 picks the user would act on — that's now worth running as a real gut-check session against the current output before moving to UI.
+Per the Stage A spec (docs/specs/2026-04-14-hyperion-design.md §5), Stage A ships **three** recommendation modes. Two are live (Similar, Playstyle). One remains: **Mode 3 — Mood**.
 
-**Suggested order:**
+### Mood mode — what the spec calls for
 
-1. **Commit this session's work.** All changes are uncommitted on `main`. Files touched: `backend/src/hyperion/catalog/__main__.py`, `backend/src/hyperion/catalog/tag_details.py` (new), `backend/src/hyperion/recommender/engine.py`, `backend/src/hyperion/recommender/scorers.py`.
-2. **Start W9-10: recommendation UI.** The engine's output is now informative enough to build cards against. Similar and Playstyle both produce per-card reason text worth surfacing to the user.
-3. **Optional polish before UI:** the Playstyle tag-matching logic is fairly crude — it uses the top tag by raw overlap, not the most distinctive one. E.g. "Call of Duty: MWII" picks up "Singleplayer" as its match even though that's not what most people play CoD for. Iteration idea: discount tags by their global frequency across the catalog (TF-IDF-style), so generic tags like Singleplayer/Multiplayer lose ground to distinctive ones like Strategy/Anime/Soundtrack. Not blocking UI work.
+> "Right now, this week." Uses `recent_context` heavily. Detects the dominant pattern in the last 30 days and reinforces it.
+>
+> ```
+> score = cosine(game.embed, recent_context_centroid) * 1.0
+>       + session_length_match(game, recent_sessions) * 0.5
+> ```
+
+Pre-work for this session:
+1. Check `PlayerProfile` — does it carry a `recent_context` / last-30-day signal today? If not, the profile builder needs a new field populated from the recency-weighted slice of `owned_games`.
+2. Add `MoodScorer` next to SimilarScorer / PlaystyleScorer in `scorers.py`. Will be the simplest of the three scorers — two terms.
+3. Expand the `mode` Literal in `routes/recommend.py` and the `engine.run_recommendation` dispatch.
+4. Add `"mood"` tab to the frontend mode toggle. No other UI changes needed — cards render the same shape.
+5. Tests + real-user smoke check.
+
+### Alternative entry: hit the Stage A gate first
+
+The validation gate (≥3 picks acted on) doesn't strictly require Mood to land. If the author runs `/recommend` today and finds 3 actionable picks from Similar/Playstyle alone, Stage A is arguably met and the next session is better spent preparing for Stage B (public launch prep, affiliate link wiring) rather than Mood. Worth a gut-check before sinking time into Mode 3.
+
+### Optional polish, not blocking
+
+- **Tag distinctiveness** — Playstyle's tag matcher picks the top tag by raw weighted overlap. Generic tags (Singleplayer 0.27, Multiplayer 0.25 in this user's fingerprint) often win over distinctive ones (Strategy, Anime). TF-IDF-style down-weighting by global catalog frequency would sharpen matches like "Call of Duty: MWII → Singleplayer" into something more useful. Cheap change, isolated to `_tag_overlap`.
+- **Add DB-write retry in `tag_details.py`** — Docker-sleep gotcha from previous session. Low priority since no more long ingest jobs are planned near-term.
+- **Two pre-existing test failures** — still not chased. Unchanged list in the "Open issues" section.
 
 ---
 
