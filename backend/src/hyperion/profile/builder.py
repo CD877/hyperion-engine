@@ -14,6 +14,7 @@ from hyperion.models.owned_game import OwnedGame
 from hyperion.models.player_achievement import PlayerAchievement
 from hyperion.profile.embedding import compute_taste_embedding
 from hyperion.profile.models import PlayerProfile
+from hyperion.profile.session_analysis import compute_behavioural_traits
 from hyperion.profile.traits import (
     compute_avg_session_hours,
     compute_completionist,
@@ -54,6 +55,22 @@ async def build_profile(session: AsyncSession, steam_id: int) -> PlayerProfile:
     achievements = list(ach_result.scalars())
     total_achievements = len(achievements)
     achieved_count = sum(1 for a in achievements if a.achieved)
+
+    # Timestamped unlocks drive behavioural-trait inference (session clustering,
+    # completion-curve classification, etc.). Skip rows where achieved=True but
+    # unlock_time is null — Steam doesn't stamp achievements unlocked before
+    # April 2009, so some legacy rows are timestamp-less.
+    unlock_events: list[tuple[int, datetime]] = [
+        (a.app_id, a.unlock_time)
+        for a in achievements
+        if a.achieved and a.unlock_time is not None
+    ]
+    last_played_by_app: dict[int, datetime] = {
+        g.app_id: g.rtime_last_played
+        for g in games
+        if g.rtime_last_played is not None
+    }
+    behavioural = compute_behavioural_traits(unlock_events, last_played_by_app)
 
     # --- difficulty: avg global pct of achievements the player has unlocked ---
     difficulty_seeker = 0.0
@@ -137,4 +154,12 @@ async def build_profile(session: AsyncSession, steam_id: int) -> PlayerProfile:
         session_profile=compute_session_profile(avg_session_hours),
         recent_taste_embedding=recent_taste_embedding,
         recent_session_profile=recent_session_profile,
+        inferred_total_sessions=behavioural.total_sessions,
+        inferred_median_session_hours=behavioural.median_session_hours,
+        inferred_p90_session_hours=behavioural.p90_session_hours,
+        binge_coefficient=behavioural.binge_coefficient,
+        achievement_velocity=behavioural.achievement_velocity,
+        weekday_distribution=behavioural.weekday_distribution,
+        hour_distribution=behavioural.hour_distribution,
+        dominant_curve_shape=behavioural.dominant_curve_shape,
     )

@@ -45,3 +45,23 @@ class PlayerProfile:
     # Session profile computed from recent 2-week activity alone. Empty string when
     # no recent activity; Mood falls back to lifetime session_profile in that case.
     recent_session_profile: str = ""
+
+    # --- Behavioural traits from achievement-unlock clustering ---
+    # See profile.session_analysis. All defaults are zero so a player with no
+    # achievement data keeps the existing shallow traits without errors.
+    # Session length estimates derived from REAL clustered unlocks (not the
+    # lifetime 45-min heuristic in avg_session_hours).
+    inferred_total_sessions: int = 0
+    inferred_median_session_hours: float = 0.0
+    inferred_p90_session_hours: float = 0.0
+    # std(session_lengths) / mean. ≥1 ≈ bingeable/spiky, <0.5 ≈ steady.
+    binge_coefficient: float = 0.0
+    # Achievements unlocked per hour of inferred play.
+    achievement_velocity: float = 0.0
+    # Normalised 7-element weekday distribution (Mon..Sun) and 24-element
+    # hour-of-day distribution (UTC). Sum to 1.0 when there's any activity.
+    weekday_distribution: list[float] = field(default_factory=lambda: [0.0] * 7)
+    hour_distribution: list[float] = field(default_factory=lambda: [0.0] * 24)
+    # Per-player completion-curve archetype aggregated across games.
+    # "rushed" | "steady" | "back-loaded" | "dropped" | "unknown"
+    dominant_curve_shape: str = "unknown"
