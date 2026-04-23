@@ -91,20 +91,27 @@ class SimilarScorer:
 
 
 class PlaystyleScorer:
-    """Ranks candidates by trait compatibility (80%) + taste similarity (20%)."""
+    """Ranks candidates by trait compatibility (80%) + taste similarity (20%).
+
+    Optional `tag_idf` argument to `score()` down-weights generic tags like
+    Singleplayer / Multiplayer inside the tag-overlap component. Without it the
+    scorer falls back to uniform tag weights (legacy behaviour preserved for
+    the unit tests that don't pipe IDF in).
+    """
 
     def score(
         self,
         candidates: list[CatalogGame],
         taste_embedding: list[float],
         profile: PlayerProfile,
+        tag_idf: dict[str, float] | None = None,
     ) -> list[ScoredGame]:
         results: list[ScoredGame] = []
         for game in candidates:
             if game.embedding is None or len(game.embedding) == 0:
                 continue
             taste_sim = _cosine(game.embedding, taste_embedding)
-            trait_score, reasons = self._trait_match(game, profile)
+            trait_score, reasons = self._trait_match(game, profile, tag_idf)
             raw = taste_sim * _TASTE_BLEND + trait_score * _TRAIT_BLEND
             results.append(ScoredGame(game=game, raw_score=raw, reasons=reasons))
         results.sort(key=lambda s: s.raw_score, reverse=True)
@@ -114,6 +121,7 @@ class PlaystyleScorer:
         self,
         game: CatalogGame,
         profile: PlayerProfile,
+        tag_idf: dict[str, float] | None = None,
     ) -> tuple[float, list[str]]:
         components: list[tuple[float, float, str]] = []
 
@@ -144,8 +152,10 @@ class PlaystyleScorer:
         components.append((stickiness_fit, _STICKINESS_W, "Game length suits your play habits"))
 
         # Tag overlap with the user's genre fingerprint. Produces per-game reason
-        # text so cards don't all cite the same two generic traits.
-        tag_fit, tag_reason, tag_named = _tag_overlap(game, profile)
+        # text so cards don't all cite the same two generic traits. When `tag_idf`
+        # is present, generic tags (Singleplayer, Multiplayer) are down-weighted
+        # so distinctive matches (Strategy, Roguelike) surface as the top reason.
+        tag_fit, tag_reason, tag_named = _tag_overlap(game, profile, tag_idf)
         components.append((tag_fit, _TAGS_W, tag_reason))
 
         total = sum(score * weight for score, weight, _ in components)
@@ -165,7 +175,9 @@ class PlaystyleScorer:
 
 
 def _tag_overlap(
-    game: CatalogGame, profile: PlayerProfile
+    game: CatalogGame,
+    profile: PlayerProfile,
+    tag_idf: dict[str, float] | None = None,
 ) -> tuple[float, str, bool]:
     """Score how well a game's tags align with the user's top genres.
 
@@ -173,6 +185,11 @@ def _tag_overlap(
     strongest shared tag, giving each card per-game reason variety instead of
     generic trait text. The named flag is True when a concrete tag was found —
     the caller uses it to force the tag reason into the surfaced reasons list.
+
+    When `tag_idf` is provided, each tag's contribution is multiplied by its IDF
+    weight so generic tags (Singleplayer/Multiplayer appear on ~every game) lose
+    ranking power relative to distinctive tags. Pass `None` to keep uniform
+    weights — the contract is unchanged aside from rarer-tag matches ranking up.
     """
     if not isinstance(game.tags, dict) or not game.tags or not profile.genre_fingerprint:
         return 0.0, "Tagged similarly to games you play", False
@@ -182,7 +199,7 @@ def _tag_overlap(
     if max_votes <= 0:
         return 0.0, "Tagged similarly to games you play", False
 
-    # For each tag the user cares about, score = profile_weight * game_tag_strength.
+    # For each tag the user cares about, score = profile_weight × game_tag_strength × idf.
     contributions: list[tuple[float, str]] = []
     total_fit = 0.0
     for tag, profile_weight in profile.genre_fingerprint.items():
@@ -190,7 +207,8 @@ def _tag_overlap(
         if votes <= 0:
             continue
         strength = votes / max_votes
-        contrib = profile_weight * strength
+        weight = tag_idf.get(tag, 1.0) if tag_idf else 1.0
+        contrib = profile_weight * strength * weight
         total_fit += contrib
         contributions.append((contrib, tag))
 
@@ -199,8 +217,8 @@ def _tag_overlap(
 
     contributions.sort(reverse=True)
     top_tag = contributions[0][1]
-    # Clamp fit to [0, 1]. profile weights are non-negative and strengths ≤ 1,
-    # but multiple matches can accumulate — cap to keep component comparable.
+    # Clamp fit to [0, 1]. IDF weights can exceed 1, and multiple matches
+    # accumulate — cap so the tag component stays comparable to the other fits.
     fit = min(total_fit, 1.0)
     reason = f"Matches your {top_tag} preference"
     return fit, reason, True

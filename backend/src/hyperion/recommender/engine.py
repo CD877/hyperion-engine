@@ -22,6 +22,7 @@ from hyperion.profile.models import PlayerProfile
 from hyperion.recommender.diversify import mmr_rerank, normalize_scores
 from hyperion.recommender.retrieval import fetch_candidates
 from hyperion.recommender.scorers import MoodScorer, PlaystyleScorer, ScoredGame, SimilarScorer
+from hyperion.recommender.tag_idf import get_tag_idf
 
 log = logging.getLogger(__name__)
 
@@ -147,9 +148,14 @@ async def run_recommendation(
         scorer = SimilarScorer(top3_embeddings=top3_embeds, top3_names=top3_names)
         scored = scorer.score(candidates, taste_embedding=profile.taste_embedding)
     elif mode == "playstyle":
+        # IDF is cached after the first call; adds no measurable latency after warmup.
+        tag_idf = await get_tag_idf(session)
         scorer_ps = PlaystyleScorer()
         scored = scorer_ps.score(
-            candidates, taste_embedding=profile.taste_embedding, profile=profile
+            candidates,
+            taste_embedding=profile.taste_embedding,
+            profile=profile,
+            tag_idf=tag_idf,
         )
     elif mode == "mood":
         scorer_mood = MoodScorer()

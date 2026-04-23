@@ -127,6 +127,76 @@ class TestPlaystyleScorer:
         results = scorer.score([game], taste_embedding=_embed(0.5), profile=profile)
         assert len(results[0].reasons) >= 1
 
+    def test_idf_promotes_distinctive_tag_over_generic(self) -> None:
+        """With IDF weights, a rare Strategy tag should beat a common Multiplayer
+        tag as the named reason, even when Multiplayer has higher profile weight."""
+        from datetime import UTC, datetime
+
+        # Game carries BOTH tags at equal strength. User profile has Multiplayer
+        # as a much stronger preference (like real-world genre_fingerprint data).
+        game = _make_game(
+            1,
+            _embed(0.5),
+            tags={"Multiplayer": 100, "Strategy": 100},
+        )
+
+        profile = PlayerProfile.__new__(PlayerProfile)
+        profile.steam_id = 1
+        profile.computed_at = datetime.now(UTC)
+        profile.taste_embedding = _embed(0.5)
+        profile.session_profile = "medium"
+        profile.completionist = 0.5
+        profile.difficulty_seeker = 0.5
+        profile.stickiness = 0.5
+        profile.avg_session_hours = 2.0
+        profile.recency_drift = 0.1
+        profile.genre_fingerprint = {"Multiplayer": 0.40, "Strategy": 0.15}
+        profile.recent_taste_embedding = []
+        profile.recent_session_profile = ""
+
+        # IDF: Multiplayer common (low weight), Strategy rare (high weight).
+        idf = {"Multiplayer": 0.35, "Strategy": 2.5}
+
+        scorer = PlaystyleScorer()
+
+        # Without IDF — Multiplayer wins (raw profile_weight × strength).
+        no_idf = scorer.score([game], taste_embedding=_embed(0.5), profile=profile)
+        assert any("Multiplayer" in r for r in no_idf[0].reasons)
+
+        # With IDF — Strategy wins because 0.15 × 1.0 × 2.5 > 0.40 × 1.0 × 0.35.
+        with_idf = scorer.score(
+            [game], taste_embedding=_embed(0.5), profile=profile, tag_idf=idf
+        )
+        assert any("Strategy" in r for r in with_idf[0].reasons)
+        assert not any("Multiplayer" in r for r in with_idf[0].reasons)
+
+    def test_idf_unknown_tag_defaults_to_one(self) -> None:
+        """Tags absent from the IDF map get weight 1.0 — no crashes, no surprises."""
+        from datetime import UTC, datetime
+
+        game = _make_game(1, _embed(0.5), tags={"SomeObscureTag": 50})
+        profile = PlayerProfile.__new__(PlayerProfile)
+        profile.steam_id = 1
+        profile.computed_at = datetime.now(UTC)
+        profile.taste_embedding = _embed(0.5)
+        profile.session_profile = "medium"
+        profile.completionist = 0.5
+        profile.difficulty_seeker = 0.5
+        profile.stickiness = 0.5
+        profile.avg_session_hours = 2.0
+        profile.recency_drift = 0.1
+        profile.genre_fingerprint = {"SomeObscureTag": 0.3}
+        profile.recent_taste_embedding = []
+        profile.recent_session_profile = ""
+
+        scorer = PlaystyleScorer()
+        # IDF map doesn't contain the tag — should still produce a valid result.
+        results = scorer.score(
+            [game], taste_embedding=_embed(0.5), profile=profile, tag_idf={}
+        )
+        assert len(results) == 1
+        assert any("SomeObscureTag" in r for r in results[0].reasons)
+
 
 def _mood_profile(
     *,
