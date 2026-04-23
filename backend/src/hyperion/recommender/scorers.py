@@ -7,6 +7,7 @@ Each returns a list of ScoredGame sorted descending by raw_score.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime
 
 import numpy as np
 
@@ -64,13 +65,36 @@ _MODE_TAGS: frozenset[str] = frozenset(
 _MOOD_TASTE_W = 1.0
 _MOOD_SESSION_W = 0.5
 
-# Session-profile target hours, shared by Playstyle + Mood scorers.
+# Legacy session-profile bucket → target-game-hours map. Used only when the
+# player has no behavioural trait data (no achievement timestamps). Kept for
+# cold-start compatibility. Real users hit the inferred-fit path instead.
 _SESSION_TARGET_HOURS: dict[str, float] = {
     "short": 2.0,
     "medium": 10.0,
     "long": 30.0,
     "marathon": 60.0,
 }
+
+# Multiplier from per-session length to preferred-total-game-hours. A player
+# whose typical session is 30 min and who plays steadily will finish a ~15 h
+# game in ~30 sessions; heuristic but grounded in roughly a month of casual
+# play. Used with median to produce a "typical game length" anchor, and with
+# p90 to produce a "marathon game length" anchor the scorer can reward too.
+_SESSIONS_TO_FINISH = 30
+
+# Penalty applied to games whose HLTB main hours exceed this threshold when
+# the player's dominant completion-curve is "dropped" — they tend to
+# abandon games, so epic-length games are a trust-killer pick. 0.85 is mild
+# (not a kill) because sometimes a dropped player really does want that next
+# big commitment; the penalty just de-emphasises.
+_DROPPED_CURVE_LONG_GAME_THRESHOLD = 60.0
+_DROPPED_CURVE_FACTOR = 0.85
+
+# Mood mode timing affinity — how strongly the user's weekday × hour
+# distribution for the query's `now` timestamp influences the Mood score.
+# Small weight so timing is a nudge, not a dominant signal; Mood is still
+# fundamentally about recent taste and session fit.
+_MOOD_TIMING_W = 0.3
 
 
 @dataclass
@@ -152,6 +176,10 @@ class PlaystyleScorer:
             # because session/achievement traits fire near-1.0 for every game.
             alignment = _genre_alignment(game, profile, tag_idf)
             raw *= alignment
+            # Soft penalty when a "dropped"-archetype player is being shown a
+            # 60+h epic — behavioural data says they tend to abandon, so don't
+            # lead with games that only pay off at the end.
+            raw *= _dropped_curve_penalty(game, profile)
             results.append(ScoredGame(game=game, raw_score=raw, reasons=reasons))
         results.sort(key=lambda s: s.raw_score, reverse=True)
         return results
@@ -164,13 +192,11 @@ class PlaystyleScorer:
     ) -> tuple[float, list[str]]:
         components: list[tuple[float, float, str]] = []
 
-        # Session length fit
-        desired = _SESSION_TARGET_HOURS.get(profile.session_profile, 10.0)
-        game_hours = game.hltb_main_hours or (game.avg_playtime_forever / 60.0)
-        ratio = min(game_hours, desired) / max(game_hours, desired, 0.01)
-        components.append(
-            (ratio, _SESSION_W, f"Matches your {profile.session_profile} session style")
-        )
+        # Session length fit — reads REAL median + p90 from clustered unlock
+        # timestamps when available. Falls back to the legacy bucket for
+        # cold-start players with no achievement data.
+        session_fit, session_reason = _inferred_session_fit(game, profile)
+        components.append((session_fit, _SESSION_W, session_reason))
 
         # Achievement depth fit (completionist proxy via review ratio)
         total_reviews = game.positive + game.negative
@@ -263,6 +289,109 @@ def _tag_overlap(
     return fit, reason, True
 
 
+def _inferred_session_fit(
+    game: CatalogGame, profile: PlayerProfile
+) -> tuple[float, str]:
+    """Return (fit 0-1, reason) using the player's REAL session-length stats.
+
+    Anchors:
+      - typical_target = median_session_hours × 30  (games you'd finish steadily)
+      - marathon_target = p90_session_hours × 30    (games that fit your deep binges)
+
+    A candidate's HLTB main hours (or avg_playtime_forever fallback) is scored
+    against BOTH anchors; the higher fit wins. That way a "steady 30-min player
+    with occasional 3-hour binges" (binge_coefficient ≈ 1) gets credit for both
+    short 15-h games AND long 90-h games.
+
+    Falls back to the legacy session_profile bucket when no inferred data is
+    available (cold-start players with zero achievement timestamps).
+    """
+    median_h = profile.inferred_median_session_hours
+    p90_h = profile.inferred_p90_session_hours
+
+    if median_h <= 0 or p90_h <= 0:
+        desired = _SESSION_TARGET_HOURS.get(profile.session_profile, 10.0)
+        game_hours = game.hltb_main_hours or (game.avg_playtime_forever / 60.0)
+        ratio = min(game_hours, desired) / max(game_hours, desired, 0.01)
+        return ratio, f"Matches your {profile.session_profile} session style"
+
+    game_hours = game.hltb_main_hours or (game.avg_playtime_forever / 60.0)
+    if game_hours <= 0:
+        return 0.0, "Unknown game length"
+
+    typical_target = median_h * _SESSIONS_TO_FINISH
+    marathon_target = p90_h * _SESSIONS_TO_FINISH
+
+    fit_typical = min(game_hours, typical_target) / max(game_hours, typical_target, 0.01)
+    fit_marathon = min(game_hours, marathon_target) / max(
+        game_hours, marathon_target, 0.01
+    )
+
+    # Binge-weighted blend: spiky players (binge_coef high) get credit for
+    # marathon-anchor matches. Steady players (low binge_coef) lean on typical.
+    binge = min(1.0, profile.binge_coefficient)
+    fit = max(fit_typical, fit_marathon * binge + fit_typical * (1 - binge))
+
+    # Reason text names the matched anchor so cards are self-explanatory.
+    if fit_marathon > fit_typical and binge >= 0.7:
+        reason = f"Fits your occasional {p90_h:.1f}h-binge rhythm"
+    elif median_h < 1.0:
+        reason = f"Fits your ~{int(median_h * 60)}-min session style"
+    else:
+        reason = f"Fits your ~{median_h:.1f}h session style"
+    return fit, reason
+
+
+def _dropped_curve_penalty(
+    game: CatalogGame, profile: PlayerProfile
+) -> float:
+    """Soft penalty for long games when the player's dominant curve is 'dropped'.
+
+    Returns 1.0 (no penalty) for everyone else or when the game is short.
+    """
+    if profile.dominant_curve_shape != "dropped":
+        return 1.0
+    if game.hltb_main_hours is None:
+        return 1.0
+    if game.hltb_main_hours < _DROPPED_CURVE_LONG_GAME_THRESHOLD:
+        return 1.0
+    return _DROPPED_CURVE_FACTOR
+
+
+def _timing_affinity(
+    profile: PlayerProfile, now: datetime | None = None
+) -> float:
+    """Return 0-1 affinity for the player's typical play-time vs. the query's `now`.
+
+    Pulls the user's weekday × hour distributions and reads out the cell
+    corresponding to `now`. Normalised against the player's peak cell so the
+    value is relative — 1.0 means "this is your best play-window"; 0.0 means
+    "you almost never play at this hour/day."
+
+    Cheap guardrails: if distributions are empty (cold-start) or `now` is None,
+    returns 1.0 (no effect). Scorers pass this through as a multiplicative
+    factor so empty-signal users are never penalised.
+    """
+    if now is None:
+        return 1.0
+    wd = profile.weekday_distribution
+    hd = profile.hour_distribution
+    if not wd or not hd or sum(wd) == 0 or sum(hd) == 0:
+        return 1.0
+
+    # Simple rectangular product: p(weekday) × p(hour). Peak is max weekday × max hour.
+    wd_v = wd[now.weekday()]
+    hd_v = hd[now.hour]
+    peak = max(wd) * max(hd)
+    if peak <= 0:
+        return 1.0
+    raw = wd_v * hd_v / peak
+    # Floor at 0.4 so "you never play at this hour" doesn't zero-out a good
+    # pick entirely — timing is a nudge, not a gate. User can always override
+    # by just playing at the query time.
+    return max(0.4, min(1.0, raw))
+
+
 def _genre_alignment(
     game: CatalogGame,
     profile: PlayerProfile,
@@ -337,6 +466,7 @@ class MoodScorer:
         self,
         candidates: list[CatalogGame],
         profile: PlayerProfile,
+        now: datetime | None = None,
     ) -> list[ScoredGame]:
         using_recent = bool(profile.recent_taste_embedding)
         anchor_emb = (
@@ -350,20 +480,32 @@ class MoodScorer:
             # No taste signal at all — nothing to score against.
             return []
 
+        # Timing affinity is a scalar applied uniformly to every candidate
+        # this request — it reflects "how much is this your usual game-time?".
+        timing_factor = _timing_affinity(profile, now)
+
         results: list[ScoredGame] = []
         for game in candidates:
             if game.embedding is None or len(game.embedding) == 0:
                 continue
 
             taste_sim = _cosine(game.embedding, anchor_emb)
-            session_fit = _session_length_match(game, anchor_session)
+            # Prefer inferred session-fit (real median/p90) when available.
+            # Falls through to the legacy bucket for cold-start users.
+            session_fit, _session_reason = _inferred_session_fit(game, profile)
 
             raw = taste_sim * _MOOD_TASTE_W + session_fit * _MOOD_SESSION_W
+            # Uniform timing nudge + dropped-curve penalty on epic-length games.
+            raw *= timing_factor
+            raw *= _dropped_curve_penalty(game, profile)
+
             reasons = _mood_reasons(
                 taste_sim=taste_sim,
                 session_fit=session_fit,
                 anchor_session=anchor_session,
                 using_recent=using_recent,
+                profile=profile,
+                now=now,
             )
             results.append(ScoredGame(game=game, raw_score=raw, reasons=reasons))
 
@@ -371,16 +513,7 @@ class MoodScorer:
         return results
 
 
-def _session_length_match(game: CatalogGame, session_profile: str) -> float:
-    """Return a 0-1 fit score between the game's expected length and the session bucket.
-
-    Uses HLTB main_hours when available, otherwise avg_playtime_forever.
-    """
-    desired = _SESSION_TARGET_HOURS.get(session_profile, 10.0)
-    game_hours = game.hltb_main_hours or (game.avg_playtime_forever / 60.0)
-    if game_hours <= 0:
-        return 0.0
-    return min(game_hours, desired) / max(game_hours, desired, 0.01)
+_WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 
 def _mood_reasons(
@@ -388,11 +521,14 @@ def _mood_reasons(
     session_fit: float,
     anchor_session: str,
     using_recent: bool,
+    profile: PlayerProfile | None = None,
+    now: datetime | None = None,
 ) -> list[str]:
     """Generate 1-2 human-readable reasons for a Mood pick.
 
     Primary reason cites the anchor signal (recent vs. lifetime). Secondary
-    reason cites the session-length fit when it's meaningfully strong.
+    reason cites either the session-length fit or — when we have `now` AND
+    the user's timing distributions look sharp — the play-time rhythm.
     """
     primary = (
         "Matches what you've been playing lately"
@@ -400,6 +536,24 @@ def _mood_reasons(
         else "Matches your overall taste"
     )
     reasons = [primary]
+
+    # Timing reason — only fires when we actually know the query time AND the
+    # user has a strong peak on the matching weekday (e.g. Sunday dominance).
+    if (
+        now is not None
+        and profile is not None
+        and profile.weekday_distribution
+        and sum(profile.weekday_distribution) > 0
+    ):
+        wd = profile.weekday_distribution
+        current_wd = now.weekday()
+        current_share = wd[current_wd]
+        peak_share = max(wd)
+        # "Peak day" = today's weekday is within 10% of the user's top day.
+        if peak_share > 0 and current_share >= peak_share * 0.9:
+            reasons.append(f"{_WEEKDAY_NAMES[current_wd]}s are one of your peak play days")
+            return reasons
+
     if session_fit >= 0.7 and anchor_session:
         reasons.append(f"Fits your {anchor_session}-session rhythm")
     elif taste_sim < 0.3:

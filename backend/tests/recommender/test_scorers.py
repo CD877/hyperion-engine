@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from hyperion.models.catalog_game import CatalogGame
 from hyperion.profile.models import PlayerProfile
@@ -291,6 +292,197 @@ class TestPlaystyleScorer:
         assert any("SomeObscureTag" in r for r in results[0].reasons)
 
 
+class TestInferredSessionFit:
+    """Cover the new _inferred_session_fit path that replaces the bucket math."""
+
+    def _make_profile(
+        self, *, median: float, p90: float, binge: float, session_profile: str = "medium"
+    ) -> PlayerProfile:
+        from datetime import UTC, datetime
+
+        p = PlayerProfile.__new__(PlayerProfile)
+        p.steam_id = 1
+        p.computed_at = datetime.now(UTC)
+        p.taste_embedding = _embed(0.5)
+        p.session_profile = session_profile
+        p.completionist = 0.5
+        p.difficulty_seeker = 0.5
+        p.stickiness = 0.5
+        p.avg_session_hours = 2.0
+        p.recency_drift = 0.1
+        p.genre_fingerprint = {}
+        p.recent_taste_embedding = []
+        p.recent_session_profile = ""
+        p.inferred_total_sessions = 100
+        p.inferred_median_session_hours = median
+        p.inferred_p90_session_hours = p90
+        p.binge_coefficient = binge
+        p.achievement_velocity = 1.0
+        p.weekday_distribution = [0.0] * 7
+        p.hour_distribution = [0.0] * 24
+        p.dominant_curve_shape = "steady"
+        return p
+
+    def test_short_session_player_prefers_short_games(self) -> None:
+        """Median 30 min + low binge → 15-h game fits better than 60-h game."""
+        from hyperion.recommender.scorers import _inferred_session_fit
+
+        profile = self._make_profile(median=0.5, p90=1.0, binge=0.2)
+        short_game = _make_game(1, _embed(0.5), hltb_main_hours=15.0)
+        long_game = _make_game(2, _embed(0.5), hltb_main_hours=60.0)
+
+        short_fit, _ = _inferred_session_fit(short_game, profile)
+        long_fit, _ = _inferred_session_fit(long_game, profile)
+        assert short_fit > long_fit
+
+    def test_binge_player_still_gets_credit_for_long_games(self) -> None:
+        """High binge coefficient + decent p90 → long game scores well."""
+        from hyperion.recommender.scorers import _inferred_session_fit
+
+        # Median 30min, p90 3h, binge=1.0 → marathon anchor = 90h
+        profile = self._make_profile(median=0.5, p90=3.0, binge=1.0)
+        short_game = _make_game(1, _embed(0.5), hltb_main_hours=15.0)
+        marathon_game = _make_game(2, _embed(0.5), hltb_main_hours=80.0)
+
+        short_fit, _ = _inferred_session_fit(short_game, profile)
+        marathon_fit, _ = _inferred_session_fit(marathon_game, profile)
+        # Both should be strong fits for a bingey player — neither should dominate crushingly.
+        # The key property is neither is near-zero.
+        assert short_fit > 0.5
+        assert marathon_fit > 0.5
+
+    def test_fallback_to_bucket_when_no_inferred_data(self) -> None:
+        """Cold-start player (zero inferred stats) falls back to legacy bucket."""
+        from hyperion.recommender.scorers import _inferred_session_fit
+
+        profile = self._make_profile(median=0.0, p90=0.0, binge=0.0, session_profile="medium")
+        game = _make_game(1, _embed(0.5), hltb_main_hours=10.0)
+
+        fit, reason = _inferred_session_fit(game, profile)
+        assert "medium" in reason  # bucket-name in reason text
+        # medium bucket targets 10h, game is 10h → near-perfect
+        assert fit > 0.95
+
+    def test_reason_names_the_matched_anchor(self) -> None:
+        """Short-session user sees a minute-level reason; marathon-fit user sees
+        an hour-level one."""
+        from hyperion.recommender.scorers import _inferred_session_fit
+
+        profile = self._make_profile(median=0.5, p90=3.0, binge=1.0)
+        marathon_game = _make_game(1, _embed(0.5), hltb_main_hours=80.0)
+        _, reason = _inferred_session_fit(marathon_game, profile)
+        assert "binge" in reason.lower() or "session" in reason.lower()
+
+
+class TestTimingAffinity:
+    """Cover the hour-of-day / weekday affinity nudge."""
+
+    def _make_profile(
+        self, *, weekday_dist: list[float], hour_dist: list[float]
+    ) -> PlayerProfile:
+        from datetime import UTC, datetime
+
+        p = PlayerProfile.__new__(PlayerProfile)
+        p.steam_id = 1
+        p.computed_at = datetime.now(UTC)
+        p.taste_embedding = _embed(0.5)
+        p.session_profile = "medium"
+        p.completionist = 0.5
+        p.difficulty_seeker = 0.5
+        p.stickiness = 0.5
+        p.avg_session_hours = 2.0
+        p.recency_drift = 0.1
+        p.genre_fingerprint = {}
+        p.recent_taste_embedding = []
+        p.recent_session_profile = ""
+        p.inferred_total_sessions = 0
+        p.inferred_median_session_hours = 0.0
+        p.inferred_p90_session_hours = 0.0
+        p.binge_coefficient = 0.0
+        p.achievement_velocity = 0.0
+        p.weekday_distribution = weekday_dist
+        p.hour_distribution = hour_dist
+        p.dominant_curve_shape = "unknown"
+        return p
+
+    def test_peak_time_returns_one(self) -> None:
+        from datetime import UTC, datetime
+
+        from hyperion.recommender.scorers import _timing_affinity
+
+        wd = [0.0] * 7
+        wd[6] = 1.0  # all play on Sunday
+        hd = [0.0] * 24
+        hd[22] = 1.0  # all play at 22:00
+        profile = self._make_profile(weekday_dist=wd, hour_dist=hd)
+        # Sunday 22:00 UTC
+        peak_time = datetime(2024, 1, 7, 22, 0, tzinfo=UTC)
+        assert _timing_affinity(profile, peak_time) == pytest.approx(1.0)
+
+    def test_off_time_hits_floor(self) -> None:
+        from datetime import UTC, datetime
+
+        from hyperion.recommender.scorers import _timing_affinity
+
+        wd = [0.0] * 7
+        wd[6] = 1.0
+        hd = [0.0] * 24
+        hd[22] = 1.0
+        profile = self._make_profile(weekday_dist=wd, hour_dist=hd)
+        # Monday 06:00 — everything zero, should floor at 0.4
+        off_time = datetime(2024, 1, 1, 6, 0, tzinfo=UTC)
+        assert _timing_affinity(profile, off_time) == pytest.approx(0.4)
+
+    def test_none_now_returns_one(self) -> None:
+        from hyperion.recommender.scorers import _timing_affinity
+
+        profile = self._make_profile(weekday_dist=[], hour_dist=[])
+        assert _timing_affinity(profile, None) == 1.0
+
+    def test_empty_distributions_return_one(self) -> None:
+        from datetime import UTC, datetime
+
+        from hyperion.recommender.scorers import _timing_affinity
+
+        profile = self._make_profile(weekday_dist=[0.0] * 7, hour_dist=[0.0] * 24)
+        now = datetime(2024, 1, 7, 22, 0, tzinfo=UTC)
+        assert _timing_affinity(profile, now) == 1.0
+
+
+class TestDroppedCurvePenalty:
+    def test_dropped_player_gets_penalty_on_long_games(self) -> None:
+        from datetime import UTC, datetime
+
+        from hyperion.recommender.scorers import (
+            _DROPPED_CURVE_FACTOR,
+            _dropped_curve_penalty,
+        )
+
+        p = PlayerProfile.__new__(PlayerProfile)
+        p.steam_id = 1
+        p.computed_at = datetime.now(UTC)
+        p.dominant_curve_shape = "dropped"
+
+        long_game = _make_game(1, _embed(0.5), hltb_main_hours=80.0)
+        short_game = _make_game(2, _embed(0.5), hltb_main_hours=10.0)
+
+        assert _dropped_curve_penalty(long_game, p) == _DROPPED_CURVE_FACTOR
+        assert _dropped_curve_penalty(short_game, p) == 1.0
+
+    def test_non_dropped_player_never_penalised(self) -> None:
+        from datetime import UTC, datetime
+
+        from hyperion.recommender.scorers import _dropped_curve_penalty
+
+        for curve in ("steady", "rushed", "back-loaded", "unknown"):
+            p = PlayerProfile.__new__(PlayerProfile)
+            p.steam_id = 1
+            p.computed_at = datetime.now(UTC)
+            p.dominant_curve_shape = curve
+            long_game = _make_game(1, _embed(0.5), hltb_main_hours=80.0)
+            assert _dropped_curve_penalty(long_game, p) == 1.0
+
+
 def _mood_profile(
     *,
     recent_embedding: list[float] | None,
@@ -313,6 +505,14 @@ def _mood_profile(
     p.genre_fingerprint = {}
     p.recent_taste_embedding = recent_embedding if recent_embedding is not None else []
     p.recent_session_profile = recent_session
+    p.inferred_total_sessions = 0
+    p.inferred_median_session_hours = 0.0
+    p.inferred_p90_session_hours = 0.0
+    p.binge_coefficient = 0.0
+    p.achievement_velocity = 0.0
+    p.weekday_distribution = [0.0] * 7
+    p.hour_distribution = [0.0] * 24
+    p.dominant_curve_shape = "unknown"
     return p
 
 

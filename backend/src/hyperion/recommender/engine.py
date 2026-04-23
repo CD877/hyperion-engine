@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import re
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -130,8 +131,16 @@ async def run_recommendation(
     steam_id: int,
     mode: str,
     limit: int = 10,
+    now: datetime | None = None,
 ) -> list[dict[str, object]] | None:
-    """Run the full recommendation pipeline. Returns None if profile is missing."""
+    """Run the full recommendation pipeline. Returns None if profile is missing.
+
+    `now` is used by Mood mode for hour-of-day / weekday timing affinity.
+    Defaults to datetime.now(UTC) when None — callers can pin a specific
+    timestamp for deterministic tests or for "planning tomorrow morning" UX.
+    """
+    if now is None:
+        now = datetime.now(UTC)
     profile = await _load_profile(session, steam_id)
     if profile is None:
         return None
@@ -159,7 +168,7 @@ async def run_recommendation(
         )
     elif mode == "mood":
         scorer_mood = MoodScorer()
-        scored = scorer_mood.score(candidates, profile=profile)
+        scored = scorer_mood.score(candidates, profile=profile, now=now)
     else:
         raise ValueError(f"Unknown mode: {mode!r}")
 
