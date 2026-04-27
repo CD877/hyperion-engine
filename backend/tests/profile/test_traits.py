@@ -87,6 +87,43 @@ class TestGenreFingerprint:
     def test_all_zero_playtime(self) -> None:
         assert compute_genre_fingerprint({"X": 0, "Y": 0}) == {}
 
+    def test_idf_reranks_selection(self) -> None:
+        # Singleplayer dominates raw playtime but IDF 0.4 (ubiquitous tag).
+        # Fighting is rarer but rarer-tag IDF 1.8. With top_n=2 and IDF,
+        # Fighting should beat Multiplayer for the second slot.
+        tags = {"Singleplayer": 1000, "Multiplayer": 400, "Fighting": 300}
+        idf = {"Singleplayer": 0.4, "Multiplayer": 1.0, "Fighting": 1.8}
+        # Raw: Singleplayer, Multiplayer (Multiplayer wins slot 2 with 400 > 300).
+        raw_fp = compute_genre_fingerprint(tags, top_n=2)
+        assert "Multiplayer" in raw_fp
+        assert "Fighting" not in raw_fp
+        # IDF: Singleplayer × 0.4 = 400, Multiplayer × 1.0 = 400, Fighting × 1.8 = 540.
+        # Fighting should now take the top slot; then between Singleplayer and
+        # Multiplayer (both at 400), sort order tiebreak decides — we only care
+        # Fighting is in.
+        idf_fp = compute_genre_fingerprint(tags, top_n=2, tag_idf=idf)
+        assert "Fighting" in idf_fp
+
+    def test_idf_weights_stay_raw_playtime_share(self) -> None:
+        # Weights are normalised raw playtime, not raw × idf. This prevents
+        # double-IDF in the downstream Playstyle scorer.
+        tags = {"Fighting": 300, "Strategy": 200}
+        idf = {"Fighting": 2.0, "Strategy": 1.0}
+        fp = compute_genre_fingerprint(tags, top_n=2, tag_idf=idf)
+        # Raw share: Fighting 300/500=0.6, Strategy 200/500=0.4. If IDF
+        # leaked into weights, Fighting would be 600/(600+200)=0.75.
+        assert fp["Fighting"] == pytest.approx(0.6, abs=0.001)
+        assert fp["Strategy"] == pytest.approx(0.4, abs=0.001)
+
+    def test_idf_missing_tag_defaults_to_one(self) -> None:
+        # Tag not in idf map should be treated as IDF 1.0 — not 0 (which would
+        # silently drop it from selection).
+        tags = {"Known": 100, "Unknown": 90}
+        idf = {"Known": 2.0}  # Unknown has no entry
+        fp = compute_genre_fingerprint(tags, top_n=2, tag_idf=idf)
+        # Known: 100 × 2.0 = 200. Unknown: 90 × 1.0 = 90. Both selected.
+        assert set(fp.keys()) == {"Known", "Unknown"}
+
 
 class TestSessionProfile:
     def test_short(self) -> None:

@@ -42,22 +42,42 @@ def compute_difficulty_seeker(avg_global_unlock_pct: float) -> float:
 def compute_genre_fingerprint(
     tag_playtimes: dict[str, int],
     top_n: int = 15,
+    tag_idf: dict[str, float] | None = None,
 ) -> dict[str, float]:
     """
     Given {tag: total_playtime_minutes}, return top_n tags normalised to sum=1.
     Returns {} when no data.
 
-    Why top-15 by default: generic tags (Singleplayer, Multiplayer) appear on
-    nearly every game and crowd out distinctive genre tags. For a user with
-    broad taste — e.g. heavy on Civ AND fighting games — niche tags like
-    Fighting, 2D Fighter, 4X, Turn-Based land around rank 9-14 and need the
-    wider top_n to be visible. Downstream scorers apply IDF weighting so
-    generic tags already lose ranking power; capping too tight just hides
-    real signal without helping.
+    When `tag_idf` is provided, tags are *ranked* for top-n selection by
+    `playtime × idf` instead of raw playtime. This kicks ubiquitous tags
+    (Singleplayer IDF ~0.4, Multiplayer ~1.3) out of the fingerprint and
+    promotes genuinely distinctive tags (Strategy, Fighting, Anime) into
+    the slots those generics were hogging.
+
+    Fingerprint *weights* are still normalised raw playtime — IDF is used
+    only for selection, not for re-weighting. This avoids double-applying
+    IDF downstream: the Playstyle scorer multiplies each tag's contribution
+    by IDF at scoring time, so if weights also had IDF baked in, rare tags
+    would get squared IDF impact. Keeping weights as raw-playtime share
+    preserves the scorer contract.
+
+    Missing IDF entries default to 1.0 — treat unknown tags as "neither
+    distinctive nor generic". When `tag_idf` is None the legacy path runs
+    (rank by raw playtime), keeping backwards compatibility for tests and
+    any caller without a catalog.
     """
     if not tag_playtimes:
         return {}
-    sorted_tags = sorted(tag_playtimes.items(), key=lambda kv: kv[1], reverse=True)[:top_n]
+
+    if tag_idf is None:
+        sorted_tags = sorted(tag_playtimes.items(), key=lambda kv: kv[1], reverse=True)[:top_n]
+    else:
+        sorted_tags = sorted(
+            tag_playtimes.items(),
+            key=lambda kv: kv[1] * tag_idf.get(kv[0], 1.0),
+            reverse=True,
+        )[:top_n]
+
     total = sum(v for _, v in sorted_tags)
     if total == 0:
         return {}

@@ -88,3 +88,42 @@ export async function recommend(
 
   return (await res.json()) as RecommendResponse;
 }
+
+// --- Profile ---
+export interface ProfileResponse {
+  steam_id: number;
+  computed_at: string;
+  games_owned: number;
+  total_playtime_minutes: number;
+  completionist: number;
+  avg_session_hours: number;
+  stickiness: number;
+  recency_drift: number;
+  difficulty_seeker: number;
+  genre_fingerprint: Record<string, number>;
+  session_profile: string;
+  recent_session_profile: string;
+  inferred_total_sessions: number;
+  inferred_median_session_hours: number;
+  inferred_p90_session_hours: number;
+  binge_coefficient: number;
+  achievement_velocity: number;
+  weekday_distribution: number[];
+  hour_distribution: number[];
+  dominant_curve_shape: string;
+}
+
+export async function fetchProfile(): Promise<ProfileResponse> {
+  const res = await apiFetch("/profile");
+  if (!res.ok) {
+    let detail = `Request failed (${res.status})`;
+    try {
+      const body = (await res.json()) as { detail?: string };
+      if (body.detail) detail = body.detail;
+    } catch {
+      // non-JSON body
+    }
+    throw new ApiError(res.status, detail);
+  }
+  return (await res.json()) as ProfileResponse;
+}

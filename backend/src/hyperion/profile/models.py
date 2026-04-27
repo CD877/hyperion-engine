@@ -12,6 +12,12 @@ class PlayerProfile:
     # Embedding of the player's taste (weighted average of game embeddings)
     taste_embedding: list[float] = field(default_factory=list)
 
+    # --- Headline library stats (for UI; not used by scorers) ---
+    # Cheap to compute in the builder (already iterates owned_games), surfacing
+    # them on the profile avoids a second DB roundtrip from the /profile route.
+    games_owned: int = 0
+    total_playtime_minutes: int = 0
+
     # --- Scalar traits (all 0.0–1.0 unless noted) ---
 
     # Ratio of achieved / total achievements across played games (0–1)

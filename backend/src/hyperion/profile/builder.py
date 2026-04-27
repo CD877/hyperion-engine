@@ -24,6 +24,7 @@ from hyperion.profile.traits import (
     compute_session_profile,
     compute_stickiness,
 )
+from hyperion.recommender.tag_idf import get_tag_idf
 
 log = logging.getLogger(__name__)
 
@@ -115,6 +116,10 @@ async def build_profile(session: AsyncSession, steam_id: int) -> PlayerProfile:
     taste_embedding = compute_taste_embedding(game_embeddings)
     avg_session_hours = compute_avg_session_hours(total_playtime_minutes, num_sessions_estimate)
 
+    # IDF map is used to select distinctive tags for the fingerprint. Cached
+    # per-process after first call; cheap on subsequent profile rebuilds.
+    tag_idf = await get_tag_idf(session)
+
     # --- recent context for Mood mode ---
     # "Right now, this week" signal per spec §5. Uses playtime_2weeks as Steam's
     # own definition of recent activity. Empty output when the user hasn't played
@@ -145,12 +150,14 @@ async def build_profile(session: AsyncSession, steam_id: int) -> PlayerProfile:
         steam_id=steam_id,
         computed_at=now,
         taste_embedding=taste_embedding,
+        games_owned=total_owned,
+        total_playtime_minutes=total_playtime_minutes,
         completionist=compute_completionist(achieved_count, total_achievements),
         avg_session_hours=avg_session_hours,
         stickiness=compute_stickiness(games_with_playtime, total_owned),
         recency_drift=compute_recency_drift(total_2weeks_minutes, total_playtime_minutes),
         difficulty_seeker=difficulty_seeker,
-        genre_fingerprint=compute_genre_fingerprint(tag_playtimes),
+        genre_fingerprint=compute_genre_fingerprint(tag_playtimes, tag_idf=tag_idf),
         session_profile=compute_session_profile(avg_session_hours),
         recent_taste_embedding=recent_taste_embedding,
         recent_session_profile=recent_session_profile,
