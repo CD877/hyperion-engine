@@ -2,8 +2,8 @@
 
 > Read this before doing anything. It's the single source of truth for where the project is right now. Update it at the end of each session.
 
-**Last updated:** 2026-04-23 (late session, post fingerprint-width fix)
-**Current stage:** Stage A engine feature-complete per spec §5. All three modes live (Similar + Playstyle + Mood), UI at `/recommend`, behavioural traits from 12.9 years of achievement unlock timestamps wired across Playstyle and Mood. Validation gate (≥3 picks acted on) is the only remaining Stage A deliverable — a user action, not a code task.
+**Last updated:** 2026-04-25 (post IDF-weighted fingerprint + /profile + DNA card wired)
+**Current stage:** Stage A engine feature-complete per spec §5. All three modes live (Similar + Playstyle + Mood), UI at `/recommend` and `/dna`, behavioural traits from 12.9 years of achievement unlock timestamps wired across Playstyle and Mood. Genre fingerprint is now IDF-weighted at selection time; DNA card is wired to a live `/profile` endpoint instead of demo data. Validation gate (≥3 picks acted on) is the only remaining Stage A deliverable — a user action, not a code task.
 
 ---
 
@@ -18,14 +18,16 @@ Recommendation engine is live end-to-end, backend + frontend. `POST /recommend` 
   - `diversify.py` — normalize + MMR
   - `engine.py` — orchestrator, accepts `now: datetime | None` (defaults to now, used by Mood timing)
   - `tag_idf.py` — cached log-IDF weights over catalog tags, consumed by Playstyle
-- `backend/src/hyperion/profile/` — `builder.py`, `models.py` (PlayerProfile dataclass), `embedding.py`, `traits.py`, **`session_analysis.py`** (cluster unlock timestamps into inferred sessions + behavioural traits)
+- `backend/src/hyperion/profile/` — `builder.py`, `models.py` (PlayerProfile dataclass; now includes `games_owned` + `total_playtime_minutes` for UI headline stats), `embedding.py`, `traits.py`, **`session_analysis.py`** (cluster unlock timestamps into inferred sessions + behavioural traits)
 - `backend/src/hyperion/routes/recommend.py` — FastAPI route, auth via `require_csrf`, rate-limited, quota-consumed
+- `backend/src/hyperion/routes/profile.py` — `GET /profile`, `require_session` auth, rate-limited 30/min. Returns scalar traits + IDF-weighted fingerprint + behavioural fields. Embeddings deliberately omitted (privacy + payload size).
 - `frontend/src/app/recommend/page.tsx` — client page with 3-tab mode toggle
+- `frontend/src/app/dna/page.tsx` + `dna-client.tsx` — `/dna` page now fetches real `/profile` data, maps to `GamerProfile`, derives a rule-based archetype + tagline from dominant traits. No more `DEMO_PROFILE`.
 - `frontend/src/components/recommendation-card.tsx` — per-pick card (cover, score, reasons, tags)
-- `frontend/src/lib/api.ts` — `recommend()` helper with cookie + `X-CSRF-Token` plumbing, typed `ApiError`, 403-refresh retry
+- `frontend/src/lib/api.ts` — `recommend()` + `fetchProfile()` helpers with cookie + `X-CSRF-Token` plumbing, typed `ApiError`, 403-refresh retry on the recommend path.
 - All work on `main`. `feat/gamer-dna-card` was merged and local branch deleted; remote still exists at `origin/feat/gamer-dna-card`.
 
-**Test state:** 227 passed, 4 skipped, 2 pre-existing failures (unrelated: `tests/ingestion/test_integration.py::test_invalid_steam_id_rejected[0]`, `tests/security/test_ratelimit.py::test_dep_uses_ip_when_anonymous`). Do not chase these unless asked.
+**Test state:** 230 passed, 4 skipped, 2 pre-existing failures (unrelated: `tests/ingestion/test_integration.py::test_invalid_steam_id_rejected[0]`, `tests/security/test_ratelimit.py::test_dep_uses_ip_when_anonymous`). Do not chase these unless asked. Frontend `pnpm tsc --noEmit` and `pnpm lint` clean.
 
 ---
 
@@ -62,6 +64,7 @@ Tags backfilled via `python -m hyperion.catalog tag-details` (per-game SteamSpy 
 | `ccb46a7` | **Behavioural traits module** — `session_analysis.py` clusters `PlayerAchievement.unlock_time` (gap > 3h = new session). Computes: inferred total_sessions + median/p90 session hours, binge_coefficient (stdev/mean), achievement_velocity, weekday + hour distributions, per-game completion-curve (rushed / steady / back-loaded / dropped), chase_gaps_days. 18 new unit tests. |
 | `9a3efe0` | **Behavioural traits consumed by scorers** — replaces fake 45-min heuristic:<br>• `_inferred_session_fit` — dual-anchor fit (median × 30 and p90 × 30 as preferred game lengths), binge-weighted blend<br>• Mood gets `now: datetime` param + `_timing_affinity` (weekday × hour vs peak)<br>• `_dropped_curve_penalty` — 0.85 multiplier for 60+h games when dominant curve is "dropped"<br>• Reason text now names specific anchors: "Fits your ~30-min session style" / "Fits your occasional 3.0h-binge rhythm" / "Sundays are one of your peak play days" |
 | `59c42f2` | **Genre fingerprint top-5 → top-15** — user-surfaced bug: Fighting tag sat at rank 10 in playtime-presence for a player with ~1370h of fighting games. Widening the window let Fighting, 2D Fighter, Arcade, Turn-Based, Competitive all land in the fingerprint. Five fighting games now appear in top-20 Playstyle (was zero). |
+| `cf68d9a` | **IDF-weighted fingerprint + GET /profile + DNA card wired.** `compute_genre_fingerprint` accepts an optional `tag_idf` map and ranks tags by `playtime × idf` for top-n selection. Weights stay normalised raw playtime — IDF is *only* a selection filter — so the Playstyle scorer's existing per-tag IDF multiplication doesn't double-apply. New `GET /profile` (session-auth, 30/min rate limit) returns the full PlayerProfile minus embeddings. `/dna` is now a real client component fetching live data; archetype + tagline derived from `dominant_curve_shape` / `completionist` / `binge_coefficient` / `stickiness` rules. `PlayerProfile` gained `games_owned` + `total_playtime_minutes` for headline stats. 3 new unit tests on the IDF rerank path. |
 
 ### Bug class lesson from the fingerprint fix
 
@@ -104,9 +107,13 @@ Fighting picks now in top-20: Mortal Kombat 1 (#2), Capcom Fighting Collection (
 # Core
 steam_id, computed_at, taste_embedding
 
+# Headline library stats (UI only; not used by scorers)
+games_owned, total_playtime_minutes
+
 # Shallow trait ratios (existing)
 completionist, avg_session_hours, stickiness, recency_drift,
-difficulty_seeker, genre_fingerprint (top-15), session_profile
+difficulty_seeker, genre_fingerprint (top-15, IDF-weighted selection),
+session_profile
 
 # Recent-context (Mood mode)
 recent_taste_embedding, recent_session_profile
@@ -131,6 +138,12 @@ dominant_curve_shape ("rushed" | "steady" | "back-loaded" | "dropped" | "unknown
 - Hour peak 22:00-23:00 UTC (22-23:00 GMT/BST), dead window 04:00-10:00
 
 ### Top-15 genre fingerprint for test user
+
+This is the **pre-IDF-weighting** snapshot from session 2026-04-23. After the
+2026-04-25 change (`cf68d9a`), Singleplayer (IDF 0.405) and any other
+floor-IDF tags drop out of the top-15 selection — they're now ranked by
+`playtime × idf` rather than raw playtime. **Re-capture this table next
+session against real DB to confirm which tags fill the freed slots.**
 
 | # | Tag | Weight |
 |---:|---|---:|
@@ -185,6 +198,8 @@ dominant_curve_shape ("rushed" | "steady" | "back-loaded" | "dropped" | "unknown
 - **Abandoned game filter:** >2hr playtime + 90+ day inactivity excludes from candidates.
 - **Mode tags are not genre signal:** `_MODE_TAGS` set hard-codes Singleplayer/Multiplayer/Co-op/PvP/PvE/MMO/Local Multiplayer/etc. Filtered out of both the candidate's signature and the user's fingerprint before genre-alignment checks.
 - **Behavioural traits override heuristics when available:** `_inferred_session_fit` falls back to the legacy `session_profile` bucket only when `inferred_median_session_hours == 0` (cold-start player with no achievements). Don't re-add the 45-min constant anywhere.
+- **IDF is a fingerprint *selection* filter, not a weighting filter.** `compute_genre_fingerprint` ranks by `playtime × idf` to decide which tags make the top-15, but the resulting weights are normalised raw playtime. The Playstyle scorer separately multiplies by IDF at scoring time. Don't bake IDF into the fingerprint weights — that double-applies and over-rewards rare tags.
+- **`/profile` does not return embeddings.** 1,536-float vectors are large, useless to the UI, and a privacy smell. If a future feature needs them, add a dedicated endpoint with explicit consent UX.
 - **Stage A is local-only.** No auth UX work, no Stripe, no LLM narration. Validation gate is solo — user acts on ≥3 recommendations.
 
 ---
@@ -223,9 +238,21 @@ asyncio.run(main())
 
 ## Next session — suggested entry points
 
+### ⚠️ Verify-first: outstanding from this session
+
+**Docker Desktop was down at session-end.** The IDF-weighted fingerprint, the `/profile` endpoint, and the live `/dna` page have all passed type-check / lint / unit tests but were never run against real Postgres. First action next session, before anything else:
+
+1. `just dev` (datastores up, backend up).
+2. Re-capture the top-15 fingerprint table for steam_id 76561198000001001 — Singleplayer should now be gone; replacements TBD. Run the snippet under "Running the recommender directly" with `build_profile` instead.
+3. Hit `GET /profile` from a logged-in browser session. Confirm 200 and the JSON shape matches `ProfileResponse` in `frontend/src/lib/api.ts`.
+4. Open `/dna` in the browser. Confirm card renders with real stats and no fallback to demo data. Check that archetype/tagline derivation looks reasonable (with `dominant_curve_shape="steady"` + `completionist≈?` + `binge_coefficient=0.983`, the heuristic should land on "The Curator" or similar — eyeball it).
+5. Re-run Playstyle top-20 and check whether the IDF-narrowed fingerprint shifted picks. Score compression in the 70-90% range is expected to relax somewhat.
+
+If anything's off, it's almost certainly in the mapping in `dna-client.tsx` or the field omissions in `routes/profile.py`.
+
 ### Path A — hit the gate, then Stage B prep
 
-1. Run `/recommend` in all three modes against your real library. Fighting picks are fresh this session — those are your best gate candidates alongside Halo Wars.
+1. Run `/recommend` in all three modes against your real library. Fighting picks are fresh as of 2026-04-23 — those are your best gate candidates alongside Halo Wars.
 2. If ≥3 picks act-worthy, Stage A is done.
 3. Stage B scope to consider: Stripe + Pro tier, LLM Taste Narrative (reads the existing reasons + behavioural fields), Sale Radar, affiliate links, public Steam OAuth UX polish, ~4x catalog expansion to full Steam (~80k).
 
@@ -234,12 +261,12 @@ asyncio.run(main())
 Rough priority:
 
 1. **Structured explanation traces** — spec §5 calls for a rich `explanation` object (trait contributions, nearest-neighbor refs, score breakdown). Currently flat `reasons: string[]`. Raw data is in `ScoredGame`. Upgrade path is just a schema + formatter. Pro-tier LLM narration eventually reads this.
-2. **IDF-weighted genre fingerprint** — current `compute_genre_fingerprint` ranks by raw playtime-weighted presence. If we multiply each tag's weight by its IDF before picking top-15, Singleplayer/Multiplayer drop out entirely (IDF × weight near floor), freeing slots for yet more distinctive tags. Would also make score separation sharper (current output has many games in 70-90% range because 15-entry fingerprint sums into higher absolute scores). One-function change to `profile/traits.py`.
-3. **Start forward-looking weekly playtime snapshots** — scheduled task snapshots `owned_games.playtime_forever` weekly into `playtime_snapshots`. Diff week-over-week = per-game weekly playtime. Complements `unlock_time` (only fires for achievement-holders) and captures non-achievement games. Cheap: one query/week, tiny storage. After 6 months: real "what you were into in July vs December" view.
-4. **Cross-platform "already played" blocklist** — user-maintained table + small UI. Caught during gate check: RE2 was recommended because user doesn't own it on Steam though they played on PS5. Half-session feature, real value for anyone multi-platform.
-5. **Reverse-engineer Steam Year in Review** — `store.steampowered.com/yearinreview/{steam_id}/{year}/` renders real per-year playtime. Data is lazy-loaded client-side; needs devtools inspection to find the JSON endpoint. Annual granularity covers 2022-2025 and catches non-achievement games the `unlock_time` path misses.
-6. **Mood reason enrichment** — cite specific recently-played titles the candidate resembles (mirror Similar's "Similar to 732hrs in Civ VI" pattern).
-7. **Tune genre-alignment false positives** — CoH 3 and DoW III got penalised because their RTS/Wargame distinctive tags don't overlap with the user's fingerprint even though the user might enjoy them. Top-15 fingerprint expansion partially addressed this but worth re-testing. Consider loosening `_GENRE_MISMATCH_FACTOR` from 0.7 to 0.8, or checking signature overlap against a looser tag-family hierarchy.
+2. **Start forward-looking weekly playtime snapshots** — scheduled task snapshots `owned_games.playtime_forever` weekly into `playtime_snapshots`. Diff week-over-week = per-game weekly playtime. Complements `unlock_time` (only fires for achievement-holders) and captures non-achievement games. Cheap: one query/week, tiny storage. After 6 months: real "what you were into in July vs December" view.
+3. **Cross-platform "already played" blocklist** — user-maintained table + small UI. Caught during gate check: RE2 was recommended because user doesn't own it on Steam though they played on PS5. Half-session feature, real value for anyone multi-platform.
+4. **Reverse-engineer Steam Year in Review** — `store.steampowered.com/yearinreview/{steam_id}/{year}/` renders real per-year playtime. Data is lazy-loaded client-side; needs devtools inspection to find the JSON endpoint. Annual granularity covers 2022-2025 and catches non-achievement games the `unlock_time` path misses.
+5. **Mood reason enrichment** — cite specific recently-played titles the candidate resembles (mirror Similar's "Similar to 732hrs in Civ VI" pattern).
+6. **Tune genre-alignment false positives** — CoH 3 and DoW III got penalised because their RTS/Wargame distinctive tags don't overlap with the user's fingerprint even though the user might enjoy them. Top-15 fingerprint expansion partially addressed this; IDF-weighted selection (this session) probably shifted things further — re-test before tuning. Consider loosening `_GENRE_MISMATCH_FACTOR` from 0.7 to 0.8, or checking signature overlap against a looser tag-family hierarchy.
+7. **DNA card polish** — current `/dna` lands the wiring but the card was designed against a more polished demo (Steam persona name, share URL, etc). Add `persona_name` to the session, expose via `/profile`, replace "Your DNA" placeholder. Maybe add a "Reset/refresh profile" action since `build_profile` is computed on-demand.
 8. **Add DB-write retry in `tag_details.py`** — Docker-sleep gotcha. Low priority.
 9. **Two pre-existing test failures** — `test_invalid_steam_id_rejected[0]`, `test_dep_uses_ip_when_anonymous`. Not chased.
 
