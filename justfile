@@ -32,6 +32,16 @@ dev: bootstrap
 frontend:
     @cd frontend && pnpm install --silent && pnpm dev
 
+# Take a fresh Steam-playtime snapshot. Cheap: hits 3 Steam endpoints, upserts
+# owned_games, writes one row per game into playtime_snapshots. Idempotent
+# (unique constraint dedupes same-second invocations).
+#
+# Wire this to Windows Task Scheduler weekly for forward-looking weekly
+# playtime analytics. After ~8 weeks of data, the snapshot query layer can
+# diff consecutive snapshots into per-game weekly playtime.
+snapshot:
+    @cd backend && uv run python -m hyperion.ingestion ingest
+
 # Run pending database migrations against the configured DATABASE_URL.
 # SECURITY.md §4 SR7: migrations run only when explicitly invoked — the
 # FastAPI process does not auto-migrate on startup.
