@@ -8,7 +8,13 @@ from hyperion.recommender.scorers import ScoredGame
 
 
 def normalize_scores(scored: list[ScoredGame]) -> list[ScoredGame]:
-    """Min-max normalize raw_score to [0, 1] in-place. Returns same list."""
+    """Min-max normalize raw_score to [0, 1] in-place. Returns same list.
+
+    Mirrors the rescale onto `explanation.final_score` when present so the
+    structured trace stays consistent with what the client sees in `score`.
+    Base contributions stay at their pre-normalisation values — those are
+    the scorer's actual computations and shouldn't be rewritten.
+    """
     if not scored:
         return scored
     scores = [s.raw_score for s in scored]
@@ -21,6 +27,8 @@ def normalize_scores(scored: list[ScoredGame]) -> list[ScoredGame]:
             s.raw_score = 1.0
         else:
             s.raw_score = 0.0
+        if s.explanation is not None:
+            s.explanation.final_score = s.raw_score
     return scored
 
 

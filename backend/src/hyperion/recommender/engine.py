@@ -112,17 +112,20 @@ def _format_response(scored: list[ScoredGame]) -> list[dict[str, object]]:
     for s in scored:
         g = s.game
         tags = list(g.tags.keys())[:5] if isinstance(g.tags, dict) else []
-        out.append(
-            {
-                "app_id": g.app_id,
-                "name": g.name,
-                "cover_url": g.cover_url,
-                "score": round(s.raw_score, 4),
-                "reasons": s.reasons,
-                "hltb_main_hours": g.hltb_main_hours,
-                "tags": tags,
-            }
-        )
+        item: dict[str, object] = {
+            "app_id": g.app_id,
+            "name": g.name,
+            "cover_url": g.cover_url,
+            "score": round(s.raw_score, 4),
+            "reasons": s.reasons,
+            "hltb_main_hours": g.hltb_main_hours,
+            "tags": tags,
+        }
+        # Structured trace — omitted entirely when the scorer didn't populate
+        # one (legacy paths). Clients that ignore the field keep working.
+        if s.explanation is not None:
+            item["explanation"] = s.explanation.to_dict()
+        out.append(item)
     return out
 
 

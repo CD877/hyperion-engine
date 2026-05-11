@@ -130,6 +130,48 @@ export function RecommendationCard({
               </div>
             )}
 
+            {/* "Why?" — collapsible structured score breakdown. Only renders
+                when the response carries explanation data (every mode does
+                today, but the optional shape lets cold-start paths skip it). */}
+            {rec.explanation && (
+              <details className="text-[11px]">
+                <summary className="cursor-pointer list-none text-slate-500 transition hover:text-slate-300">
+                  Why this pick?
+                </summary>
+                <div className="mt-1.5 space-y-1.5">
+                  {/* Top 3 weighted contributions sorted descending. */}
+                  {[...rec.explanation.contributions]
+                    .sort((a, b) => b.weighted - a.weighted)
+                    .slice(0, 3)
+                    .map((c) => (
+                      <div key={c.name} className="flex items-center gap-2">
+                        <span className="flex-1 truncate text-slate-400">
+                          {c.label}
+                        </span>
+                        <span className="tabular-nums text-indigo-300">
+                          {Math.round(c.fit * 100)}%
+                        </span>
+                      </div>
+                    ))}
+                  {/* Adjustments that actually fired (genre alignment, dropped
+                      curve, timing). Skip no-ops to keep this terse. */}
+                  {rec.explanation.adjustments
+                    .filter((a) => a.applied)
+                    .map((a) => (
+                      <div
+                        key={a.name}
+                        className="flex items-center gap-2 text-amber-300/80"
+                      >
+                        <span className="flex-1 truncate">{a.reason}</span>
+                        <span className="tabular-nums">
+                          ×{a.factor.toFixed(2)}
+                        </span>
+                      </div>
+                    ))}
+                </div>
+              </details>
+            )}
+
             {/* "I've played this elsewhere" — collapses to the platform
                 picker on hover so the card stays clean by default. */}
             <div className="mt-auto pt-2">

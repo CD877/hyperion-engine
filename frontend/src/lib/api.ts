@@ -37,6 +37,38 @@ export class ApiError extends Error {
 }
 
 // --- Recommend ---
+export interface TraitContribution {
+  name: string;
+  fit: number;
+  weight: number;
+  weighted: number;
+  label: string;
+  detail: Record<string, unknown> | null;
+}
+
+export interface NeighbourRef {
+  app_id: number | null;
+  name: string;
+  similarity: number;
+  playtime_hours: number | null;
+}
+
+export interface ScoreAdjustment {
+  name: string;
+  factor: number;
+  applied: boolean;
+  reason: string;
+}
+
+export interface Explanation {
+  mode: "similar" | "playstyle" | "mood";
+  base_score: number;
+  final_score: number;
+  contributions: TraitContribution[];
+  neighbours: NeighbourRef[];
+  adjustments: ScoreAdjustment[];
+}
+
 export interface Recommendation {
   app_id: number;
   name: string;
@@ -45,6 +77,9 @@ export interface Recommendation {
   reasons: string[];
   hltb_main_hours: number | null;
   tags: string[];
+  // Optional — only present once a scorer populates it (today: all three modes).
+  // Clients that ignore it keep working unchanged.
+  explanation?: Explanation;
 }
 
 export interface RecommendResponse {

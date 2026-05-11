@@ -13,6 +13,12 @@ import numpy as np
 
 from hyperion.models.catalog_game import CatalogGame
 from hyperion.profile.models import PlayerProfile
+from hyperion.recommender.explanation import (
+    Explanation,
+    NeighbourRef,
+    ScoreAdjustment,
+    TraitContribution,
+)
 
 # Playstyle trait weights (must sum to 1.0)
 _SESSION_W = 0.25
@@ -102,6 +108,11 @@ class ScoredGame:
     game: CatalogGame
     raw_score: float
     reasons: list[str] = field(default_factory=list)
+    # Structured trace of how raw_score was produced. None for cold-start
+    # scorers that don't populate it (legacy code paths in tests). The
+    # route layer omits the explanation key from the response when None
+    # so the wire shape stays minimal for clients that don't want it.
+    explanation: Explanation | None = None
 
 
 def _cosine(a: list[float], b: list[float]) -> float:
@@ -140,8 +151,29 @@ class SimilarScorer:
                 for emb, name in zip(self._top3, self._top3_names, strict=False)
             ]
             best_sim, best_name = max(sims, key=lambda x: x[0])
+
+            # Emit every top-3 candidate as a neighbour, not just the winner —
+            # downstream consumers (LLM narration, debug UI) can see how close
+            # the other anchors were. The "best" is identifiable by its higher
+            # similarity score; no need for an explicit "is_best" flag.
+            neighbours = [
+                NeighbourRef(app_id=None, name=name, similarity=sim)
+                for sim, name in sims
+            ]
+            explanation = Explanation(
+                mode="similar",
+                base_score=best_sim,
+                final_score=best_sim,
+                neighbours=neighbours,
+            )
+
             results.append(
-                ScoredGame(game=game, raw_score=best_sim, reasons=[f"Similar to {best_name}"])
+                ScoredGame(
+                    game=game,
+                    raw_score=best_sim,
+                    reasons=[f"Similar to {best_name}"],
+                    explanation=explanation,
+                )
             )
         results.sort(key=lambda s: s.raw_score, reverse=True)
         return results
@@ -168,19 +200,73 @@ class PlaystyleScorer:
             if game.embedding is None or len(game.embedding) == 0:
                 continue
             taste_sim = _cosine(game.embedding, taste_embedding)
-            trait_score, reasons = self._trait_match(game, profile, tag_idf)
-            raw = taste_sim * _TASTE_BLEND + trait_score * _TRAIT_BLEND
+            trait_score, reasons, trait_contribs = self._trait_match(game, profile, tag_idf)
+            base_score = taste_sim * _TASTE_BLEND + trait_score * _TRAIT_BLEND
+
             # Penalise off-genre candidates: when the game's distinctive tags
             # share nothing with the user's fingerprint, knock the score down
             # so "shooter for a strategy player" doesn't reach the top-10 just
             # because session/achievement traits fire near-1.0 for every game.
             alignment = _genre_alignment(game, profile, tag_idf)
-            raw *= alignment
             # Soft penalty when a "dropped"-archetype player is being shown a
             # 60+h epic — behavioural data says they tend to abandon, so don't
             # lead with games that only pay off at the end.
-            raw *= _dropped_curve_penalty(game, profile)
-            results.append(ScoredGame(game=game, raw_score=raw, reasons=reasons))
+            dropped = _dropped_curve_penalty(game, profile)
+            raw = base_score * alignment * dropped
+
+            # Prepend the taste-cosine contribution to the structured trace
+            # so the full base-score breakdown is captured.
+            contributions = [
+                TraitContribution(
+                    name="taste_similarity",
+                    fit=taste_sim,
+                    weight=_TASTE_BLEND,
+                    label="Embeddings overlap with your lifetime taste",
+                ),
+                *[
+                    TraitContribution(
+                        name=name,
+                        fit=fit,
+                        weight=weight * _TRAIT_BLEND,
+                        label=label,
+                        detail=detail,
+                    )
+                    for name, fit, weight, label, detail in trait_contribs
+                ],
+            ]
+            adjustments = [
+                ScoreAdjustment(
+                    name="genre_alignment",
+                    factor=alignment,
+                    applied=alignment != 1.0,
+                    reason=(
+                        "Distinctive tags don't overlap with your fingerprint"
+                        if alignment != 1.0
+                        else "Genre signature overlaps with your fingerprint"
+                    ),
+                ),
+                ScoreAdjustment(
+                    name="dropped_curve",
+                    factor=dropped,
+                    applied=dropped != 1.0,
+                    reason=(
+                        "60+h game and your dominant curve is 'dropped'"
+                        if dropped != 1.0
+                        else "No long-game penalty applied"
+                    ),
+                ),
+            ]
+            explanation = Explanation(
+                mode="playstyle",
+                base_score=base_score,
+                final_score=raw,
+                contributions=contributions,
+                adjustments=adjustments,
+            )
+
+            results.append(
+                ScoredGame(game=game, raw_score=raw, reasons=reasons, explanation=explanation)
+            )
         results.sort(key=lambda s: s.raw_score, reverse=True)
         return results
 
@@ -189,14 +275,34 @@ class PlaystyleScorer:
         game: CatalogGame,
         profile: PlayerProfile,
         tag_idf: dict[str, float] | None = None,
-    ) -> tuple[float, list[str]]:
+    ) -> tuple[float, list[str], list[tuple[str, float, float, str, dict | None]]]:
+        """Compute per-trait fit, returning (total, reasons, structured_components).
+
+        structured_components is `[(name, fit, weight, label, detail)]` — the
+        caller wraps these into `TraitContribution` for the Explanation. We
+        return raw tuples rather than dataclasses so this private method stays
+        cheap (no imports leak into the unit-test fixtures).
+        """
+        # Working list keeps the legacy (fit, weight, label) shape that the
+        # ranking + reason-selection logic below already depends on. We track
+        # `name` and `detail` separately and zip back together at the end.
         components: list[tuple[float, float, str]] = []
+        names: list[str] = []
+        details: list[dict | None] = []
 
         # Session length fit — reads REAL median + p90 from clustered unlock
         # timestamps when available. Falls back to the legacy bucket for
         # cold-start players with no achievement data.
         session_fit, session_reason = _inferred_session_fit(game, profile)
         components.append((session_fit, _SESSION_W, session_reason))
+        names.append("session_fit")
+        details.append(
+            {
+                "median_hours": profile.inferred_median_session_hours,
+                "p90_hours": profile.inferred_p90_session_hours,
+                "game_hltb_hours": game.hltb_main_hours,
+            }
+        )
 
         # Achievement depth fit (completionist proxy via review ratio)
         total_reviews = game.positive + game.negative
@@ -205,23 +311,36 @@ class PlaystyleScorer:
         components.append(
             (achieve_fit, _ACHIEVE_W, "Achievement depth matches your completionist score")
         )
+        names.append("achievement_fit")
+        details.append({"review_ratio": review_ratio, "completionist": profile.completionist})
 
         # Difficulty fit
         difficulty_proxy = 1.0 - review_ratio
         difficulty_fit = 1.0 - abs(difficulty_proxy - profile.difficulty_seeker)
         components.append((difficulty_fit, _DIFFICULTY_W, "Difficulty curve fits how you play"))
+        names.append("difficulty_fit")
+        details.append(
+            {
+                "difficulty_proxy": difficulty_proxy,
+                "difficulty_seeker": profile.difficulty_seeker,
+            }
+        )
 
         # Stickiness fit (has defined campaign length)
         has_hltb = 1.0 if game.hltb_main_hours is not None else 0.0
         stickiness_fit = 1.0 - abs(has_hltb - profile.stickiness)
         components.append((stickiness_fit, _STICKINESS_W, "Game length suits your play habits"))
+        names.append("stickiness_fit")
+        details.append({"has_hltb": bool(has_hltb), "stickiness": profile.stickiness})
 
         # Tag overlap with the user's genre fingerprint. Produces per-game reason
         # text so cards don't all cite the same two generic traits. When `tag_idf`
         # is present, generic tags (Singleplayer, Multiplayer) are down-weighted
         # so distinctive matches (Strategy, Roguelike) surface as the top reason.
-        tag_fit, tag_reason, tag_named = _tag_overlap(game, profile, tag_idf)
+        tag_fit, tag_reason, tag_named, top_tag = _tag_overlap(game, profile, tag_idf)
         components.append((tag_fit, _TAGS_W, tag_reason))
+        names.append("tag_overlap")
+        details.append({"matched_tag": top_tag} if top_tag else None)
 
         total = sum(score * weight for score, weight, _ in components)
         ranked = sorted(components, key=lambda c: c[0] * c[1], reverse=True)
@@ -236,20 +355,29 @@ class PlaystyleScorer:
         else:
             reasons = [r for _, _, r in ranked[:2]]
 
-        return total, reasons
+        structured = [
+            (name, fit, weight, label, detail)
+            for name, (fit, weight, label), detail in zip(
+                names, components, details, strict=True
+            )
+        ]
+
+        return total, reasons, structured
 
 
 def _tag_overlap(
     game: CatalogGame,
     profile: PlayerProfile,
     tag_idf: dict[str, float] | None = None,
-) -> tuple[float, str, bool]:
+) -> tuple[float, str, bool, str | None]:
     """Score how well a game's tags align with the user's top genres.
 
-    Returns (fit 0-1, reason string, named-match flag). The reason names the
-    strongest shared tag, giving each card per-game reason variety instead of
-    generic trait text. The named flag is True when a concrete tag was found —
-    the caller uses it to force the tag reason into the surfaced reasons list.
+    Returns (fit 0-1, reason string, named-match flag, top_tag). The reason
+    names the strongest shared tag, giving each card per-game reason variety
+    instead of generic trait text. The named flag is True when a concrete tag
+    was found — the caller uses it to force the tag reason into the surfaced
+    reasons list. `top_tag` is the same tag in raw form for structured detail
+    (None when no match).
 
     When `tag_idf` is provided, each tag's contribution is multiplied by its IDF
     weight so generic tags (Singleplayer/Multiplayer appear on ~every game) lose
@@ -257,12 +385,12 @@ def _tag_overlap(
     weights — the contract is unchanged aside from rarer-tag matches ranking up.
     """
     if not isinstance(game.tags, dict) or not game.tags or not profile.genre_fingerprint:
-        return 0.0, "Tagged similarly to games you play", False
+        return 0.0, "Tagged similarly to games you play", False, None
 
     # Normalize game tag votes to 0-1 (fraction of the top tag's vote count).
     max_votes = max(game.tags.values()) if game.tags else 1
     if max_votes <= 0:
-        return 0.0, "Tagged similarly to games you play", False
+        return 0.0, "Tagged similarly to games you play", False, None
 
     # For each tag the user cares about, score = profile_weight × game_tag_strength × idf.
     contributions: list[tuple[float, str]] = []
@@ -278,7 +406,7 @@ def _tag_overlap(
         contributions.append((contrib, tag))
 
     if not contributions:
-        return 0.0, "Tagged differently from games you usually play", False
+        return 0.0, "Tagged differently from games you usually play", False, None
 
     contributions.sort(reverse=True)
     top_tag = contributions[0][1]
@@ -286,7 +414,7 @@ def _tag_overlap(
     # accumulate — cap so the tag component stays comparable to the other fits.
     fit = min(total_fit, 1.0)
     reason = f"Matches your {top_tag} preference"
-    return fit, reason, True
+    return fit, reason, True, top_tag
 
 
 def _inferred_session_fit(
@@ -492,12 +620,11 @@ class MoodScorer:
             taste_sim = _cosine(game.embedding, anchor_emb)
             # Prefer inferred session-fit (real median/p90) when available.
             # Falls through to the legacy bucket for cold-start users.
-            session_fit, _session_reason = _inferred_session_fit(game, profile)
+            session_fit, session_reason = _inferred_session_fit(game, profile)
 
-            raw = taste_sim * _MOOD_TASTE_W + session_fit * _MOOD_SESSION_W
-            # Uniform timing nudge + dropped-curve penalty on epic-length games.
-            raw *= timing_factor
-            raw *= _dropped_curve_penalty(game, profile)
+            base_score = taste_sim * _MOOD_TASTE_W + session_fit * _MOOD_SESSION_W
+            dropped = _dropped_curve_penalty(game, profile)
+            raw = base_score * timing_factor * dropped
 
             reasons = _mood_reasons(
                 taste_sim=taste_sim,
@@ -507,7 +634,60 @@ class MoodScorer:
                 profile=profile,
                 now=now,
             )
-            results.append(ScoredGame(game=game, raw_score=raw, reasons=reasons))
+
+            contributions = [
+                TraitContribution(
+                    name="recent_taste_similarity" if using_recent else "lifetime_taste_similarity",
+                    fit=taste_sim,
+                    weight=_MOOD_TASTE_W,
+                    label=(
+                        "Matches what you've been playing lately"
+                        if using_recent
+                        else "Matches your overall taste"
+                    ),
+                    detail={"using_recent_centroid": using_recent},
+                ),
+                TraitContribution(
+                    name="session_fit",
+                    fit=session_fit,
+                    weight=_MOOD_SESSION_W,
+                    label=session_reason,
+                    detail={"anchor_session": anchor_session},
+                ),
+            ]
+            adjustments = [
+                ScoreAdjustment(
+                    name="timing_affinity",
+                    factor=timing_factor,
+                    applied=timing_factor != 1.0,
+                    reason=(
+                        "Below your peak weekday/hour"
+                        if timing_factor < 1.0
+                        else "At or near your peak play time"
+                    ),
+                ),
+                ScoreAdjustment(
+                    name="dropped_curve",
+                    factor=dropped,
+                    applied=dropped != 1.0,
+                    reason=(
+                        "60+h game and your dominant curve is 'dropped'"
+                        if dropped != 1.0
+                        else "No long-game penalty applied"
+                    ),
+                ),
+            ]
+            explanation = Explanation(
+                mode="mood",
+                base_score=base_score,
+                final_score=raw,
+                contributions=contributions,
+                adjustments=adjustments,
+            )
+
+            results.append(
+                ScoredGame(game=game, raw_score=raw, reasons=reasons, explanation=explanation)
+            )
 
         results.sort(key=lambda s: s.raw_score, reverse=True)
         return results
