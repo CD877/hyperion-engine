@@ -2,8 +2,8 @@
 
 > Read this before doing anything. It's the single source of truth for where the project is right now. Update it at the end of each session.
 
-**Last updated:** 2026-05-11 (post snapshot analytics + cross-platform exclusions)
-**Current stage:** Stage A engine feature-complete per spec §5. All three modes live (Similar + Playstyle + Mood), UI at `/recommend` and `/dna`, behavioural traits from 12.9 years of achievement unlock timestamps wired across Playstyle and Mood. Genre fingerprint IDF-weighted at selection time; DNA card on live `/profile`; snapshot analytical layer in place with weekly cadence trigger; cross-platform "played elsewhere" blocklist live end-to-end (per-card button + manage view on `/dna`). Validation gate (≥3 picks acted on) is the only remaining Stage A deliverable — a user action, not a code task.
+**Last updated:** 2026-05-11 (post structured Explanation traces — Pro-narrative bridge landed)
+**Current stage:** Stage A engine feature-complete per spec §5 — including the structured `explanation` object the Pro-tier LLM narrator will consume. All three modes live (Similar + Playstyle + Mood), UI at `/recommend` and `/dna`, behavioural traits from 12.9 years of achievement unlock timestamps wired across Playstyle and Mood. Genre fingerprint IDF-weighted at selection time; DNA card on live `/profile`; snapshot analytical layer in place with weekly cadence trigger; cross-platform "played elsewhere" blocklist live end-to-end (per-card button + manage view on `/dna`); structured explanation traces emitted by every scorer and surfaced as a collapsible "Why this pick?" on the recommendation card. Validation gate (≥3 picks acted on) is the only remaining Stage A deliverable — a user action, not a code task.
 
 ---
 
@@ -12,11 +12,12 @@
 Recommendation engine is live end-to-end, backend + frontend. `POST /recommend` accepts `mode: "similar" | "playstyle" | "mood"` + `limit`, returns ranked games with human-readable reasons. UI at `/recommend` with three-tab mode toggle, skeleton loader, and typed error states. Tested locally against real Steam data (steam_id 76561198000001001).
 
 **Architecture:**
-- `backend/src/hyperion/recommender/` — five files:
-  - `retrieval.py` — pgvector kNN + owned/abandoned/low-review filters
-  - `scorers.py` — SimilarScorer + PlaystyleScorer + MoodScorer + ScoredGame, plus helpers (`_inferred_session_fit`, `_timing_affinity`, `_dropped_curve_penalty`, `_tag_overlap`, `_genre_alignment`)
-  - `diversify.py` — normalize + MMR
-  - `engine.py` — orchestrator, accepts `now: datetime | None` (defaults to now, used by Mood timing)
+- `backend/src/hyperion/recommender/` — six files:
+  - `retrieval.py` — pgvector kNN + owned/abandoned/user-excluded/low-review filters
+  - `scorers.py` — SimilarScorer + PlaystyleScorer + MoodScorer + ScoredGame (now with optional `explanation: Explanation` field), plus helpers (`_inferred_session_fit`, `_timing_affinity`, `_dropped_curve_penalty`, `_tag_overlap`, `_genre_alignment`)
+  - `explanation.py` — `Explanation` / `TraitContribution` / `NeighbourRef` / `ScoreAdjustment` dataclasses + `to_dict()` for API serialisation
+  - `diversify.py` — normalize + MMR. `normalize_scores` mirrors rescaled raw_score onto `explanation.final_score`
+  - `engine.py` — orchestrator, accepts `now: datetime | None` (defaults to now, used by Mood timing). `_format_response` includes `explanation` when present
   - `tag_idf.py` — cached log-IDF weights over catalog tags, consumed by Playstyle
 - `backend/src/hyperion/profile/` — `builder.py`, `models.py` (PlayerProfile dataclass; now includes `games_owned` + `total_playtime_minutes` for UI headline stats), `embedding.py`, `traits.py`, **`session_analysis.py`** (cluster unlock timestamps into inferred sessions + behavioural traits)
 - `backend/src/hyperion/routes/recommend.py` — FastAPI route, auth via `require_csrf`, rate-limited, quota-consumed
@@ -30,7 +31,7 @@ Recommendation engine is live end-to-end, backend + frontend. `POST /recommend` 
 - `frontend/src/lib/api.ts` — `recommend()` + `fetchProfile()` helpers with cookie + `X-CSRF-Token` plumbing, typed `ApiError`, 403-refresh retry on the recommend path.
 - All work on `main`. `feat/gamer-dna-card` was merged and local branch deleted; remote still exists at `origin/feat/gamer-dna-card`.
 
-**Test state:** 259 passed, 4 skipped, 2 pre-existing failures (unrelated: `tests/ingestion/test_integration.py::test_invalid_steam_id_rejected[0]`, `tests/security/test_ratelimit.py::test_dep_uses_ip_when_anonymous`). Do not chase these unless asked. Frontend `pnpm tsc --noEmit` and `pnpm lint` clean.
+**Test state:** 271 passed, 4 skipped, 2 pre-existing failures (unrelated: `tests/ingestion/test_integration.py::test_invalid_steam_id_rejected[0]`, `tests/security/test_ratelimit.py::test_dep_uses_ip_when_anonymous`). Do not chase these unless asked. Frontend `pnpm tsc --noEmit` and `pnpm lint` clean.
 
 ---
 
@@ -70,6 +71,7 @@ Tags backfilled via `python -m hyperion.catalog tag-details` (per-game SteamSpy 
 | `cf68d9a` | **IDF-weighted fingerprint + GET /profile + DNA card wired.** `compute_genre_fingerprint` accepts an optional `tag_idf` map and ranks tags by `playtime × idf` for top-n selection. Weights stay normalised raw playtime — IDF is *only* a selection filter — so the Playstyle scorer's existing per-tag IDF multiplication doesn't double-apply. New `GET /profile` (session-auth, 30/min rate limit) returns the full PlayerProfile minus embeddings. `/dna` is now a real client component fetching live data; archetype + tagline derived from `dominant_curve_shape` / `completionist` / `binge_coefficient` / `stickiness` rules. `PlayerProfile` gained `games_owned` + `total_playtime_minutes` for headline stats. 3 new unit tests on the IDF rerank path. |
 | `fc6f104` + `576e476` | **Snapshot analytics + `just snapshot` recipe.** The `playtime_snapshots` write path was already wired into ingestion (since 0002 migration). What landed: `profile/snapshots.py` pure-function analytics — `compute_diffs` (consecutive-pair deltas, clamps negatives, drops zero-deltas), `bucket_diffs_by_week` (ISO-week attribution by to_time), `recent_playtime_emphasis` (trailing-window per-game minutes), `coverage_weeks`. `GET /profile/snapshots/status` returns total/first/last/coverage. `just snapshot` wraps `python -m hyperion.ingestion ingest` for Windows Task Scheduler wiring. 21 new unit tests. Live snapshot count: 242 rows, 2 distinct snapshots (2026-04-20 + 2026-05-11) — clock is running, diffs become meaningful at ~3 snapshots. **User action outstanding: set up the weekly Task Scheduler entry per CLAUDE.md infra notes.** |
 | `bfce6ea` | **Cross-platform played-elsewhere blocklist.** Fixes the recurring RE2 problem (user played on PS5, Steam can't see it). New `excluded_games` table + 0005 migration. `retrieval.py` unions `user_excluded_app_ids` into the kNN filter alongside owned + abandoned. CRUD endpoints: `GET /exclusions` (joined with catalog name/cover), `POST /exclusions` (upserts on conflict, CSRF-required, 404s on unknown app_id), `DELETE /exclusions/{app_id}` (idempotent, CSRF-required). All session-auth + rate-limited. Frontend: `RecommendationCard` has a collapsible "I've played this elsewhere" footer with PS5/Xbox/Switch/Other quick buttons; on success the card disappears from the grid immediately via `onExclude` callback. `ExclusionsList` on `/dna` shows current exclusions with one-click undo. 8 new integration tests using FakeRedis + mocked session. |
+| `68ad1d4` | **Structured Explanation traces alongside flat reasons.** Spec §5 ask. New `recommender/explanation.py` with `Explanation` / `TraitContribution` / `NeighbourRef` / `ScoreAdjustment` dataclasses. Every scorer now populates: Similar emits all top-3 anchor neighbours with cosine; Playstyle emits 6 per-trait contributions (taste + session + achievement + difficulty + stickiness + tag_overlap, each with `detail` like `{matched_tag, median_hours, review_ratio, ...}`) plus genre-alignment + dropped-curve adjustments; Mood distinguishes recent vs lifetime taste, records timing affinity + dropped-curve. Flat `reasons` stays unchanged — the new structured field is optional on `Recommendation`. Frontend `RecommendationCard` has a collapsible "Why this pick?" showing top-3 weighted contributions + fired adjustments. This sets up Pro-tier LLM Taste Narrative: the narrator reads `explanation` and writes prose. 12 new unit tests on the explanation surface. |
 
 ### Bug class lesson from the fingerprint fix
 
@@ -273,10 +275,10 @@ If anything looks off it's almost certainly in `frontend/src/components/recommen
 
 Rough priority:
 
-1. **Structured explanation traces** — spec §5 calls for a rich `explanation` object (trait contributions, nearest-neighbor refs, score breakdown). Currently flat `reasons: string[]`. Raw data is in `ScoredGame`. Upgrade path is just a schema + formatter. Pro-tier LLM narration eventually reads this.
+1. **LLM Taste Narrative (Stage B, Pro tier).** Now unblocked — the structured `explanation` object on every Recommendation gives the narrator everything it needs (per-trait fit + weight + detail, neighbour refs with similarity, fired adjustments with reasons). Implementation shape: an async route that takes a Recommendation + Profile, calls Claude with prompt-caching on the profile, returns 2-3 sentences of prose. Caching keeps cost down because most fields stay stable across recommendations.
 2. **Wire `recent_playtime_emphasis` into Mood scoring.** Analytical layer exists (snapshots.py); nothing reads it yet. Once snapshot coverage hits ~4 weeks, Mood can use trailing-window per-game minutes for a sharper "what you're playing right now" centroid than Steam's 2-week field. Build it cold, it warms up as data accumulates.
 3. **Reverse-engineer Steam Year in Review** — `store.steampowered.com/yearinreview/{steam_id}/{year}/` renders real per-year playtime. Data is lazy-loaded client-side; needs devtools inspection to find the JSON endpoint. Annual granularity covers 2022-2025 and catches non-achievement games the `unlock_time` path misses.
-4. **Mood reason enrichment** — cite specific recently-played titles the candidate resembles (mirror Similar's "Similar to 732hrs in Civ VI" pattern).
+4. **Mood reason enrichment** — cite specific recently-played titles the candidate resembles (mirror Similar's "Similar to 732hrs in Civ VI" pattern). Now easier given Mood's explanation surface already records the recent-vs-lifetime decision.
 6. **Tune genre-alignment false positives** — CoH 3 and DoW III got penalised because their RTS/Wargame distinctive tags don't overlap with the user's fingerprint even though the user might enjoy them. Top-15 fingerprint expansion partially addressed this; IDF-weighted selection (this session) probably shifted things further — re-test before tuning. Consider loosening `_GENRE_MISMATCH_FACTOR` from 0.7 to 0.8, or checking signature overlap against a looser tag-family hierarchy.
 7. **DNA card polish** — current `/dna` lands the wiring but the card was designed against a more polished demo (Steam persona name, share URL, etc). Add `persona_name` to the session, expose via `/profile`, replace "Your DNA" placeholder. Maybe add a "Reset/refresh profile" action since `build_profile` is computed on-demand.
 8. **Add DB-write retry in `tag_details.py`** — Docker-sleep gotcha. Low priority.
