@@ -1,9 +1,10 @@
 """Shared candidate retrieval for all recommendation modes.
 
-Runs a pgvector kNN query against the catalog, then applies three filters:
+Runs a pgvector kNN query against the catalog, then applies four filters:
   1. Owned games (already in the user's library).
   2. Abandoned games (>2hrs playtime, no activity in 90+ days).
-  3. Low-review games (<50 total reviews).
+  3. User-excluded games (cross-platform "already played" blocklist).
+  4. Low-review games (<50 total reviews).
 
 Returns at most `pool_size` CatalogGame rows for the scorer to rank.
 """
@@ -16,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hyperion.models.catalog_game import CatalogGame
+from hyperion.models.excluded_game import ExcludedGame
 from hyperion.models.owned_game import OwnedGame
 
 _POOL_SIZE = 200
@@ -50,9 +52,18 @@ async def fetch_candidates(
         )
     )
     abandoned_app_ids = {row[0] for row in abandoned_result}
-    excluded_ids = owned_app_ids | abandoned_app_ids
 
-    # 3. pgvector kNN — fetch a larger pool to absorb filter losses
+    # 3. User-excluded app_ids: cross-platform "already played" blocklist.
+    # Steam API can't see PS5 / Xbox / Switch plays, so we let users mark
+    # those games manually. Composite PK on excluded_games means the
+    # lookup is a simple steam_id-filtered scan.
+    excluded_result = await session.execute(
+        select(ExcludedGame.app_id).where(ExcludedGame.steam_id == steam_id)
+    )
+    user_excluded_app_ids = {row[0] for row in excluded_result}
+    excluded_ids = owned_app_ids | abandoned_app_ids | user_excluded_app_ids
+
+    # 4. pgvector kNN — fetch a larger pool to absorb filter losses
     fetch_n = pool_size + len(excluded_ids) + 50
     knn_result = await session.execute(
         select(CatalogGame)

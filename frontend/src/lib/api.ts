@@ -127,3 +127,74 @@ export async function fetchProfile(): Promise<ProfileResponse> {
   }
   return (await res.json()) as ProfileResponse;
 }
+
+// --- Exclusions (cross-platform "already played" blocklist) ---
+export interface Exclusion {
+  app_id: number;
+  name: string | null;
+  cover_url: string | null;
+  platform: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface ExclusionsResponse {
+  exclusions: Exclusion[];
+}
+
+export async function listExclusions(): Promise<ExclusionsResponse> {
+  const res = await apiFetch("/exclusions");
+  if (!res.ok) {
+    throw new ApiError(res.status, `Request failed (${res.status})`);
+  }
+  return (await res.json()) as ExclusionsResponse;
+}
+
+async function csrfRequest(
+  path: string,
+  init: RequestInit,
+): Promise<Response> {
+  let token = await getCsrfToken();
+  let res = await apiFetch(path, {
+    ...init,
+    headers: { ...(init.headers ?? {}), "X-CSRF-Token": token },
+  });
+  if (res.status === 403) {
+    // Session may have rotated; refetch once.
+    _csrfToken = null;
+    token = await getCsrfToken();
+    res = await apiFetch(path, {
+      ...init,
+      headers: { ...(init.headers ?? {}), "X-CSRF-Token": token },
+    });
+  }
+  return res;
+}
+
+export async function addExclusion(
+  app_id: number,
+  opts?: { platform?: string; notes?: string },
+): Promise<void> {
+  const res = await csrfRequest("/exclusions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ app_id, ...opts }),
+  });
+  if (!res.ok) {
+    let detail = `Request failed (${res.status})`;
+    try {
+      const body = (await res.json()) as { detail?: string };
+      if (body.detail) detail = body.detail;
+    } catch {
+      // non-JSON
+    }
+    throw new ApiError(res.status, detail);
+  }
+}
+
+export async function removeExclusion(app_id: number): Promise<void> {
+  const res = await csrfRequest(`/exclusions/${app_id}`, { method: "DELETE" });
+  if (!res.ok) {
+    throw new ApiError(res.status, `Request failed (${res.status})`);
+  }
+}

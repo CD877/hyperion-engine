@@ -117,7 +117,14 @@ export default function RecommendPage() {
       {!loading && !error && data.length > 0 && (
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {data.map((rec, i) => (
-            <RecommendationCard key={rec.app_id} rec={rec} index={i} />
+            <RecommendationCard
+              key={rec.app_id}
+              rec={rec}
+              index={i}
+              onExclude={(app_id) =>
+                setData((prev) => prev.filter((r) => r.app_id !== app_id))
+              }
+            />
           ))}
         </section>
       )}

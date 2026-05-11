@@ -3,7 +3,7 @@
 import { motion } from "framer-motion";
 import { useState } from "react";
 
-import type { Recommendation } from "@/lib/api";
+import { addExclusion, ApiError, type Recommendation } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const fadeUp = {
@@ -25,14 +25,37 @@ export function RecommendationCard({
   rec,
   index = 0,
   className,
+  onExclude,
 }: {
   rec: Recommendation;
   index?: number;
   className?: string;
+  /**
+   * Called after the user successfully marks this game as played elsewhere.
+   * Parent typically uses this to remove the card from the visible list
+   * without a full refetch (the next refetch will exclude it anyway via
+   * the backend retrieval filter).
+   */
+  onExclude?: (app_id: number) => void;
 }) {
   const [coverBroken, setCoverBroken] = useState(false);
+  const [excluding, setExcluding] = useState(false);
+  const [excludeError, setExcludeError] = useState<string | null>(null);
   const percent = scorePercent(rec.score);
   const hoursLabel = formatHours(rec.hltb_main_hours);
+
+  async function handleExclude(platform: string) {
+    if (excluding) return;
+    setExcluding(true);
+    setExcludeError(null);
+    try {
+      await addExclusion(rec.app_id, { platform });
+      onExclude?.(rec.app_id);
+    } catch (e) {
+      setExcludeError(e instanceof ApiError ? e.message : "Couldn't save");
+      setExcluding(false);
+    }
+  }
 
   return (
     <motion.article
@@ -95,7 +118,7 @@ export function RecommendationCard({
             )}
 
             {rec.tags.length > 0 && (
-              <div className="mt-auto flex flex-wrap gap-1 pt-1">
+              <div className="flex flex-wrap gap-1 pt-1">
                 {rec.tags.slice(0, 4).map((t) => (
                   <span
                     key={t}
@@ -106,6 +129,32 @@ export function RecommendationCard({
                 ))}
               </div>
             )}
+
+            {/* "I've played this elsewhere" — collapses to the platform
+                picker on hover so the card stays clean by default. */}
+            <div className="mt-auto pt-2">
+              {excludeError ? (
+                <p className="text-[11px] text-rose-300">{excludeError}</p>
+              ) : (
+                <details className="group/exclude text-[11px]">
+                  <summary className="cursor-pointer list-none text-slate-500 transition hover:text-slate-300">
+                    {excluding ? "Saving…" : "I've played this elsewhere"}
+                  </summary>
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {["PS5", "Xbox", "Switch", "Other"].map((p) => (
+                      <button
+                        key={p}
+                        disabled={excluding}
+                        onClick={() => handleExclude(p)}
+                        className="rounded bg-slate-800 px-2 py-1 text-[10px] font-medium text-slate-300 ring-1 ring-inset ring-slate-700 transition hover:bg-slate-700 disabled:opacity-50"
+                      >
+                        {p}
+                      </button>
+                    ))}
+                  </div>
+                </details>
+              )}
+            </div>
           </div>
         </div>
       </div>
