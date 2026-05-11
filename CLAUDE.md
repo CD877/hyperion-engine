@@ -211,6 +211,11 @@ session against real DB to confirm which tags fill the freed slots.**
 - Redis is password-protected; `redis-cli` inside the container needs AUTH.
 - `python -m hyperion.catalog {seed|enrich|embed|tag-details}` — all four idempotent and resumable.
 - `just dev` brings up datastores + backend; `just frontend` in a second terminal for the UI. Steam OpenID login at `/auth/steam/login`.
+- `just snapshot` runs `python -m hyperion.ingestion ingest` — fetches fresh Steam playtime and writes one row per owned game into `playtime_snapshots`. Wire this to **Windows Task Scheduler weekly** for forward-looking analytics. Schedule example:
+  - Open Task Scheduler → Create Basic Task → trigger Weekly, e.g. Sundays 02:00
+  - Action: Start a program → `just.exe`, arguments `snapshot`, start-in `X:\Projects\Hyperion`
+  - The job is idempotent; firing twice the same day is fine (unique constraint dedupes).
+  - First useful diff output appears after ~3 snapshots; seasonal drift after ~8+ weeks.
 
 ### Running the recommender directly (no HTTP, no auth)
 

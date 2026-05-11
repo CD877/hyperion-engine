@@ -15,12 +15,15 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hyperion.auth.deps import require_session
 from hyperion.auth.session import CurrentUser
 from hyperion.db import get_session
+from hyperion.models.playtime_snapshot import PlaytimeSnapshot
 from hyperion.profile.builder import build_profile
+from hyperion.profile.snapshots import coverage_weeks, fetch_snapshots
 from hyperion.security.ratelimit import rate_limit
 
 router = APIRouter(tags=["profile"])
@@ -56,4 +59,44 @@ async def profile(
         "weekday_distribution": p.weekday_distribution,
         "hour_distribution": p.hour_distribution,
         "dominant_curve_shape": p.dominant_curve_shape,
+    }
+
+
+@router.get(
+    "/profile/snapshots/status",
+    dependencies=[Depends(rate_limit("profile_snapshots", limit=30, window_s=60))],
+)
+async def snapshots_status(
+    current_user: Annotated[CurrentUser, Depends(require_session)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    """Quick "is the clock running?" view.
+
+    Returns the count of snapshots taken for this user, the earliest and
+    latest snapshot times, and the rough number of weeks covered. Used by
+    the frontend to show "Snapshots: 12 over 8 weeks" or a "no snapshots
+    yet — set up the weekly task" prompt.
+
+    Distinct from the full `/profile` payload because it's cheap (one
+    aggregate query) and callers may poll it.
+    """
+    stmt = select(
+        func.count().label("total"),
+        func.min(PlaytimeSnapshot.snapshot_at).label("first_at"),
+        func.max(PlaytimeSnapshot.snapshot_at).label("last_at"),
+    ).where(PlaytimeSnapshot.steam_id == current_user.steam_id)
+
+    row = (await session.execute(stmt)).one()
+
+    weeks = 0.0
+    if row.total and row.first_at and row.last_at:
+        snaps = await fetch_snapshots(session, current_user.steam_id)
+        weeks = round(coverage_weeks(snaps), 2)
+
+    return {
+        "steam_id": current_user.steam_id,
+        "total_snapshots": row.total or 0,
+        "first_snapshot_at": row.first_at.isoformat() if row.first_at else None,
+        "last_snapshot_at": row.last_at.isoformat() if row.last_at else None,
+        "coverage_weeks": weeks,
     }
