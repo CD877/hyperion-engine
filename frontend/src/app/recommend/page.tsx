@@ -121,6 +121,7 @@ export default function RecommendPage() {
               key={rec.app_id}
               rec={rec}
               index={i}
+              mode={mode}
               onExclude={(app_id) =>
                 setData((prev) => prev.filter((r) => r.app_id !== app_id))
               }

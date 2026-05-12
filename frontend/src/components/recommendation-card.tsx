@@ -3,7 +3,12 @@
 import { motion } from "framer-motion";
 import { useState } from "react";
 
-import { addExclusion, ApiError, type Recommendation } from "@/lib/api";
+import {
+  addExclusion,
+  ApiError,
+  narrateRecommendation,
+  type Recommendation,
+} from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const fadeUp = {
@@ -26,6 +31,7 @@ export function RecommendationCard({
   index = 0,
   className,
   onExclude,
+  mode,
 }: {
   rec: Recommendation;
   index?: number;
@@ -37,10 +43,19 @@ export function RecommendationCard({
    * the backend retrieval filter).
    */
   onExclude?: (app_id: number) => void;
+  /**
+   * Recommendation mode this card came from — needed by the narrate endpoint.
+   * Optional because legacy callers may not pass it; "Tell me more" hides
+   * itself when missing.
+   */
+  mode?: "similar" | "playstyle" | "mood";
 }) {
   const [coverBroken, setCoverBroken] = useState(false);
   const [excluding, setExcluding] = useState(false);
   const [excludeError, setExcludeError] = useState<string | null>(null);
+  const [narrative, setNarrative] = useState<string | null>(null);
+  const [narrating, setNarrating] = useState(false);
+  const [narrateError, setNarrateError] = useState<string | null>(null);
   const percent = scorePercent(rec.score);
   const hoursLabel = formatHours(rec.hltb_main_hours);
 
@@ -54,6 +69,24 @@ export function RecommendationCard({
     } catch (e) {
       setExcludeError(e instanceof ApiError ? e.message : "Couldn't save");
       setExcluding(false);
+    }
+  }
+
+  async function handleNarrate() {
+    if (narrating || narrative || !mode) return;
+    setNarrating(true);
+    setNarrateError(null);
+    try {
+      const res = await narrateRecommendation(rec, mode);
+      setNarrative(res.narrative);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 503) {
+        setNarrateError("Narrator unavailable on this deployment.");
+      } else {
+        setNarrateError(e instanceof ApiError ? e.message : "Couldn't load narration");
+      }
+    } finally {
+      setNarrating(false);
     }
   }
 
@@ -127,6 +160,30 @@ export function RecommendationCard({
                     {t}
                   </span>
                 ))}
+              </div>
+            )}
+
+            {/* "Tell me more" — Pro narrative. Hides when no mode (legacy
+                caller) or when narrator is unavailable on this deployment. */}
+            {mode && (
+              <div className="space-y-1.5">
+                {!narrative && !narrateError && (
+                  <button
+                    onClick={handleNarrate}
+                    disabled={narrating}
+                    className="text-[11px] font-medium text-indigo-400 transition hover:text-indigo-300 disabled:opacity-50"
+                  >
+                    {narrating ? "Thinking…" : "Tell me more →"}
+                  </button>
+                )}
+                {narrative && (
+                  <p className="rounded-md bg-indigo-500/5 px-2.5 py-2 text-xs leading-relaxed text-slate-300 ring-1 ring-inset ring-indigo-500/20">
+                    {narrative}
+                  </p>
+                )}
+                {narrateError && (
+                  <p className="text-[11px] text-amber-300/80">{narrateError}</p>
+                )}
               </div>
             )}
 

@@ -63,6 +63,11 @@ class Settings(BaseSettings):
     steam_http_timeout_connect_s: float = 10.0
     steam_http_timeout_read_s: float = 30.0
 
+    # ---- LLM Taste Narrative (Stage B Pro tier) ----
+    # Empty string disables the narrator — the route returns 503 rather than
+    # crashing. Lets the rest of the app start with no Anthropic key in dev.
+    anthropic_api_key: SecretStr = SecretStr("")
+
     @field_validator("session_secret", "nonce_secret", "csrf_secret")
     @classmethod
     def _secret_must_not_be_empty(cls, v: SecretStr) -> SecretStr:

@@ -124,6 +124,37 @@ export async function recommend(
   return (await res.json()) as RecommendResponse;
 }
 
+export interface NarrateResponse {
+  mode: "similar" | "playstyle" | "mood";
+  game_name: string;
+  narrative: string;
+}
+
+export async function narrateRecommendation(rec: Recommendation, mode: "similar" | "playstyle" | "mood"): Promise<NarrateResponse> {
+  const res = await csrfRequest("/recommend/narrate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      mode,
+      game_name: rec.name,
+      score: rec.score,
+      reasons: rec.reasons,
+      explanation: rec.explanation ?? {},
+    }),
+  });
+  if (!res.ok) {
+    let detail = `Request failed (${res.status})`;
+    try {
+      const body = (await res.json()) as { detail?: string };
+      if (body.detail) detail = body.detail;
+    } catch {
+      // non-JSON
+    }
+    throw new ApiError(res.status, detail);
+  }
+  return (await res.json()) as NarrateResponse;
+}
+
 // --- Profile ---
 export interface ProfileResponse {
   steam_id: number;
