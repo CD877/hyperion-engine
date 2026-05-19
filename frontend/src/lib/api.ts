@@ -127,3 +127,125 @@ export async function fetchProfile(): Promise<ProfileResponse> {
   }
   return (await res.json()) as ProfileResponse;
 }
+
+// --- Decision Report -------------------------------------------------------
+
+export type Verdict =
+  | "PLAY_NEXT"
+  | "BUY_OR_WISHLIST"
+  | "WAIT_FOR_SALE"
+  | "LIKELY_BOUNCE"
+  | "ALREADY_PLAYED_RISK";
+
+export type Confidence = "LOW" | "MEDIUM" | "HIGH";
+
+export type SourceMode = "similar" | "playstyle" | "mood" | "mixed";
+
+export type UserAction =
+  | "interested"
+  | "not_interested"
+  | "already_played_elsewhere"
+  | "wishlisted"
+  | "installed"
+  | "played"
+  | "good_pick"
+  | "bad_pick";
+
+export interface DecisionItem {
+  app_id: number;
+  igdb_game_id: number | null;
+  name: string;
+  cover_url: string;
+  score: number;
+  verdict: Verdict;
+  confidence: Confidence;
+  why_this_fits: string;
+  risk: string | null;
+  best_time_to_play: string | null;
+  evidence_tags: string[];
+  source_mode: SourceMode;
+  rank: number;
+}
+
+export interface DecisionSection {
+  verdict: Verdict;
+  label: string;
+  description: string;
+  items: DecisionItem[];
+}
+
+export interface DecisionReportResponse {
+  steam_id: number;
+  source_mode: SourceMode;
+  sections: DecisionSection[];
+  items: DecisionItem[];
+  notes: string[];
+}
+
+async function postWithCsrf<T>(path: string, body: unknown): Promise<T> {
+  let token = await getCsrfToken();
+  let res = await apiFetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
+    body: JSON.stringify(body),
+  });
+
+  // Retry once with a fresh token if CSRF failed (session may have rotated).
+  if (res.status === 403) {
+    _csrfToken = null;
+    token = await getCsrfToken();
+    res = await apiFetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
+      body: JSON.stringify(body),
+    });
+  }
+
+  if (!res.ok) {
+    let detail = `Request failed (${res.status})`;
+    try {
+      const errBody = (await res.json()) as { detail?: string };
+      if (errBody.detail) detail = errBody.detail;
+    } catch {
+      // non-JSON body
+    }
+    throw new ApiError(res.status, detail);
+  }
+
+  return (await res.json()) as T;
+}
+
+export async function fetchDecisionReport(
+  mode: SourceMode = "playstyle",
+  limit_per_section = 5,
+): Promise<DecisionReportResponse> {
+  // `mixed` is server-side reserved; UI should pick one of the three real modes.
+  const safeMode = mode === "mixed" ? "playstyle" : mode;
+  return postWithCsrf<DecisionReportResponse>("/recommend/decision-report", {
+    mode: safeMode,
+    limit_per_section,
+  });
+}
+
+export interface FeedbackPayload {
+  app_id: number | null;
+  igdb_game_id: number | null;
+  mode: SourceMode;
+  rank: number;
+  score: number;
+  verdict: Verdict;
+  shown_reason: string;
+  user_action: UserAction;
+  feedback_note?: string | null;
+}
+
+export interface FeedbackResponse {
+  id: number;
+  created_at: string;
+}
+
+export async function submitFeedback(
+  payload: FeedbackPayload,
+): Promise<FeedbackResponse> {
+  return postWithCsrf<FeedbackResponse>("/recommend/feedback", payload);
+}

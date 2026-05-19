@@ -11,6 +11,7 @@ from hyperion.db import dispose_engine
 from hyperion.observability.logging import configure_logging
 from hyperion.observability.middleware import AccessLogMiddleware
 from hyperion.redis_client import close_redis, get_redis
+from hyperion.routes.decision import router as decision_router
 from hyperion.routes.health import router as health_router
 from hyperion.routes.me import router as me_router
 from hyperion.routes.profile import router as profile_router
@@ -50,5 +51,6 @@ def create_app() -> FastAPI:
     app.include_router(csrf_router)
     app.include_router(recommend_router)
     app.include_router(profile_router)
+    app.include_router(decision_router)
 
     return app

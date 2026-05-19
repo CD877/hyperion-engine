@@ -13,7 +13,10 @@ from hyperion.db import Base
 
 class CatalogGame(Base):
     __tablename__ = "catalog_games"
-    __table_args__ = (Index("idx_catalog_positive", "positive"),)
+    __table_args__ = (
+        Index("idx_catalog_positive", "positive"),
+        Index("idx_catalog_igdb_game_id", "igdb_game_id"),
+    )
 
     app_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(Text, nullable=False)
@@ -27,6 +30,12 @@ class CatalogGame(Base):
     hltb_extra_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
     hltb_completionist_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
     embedding: Mapped[list[float] | None] = mapped_column(Vector(384), nullable=True)
+    # IGDB canonical IDs — populated by `python -m hyperion.catalog canonical-ids`.
+    # `igdb_game_id` is the join key for cross-platform dedupe (PSN / Xbox / GOG
+    # records pointing at the same canonical game). `igdb_external_game_id` is
+    # the underlying external_games row, retained for debugging stale mappings.
+    igdb_game_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    igdb_external_game_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     seeded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

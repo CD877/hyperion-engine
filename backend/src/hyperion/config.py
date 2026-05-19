@@ -63,6 +63,12 @@ class Settings(BaseSettings):
     steam_http_timeout_connect_s: float = 10.0
     steam_http_timeout_read_s: float = 30.0
 
+    # ---- IGDB (Twitch app) for cross-platform canonical game IDs ----
+    # Required only when running `python -m hyperion.catalog canonical-ids`.
+    # Register a Twitch app at https://dev.twitch.tv/console/apps to obtain.
+    igdb_client_id: SecretStr = SecretStr("")
+    igdb_client_secret: SecretStr = SecretStr("")
+
     @field_validator("session_secret", "nonce_secret", "csrf_secret")
     @classmethod
     def _secret_must_not_be_empty(cls, v: SecretStr) -> SecretStr:

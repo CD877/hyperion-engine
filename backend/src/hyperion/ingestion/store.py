@@ -18,8 +18,8 @@ from hyperion.ingestion.parsers import (
 )
 from hyperion.models.game_achievement_pct import GameAchievementPct
 from hyperion.models.owned_game import OwnedGame
-from hyperion.models.player_achievement import PlayerAchievement
 from hyperion.models.player_summary import PlayerSummary
+from hyperion.models.player_unlock import PlayerUnlock
 from hyperion.models.playtime_snapshot import PlaytimeSnapshot
 
 
@@ -103,12 +103,21 @@ async def write_ingestion(
 
 
 async def upsert_achievements(session: AsyncSession, rows: list[AchievementRow]) -> int:
+    """Write Steam unlocks into `player_unlocks` (source='steam').
+
+    Cross-platform note: this writer hardcodes source='steam'. PSN / Xbox /
+    GOG ingestion (Stage A workstream steps 3-5) will write into the same
+    table with their own `source` value, `source_game_key` set to the
+    native platform game ID, and `igdb_game_id` populated at write time
+    from a separate IGDB lookup (catalog_games only covers Steam).
+    """
     if not rows:
         return 0
     values = [
         {
             "steam_id": r.steam_id,
-            "app_id": r.app_id,
+            "source": "steam",
+            "source_game_key": str(r.app_id),
             "api_name": r.api_name,
             "achieved": r.achieved,
             "unlock_time": r.unlock_time,
@@ -116,9 +125,9 @@ async def upsert_achievements(session: AsyncSession, rows: list[AchievementRow])
         }
         for r in rows
     ]
-    stmt = pg_insert(PlayerAchievement).values(values)
+    stmt = pg_insert(PlayerUnlock).values(values)
     stmt = stmt.on_conflict_do_update(
-        index_elements=["steam_id", "app_id", "api_name"],
+        index_elements=["steam_id", "source", "source_game_key", "api_name"],
         set_={
             "achieved": stmt.excluded.achieved,
             "unlock_time": stmt.excluded.unlock_time,

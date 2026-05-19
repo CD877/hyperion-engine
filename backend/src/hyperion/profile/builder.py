@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hyperion.models.catalog_game import CatalogGame
 from hyperion.models.game_achievement_pct import GameAchievementPct
 from hyperion.models.owned_game import OwnedGame
-from hyperion.models.player_achievement import PlayerAchievement
+from hyperion.models.player_unlock import PlayerUnlock
 from hyperion.profile.embedding import compute_taste_embedding
 from hyperion.profile.models import PlayerProfile
 from hyperion.profile.session_analysis import compute_behavioural_traits
@@ -49,9 +49,18 @@ async def build_profile(session: AsyncSession, steam_id: int) -> PlayerProfile:
     game_app_ids = {g.app_id for g in games}
     playtime_by_app = {g.app_id: g.playtime_forever for g in games}
 
-    # --- achievements ---
+    # --- unlocks (Steam achievements) ---
+    # Filtered to source='steam' for now. When PSN / Xbox / GOG ingestion lands
+    # (workstream steps 3-5), aggregate traits below — weekday + hour
+    # distributions, session count, binge coefficient — should consume all
+    # sources via `compute_behavioural_traits`, while Steam-only paths
+    # (difficulty_seeker via game_achievement_pcts, per-game completion
+    # curves keyed by Steam app_id) stay scoped to source='steam'.
     ach_result = await session.execute(
-        select(PlayerAchievement).where(PlayerAchievement.steam_id == steam_id)
+        select(PlayerUnlock).where(
+            PlayerUnlock.steam_id == steam_id,
+            PlayerUnlock.source == "steam",
+        )
     )
     achievements = list(ach_result.scalars())
     total_achievements = len(achievements)
@@ -62,7 +71,7 @@ async def build_profile(session: AsyncSession, steam_id: int) -> PlayerProfile:
     # unlock_time is null — Steam doesn't stamp achievements unlocked before
     # April 2009, so some legacy rows are timestamp-less.
     unlock_events: list[tuple[int, datetime]] = [
-        (a.app_id, a.unlock_time)
+        (int(a.source_game_key), a.unlock_time)
         for a in achievements
         if a.achieved and a.unlock_time is not None
     ]
@@ -76,7 +85,9 @@ async def build_profile(session: AsyncSession, steam_id: int) -> PlayerProfile:
     # --- difficulty: avg global pct of achievements the player has unlocked ---
     difficulty_seeker = 0.0
     if achieved_count > 0:
-        achieved_names = {(a.app_id, a.api_name) for a in achievements if a.achieved}
+        achieved_names = {
+            (int(a.source_game_key), a.api_name) for a in achievements if a.achieved
+        }
         pct_result = await session.execute(
             select(GameAchievementPct.percent).where(
                 func.row(GameAchievementPct.app_id, GameAchievementPct.api_name).in_(
