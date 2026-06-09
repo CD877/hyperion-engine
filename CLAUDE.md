@@ -1,6 +1,8 @@
 # Hyperion — Session Handoff
 
 > Read this before doing anything. It's the single source of truth for where the project is right now. Update it at the end of each session.
+>
+> **For mission / stage-gate / steering context** (PM-oriented, not engineering state), see [`docs/PM_BRIEF.md`](docs/PM_BRIEF.md).
 
 **Last updated:** 2026-05-12 (post Pro-tier LLM Taste Narrative)
 **Current stage:** Stage A engine feature-complete per spec §5 **plus** the Pro-tier LLM Taste Narrative shipped one session early. All three modes live (Similar + Playstyle + Mood), UI at `/recommend` and `/dna`, behavioural traits from 12.9 years of achievement unlock timestamps wired across Playstyle and Mood. Genre fingerprint IDF-weighted at selection time; DNA card on live `/profile`; snapshot analytical layer in place with weekly cadence trigger; cross-platform "played elsewhere" blocklist live end-to-end; structured explanation traces emitted by every scorer; `POST /recommend/narrate` produces prose for any recommendation via `claude-opus-4-7` with prompt-caching (deployment-gated by `ANTHROPIC_API_KEY` — route returns 503 if unconfigured). Validation gate (≥3 picks acted on) is the only remaining Stage A deliverable — a user action, not a code task.

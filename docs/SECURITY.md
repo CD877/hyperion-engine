@@ -83,12 +83,12 @@ Four named boundaries each threat in §4 references:
 **How they'd get it.** Five vectors. (a) Forge a callback with a `steam_id` they don't own, hoping we trust `openid.claimed_id` directly. (b) Bypass signature verification via the `openid.signed` allowlist trick — adding an unsigned `claimed_id` field that the spec says we must ignore. (c) Redirect the flow through a rogue `op_endpoint` they control and sign responses with their own key. (d) Replay a legitimate callback captured from a victim. (e) Slip a bogus `claimed_id` past a weak regex — e.g. `steamcommunity.com/openid/id/foo` if the prefix check is a substring match.
 
 **Stopped by (Stage A).**
-- `backend/src/hyperion/auth/steam.py::verify_callback()` — re-POSTs to `https://steamcommunity.com/openid/login` with `openid.mode=check_authentication`; accepts only `is_valid:true` and the exact realm + `op_endpoint` configured in `Settings`.
+- `backend/src/hyperion/auth/steam.py::verify_callback()` — re-POSTs to `https://steamcommunity.com/openid/login` with `openid.mode=check_authentication`; accepts only `is_valid:true` and the exact `return_to` + `op_endpoint` configured in `Settings`. (Realm is request-side only per OpenID 2.0 §11.4.2.1 — Steam never echoes `openid.realm` in the positive-assertion response. `return_to` matching IS the realm-binding defense, and `return_to` is in `openid.signed` so it's authenticated by Steam.)
 - Same module, `parse_claimed_id()` — strict regex `^https://steamcommunity\.com/openid/id/(\d{17,20})$`, never substring.
 - Same module, `extract_signed_fields()` — processes only fields listed in `openid.signed`; unsigned fields are discarded before any comparison.
 - `backend/src/hyperion/auth/nonce.py::issue()` / `verify()` — short-lived (10 min) signed cookie set at `/auth/steam/login`, checked on callback. Prevents replay and login-CSRF.
 - `openid.response_nonce` timestamp validated against server clock within ±5 min tolerance (same module).
-- `backend/tests/auth/test_openid_hostile.py` — eight hostile fixtures per **D3**: tampered signature, wrong realm, wrong return_to, wrong op_endpoint, replayed nonce, claimed_id regex bypass, missing required fields, duplicated fields. Ship is blocked until all eight pass.
+- `backend/tests/auth/test_openid_hostile.py` — hostile fixtures per **D3**: tampered signature, wrong return_to (realm-binding), wrong op_endpoint, replayed nonce, claimed_id regex bypass, missing required fields, duplicated fields. Ship is blocked until all pass.
 - Handoff to 4.8 for the session created after a successful callback.
 
 **Deferred.** Nothing. Load-bearing at Stage A because friend testers bind real `steam_id`s.
