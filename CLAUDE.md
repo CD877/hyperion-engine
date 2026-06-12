@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 > This file doubles as the **session handoff** — single source of truth for where the project is right now. Update it at the end of each session. For mission / stage-gate / steering context see [`docs/PM_BRIEF.md`](docs/PM_BRIEF.md); for security posture [`docs/SECURITY.md`](docs/SECURITY.md) is authoritative.
 
-**Last updated:** 2026-06-12 (fork reunification session)
+**Last updated:** 2026-06-12/13 (fork reunification — complete)
 
 ---
 
@@ -122,12 +122,16 @@ Routes: `POST /recommend/decision-report`, `POST /recommend/feedback`.
 
 ## Current state
 
-- **Fork reunified (2026-06-12).** Branch `claude/agitated-germain-406ce5` (commit `37ade90` + auth fixes committed as `7b1070c`) merged into main and pushed. DB is at alembic `0009` = head. Everything that was on the branch is now on main: Decision Report subsystem, `recommendation_feedback` table, Taste Model v2 corrections, IGDB canonical-ID integration, migrations 0006–0009, `player_unlocks` rename, `platform_identities`, auth fixes (absolute redirects against `frontend_url`; `openid.realm` check removed). Stale worktrees/branches can be deleted.
-- **Stage A gate** (≥3 picks acted on — a user action, not a code task) is the only open Stage A deliverable. Validation query: `SELECT user_action, COUNT(*) FROM recommendation_feedback WHERE user_steam_id = 76561198000001001 AND user_action IN ('good_pick', 'interested', 'wishlisted', 'installed', 'played') GROUP BY user_action;` — sum ≥ 3. Halo Wars Definitive = 1 confirmed; fighting picks (MK1, Capcom Fighting Collection, Injustice 2, SFIV, MvC) are the live candidates.
-- **Tests:** ~416 passed / 4 skipped (post-merge, branch count). Two pre-existing failures not to chase unless asked: `tests/ingestion/test_integration.py::test_invalid_steam_id_rejected[0]`, `tests/security/test_ratelimit.py::test_dep_uses_ip_when_anonymous`.
-- **mypy: 9 errors in 6 files** (config.py Settings call-args ×3, narrator/caller.py create() overload, auth/routes.py samesite literal, scorers.py bare dict ×2, quota.py Any-return, health.py await type) — being cleared this session. CI's backend job will fail until cleared.
+- **Fork reunified (2026-06-12/13).** Branch `claude/agitated-germain-406ce5` merged into main at merge commit `3152b2e` (auth fixes `7b1070c`, docs `6be7f80` included). mypy/lint cleanup commit `d0fb5a7` on top: mypy 0 errors, ruff check+format clean (branch code reformatted to lockfile ruff 0.15.10). Everything that was on the branch is now on main: Decision Report subsystem, `recommendation_feedback` table, Taste Model v2 corrections, IGDB canonical-ID integration, migrations 0006–0009, `player_unlocks` rename, `platform_identities`, auth fixes (absolute redirects against `frontend_url`; `openid.realm` check removed). Worktrees `agitated-germain` + `condescending-chaplygin` removed; local branches `claude/condescending-chaplygin-ef29b1`, `claude/elegant-maxwell-10a836`, `feat/stage-a-security-baseline`, `claude/agitated-germain-406ce5` deleted (`agitated-germain` still exists on origin as archive). `backend/logs/` purged (already gitignored).
+- **Verified against live DB:** alembic current == heads == `0009`. Backend: 441 passed / 4 skipped / only the 2 known pre-existing failures. Frontend: install/typecheck/lint/test(16)/build all green. App-boot smoke OK.
+- **Product smoke (real user, live DB):** playstyle top-5 = GalCiv I, MK1 (0.978), Civ IV, Final DOOM, DW7XL; all 5 fighting picks in top-20; zero CoD; decision report all verdict buckets firing, LIKELY_BOUNCE on KOF XV/XIII + TEKKEN 8 with risk callouts, `best_time_to_play` populated. Note (not a bug): playstyle list order is non-monotonic in score — that's the MMR diversifier.
+- **Auth fixes verified at runtime:** GET `/auth/steam/login` 302s to steamcommunity with signed nonce in `return_to`; hostile callback 302s to `http://localhost:3000/?error=auth_failed` (absolute against `frontend_url`). Full browser login click-through still pending (needs the real user).
+- **Pending — blocked on Dennie:** (1) `git push origin main` — local main is 3 commits + 1 merge ahead of origin (plus this handoff commit); (2) Task Scheduler weekly snapshot job (command prepared, needs manual setup); (3) browser login → `/decision-report` click-through; (4) **THE GATE**: validation feedback session (needs ≥2 more acted-on picks, 1 confirmed from Halo Wars Definitive). ~15 dependabot branches appeared on origin (GitHub Actions + frontend deps) — untriaged.
+- **Stage A gate** (≥3 picks acted on — a user action, not a code task) is the only open Stage A deliverable. Validation query: `SELECT user_action, COUNT(*) FROM recommendation_feedback WHERE user_steam_id = 76561198000001001 AND user_action IN ('good_pick', 'interested', 'wishlisted', 'installed', 'played') GROUP BY user_action;` — sum ≥ 3. Fighting picks (MK1, Capcom Fighting Collection, Injustice 2, SFIV, MvC) are the live candidates.
+- **Tests:** 441 passed / 4 skipped (verified post-merge from main's checkout). Two pre-existing failures not to chase unless asked: `tests/ingestion/test_integration.py::test_invalid_steam_id_rejected[0]`, `tests/security/test_ratelimit.py::test_dep_uses_ip_when_anonymous`.
+- **mypy: 0 errors. ruff: clean.** (`d0fb5a7`)
 - **Data (live DB):** catalog 19,219 (100% embedded/tagged/covered, 60% HLTB), unlocks 2,833, owned 121, snapshots 242 across 2 dates — weekly Task Scheduler entry for `just snapshot` still not set up (manual until then).
-- Known infra gotchas: Docker Desktop sleeping kills long catalog runs silently (`tag_details.py` has no DB-write retry — parked debt); Redis needs AUTH inside the container; Postgres role is `hyperion`, not `postgres`; VS Code often misdetects the venv — ignore phantom import warnings.
+- Known infra gotchas: Docker Desktop sleeping kills long catalog runs silently (`tag_details.py` has no DB-write retry — parked debt); Redis needs AUTH inside the container; Postgres role is `hyperion`, not `postgres`; VS Code often misdetects the venv — ignore phantom import warnings. **Docker Desktop crash-loop (observed 2026-06-10):** orphaned unix-socket files at `%LOCALAPPDATA%\Docker\run\dockerInference` and `%LOCALAPPDATA%\docker-secrets-engine\engine.sock` prevent startup ("The file cannot be accessed by the system"). Fix: kill Docker processes, *rename* (not delete — deletion fails) those parent dirs, restart Docker Desktop. Stale `*_stale_*` renamed dirs in `%LOCALAPPDATA%` can be deleted after a reboot. Watch for recurrence after unclean shutdowns.
 
 ---
 
@@ -138,7 +142,7 @@ Backend:
 2. **Process-lifetime caches with no invalidation** — `tag_idf` (stale after catalog updates until restart), narrator client, engine singletons. `reset_cache()` exists but only tests call it.
 3. **Duplicated `fake_redis` autouse fixtures** ×3 (`tests/auth/`, `tests/security/`, `tests/recommender/` conftests) — hoist to `tests/conftest.py`.
 4. **Dead config knobs:** `steam_http_timeout_connect_s`/`_read_s` defined but never read; client hardcodes `timeout=10.0`.
-5. **`backend/logs/` 2.5 MB of tag-details run logs** — gitignore/clean.
+5. ~~**`backend/logs/` 2.5 MB of tag-details run logs** — gitignore/clean.~~ Done (`d0fb5a7`).
 6. Scorer weights (`_SESSION_W` etc.) and IDF floor/ceiling are code-edit-only constants — fine now, must become configurable when the feedback loop starts tuning them.
 7. Test gaps: `/readyz` untested, no true E2E (seed → profile → recommend → assert shape), no retry-path tests for the Steam client.
 
@@ -156,7 +160,7 @@ Frontend:
 
 The engineering ladder, in order, each rung shippable on its own:
 
-1. ~~**Reunify the fork:**~~ **Done (2026-06-12).** Branch merged, pushed, DB at head. mypy cleanup + worktree/branch deletion in-flight this session.
+1. ~~**Reunify the fork:**~~ **Done (2026-06-12/13).** Merge commit `3152b2e`, mypy 0 errors, ruff clean, 441 tests passing, worktrees/branches cleaned up, product smoke green. **One step outstanding: `git push origin main`** (3 commits + 1 merge ahead of origin — blocked on Dennie).
 2. **Hit the Stage A gate** via `recommendation_feedback` rows — nothing else matters until this passes (or honestly fails).
 3. **Profile productionisation** (the Stage B precondition): persist `PlayerProfile` (Postgres row or Redis TTL ~5 min), rebuild triggered by ingestion events instead of per-request; put a profile-service seam between routes and builder so the cache strategy can change without touching routes. Add IDF cache invalidation keyed on catalog version.
 4. **Multi-tenancy:** `steam_id` as task parameter everywhere (it's still a global setting in ingestion), scheduled per-user ingestion, Steam OAuth onboarding UX, Stripe + tiered quota (quota layer already exists), observability per tenant.
