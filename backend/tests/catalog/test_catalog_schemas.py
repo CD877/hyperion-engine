@@ -1,13 +1,10 @@
 """Unit tests for catalog schema parsing. No I/O."""
 
-import pytest
-
 from hyperion.catalog.schemas import (
     SteamSpyApp,
     _parse_owners_min,
     parse_steamspy_page,
 )
-
 
 # ---------------------------------------------------------------------------
 # _parse_owners_min
@@ -64,12 +61,16 @@ def test_parse_steamspy_page_happy_path():
 
 
 def test_parse_steamspy_page_total_reviews():
-    app = SteamSpyApp(app_id=1, name="X", positive=80, negative=20, owners_min=0, avg_playtime_forever=0)
+    app = SteamSpyApp(
+        app_id=1, name="X", positive=80, negative=20, owners_min=0, avg_playtime_forever=0
+    )
     assert app.total_reviews == 100
 
 
 def test_parse_steamspy_page_cover_url():
-    app = SteamSpyApp(app_id=440, name="TF2", positive=0, negative=0, owners_min=0, avg_playtime_forever=0)
+    app = SteamSpyApp(
+        app_id=440, name="TF2", positive=0, negative=0, owners_min=0, avg_playtime_forever=0
+    )
     assert app.cover_url == "https://cdn.akamai.steamstatic.com/steam/apps/440/header.jpg"
 
 

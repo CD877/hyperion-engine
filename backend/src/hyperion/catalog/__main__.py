@@ -129,12 +129,10 @@ def _build_parser() -> argparse.ArgumentParser:
         "--limit", type=int, default=20_000, help="Max games to store (default: 20000)"
     )
     seed_p.add_argument(
-        "--delay", type=float, default=1.1,
-        help="Seconds between SteamSpy requests (default: 1.1)"
+        "--delay", type=float, default=1.1, help="Seconds between SteamSpy requests (default: 1.1)"
     )
     seed_p.add_argument(
-        "--max-pages", type=int, default=100,
-        help="Max SteamSpy pages to fetch (default: 100)"
+        "--max-pages", type=int, default=100, help="Max SteamSpy pages to fetch (default: 100)"
     )
 
     enrich_p = sub.add_parser("enrich", help="Enrich catalog with HLTB hours")
@@ -151,12 +149,10 @@ def _build_parser() -> argparse.ArgumentParser:
         "tag-details", help="Fetch per-game tags from SteamSpy ?request=appdetails"
     )
     tag_p.add_argument(
-        "--batch-size", type=int, default=200,
-        help="Games per progress log (default: 200)"
+        "--batch-size", type=int, default=200, help="Games per progress log (default: 200)"
     )
     tag_p.add_argument(
-        "--limit", type=int, default=None,
-        help="Max rows to process this run (default: all)"
+        "--limit", type=int, default=None, help="Max rows to process this run (default: all)"
     )
 
     canon_p = sub.add_parser(
@@ -164,12 +160,16 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Map catalog Steam app_ids onto IGDB canonical cross-platform game IDs",
     )
     canon_p.add_argument(
-        "--batch-size", type=int, default=250,
-        help="Steam app_ids submitted per IGDB request (default: 250, IGDB cap: 500)"
+        "--batch-size",
+        type=int,
+        default=250,
+        help="Steam app_ids submitted per IGDB request (default: 250, IGDB cap: 500)",
     )
     canon_p.add_argument(
-        "--limit", type=int, default=None,
-        help="Max rows to process this run (default: all unmapped)"
+        "--limit",
+        type=int,
+        default=None,
+        help="Max rows to process this run (default: all unmapped)",
     )
 
     return parser

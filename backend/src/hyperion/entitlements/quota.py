@@ -51,4 +51,4 @@ async def consume_refresh(steam_id: int, limit: int | None = None) -> int:
     if count > effective_limit:
         ttl = await redis.ttl(key)
         raise QuotaExceeded(retry_after=max(1, ttl))
-    return count
+    return int(count)

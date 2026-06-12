@@ -13,9 +13,7 @@ from hyperion.catalog.schemas import SteamSpyApp
 from hyperion.models.catalog_game import CatalogGame
 
 
-async def upsert_catalog_batch(
-    session: AsyncSession, apps: list[SteamSpyApp]
-) -> int:
+async def upsert_catalog_batch(session: AsyncSession, apps: list[SteamSpyApp]) -> int:
     """Upsert a batch of SteamSpyApps. Returns the row count inserted/updated."""
     if not apps:
         return 0

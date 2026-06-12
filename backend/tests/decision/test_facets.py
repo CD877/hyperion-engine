@@ -57,15 +57,11 @@ def test_netherrealm_does_not_match_other_fighters():
     assert not is_netherrealm_cinematic_fighter({"Fighting": 100}, "Street Fighter 6")
     assert not is_netherrealm_cinematic_fighter({"Fighting": 100}, "Tekken 8")
     assert not is_netherrealm_cinematic_fighter({"Fighting": 100}, "Guilty Gear Strive")
-    assert not is_netherrealm_cinematic_fighter(
-        {"Fighting": 100}, "The King of Fighters XV"
-    )
+    assert not is_netherrealm_cinematic_fighter({"Fighting": 100}, "The King of Fighters XV")
 
 
 def test_traditional_2d_fighter_via_explicit_tag():
-    assert is_traditional_2d_fighter(
-        {"Fighting": 100, "2D Fighter": 60}, "Street Fighter 6"
-    )
+    assert is_traditional_2d_fighter({"Fighting": 100, "2D Fighter": 60}, "Street Fighter 6")
 
 
 def test_traditional_2d_fighter_via_arcade_classic_marker():
@@ -84,9 +80,7 @@ def test_traditional_2d_fighter_negative_on_netherrealm():
 
 def test_anime_fighter():
     """Guilty Gear / BlazBlue / DBFZ — Fighting + Anime tags."""
-    assert is_anime_fighter(
-        {"Fighting": 100, "2D Fighter": 50, "Anime": 80}, "Guilty Gear Strive"
-    )
+    assert is_anime_fighter({"Fighting": 100, "2D Fighter": 50, "Anime": 80}, "Guilty Gear Strive")
     assert not is_anime_fighter({"Fighting": 100}, "Mortal Kombat 1")
 
 
@@ -137,9 +131,7 @@ def test_action_rpg_via_tag_variants():
 def test_tactical_rpg_combined_signal():
     """Tactical RPG via dedicated tag OR (Turn-Based Tactics + RPG)."""
     assert is_tactical_rpg({"Tactical RPG": 100}, "Triangle Strategy")
-    assert is_tactical_rpg(
-        {"Turn-Based Tactics": 100, "RPG": 80}, "Wasteland 3"
-    )
+    assert is_tactical_rpg({"Turn-Based Tactics": 100, "RPG": 80}, "Wasteland 3")
     assert not is_tactical_rpg({"RPG": 80}, "Baldur's Gate 3")
 
 
@@ -158,9 +150,7 @@ def test_soulslike_via_tag_and_name():
 
 
 def test_open_world_rpg():
-    assert is_open_world_rpg(
-        {"RPG": 100, "Open World": 80}, "The Witcher 3"
-    )
+    assert is_open_world_rpg({"RPG": 100, "Open World": 80}, "The Witcher 3")
     # Open World alone (e.g. survival game) isn't an open-world RPG.
     assert not is_open_world_rpg({"Open World": 80, "Survival": 50}, "Valheim")
     # RPG alone (linear like FF7) isn't open-world.
@@ -196,9 +186,7 @@ def test_management_excludes_city_builder():
     """Pure management games — Football Manager, Game Dev Tycoon. City-builder
     is separately faceted so the preference layer can distinguish."""
     assert is_management({"Management": 100}, "Game Dev Tycoon")
-    assert not is_management(
-        {"Management": 100, "City Builder": 80}, "Cities: Skylines"
-    )
+    assert not is_management({"Management": 100, "City Builder": 80}, "Cities: Skylines")
 
 
 def test_city_builder():
@@ -213,12 +201,8 @@ def test_rts():
 
 
 def test_deckbuilder_strategy():
-    assert is_deckbuilder_strategy(
-        {"Deckbuilding": 100, "Strategy": 80}, "Slay the Spire"
-    )
-    assert not is_deckbuilder_strategy(
-        {"Deckbuilding": 100}, "Some Roguelike Card Game"
-    )
+    assert is_deckbuilder_strategy({"Deckbuilding": 100, "Strategy": 80}, "Slay the Spire")
+    assert not is_deckbuilder_strategy({"Deckbuilding": 100}, "Some Roguelike Card Game")
 
 
 # ---------------------------------------------------------------------------
@@ -228,9 +212,7 @@ def test_deckbuilder_strategy():
 
 def test_extract_facets_returns_all_matches_in_canonical_order():
     """Witcher 3 should match RPG + Open World RPG facets in declared order."""
-    out = extract_facets(
-        {"RPG": 100, "Open World": 80, "Action RPG": 90}, "The Witcher 3"
-    )
+    out = extract_facets({"RPG": 100, "Open World": 80, "Action RPG": 90}, "The Witcher 3")
     # action_rpg appears before open_world_rpg in _FACET_RULES order.
     assert out == ["action_rpg", "open_world_rpg"]
 
@@ -254,9 +236,7 @@ def test_extract_facets_mortal_kombat_only_netherrealm():
 
 
 def test_extract_facets_civilization_marks_4x():
-    out = extract_facets(
-        {"4X": 100, "Strategy": 80, "Turn-Based Strategy": 70}, "Civilization VI"
-    )
+    out = extract_facets({"4X": 100, "Strategy": 80, "Turn-Based Strategy": 70}, "Civilization VI")
     assert "4x" in out
 
 
@@ -264,12 +244,25 @@ def test_all_facets_constant_matches_dispatch():
     """Guard against drift between ALL_FACETS and the actual rule set."""
     out = extract_facets(
         {
-            "Fighting": 100, "2D Fighter": 100, "Anime": 50,
-            "RPG": 100, "JRPG": 100, "Action RPG": 100, "Tactical RPG": 100,
-            "CRPG": 100, "Souls-like": 100, "Open World": 50, "Party-Based RPG": 100,
+            "Fighting": 100,
+            "2D Fighter": 100,
+            "Anime": 50,
+            "RPG": 100,
+            "JRPG": 100,
+            "Action RPG": 100,
+            "Tactical RPG": 100,
+            "CRPG": 100,
+            "Souls-like": 100,
+            "Open World": 50,
+            "Party-Based RPG": 100,
             "Turn-Based Tactics": 100,
-            "4X": 100, "Grand Strategy": 100, "Management": 100,
-            "City Builder": 100, "RTS": 100, "Deckbuilding": 100, "Strategy": 100,
+            "4X": 100,
+            "Grand Strategy": 100,
+            "Management": 100,
+            "City Builder": 100,
+            "RTS": 100,
+            "Deckbuilding": 100,
+            "Strategy": 100,
             "Arcade": 50,
         },
         "Tekken 8",

@@ -1,6 +1,6 @@
 """Tests that taste_embedding is weighted toward top-10 played games only."""
+
 import numpy as np
-import pytest
 
 from hyperion.profile.embedding import compute_taste_embedding
 
@@ -14,8 +14,8 @@ def _make_embed(val: float) -> list[float]:
 
 def test_top10_dominates_low_playtime() -> None:
     """A game with 10x more playtime should dominate the centroid direction."""
-    high_pt = (_make_embed(1.0), 10_000)   # dominant
-    low_pt  = (_make_embed(-1.0), 100)      # should barely move centroid
+    high_pt = (_make_embed(1.0), 10_000)  # dominant
+    low_pt = (_make_embed(-1.0), 100)  # should barely move centroid
     result = compute_taste_embedding([high_pt, low_pt])
     # centroid should be in the positive direction
     assert result[0] > 0

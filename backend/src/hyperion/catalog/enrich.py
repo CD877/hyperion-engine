@@ -20,8 +20,8 @@ from hyperion.models.catalog_game import CatalogGame
 
 log = logging.getLogger(__name__)
 
-_CONCURRENCY = 3          # parallel HLTB requests
-_REQUEST_DELAY_S = 0.5    # delay between requests per worker
+_CONCURRENCY = 3  # parallel HLTB requests
+_REQUEST_DELAY_S = 0.5  # delay between requests per worker
 
 
 @dataclass

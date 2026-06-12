@@ -114,9 +114,7 @@ async def test_add_exclusion_404_when_app_not_in_catalog(
 
 
 @pytest.mark.asyncio
-async def test_add_exclusion_happy_path(
-    api_client: AsyncClient, session_mock: MagicMock
-) -> None:
+async def test_add_exclusion_happy_path(api_client: AsyncClient, session_mock: MagicMock) -> None:
     token = await _login(api_client, steam_id=76561198000000000)
     session_mock.scalar = AsyncMock(return_value=42700)
 

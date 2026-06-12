@@ -155,9 +155,7 @@ async def _fetch_owned_pool(
     # Drop played-out titles from the candidate pool — they don't belong in
     # PLAY_NEXT. Then cap pool_size by playtime ASC (least-played first).
     backlog_rows = [
-        row
-        for row in owned_rows
-        if not _is_played_out(row.playtime_forever, row.hltb_main_hours)
+        row for row in owned_rows if not _is_played_out(row.playtime_forever, row.hltb_main_hours)
     ]
     backlog_rows.sort(key=lambda r: int(r.playtime_forever))
     candidate_app_ids = [int(r.app_id) for r in backlog_rows[:pool_size]]
@@ -222,9 +220,7 @@ async def _top3_played_embeddings(
         return [fallback_embedding], ["your overall taste"]
 
     app_ids = [g.app_id for g in top_owned]
-    cat_q = await session.execute(
-        select(CatalogGame).where(CatalogGame.app_id.in_(app_ids))
-    )
+    cat_q = await session.execute(select(CatalogGame).where(CatalogGame.app_id.in_(app_ids)))
     cat_by_id = {g.app_id: g for g in cat_q.scalars()}
 
     embeddings: list[list[float]] = []
@@ -293,9 +289,7 @@ async def _score_pool(
     raise ValueError(f"Unknown mode: {mode!r}")
 
 
-def _apply_preferences(
-    scored: list[ScoredGame], prefs: FacetPreferences
-) -> dict[int, list[str]]:
+def _apply_preferences(scored: list[ScoredGame], prefs: FacetPreferences) -> dict[int, list[str]]:
     """Mutate `raw_score` in place using facet-based per-user preferences.
 
     Returns a `{app_id: facets}` map so the caller can attach facets to
@@ -340,10 +334,7 @@ async def build_decision_report(
 
     profile = await build_profile(session, steam_id)
     if not profile.taste_embedding:
-        notes.append(
-            "Profile has no taste embedding yet — sync your Steam library "
-            "to populate it."
-        )
+        notes.append("Profile has no taste embedding yet — sync your Steam library to populate it.")
         return _empty_sections(), [], notes, source_mode
 
     # Anchor data (Similar mode reuses this; cheap to fetch in advance.)
@@ -361,9 +352,7 @@ async def build_decision_report(
         return _empty_sections(), [], notes, source_mode
 
     # Score both pools through the same mode for consistent comparison.
-    owned_scored = await _score_pool(
-        owned, mode, profile, session, top3_embeds, top3_names, now
-    )
+    owned_scored = await _score_pool(owned, mode, profile, session, top3_embeds, top3_names, now)
     unowned_scored = await _score_pool(
         unowned, mode, profile, session, top3_embeds, top3_names, now
     )
@@ -391,18 +380,12 @@ async def build_decision_report(
     # Each sub-pool's top scales to 1.0 within its band so the SCORE_HIGH /
     # SCORE_MEDIUM thresholds apply locally. Score field on items is per-
     # subpool relative, NOT globally comparable.
-    owned_active_scored = [
-        s for s in owned_scored if s.game.app_id not in abandoned_ids
-    ]
-    owned_abandoned_scored = [
-        s for s in owned_scored if s.game.app_id in abandoned_ids
-    ]
+    owned_active_scored = [s for s in owned_scored if s.game.app_id not in abandoned_ids]
+    owned_abandoned_scored = [s for s in owned_scored if s.game.app_id in abandoned_ids]
     owned_active_normalized = normalize_scores(owned_active_scored)
     owned_abandoned_normalized = normalize_scores(owned_abandoned_scored)
     unowned_normalized = normalize_scores(unowned_scored)
-    combined = (
-        owned_active_normalized + owned_abandoned_normalized + unowned_normalized
-    )
+    combined = owned_active_normalized + owned_abandoned_normalized + unowned_normalized
 
     if not combined:
         notes.append("Scorer produced no ranked candidates this run.")
@@ -433,8 +416,7 @@ async def build_decision_report(
         is_owned = scored.game.app_id in owned_app_ids
         is_abandoned = scored.game.app_id in abandoned_ids
         cross_match = (
-            scored.game.igdb_game_id is not None
-            and scored.game.igdb_game_id in cross_platform_ids
+            scored.game.igdb_game_id is not None and scored.game.igdb_game_id in cross_platform_ids
         )
         dropped = _has_dropped_evidence(scored.game, profile)
         verdict, confidence = classify(

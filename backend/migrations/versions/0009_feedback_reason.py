@@ -60,7 +60,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_constraint(
-        "chk_rf_feedback_reason", "recommendation_feedback", type_="check"
-    )
+    op.drop_constraint("chk_rf_feedback_reason", "recommendation_feedback", type_="check")
     op.drop_column("recommendation_feedback", "feedback_reason")

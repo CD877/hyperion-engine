@@ -17,9 +17,7 @@ def _reset_cache() -> None:
     tag_idf.reset_cache()
 
 
-def _mock_session(
-    total_with_tags: int, rows: list[tuple[str, int]]
-) -> MagicMock:
+def _mock_session(total_with_tags: int, rows: list[tuple[str, int]]) -> MagicMock:
     """Build a fake AsyncSession whose execute(..) returns the right shape.
 
     First call: SELECT COUNT(*) for tagged rows  → scalar() returns total_with_tags
@@ -30,9 +28,7 @@ def _mock_session(
     scalar_result.scalar.return_value = total_with_tags
 
     fetchall_result = MagicMock()
-    fetchall_result.fetchall.return_value = [
-        MagicMock(tag=t, doc_count=c) for t, c in rows
-    ]
+    fetchall_result.fetchall.return_value = [MagicMock(tag=t, doc_count=c) for t, c in rows]
 
     session.execute = AsyncMock(side_effect=[scalar_result, fetchall_result])
     return session
@@ -62,13 +58,13 @@ async def test_idf_clamps_both_extremes() -> None:
         total_with_tags=100,
         rows=[
             ("Everywhere", 100),  # present in every game → log(100/100) = 0, floored
-            ("UltraRare", 1),     # present in 1 game → log(100/1) ≈ 4.6, ceilinged
+            ("UltraRare", 1),  # present in 1 game → log(100/1) ≈ 4.6, ceilinged
         ],
     )
     idf = await tag_idf.get_tag_idf(session)
 
     assert idf["Everywhere"] == pytest.approx(0.3)  # floor
-    assert idf["UltraRare"] == pytest.approx(3.0)   # ceiling
+    assert idf["UltraRare"] == pytest.approx(3.0)  # ceiling
 
 
 @pytest.mark.asyncio

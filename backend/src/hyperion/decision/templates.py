@@ -124,10 +124,7 @@ def best_time_to_play(profile: PlayerProfile) -> str | None:
     if len(peak_days) == 1:
         return f"{_WEEKDAY_NAMES[peak_days[0]]} {part} (your peak)"
     if len(peak_days) == 2:
-        return (
-            f"{_WEEKDAY_NAMES[peak_days[0]]} or "
-            f"{_WEEKDAY_NAMES[peak_days[1]]} {part}"
-        )
+        return f"{_WEEKDAY_NAMES[peak_days[0]]} or {_WEEKDAY_NAMES[peak_days[1]]} {part}"
     # 3+ days at peak — the day signal isn't really informative, lean on hour.
     return part.capitalize()
 

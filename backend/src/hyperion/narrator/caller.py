@@ -67,9 +67,7 @@ def _get_client() -> anthropic.AsyncAnthropic:
         return _client
     key = get_settings().anthropic_api_key.get_secret_value()
     if not key:
-        raise NarratorUnavailableError(
-            "ANTHROPIC_API_KEY is not configured; narrator is disabled."
-        )
+        raise NarratorUnavailableError("ANTHROPIC_API_KEY is not configured; narrator is disabled.")
     _client = anthropic.AsyncAnthropic(api_key=key)
     return _client
 
@@ -114,9 +112,7 @@ def _build_system_prompt(profile: PlayerProfile) -> list[dict[str, Any]]:
         "recency_drift": round(profile.recency_drift, 3),
         "difficulty_seeker": round(profile.difficulty_seeker, 3),
         "session_profile": profile.session_profile,
-        "genre_fingerprint": {
-            k: round(v, 4) for k, v in profile.genre_fingerprint.items()
-        },
+        "genre_fingerprint": {k: round(v, 4) for k, v in profile.genre_fingerprint.items()},
         "inferred_median_session_hours": round(profile.inferred_median_session_hours, 2),
         "inferred_p90_session_hours": round(profile.inferred_p90_session_hours, 2),
         "binge_coefficient": round(profile.binge_coefficient, 3),
@@ -163,7 +159,7 @@ async def narrate(profile: PlayerProfile, payload: NarrateInput) -> str:
     }
 
     try:
-        response = await client.messages.create(
+        response = await client.messages.create(  # type: ignore[call-overload]
             model=_MODEL,
             max_tokens=_MAX_TOKENS,
             output_config={"effort": _EFFORT},
@@ -197,9 +193,7 @@ async def narrate(profile: PlayerProfile, payload: NarrateInput) -> str:
             "cache_creation_input_tokens": getattr(
                 response.usage, "cache_creation_input_tokens", 0
             ),
-            "cache_read_input_tokens": getattr(
-                response.usage, "cache_read_input_tokens", 0
-            ),
+            "cache_read_input_tokens": getattr(response.usage, "cache_read_input_tokens", 0),
             "output_tokens": response.usage.output_tokens,
             "stop_reason": response.stop_reason,
         },

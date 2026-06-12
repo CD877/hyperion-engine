@@ -65,6 +65,7 @@ async def main(mode: str = "playstyle", limit_per_section: int = 3) -> None:
 
 if __name__ == "__main__":
     import sys
+
     mode = sys.argv[1] if len(sys.argv) > 1 else "playstyle"
     limit = int(sys.argv[2]) if len(sys.argv) > 2 else 3
     asyncio.run(main(mode, limit))

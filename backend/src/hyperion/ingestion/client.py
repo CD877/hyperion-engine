@@ -119,9 +119,7 @@ class SteamApiClient:
         )
         return parse_player_summary(payload, steam_id)
 
-    async def get_player_achievements(
-        self, steam_id: int, app_id: int
-    ) -> list[AchievementRow]:
+    async def get_player_achievements(self, steam_id: int, app_id: int) -> list[AchievementRow]:
         """Returns [] when the game has no achievement schema."""
         try:
             payload = await self._get(

@@ -43,16 +43,12 @@ class PlayerUnlock(Base):
     )
 
     steam_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    source: Mapped[str] = mapped_column(
-        Text, primary_key=True, server_default="steam"
-    )
+    source: Mapped[str] = mapped_column(Text, primary_key=True, server_default="steam")
     source_game_key: Mapped[str] = mapped_column(Text, primary_key=True)
     api_name: Mapped[str] = mapped_column(Text, primary_key=True)
     igdb_game_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     achieved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    unlock_time: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    unlock_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

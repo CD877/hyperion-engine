@@ -48,9 +48,7 @@ def main() -> None:
 
     try:
         if args.cmd == "achievements":
-            report: AchievementReport = asyncio.run(
-                ingest_achievements(steam_id, top_n=args.top_n)
-            )
+            report: AchievementReport = asyncio.run(ingest_achievements(steam_id, top_n=args.top_n))
             print(f"achievements ok: {report}")
         else:
             result = asyncio.run(ingest_once(steam_id))

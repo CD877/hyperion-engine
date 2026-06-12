@@ -61,8 +61,8 @@ _PUBLISHER_PREFIX = re.compile(
 # strip sequence indicators ("III", "IV", "6") not release-year metadata.
 _SEQUENCE_TOKEN = re.compile(
     r"\b("
-    r"[ivxlcdm]{1,5}|"        # Roman numerals — up to MMMMM
-    r"\d{1,3}"                # Arabic — up to 999 (avoids 2024 years)
+    r"[ivxlcdm]{1,5}|"  # Roman numerals — up to MMMMM
+    r"\d{1,3}"  # Arabic — up to 999 (avoids 2024 years)
     r")\b",
     flags=re.IGNORECASE,
 )

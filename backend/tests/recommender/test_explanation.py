@@ -174,9 +174,7 @@ class TestMoodExplanation:
         )
         exp = results[0].explanation
         assert exp.mode == "mood"
-        taste_contrib = next(
-            c for c in exp.contributions if c.name.endswith("taste_similarity")
-        )
+        taste_contrib = next(c for c in exp.contributions if c.name.endswith("taste_similarity"))
         assert taste_contrib.name == "recent_taste_similarity"
         assert taste_contrib.detail == {"using_recent_centroid": True}
 
@@ -188,9 +186,7 @@ class TestMoodExplanation:
             now=datetime(2026, 5, 11, 22, tzinfo=UTC),
         )
         exp = results[0].explanation
-        taste_contrib = next(
-            c for c in exp.contributions if c.name.endswith("taste_similarity")
-        )
+        taste_contrib = next(c for c in exp.contributions if c.name.endswith("taste_similarity"))
         assert taste_contrib.name == "lifetime_taste_similarity"
         assert taste_contrib.detail == {"using_recent_centroid": False}
 
@@ -222,9 +218,7 @@ class TestExplanationDataclass:
             mode="playstyle",
             base_score=0.5,
             final_score=0.5,
-            contributions=[
-                TraitContribution(name="x", fit=0.8, weight=0.25, label="x")
-            ],
+            contributions=[TraitContribution(name="x", fit=0.8, weight=0.25, label="x")],
         )
         d = exp.to_dict()
         assert d["contributions"][0]["weighted"] == 0.2  # 0.8 * 0.25

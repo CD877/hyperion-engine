@@ -36,9 +36,7 @@ async def build_profile(session: AsyncSession, steam_id: int) -> PlayerProfile:
     now = datetime.now(UTC)
 
     # --- owned games ---
-    games_result = await session.execute(
-        select(OwnedGame).where(OwnedGame.steam_id == steam_id)
-    )
+    games_result = await session.execute(select(OwnedGame).where(OwnedGame.steam_id == steam_id))
     games = list(games_result.scalars())
 
     total_owned = len(games)
@@ -76,18 +74,14 @@ async def build_profile(session: AsyncSession, steam_id: int) -> PlayerProfile:
         if a.achieved and a.unlock_time is not None
     ]
     last_played_by_app: dict[int, datetime] = {
-        g.app_id: g.rtime_last_played
-        for g in games
-        if g.rtime_last_played is not None
+        g.app_id: g.rtime_last_played for g in games if g.rtime_last_played is not None
     }
     behavioural = compute_behavioural_traits(unlock_events, last_played_by_app)
 
     # --- difficulty: avg global pct of achievements the player has unlocked ---
     difficulty_seeker = 0.0
     if achieved_count > 0:
-        achieved_names = {
-            (int(a.source_game_key), a.api_name) for a in achievements if a.achieved
-        }
+        achieved_names = {(int(a.source_game_key), a.api_name) for a in achievements if a.achieved}
         pct_result = await session.execute(
             select(GameAchievementPct.percent).where(
                 func.row(GameAchievementPct.app_id, GameAchievementPct.api_name).in_(
@@ -136,9 +130,7 @@ async def build_profile(session: AsyncSession, steam_id: int) -> PlayerProfile:
     # own definition of recent activity. Empty output when the user hasn't played
     # anything in the last 2 weeks — Mood scorer falls back to lifetime taste.
     recent_weights: dict[int, int] = {
-        g.app_id: (g.playtime_2weeks or 0)
-        for g in games
-        if (g.playtime_2weeks or 0) > 0
+        g.app_id: (g.playtime_2weeks or 0) for g in games if (g.playtime_2weeks or 0) > 0
     }
     recent_embeddings: list[tuple[list[float], int]] = []
     if recent_weights:
@@ -152,9 +144,7 @@ async def build_profile(session: AsyncSession, steam_id: int) -> PlayerProfile:
     recent_session_profile = ""
     if total_2weeks_minutes > 0:
         recent_sessions_estimate = max(1, total_2weeks_minutes // _AVG_SESSION_MINUTES)
-        recent_avg_hours = compute_avg_session_hours(
-            total_2weeks_minutes, recent_sessions_estimate
-        )
+        recent_avg_hours = compute_avg_session_hours(total_2weeks_minutes, recent_sessions_estimate)
         recent_session_profile = compute_session_profile(recent_avg_hours)
 
     return PlayerProfile(

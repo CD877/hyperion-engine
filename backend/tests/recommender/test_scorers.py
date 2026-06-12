@@ -165,9 +165,7 @@ class TestPlaystyleScorer:
         assert any("Multiplayer" in r for r in no_idf[0].reasons)
 
         # With IDF — Strategy wins because 0.15 × 1.0 × 2.5 > 0.40 × 1.0 × 0.35.
-        with_idf = scorer.score(
-            [game], taste_embedding=_embed(0.5), profile=profile, tag_idf=idf
-        )
+        with_idf = scorer.score([game], taste_embedding=_embed(0.5), profile=profile, tag_idf=idf)
         assert any("Strategy" in r for r in with_idf[0].reasons)
         assert not any("Multiplayer" in r for r in with_idf[0].reasons)
 
@@ -252,9 +250,7 @@ class TestPlaystyleScorer:
 
         # No tag_idf passed — penalty must not fire.
         scorer = PlaystyleScorer()
-        res_no_idf = scorer.score(
-            [shooter], taste_embedding=_embed(0.5), profile=profile
-        )
+        res_no_idf = scorer.score([shooter], taste_embedding=_embed(0.5), profile=profile)
         # With IDF and a mismatch, the same game should score strictly lower.
         res_idf = scorer.score(
             [shooter],
@@ -285,9 +281,7 @@ class TestPlaystyleScorer:
 
         scorer = PlaystyleScorer()
         # IDF map doesn't contain the tag — should still produce a valid result.
-        results = scorer.score(
-            [game], taste_embedding=_embed(0.5), profile=profile, tag_idf={}
-        )
+        results = scorer.score([game], taste_embedding=_embed(0.5), profile=profile, tag_idf={})
         assert len(results) == 1
         assert any("SomeObscureTag" in r for r in results[0].reasons)
 
@@ -377,9 +371,7 @@ class TestInferredSessionFit:
 class TestTimingAffinity:
     """Cover the hour-of-day / weekday affinity nudge."""
 
-    def _make_profile(
-        self, *, weekday_dist: list[float], hour_dist: list[float]
-    ) -> PlayerProfile:
+    def _make_profile(self, *, weekday_dist: list[float], hour_dist: list[float]) -> PlayerProfile:
         from datetime import UTC, datetime
 
         p = PlayerProfile.__new__(PlayerProfile)

@@ -90,7 +90,9 @@ async def test_recommend_enforces_daily_quota(api_client: AsyncClient) -> None:
     with patch("hyperion.routes.recommend.run_recommendation", new_callable=AsyncMock) as mock_run:
         mock_run.return_value = []
         for _ in range(settings.free_tier_refresh_limit_per_day):
-            r = await api_client.post("/recommend", json=_VALID_BODY, headers={"X-CSRF-Token": token})
+            r = await api_client.post(
+                "/recommend", json=_VALID_BODY, headers={"X-CSRF-Token": token}
+            )
             assert r.status_code == 200
         r = await api_client.post("/recommend", json=_VALID_BODY, headers={"X-CSRF-Token": token})
     assert r.status_code == 429

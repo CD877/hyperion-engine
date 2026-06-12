@@ -250,9 +250,7 @@ def compute_behavioural_traits(
     chase_gaps_days: dict[int, int] = {}
     curve_counter: Counter[str] = Counter()
     for app_id, stamps in by_app.items():
-        curve = classify_completion_curve(
-            stamps, last_played=last_played_by_app.get(app_id)
-        )
+        curve = classify_completion_curve(stamps, last_played=last_played_by_app.get(app_id))
         completion_curves[app_id] = curve
         if curve != "unknown":
             curve_counter[curve] += 1
@@ -263,9 +261,7 @@ def compute_behavioural_traits(
 
     # Dominant curve excludes "unknown" to avoid trivially-labelled-unknown games
     # overpowering the signal for players with lots of non-achievement games.
-    dominant = (
-        curve_counter.most_common(1)[0][0] if curve_counter else "unknown"
-    )
+    dominant = curve_counter.most_common(1)[0][0] if curve_counter else "unknown"
 
     return BehaviouralTraits(
         total_sessions=len(sessions),

@@ -105,8 +105,7 @@ def compute_diffs(snapshots: list[Snapshot]) -> list[SnapshotDiff]:
             delta = curr.playtime_forever - prev.playtime_forever
             if delta < 0:
                 log.debug(
-                    "snapshots: negative delta for app_id=%s "
-                    "(%d -> %d minutes); clamping to 0",
+                    "snapshots: negative delta for app_id=%s (%d -> %d minutes); clamping to 0",
                     app_id,
                     prev.playtime_forever,
                     curr.playtime_forever,

@@ -65,12 +65,8 @@ def test_rejects_empty_credentials():
 
 
 def test_build_query_quotes_uids_and_uses_category():
-    client = IGDBClient(
-        FAKE_ID, FAKE_SECRET, _transport=httpx.MockTransport(_make_handler())
-    )
-    body = client._build_external_games_query(
-        CATEGORY_STEAM, ["730", "1086940"], limit=500
-    )
+    client = IGDBClient(FAKE_ID, FAKE_SECRET, _transport=httpx.MockTransport(_make_handler()))
+    body = client._build_external_games_query(CATEGORY_STEAM, ["730", "1086940"], limit=500)
     assert "category = 1" in body
     assert '"730"' in body
     assert '"1086940"' in body
@@ -79,12 +75,8 @@ def test_build_query_quotes_uids_and_uses_category():
 
 
 def test_build_query_supports_other_categories():
-    client = IGDBClient(
-        FAKE_ID, FAKE_SECRET, _transport=httpx.MockTransport(_make_handler())
-    )
-    body = client._build_external_games_query(
-        CATEGORY_PLAYSTATION, ["abc-uid"], limit=100
-    )
+    client = IGDBClient(FAKE_ID, FAKE_SECRET, _transport=httpx.MockTransport(_make_handler()))
+    body = client._build_external_games_query(CATEGORY_PLAYSTATION, ["abc-uid"], limit=100)
     assert "category = 36" in body
     assert '"abc-uid"' in body
 
@@ -104,9 +96,7 @@ async def test_acquires_token_on_first_call():
             return httpx.Response(200, json=_oauth_response())
         return httpx.Response(200, json=[])
 
-    async with IGDBClient(
-        FAKE_ID, FAKE_SECRET, _transport=httpx.MockTransport(handler)
-    ) as client:
+    async with IGDBClient(FAKE_ID, FAKE_SECRET, _transport=httpx.MockTransport(handler)) as client:
         await client.lookup_external_games(CATEGORY_STEAM, ["730"])
 
     oauth_calls = [r for r in requests_seen if "id.twitch.tv" in r.url.host]
@@ -129,7 +119,9 @@ async def test_reuses_token_across_calls():
         return httpx.Response(200, json=[])
 
     async with IGDBClient(
-        FAKE_ID, FAKE_SECRET, _transport=httpx.MockTransport(handler),
+        FAKE_ID,
+        FAKE_SECRET,
+        _transport=httpx.MockTransport(handler),
         request_delay_s=0,
     ) as client:
         await client.lookup_external_games(CATEGORY_STEAM, ["730"])
@@ -152,7 +144,9 @@ async def test_refreshes_token_when_near_expiry():
         return httpx.Response(200, json=[])
 
     async with IGDBClient(
-        FAKE_ID, FAKE_SECRET, _transport=httpx.MockTransport(handler),
+        FAKE_ID,
+        FAKE_SECRET,
+        _transport=httpx.MockTransport(handler),
         request_delay_s=0,
     ) as client:
         await client.lookup_external_games(CATEGORY_STEAM, ["730"])
@@ -169,9 +163,7 @@ async def test_rejects_malformed_oauth_response():
             return httpx.Response(200, json={"oops": "no token here"})
         return httpx.Response(200, json=[])
 
-    async with IGDBClient(
-        FAKE_ID, FAKE_SECRET, _transport=httpx.MockTransport(handler)
-    ) as client:
+    async with IGDBClient(FAKE_ID, FAKE_SECRET, _transport=httpx.MockTransport(handler)) as client:
         with pytest.raises(RuntimeError, match="unexpected Twitch OAuth response"):
             await client.lookup_external_games(CATEGORY_STEAM, ["730"])
 
@@ -201,7 +193,9 @@ async def test_401_triggers_token_refresh_and_retry():
         )
 
     async with IGDBClient(
-        FAKE_ID, FAKE_SECRET, _transport=httpx.MockTransport(handler),
+        FAKE_ID,
+        FAKE_SECRET,
+        _transport=httpx.MockTransport(handler),
         request_delay_s=0,
     ) as client:
         result = await client.lookup_steam_app_ids([730])
@@ -229,7 +223,9 @@ async def test_lookup_returns_matches_keyed_by_uid():
 
     handler = _make_handler(igdb_handler=igdb_handler)
     async with IGDBClient(
-        FAKE_ID, FAKE_SECRET, _transport=httpx.MockTransport(handler),
+        FAKE_ID,
+        FAKE_SECRET,
+        _transport=httpx.MockTransport(handler),
         request_delay_s=0,
     ) as client:
         result = await client.lookup_steam_app_ids([730, 1086940])
@@ -258,7 +254,9 @@ async def test_lookup_picks_lowest_game_id_on_duplicates():
 
     handler = _make_handler(igdb_handler=igdb_handler)
     async with IGDBClient(
-        FAKE_ID, FAKE_SECRET, _transport=httpx.MockTransport(handler),
+        FAKE_ID,
+        FAKE_SECRET,
+        _transport=httpx.MockTransport(handler),
         request_delay_s=0,
     ) as client:
         result = await client.lookup_steam_app_ids([730])
@@ -278,7 +276,9 @@ async def test_lookup_omits_unmatched_uids():
 
     handler = _make_handler(igdb_handler=igdb_handler)
     async with IGDBClient(
-        FAKE_ID, FAKE_SECRET, _transport=httpx.MockTransport(handler),
+        FAKE_ID,
+        FAKE_SECRET,
+        _transport=httpx.MockTransport(handler),
         request_delay_s=0,
     ) as client:
         result = await client.lookup_steam_app_ids([730, 99999999])
@@ -304,7 +304,9 @@ async def test_lookup_skips_rows_with_bad_types():
 
     handler = _make_handler(igdb_handler=igdb_handler)
     async with IGDBClient(
-        FAKE_ID, FAKE_SECRET, _transport=httpx.MockTransport(handler),
+        FAKE_ID,
+        FAKE_SECRET,
+        _transport=httpx.MockTransport(handler),
         request_delay_s=0,
     ) as client:
         result = await client.lookup_steam_app_ids([730, 111, 222, 333])
@@ -315,7 +317,9 @@ async def test_lookup_skips_rows_with_bad_types():
 @pytest.mark.asyncio
 async def test_empty_input_returns_empty_result():
     async with IGDBClient(
-        FAKE_ID, FAKE_SECRET, _transport=httpx.MockTransport(_make_handler()),
+        FAKE_ID,
+        FAKE_SECRET,
+        _transport=httpx.MockTransport(_make_handler()),
         request_delay_s=0,
     ) as client:
         assert await client.lookup_steam_app_ids([]) == {}
@@ -337,7 +341,9 @@ async def test_lookup_deduplicates_input_uids():
         )
 
     async with IGDBClient(
-        FAKE_ID, FAKE_SECRET, _transport=httpx.MockTransport(handler),
+        FAKE_ID,
+        FAKE_SECRET,
+        _transport=httpx.MockTransport(handler),
         request_delay_s=0,
     ) as client:
         result = await client.lookup_steam_app_ids([730, 730, 730])
@@ -364,7 +370,9 @@ async def test_igdb_requests_carry_client_id_and_bearer_token():
         return httpx.Response(200, json=[])
 
     async with IGDBClient(
-        FAKE_ID, FAKE_SECRET, _transport=httpx.MockTransport(handler),
+        FAKE_ID,
+        FAKE_SECRET,
+        _transport=httpx.MockTransport(handler),
         request_delay_s=0,
     ) as client:
         await client.lookup_steam_app_ids([730])
@@ -377,9 +385,7 @@ async def test_igdb_requests_carry_client_id_and_bearer_token():
     body_text = req.content.decode("utf-8")
     assert FAKE_SECRET not in body_text
     for header_name, header_value in req.headers.items():
-        assert FAKE_SECRET not in header_value, (
-            f"client_secret leaked in header {header_name!r}"
-        )
+        assert FAKE_SECRET not in header_value, f"client_secret leaked in header {header_name!r}"
 
 
 # ---------------------------------------------------------------------------
@@ -389,9 +395,7 @@ async def test_igdb_requests_carry_client_id_and_bearer_token():
 
 def test_token_expiry_is_wall_clock_seconds():
     """Sanity check on the internal expiry bookkeeping: time.time(), not monotonic."""
-    client = IGDBClient(
-        FAKE_ID, FAKE_SECRET, _transport=httpx.MockTransport(_make_handler())
-    )
+    client = IGDBClient(FAKE_ID, FAKE_SECRET, _transport=httpx.MockTransport(_make_handler()))
     # Newly constructed: never fetched, treated as expired.
     assert client._token_expires_at == 0.0
     # The class compares against time.time() values, not monotonic — important

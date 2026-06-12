@@ -35,6 +35,7 @@ class DecisionItem:
     honest about them — surfacing a placeholder would be worse than
     silence.
     """
+
     app_id: int
     name: str
     cover_url: str
@@ -60,6 +61,7 @@ class DecisionItem:
 @dataclass
 class DecisionSection:
     """A bucket of items for one verdict (or 'PLAY_NEXT' etc.)."""
+
     verdict: Verdict
     label: str
     description: str
@@ -97,6 +99,7 @@ class DecisionSectionOut(BaseModel):
 
 class DecisionReport(BaseModel):
     """Top-level response for `POST /recommend/decision-report`."""
+
     steam_id: int
     source_mode: SourceMode
     sections: list[DecisionSectionOut]

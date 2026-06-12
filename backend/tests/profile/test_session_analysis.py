@@ -74,9 +74,7 @@ class TestCompletionCurve:
 
     def test_back_loaded_returns_back_loaded(self) -> None:
         # One unlock early, then 8 at the end
-        stamps = [_t(2024, 1, 1, 20, 0)] + [
-            _t(2024, 6, 1, 20, i * 5) for i in range(8)
-        ]
+        stamps = [_t(2024, 1, 1, 20, 0)] + [_t(2024, 6, 1, 20, i * 5) for i in range(8)]
         assert classify_completion_curve(stamps) == "back-loaded"
 
     def test_steady_returns_steady(self) -> None:
@@ -123,9 +121,7 @@ class TestBehaviouralTraits:
         for day in range(1, 11):
             # 6 unlocks spaced 20 min apart = ~2h session
             for i in range(6):
-                sessions_events.append(
-                    (1, _t(2024, 2, day, 19, 0) + timedelta(minutes=20 * i))
-                )
+                sessions_events.append((1, _t(2024, 2, day, 19, 0) + timedelta(minutes=20 * i)))
 
         traits = compute_behavioural_traits(sessions_events)
         assert traits.binge_coefficient < 0.3

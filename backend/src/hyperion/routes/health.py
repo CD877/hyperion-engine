@@ -1,3 +1,6 @@
+from collections.abc import Awaitable
+from typing import cast
+
 from fastapi import APIRouter, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
@@ -25,7 +28,7 @@ async def readyz() -> JSONResponse:
         checks["postgres"] = f"error: {exc.__class__.__name__}"
 
     try:
-        pong = await get_redis().ping()
+        pong = await cast(Awaitable[bool], get_redis().ping())
         checks["redis"] = "ok" if pong else "error: no pong"
     except Exception as exc:
         checks["redis"] = f"error: {exc.__class__.__name__}"

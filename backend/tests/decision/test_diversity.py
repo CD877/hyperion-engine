@@ -24,10 +24,7 @@ def test_civ_vi_stem():
 
 def test_civ_beyond_earth_stem():
     """Beyond Earth uses a colon subtitle and stems to plain civilization."""
-    assert (
-        extract_franchise_stem("Sid Meier's Civilization: Beyond Earth")
-        == "civilization"
-    )
+    assert extract_franchise_stem("Sid Meier's Civilization: Beyond Earth") == "civilization"
 
 
 def test_galactic_civilizations_distinct_from_civilization():
@@ -41,10 +38,7 @@ def test_galactic_civilizations_distinct_from_civilization():
 
 def test_civ_iii_complete_stem():
     """Strips both the sequence indicator AND the 'Complete' edition word."""
-    assert (
-        extract_franchise_stem("Sid Meier's Civilization III Complete")
-        == "civilization"
-    )
+    assert extract_franchise_stem("Sid Meier's Civilization III Complete") == "civilization"
 
 
 # ---------------------------------------------------------------------------
@@ -60,10 +54,7 @@ def test_mortal_kombat_variants_share_stem():
 
 def test_injustice_variants_share_stem():
     assert extract_franchise_stem("Injustice 2") == "injustice"
-    assert (
-        extract_franchise_stem("Injustice: Gods Among Us Ultimate Edition")
-        == "injustice"
-    )
+    assert extract_franchise_stem("Injustice: Gods Among Us Ultimate Edition") == "injustice"
 
 
 def test_street_fighter_share_stem():
@@ -117,6 +108,7 @@ def test_publisher_prefix_only_returns_string():
 @dataclass
 class _FakeItem:
     """Minimal stand-in for DecisionItem — just the .name attribute is needed."""
+
     name: str
 
 
@@ -154,9 +146,9 @@ def test_dedupe_preserves_input_order_for_kept_items():
     """The first occurrence of each stem wins. Order matters because the
     caller is expected to sort by desirability before calling."""
     items = [
-        _FakeItem(name="Sid Meier's Civilization IV"),    # winner of "civilization"
-        _FakeItem(name="The Witcher 3"),                  # winner of "the witcher"
-        _FakeItem(name="Sid Meier's Civilization VI"),    # collapsed
+        _FakeItem(name="Sid Meier's Civilization IV"),  # winner of "civilization"
+        _FakeItem(name="The Witcher 3"),  # winner of "the witcher"
+        _FakeItem(name="Sid Meier's Civilization VI"),  # collapsed
         _FakeItem(name="The Witcher 2: Assassins of Kings"),  # collapsed
     ]
     result = dedupe_by_franchise(items)
@@ -195,5 +187,6 @@ def test_dedupe_with_empty_input():
 
 def test_dedupe_invalid_max_raises():
     import pytest
+
     with pytest.raises(ValueError):
         dedupe_by_franchise([_FakeItem(name="X")], max_per_stem=0)

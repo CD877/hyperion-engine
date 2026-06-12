@@ -140,11 +140,10 @@ async def test_no_candidates_returns_empty_with_note():
     with (
         patch.object(service, "build_profile", new=AsyncMock(return_value=profile)),
         patch.object(service, "fetch_candidates", new=AsyncMock(return_value=[])),
+        patch.object(service, "_fetch_owned_pool", new=AsyncMock(return_value=([], set()))),
         patch.object(
-            service, "_fetch_owned_pool", new=AsyncMock(return_value=([], set()))
-        ),
-        patch.object(
-            service, "_top3_played_embeddings",
+            service,
+            "_top3_played_embeddings",
             new=AsyncMock(return_value=([[0.0] * 4], ["x"])),
         ),
     ):
@@ -193,11 +192,13 @@ async def test_groups_into_per_verdict_sections_and_caps_per_section():
         patch.object(service, "build_profile", new=AsyncMock(return_value=profile)),
         patch.object(service, "fetch_candidates", new=AsyncMock(return_value=unowned_games)),
         patch.object(
-            service, "_fetch_owned_pool",
+            service,
+            "_fetch_owned_pool",
             new=AsyncMock(return_value=(owned_games, set())),
         ),
         patch.object(
-            service, "_top3_played_embeddings",
+            service,
+            "_top3_played_embeddings",
             new=AsyncMock(return_value=([[0.0] * 4], ["x"])),
         ),
         patch.object(service, "_score_pool", side_effect=fake_score_pool),
@@ -206,7 +207,8 @@ async def test_groups_into_per_verdict_sections_and_caps_per_section():
         # tested separately in `tests/recommender/test_diversify.py`.
         patch.object(service, "normalize_scores", side_effect=lambda x: x),
         patch.object(
-            service, "_cross_platform_igdb_ids",
+            service,
+            "_cross_platform_igdb_ids",
             new=AsyncMock(return_value=set()),
         ),
     ):
@@ -253,42 +255,40 @@ async def test_already_played_fires_with_cross_platform_match():
     profile = _make_profile()
     # One unowned game with an igdb_game_id; the cross-platform lookup
     # returns that id -> ALREADY_PLAYED_RISK fires.
-    game_with_igdb = _make_game(
-        app_id=999, name="Hades", hltb=20.0, igdb_id=11_111
-    )
+    game_with_igdb = _make_game(app_id=999, name="Hades", hltb=20.0, igdb_id=11_111)
 
     async def fake_score_pool(candidates, *args, **kwargs):
         return [
-            ScoredGame(
-                game=g, raw_score=0.9, reasons=["Matches your Strategy preference"]
-            )
+            ScoredGame(game=g, raw_score=0.9, reasons=["Matches your Strategy preference"])
             for g in candidates
         ]
 
     with (
         patch.object(service, "build_profile", new=AsyncMock(return_value=profile)),
         patch.object(
-            service, "fetch_candidates",
+            service,
+            "fetch_candidates",
             new=AsyncMock(return_value=[game_with_igdb]),
         ),
         patch.object(
-            service, "_fetch_owned_pool",
+            service,
+            "_fetch_owned_pool",
             new=AsyncMock(return_value=([], set())),
         ),
         patch.object(
-            service, "_top3_played_embeddings",
+            service,
+            "_top3_played_embeddings",
             new=AsyncMock(return_value=([[0.0] * 4], ["x"])),
         ),
         patch.object(service, "_score_pool", side_effect=fake_score_pool),
         patch.object(service, "normalize_scores", side_effect=lambda x: x),
         patch.object(
-            service, "_cross_platform_igdb_ids",
+            service,
+            "_cross_platform_igdb_ids",
             new=AsyncMock(return_value={11_111}),
         ),
     ):
-        sections, _, _, _ = await service.build_decision_report(
-            session=AsyncMock(), steam_id=42
-        )
+        sections, _, _, _ = await service.build_decision_report(session=AsyncMock(), steam_id=42)
     already = next(s for s in sections if s.verdict == Verdict.ALREADY_PLAYED_RISK)
     assert len(already.items) == 1
     assert already.items[0].name == "Hades"
@@ -312,29 +312,28 @@ async def test_safe_degradation_when_igdb_field_missing():
 
     async def fake_score_pool(candidates, *args, **kwargs):
         return [
-            ScoredGame(
-                game=g, raw_score=0.9, reasons=["Matches your Strategy preference"]
-            )
+            ScoredGame(game=g, raw_score=0.9, reasons=["Matches your Strategy preference"])
             for g in candidates
         ]
 
     with (
         patch.object(service, "build_profile", new=AsyncMock(return_value=profile)),
+        patch.object(service, "fetch_candidates", new=AsyncMock(return_value=[game_no_igdb])),
         patch.object(
-            service, "fetch_candidates", new=AsyncMock(return_value=[game_no_igdb])
-        ),
-        patch.object(
-            service, "_fetch_owned_pool",
+            service,
+            "_fetch_owned_pool",
             new=AsyncMock(return_value=([], set())),
         ),
         patch.object(
-            service, "_top3_played_embeddings",
+            service,
+            "_top3_played_embeddings",
             new=AsyncMock(return_value=([[0.0] * 4], ["x"])),
         ),
         patch.object(service, "_score_pool", side_effect=fake_score_pool),
         patch.object(service, "normalize_scores", side_effect=lambda x: x),
         patch.object(
-            service, "_cross_platform_igdb_ids",
+            service,
+            "_cross_platform_igdb_ids",
             new=AsyncMock(return_value=set()),
         ),
     ):
@@ -363,9 +362,7 @@ async def test_dropped_curve_overrides_play_next_for_long_owned_game():
 
     async def fake_score_pool(candidates, *args, **kwargs):
         return [
-            ScoredGame(
-                game=g, raw_score=0.9, reasons=["Matches your Strategy preference"]
-            )
+            ScoredGame(game=g, raw_score=0.9, reasons=["Matches your Strategy preference"])
             for g in candidates
         ]
 
@@ -373,17 +370,20 @@ async def test_dropped_curve_overrides_play_next_for_long_owned_game():
         patch.object(service, "build_profile", new=AsyncMock(return_value=profile)),
         patch.object(service, "fetch_candidates", new=AsyncMock(return_value=[])),
         patch.object(
-            service, "_fetch_owned_pool",
+            service,
+            "_fetch_owned_pool",
             new=AsyncMock(return_value=([long_owned], set())),
         ),
         patch.object(
-            service, "_top3_played_embeddings",
+            service,
+            "_top3_played_embeddings",
             new=AsyncMock(return_value=([[0.0] * 4], ["x"])),
         ),
         patch.object(service, "_score_pool", side_effect=fake_score_pool),
         patch.object(service, "normalize_scores", side_effect=lambda x: x),
         patch.object(
-            service, "_cross_platform_igdb_ids",
+            service,
+            "_cross_platform_igdb_ids",
             new=AsyncMock(return_value=set()),
         ),
     ):
@@ -420,17 +420,20 @@ async def test_source_mode_propagates_to_items():
         patch.object(service, "build_profile", new=AsyncMock(return_value=profile)),
         patch.object(service, "fetch_candidates", new=AsyncMock(return_value=[g])),
         patch.object(
-            service, "_fetch_owned_pool",
+            service,
+            "_fetch_owned_pool",
             new=AsyncMock(return_value=([], set())),
         ),
         patch.object(
-            service, "_top3_played_embeddings",
+            service,
+            "_top3_played_embeddings",
             new=AsyncMock(return_value=([[0.0] * 4], ["x"])),
         ),
         patch.object(service, "_score_pool", side_effect=fake_score_pool),
         patch.object(service, "normalize_scores", side_effect=lambda x: x),
         patch.object(
-            service, "_cross_platform_igdb_ids",
+            service,
+            "_cross_platform_igdb_ids",
             new=AsyncMock(return_value=set()),
         ),
     ):
@@ -491,17 +494,20 @@ async def test_separate_normalisation_keeps_play_next_populated_when_owned_score
         patch.object(service, "build_profile", new=AsyncMock(return_value=profile)),
         patch.object(service, "fetch_candidates", new=AsyncMock(return_value=unowned_games)),
         patch.object(
-            service, "_fetch_owned_pool",
+            service,
+            "_fetch_owned_pool",
             new=AsyncMock(return_value=(owned_games, set())),
         ),
         patch.object(
-            service, "_top3_played_embeddings",
+            service,
+            "_top3_played_embeddings",
             new=AsyncMock(return_value=([[0.0] * 4], ["x"])),
         ),
         patch.object(service, "_score_pool", side_effect=fake_score_pool),
         # Use the REAL normalize_scores so we exercise the per-pool split.
         patch.object(
-            service, "_cross_platform_igdb_ids",
+            service,
+            "_cross_platform_igdb_ids",
             new=AsyncMock(return_value=set()),
         ),
     ):
@@ -536,20 +542,21 @@ async def test_separate_normalisation_does_not_inflate_lone_unowned_candidate_in
 
     with (
         patch.object(service, "build_profile", new=AsyncMock(return_value=profile)),
+        patch.object(service, "fetch_candidates", new=AsyncMock(return_value=[only_unowned])),
         patch.object(
-            service, "fetch_candidates", new=AsyncMock(return_value=[only_unowned])
-        ),
-        patch.object(
-            service, "_fetch_owned_pool",
+            service,
+            "_fetch_owned_pool",
             new=AsyncMock(return_value=([], set())),
         ),
         patch.object(
-            service, "_top3_played_embeddings",
+            service,
+            "_top3_played_embeddings",
             new=AsyncMock(return_value=([[0.0] * 4], ["x"])),
         ),
         patch.object(service, "_score_pool", side_effect=fake_score_pool),
         patch.object(
-            service, "_cross_platform_igdb_ids",
+            service,
+            "_cross_platform_igdb_ids",
             new=AsyncMock(return_value=set()),
         ),
     ):
@@ -601,15 +608,18 @@ async def test_multiple_civ_candidates_diversified_to_one_per_section():
     with (
         patch.object(service, "build_profile", new=AsyncMock(return_value=profile)),
         patch.object(
-            service, "fetch_candidates",
+            service,
+            "fetch_candidates",
             new=AsyncMock(return_value=civ_candidates + [galciv]),
         ),
         patch.object(
-            service, "_fetch_owned_pool",
+            service,
+            "_fetch_owned_pool",
             new=AsyncMock(return_value=([], set())),
         ),
         patch.object(
-            service, "_top3_played_embeddings",
+            service,
+            "_top3_played_embeddings",
             new=AsyncMock(return_value=([[0.0] * 4], ["x"])),
         ),
         patch.object(service, "_score_pool", side_effect=fake_score_pool),
@@ -618,7 +628,8 @@ async def test_multiple_civ_candidates_diversified_to_one_per_section():
         # into WAIT_FOR_SALE; the diversity assertion is what we care about.
         patch.object(service, "normalize_scores", side_effect=lambda x: x),
         patch.object(
-            service, "_cross_platform_igdb_ids",
+            service,
+            "_cross_platform_igdb_ids",
             new=AsyncMock(return_value=set()),
         ),
     ):
@@ -665,20 +676,21 @@ async def test_netherrealm_penalised_while_other_fighters_remain():
 
     with (
         patch.object(service, "build_profile", new=AsyncMock(return_value=profile)),
+        patch.object(service, "fetch_candidates", new=AsyncMock(return_value=[mk, capcom])),
         patch.object(
-            service, "fetch_candidates", new=AsyncMock(return_value=[mk, capcom])
-        ),
-        patch.object(
-            service, "_fetch_owned_pool",
+            service,
+            "_fetch_owned_pool",
             new=AsyncMock(return_value=([], set())),
         ),
         patch.object(
-            service, "_top3_played_embeddings",
+            service,
+            "_top3_played_embeddings",
             new=AsyncMock(return_value=([[0.0] * 4], ["x"])),
         ),
         patch.object(service, "_score_pool", side_effect=fake_score_pool),
         patch.object(
-            service, "_cross_platform_igdb_ids",
+            service,
+            "_cross_platform_igdb_ids",
             new=AsyncMock(return_value=set()),
         ),
     ):
@@ -732,20 +744,21 @@ async def test_rpg_candidate_surfaces_with_dennie_prefs():
 
     with (
         patch.object(service, "build_profile", new=AsyncMock(return_value=profile)),
+        patch.object(service, "fetch_candidates", new=AsyncMock(return_value=[civ, jrpg])),
         patch.object(
-            service, "fetch_candidates", new=AsyncMock(return_value=[civ, jrpg])
-        ),
-        patch.object(
-            service, "_fetch_owned_pool",
+            service,
+            "_fetch_owned_pool",
             new=AsyncMock(return_value=([], set())),
         ),
         patch.object(
-            service, "_top3_played_embeddings",
+            service,
+            "_top3_played_embeddings",
             new=AsyncMock(return_value=([[0.0] * 4], ["x"])),
         ),
         patch.object(service, "_score_pool", side_effect=fake_score_pool),
         patch.object(
-            service, "_cross_platform_igdb_ids",
+            service,
+            "_cross_platform_igdb_ids",
             new=AsyncMock(return_value=set()),
         ),
     ):
@@ -779,16 +792,19 @@ async def test_decision_item_carries_facets():
         patch.object(service, "build_profile", new=AsyncMock(return_value=profile)),
         patch.object(service, "fetch_candidates", new=AsyncMock(return_value=[mk])),
         patch.object(
-            service, "_fetch_owned_pool",
+            service,
+            "_fetch_owned_pool",
             new=AsyncMock(return_value=([], set())),
         ),
         patch.object(
-            service, "_top3_played_embeddings",
+            service,
+            "_top3_played_embeddings",
             new=AsyncMock(return_value=([[0.0] * 4], ["x"])),
         ),
         patch.object(service, "_score_pool", side_effect=fake_score_pool),
         patch.object(
-            service, "_cross_platform_igdb_ids",
+            service,
+            "_cross_platform_igdb_ids",
             new=AsyncMock(return_value=set()),
         ),
     ):
@@ -875,9 +891,7 @@ async def test_fetch_owned_pool_excludes_played_out_games():
     mock_session = AsyncMock()
     mock_session.execute = fake_execute
 
-    catalog, _abandoned = await service._fetch_owned_pool(
-        mock_session, steam_id=42
-    )
+    catalog, _abandoned = await service._fetch_owned_pool(mock_session, steam_id=42)
 
     catalog_app_ids = {g.app_id for g in catalog}
     # Backlog games survive
@@ -920,9 +934,7 @@ async def test_fetch_owned_pool_returns_empty_when_all_played_out():
     mock_session = AsyncMock()
     mock_session.execute = fake_execute
 
-    catalog, _abandoned = await service._fetch_owned_pool(
-        mock_session, steam_id=42
-    )
+    catalog, _abandoned = await service._fetch_owned_pool(mock_session, steam_id=42)
     assert catalog == []
 
 
@@ -956,9 +968,7 @@ async def test_fetch_owned_pool_abandoned_set_independent_of_played_out_filter()
     mock_session = AsyncMock()
     mock_session.execute = fake_execute
 
-    catalog, abandoned = await service._fetch_owned_pool(
-        mock_session, steam_id=42
-    )
+    catalog, abandoned = await service._fetch_owned_pool(mock_session, steam_id=42)
 
     # Backlog game in the candidate pool.
     assert {g.app_id for g in catalog} == {100}

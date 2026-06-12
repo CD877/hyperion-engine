@@ -46,9 +46,7 @@ async def get_tag_idf(session: AsyncSession) -> dict[str, float]:
 
         total_with_tags = (
             await session.execute(
-                select(func.count())
-                .select_from(CatalogGame)
-                .where(CatalogGame.tags != {})
+                select(func.count()).select_from(CatalogGame).where(CatalogGame.tags != {})
             )
         ).scalar() or 0
 

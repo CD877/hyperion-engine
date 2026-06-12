@@ -42,11 +42,7 @@ _USER_ACTIONS = (
 )
 _FEEDBACK_MODES = ("mixed", "mood", "playstyle", "similar")
 
-_USER_ACTION_CHECK = (
-    "user_action IN ("
-    + ", ".join(repr(v) for v in _USER_ACTIONS)
-    + ")"
-)
+_USER_ACTION_CHECK = "user_action IN (" + ", ".join(repr(v) for v in _USER_ACTIONS) + ")"
 _MODE_CHECK = "mode IN (" + ", ".join(repr(v) for v in _FEEDBACK_MODES) + ")"
 
 
@@ -77,9 +73,7 @@ def upgrade() -> None:
             name="chk_rf_game_id_present",
         ),
     )
-    op.create_index(
-        "idx_rf_user_steam_id", "recommendation_feedback", ["user_steam_id"]
-    )
+    op.create_index("idx_rf_user_steam_id", "recommendation_feedback", ["user_steam_id"])
     op.create_index("idx_rf_created_at", "recommendation_feedback", ["created_at"])
 
 

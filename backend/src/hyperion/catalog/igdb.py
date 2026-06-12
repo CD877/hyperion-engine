@@ -54,6 +54,7 @@ _TOKEN_REFRESH_BUFFER_S = 86_400  # 1 day
 @dataclass(frozen=True)
 class IGDBExternalMatch:
     """A resolved mapping from a store UID to IGDB's canonical game record."""
+
     igdb_game_id: int
     igdb_external_game_id: int
 
@@ -126,9 +127,7 @@ class IGDBClient:
         self._token_expires_at = now + float(expires_in)
         return self._token
 
-    def _build_external_games_query(
-        self, category: int, uids: list[str], *, limit: int
-    ) -> str:
+    def _build_external_games_query(self, category: int, uids: list[str], *, limit: int) -> str:
         """Construct an APICalypse query body for /external_games."""
         uid_list = ",".join(f'"{u}"' for u in uids)
         return (
@@ -221,13 +220,9 @@ class IGDBClient:
 
         return result
 
-    async def lookup_steam_app_ids(
-        self, app_ids: list[int]
-    ) -> dict[int, IGDBExternalMatch]:
+    async def lookup_steam_app_ids(self, app_ids: list[int]) -> dict[int, IGDBExternalMatch]:
         """Convenience wrapper: Steam app_id (int) -> IGDB match."""
-        str_matches = await self.lookup_external_games(
-            CATEGORY_STEAM, [str(a) for a in app_ids]
-        )
+        str_matches = await self.lookup_external_games(CATEGORY_STEAM, [str(a) for a in app_ids])
         out: dict[int, IGDBExternalMatch] = {}
         for uid, match in str_matches.items():
             try:

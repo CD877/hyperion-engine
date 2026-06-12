@@ -38,9 +38,7 @@ def test_single_dampen_multiplies_score():
 
 def test_multiple_facets_multiply_together():
     """A candidate matching multiple facets gets all weights applied."""
-    prefs = FacetPreferences(
-        facet_weights={"jrpg": 1.2, "action_rpg": 1.2}
-    )
+    prefs = FacetPreferences(facet_weights={"jrpg": 1.2, "action_rpg": 1.2})
     # 0.5 * 1.2 * 1.2 = 0.72
     assert abs(prefs.adjust_score(0.5, ["jrpg", "action_rpg"]) - 0.72) < 1e-9
 
@@ -52,9 +50,7 @@ def test_score_is_floored_at_zero():
 
 
 def test_is_downweighted_detects_lt_one_weight():
-    prefs = FacetPreferences(
-        facet_weights={"netherrealm_cinematic_fighter": 0.4, "jrpg": 1.2}
-    )
+    prefs = FacetPreferences(facet_weights={"netherrealm_cinematic_fighter": 0.4, "jrpg": 1.2})
     assert prefs.is_downweighted(["netherrealm_cinematic_fighter"])
     # JRPG alone is a BOOST, not a downweight.
     assert not prefs.is_downweighted(["jrpg"])
@@ -114,9 +110,7 @@ def test_adjust_score_dennie_mk_vs_capcom_collection():
     end up scoring HIGHER than MK1 (netherrealm_cinematic_fighter) after
     preferences, even though they have the same starting score.
     """
-    mk_adjusted = DENNIE_PREFERENCES.adjust_score(
-        0.9, ["netherrealm_cinematic_fighter"]
-    )
+    mk_adjusted = DENNIE_PREFERENCES.adjust_score(0.9, ["netherrealm_cinematic_fighter"])
     capcom_adjusted = DENNIE_PREFERENCES.adjust_score(
         0.9, ["traditional_2d_fighter", "tag_fighter"]
     )

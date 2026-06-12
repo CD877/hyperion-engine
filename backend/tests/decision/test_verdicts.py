@@ -110,9 +110,7 @@ def test_abandoned_owned_beats_dropped_curve():
     """Both signals point to LIKELY_BOUNCE; precedence test asserts the
     abandoned-owned rule fires first (it carries HIGH confidence; the
     dropped-curve rule scales confidence with score)."""
-    v, c = _classify(
-        score=0.50, owned=True, abandoned=True, dropped_evidence=True
-    )
+    v, c = _classify(score=0.50, owned=True, abandoned=True, dropped_evidence=True)
     assert v == Verdict.LIKELY_BOUNCE
     assert c == Confidence.HIGH  # abandoned wins → HIGH, not score-scaled MEDIUM
 
@@ -120,9 +118,7 @@ def test_abandoned_owned_beats_dropped_curve():
 def test_cross_platform_still_beats_abandoned_owned():
     """ALREADY_PLAYED_RISK retains top precedence — cross-platform evidence
     is the most authoritative signal we can surface."""
-    v, c = _classify(
-        score=0.95, owned=True, abandoned=True, cross_platform_match=True
-    )
+    v, c = _classify(score=0.95, owned=True, abandoned=True, cross_platform_match=True)
     assert v == Verdict.ALREADY_PLAYED_RISK
     assert c == Confidence.HIGH
 

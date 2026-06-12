@@ -223,9 +223,7 @@ async def test_feedback_requires_csrf(api_client: AsyncClient) -> None:
 async def test_feedback_rejects_invalid_user_action(api_client: AsyncClient) -> None:
     token = await _login(api_client, steam_id=202)
     body = {**_VALID_FEEDBACK_BODY, "user_action": "definitely_not_allowed"}
-    r = await api_client.post(
-        "/recommend/feedback", json=body, headers={"X-CSRF-Token": token}
-    )
+    r = await api_client.post("/recommend/feedback", json=body, headers={"X-CSRF-Token": token})
     assert r.status_code == 422
     assert "user_action" in r.json()["detail"]
 
@@ -233,9 +231,7 @@ async def test_feedback_rejects_invalid_user_action(api_client: AsyncClient) -> 
 async def test_feedback_rejects_invalid_mode(api_client: AsyncClient) -> None:
     token = await _login(api_client, steam_id=203)
     body = {**_VALID_FEEDBACK_BODY, "mode": "telepathy"}
-    r = await api_client.post(
-        "/recommend/feedback", json=body, headers={"X-CSRF-Token": token}
-    )
+    r = await api_client.post("/recommend/feedback", json=body, headers={"X-CSRF-Token": token})
     assert r.status_code == 422
     assert "mode" in r.json()["detail"]
 
@@ -246,9 +242,7 @@ async def test_feedback_rejects_when_both_game_ids_missing(
     token = await _login(api_client, steam_id=204)
     body = {**_VALID_FEEDBACK_BODY}
     body.pop("app_id")
-    r = await api_client.post(
-        "/recommend/feedback", json=body, headers={"X-CSRF-Token": token}
-    )
+    r = await api_client.post("/recommend/feedback", json=body, headers={"X-CSRF-Token": token})
     assert r.status_code == 422
 
 
@@ -261,9 +255,7 @@ async def test_feedback_accepts_igdb_only_when_app_id_missing(
     body.pop("app_id")
     body["igdb_game_id"] = 9999
 
-    r = await api_client.post(
-        "/recommend/feedback", json=body, headers={"X-CSRF-Token": token}
-    )
+    r = await api_client.post("/recommend/feedback", json=body, headers={"X-CSRF-Token": token})
     assert r.status_code == 200
     payload = r.json()
     assert payload["id"] == 1  # first row in the fixture's id counter
@@ -284,9 +276,7 @@ async def test_feedback_steam_id_comes_from_session_not_client(
     # Extra `user_steam_id` is ignored by the Pydantic model.
     body = {**_VALID_FEEDBACK_BODY, "user_steam_id": 99999}
 
-    r = await api_client.post(
-        "/recommend/feedback", json=body, headers={"X-CSRF-Token": token}
-    )
+    r = await api_client.post("/recommend/feedback", json=body, headers={"X-CSRF-Token": token})
     assert r.status_code == 200
 
     rows = api_client.mock_session.added_rows  # type: ignore[attr-defined]
@@ -316,9 +306,7 @@ async def test_feedback_persists_all_provided_fields(api_client: AsyncClient) ->
         "feedback_note": "loved the soundtrack",
         "rank": 3,
     }
-    r = await api_client.post(
-        "/recommend/feedback", json=body, headers={"X-CSRF-Token": token}
-    )
+    r = await api_client.post("/recommend/feedback", json=body, headers={"X-CSRF-Token": token})
     assert r.status_code == 200
 
     rows = api_client.mock_session.added_rows  # type: ignore[attr-defined]
@@ -343,9 +331,7 @@ async def test_feedback_reason_accepted_when_valid(api_client: AsyncClient) -> N
     """Optional Taste Model v2 field; valid enum value lands on the row."""
     token = await _login(api_client, steam_id=701)
     body = {**_VALID_FEEDBACK_BODY, "feedback_reason": "wrong_subgenre"}
-    r = await api_client.post(
-        "/recommend/feedback", json=body, headers={"X-CSRF-Token": token}
-    )
+    r = await api_client.post("/recommend/feedback", json=body, headers={"X-CSRF-Token": token})
     assert r.status_code == 200
     rows = api_client.mock_session.added_rows  # type: ignore[attr-defined]
     assert rows[-1].feedback_reason == "wrong_subgenre"
@@ -372,9 +358,7 @@ async def test_feedback_reason_rejects_unknown_value(api_client: AsyncClient) ->
     """A reason not in the enum produces a clear 422 — not a generic DB error."""
     token = await _login(api_client, steam_id=703)
     body = {**_VALID_FEEDBACK_BODY, "feedback_reason": "definitely_not_a_reason"}
-    r = await api_client.post(
-        "/recommend/feedback", json=body, headers={"X-CSRF-Token": token}
-    )
+    r = await api_client.post("/recommend/feedback", json=body, headers={"X-CSRF-Token": token})
     assert r.status_code == 422
     assert "feedback_reason" in r.json()["detail"]
 
@@ -386,7 +370,5 @@ async def test_feedback_reason_accepts_each_enum_value(api_client: AsyncClient) 
     token = await _login(api_client, steam_id=704)
     for reason in FEEDBACK_REASONS:
         body = {**_VALID_FEEDBACK_BODY, "feedback_reason": reason}
-        r = await api_client.post(
-            "/recommend/feedback", json=body, headers={"X-CSRF-Token": token}
-        )
+        r = await api_client.post("/recommend/feedback", json=body, headers={"X-CSRF-Token": token})
         assert r.status_code == 200, f"reason {reason!r} rejected: {r.text}"

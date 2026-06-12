@@ -12,8 +12,8 @@ from hyperion.observability.logging import configure_logging
 from hyperion.observability.middleware import AccessLogMiddleware
 from hyperion.redis_client import close_redis, get_redis
 from hyperion.routes.decision import router as decision_router
-from hyperion.routes.health import router as health_router
 from hyperion.routes.exclusions import router as exclusions_router
+from hyperion.routes.health import router as health_router
 from hyperion.routes.me import router as me_router
 from hyperion.routes.profile import router as profile_router
 from hyperion.routes.recommend import router as recommend_router

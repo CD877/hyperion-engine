@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 
 import numpy as np
 
@@ -157,8 +158,7 @@ class SimilarScorer:
             # the other anchors were. The "best" is identifiable by its higher
             # similarity score; no need for an explicit "is_best" flag.
             neighbours = [
-                NeighbourRef(app_id=None, name=name, similarity=sim)
-                for sim, name in sims
+                NeighbourRef(app_id=None, name=name, similarity=sim) for sim, name in sims
             ]
             explanation = Explanation(
                 mode="similar",
@@ -275,7 +275,7 @@ class PlaystyleScorer:
         game: CatalogGame,
         profile: PlayerProfile,
         tag_idf: dict[str, float] | None = None,
-    ) -> tuple[float, list[str], list[tuple[str, float, float, str, dict | None]]]:
+    ) -> tuple[float, list[str], list[tuple[str, float, float, str, dict[str, Any] | None]]]:
         """Compute per-trait fit, returning (total, reasons, structured_components).
 
         structured_components is `[(name, fit, weight, label, detail)]` — the
@@ -288,7 +288,7 @@ class PlaystyleScorer:
         # `name` and `detail` separately and zip back together at the end.
         components: list[tuple[float, float, str]] = []
         names: list[str] = []
-        details: list[dict | None] = []
+        details: list[dict[str, Any] | None] = []
 
         # Session length fit — reads REAL median + p90 from clustered unlock
         # timestamps when available. Falls back to the legacy bucket for
@@ -357,9 +357,7 @@ class PlaystyleScorer:
 
         structured = [
             (name, fit, weight, label, detail)
-            for name, (fit, weight, label), detail in zip(
-                names, components, details, strict=True
-            )
+            for name, (fit, weight, label), detail in zip(names, components, details, strict=True)
         ]
 
         return total, reasons, structured
@@ -417,9 +415,7 @@ def _tag_overlap(
     return fit, reason, True, top_tag
 
 
-def _inferred_session_fit(
-    game: CatalogGame, profile: PlayerProfile
-) -> tuple[float, str]:
+def _inferred_session_fit(game: CatalogGame, profile: PlayerProfile) -> tuple[float, str]:
     """Return (fit 0-1, reason) using the player's REAL session-length stats.
 
     Anchors:
@@ -451,9 +447,7 @@ def _inferred_session_fit(
     marathon_target = p90_h * _SESSIONS_TO_FINISH
 
     fit_typical = min(game_hours, typical_target) / max(game_hours, typical_target, 0.01)
-    fit_marathon = min(game_hours, marathon_target) / max(
-        game_hours, marathon_target, 0.01
-    )
+    fit_marathon = min(game_hours, marathon_target) / max(game_hours, marathon_target, 0.01)
 
     # Binge-weighted blend: spiky players (binge_coef high) get credit for
     # marathon-anchor matches. Steady players (low binge_coef) lean on typical.
@@ -470,9 +464,7 @@ def _inferred_session_fit(
     return fit, reason
 
 
-def _dropped_curve_penalty(
-    game: CatalogGame, profile: PlayerProfile
-) -> float:
+def _dropped_curve_penalty(game: CatalogGame, profile: PlayerProfile) -> float:
     """Soft penalty for long games when the player's dominant curve is 'dropped'.
 
     Returns 1.0 (no penalty) for everyone else or when the game is short.
@@ -486,9 +478,7 @@ def _dropped_curve_penalty(
     return _DROPPED_CURVE_FACTOR
 
 
-def _timing_affinity(
-    profile: PlayerProfile, now: datetime | None = None
-) -> float:
+def _timing_affinity(profile: PlayerProfile, now: datetime | None = None) -> float:
     """Return 0-1 affinity for the player's typical play-time vs. the query's `now`.
 
     Pulls the user's weekday × hour distributions and reads out the cell
@@ -561,8 +551,7 @@ def _genre_alignment(
     distinctive_profile_tags = {
         tag
         for tag in profile.genre_fingerprint
-        if tag not in _MODE_TAGS
-        and tag_idf.get(tag, 1.0) >= _DISTINCTIVE_TAG_IDF_MIN
+        if tag not in _MODE_TAGS and tag_idf.get(tag, 1.0) >= _DISTINCTIVE_TAG_IDF_MIN
     }
     if not distinctive_profile_tags:
         # User has no distinctive preferences we can judge against — don't
@@ -597,11 +586,7 @@ class MoodScorer:
         now: datetime | None = None,
     ) -> list[ScoredGame]:
         using_recent = bool(profile.recent_taste_embedding)
-        anchor_emb = (
-            profile.recent_taste_embedding
-            if using_recent
-            else profile.taste_embedding
-        )
+        anchor_emb = profile.recent_taste_embedding if using_recent else profile.taste_embedding
         anchor_session = profile.recent_session_profile or profile.session_profile
 
         if not anchor_emb:
@@ -711,9 +696,7 @@ def _mood_reasons(
     the user's timing distributions look sharp — the play-time rhythm.
     """
     primary = (
-        "Matches what you've been playing lately"
-        if using_recent
-        else "Matches your overall taste"
+        "Matches what you've been playing lately" if using_recent else "Matches your overall taste"
     )
     reasons = [primary]
 

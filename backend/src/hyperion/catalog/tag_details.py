@@ -23,8 +23,8 @@ from hyperion.models.catalog_game import CatalogGame
 log = logging.getLogger(__name__)
 
 _STEAMSPY_BASE = "https://steamspy.com/api.php"
-_CONCURRENCY = 2          # parallel requests (SteamSpy tolerates ~1 req/s per client)
-_REQUEST_DELAY_S = 1.1    # per-worker spacing
+_CONCURRENCY = 2  # parallel requests (SteamSpy tolerates ~1 req/s per client)
+_REQUEST_DELAY_S = 1.1  # per-worker spacing
 
 
 def _is_retryable(exc: BaseException) -> bool:
@@ -81,9 +81,7 @@ async def fetch_tag_details(
     t0 = time.monotonic()
 
     async with sessionmaker() as read_session:
-        stmt = select(CatalogGame.app_id, CatalogGame.name).where(
-            CatalogGame.tags == {}
-        )
+        stmt = select(CatalogGame.app_id, CatalogGame.name).where(CatalogGame.tags == {})
         if limit is not None:
             stmt = stmt.limit(limit)
         rows = list((await read_session.execute(stmt)).fetchall())
@@ -120,9 +118,7 @@ async def fetch_tag_details(
 
             async with sessionmaker() as write_session, write_session.begin():
                 await write_session.execute(
-                    update(CatalogGame)
-                    .where(CatalogGame.app_id == app_id)
-                    .values(tags=tags)
+                    update(CatalogGame).where(CatalogGame.app_id == app_id).values(tags=tags)
                 )
             total_updated += 1
 

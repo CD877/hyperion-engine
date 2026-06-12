@@ -13,7 +13,7 @@ import json
 import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TypedDict
+from typing import Literal, TypedDict
 
 from hyperion import redis_client
 from hyperion.config import get_settings
@@ -30,7 +30,7 @@ class SessionCookieAttrs(TypedDict):
     value: str
     max_age: int
     httponly: bool
-    samesite: str
+    samesite: Literal["lax", "strict", "none"]
     secure: bool
     path: str
 

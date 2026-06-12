@@ -52,9 +52,7 @@ class SteamSpyClient:
         reraise=True,
     )
     async def _get_page_raw(self, page: int) -> dict[str, object]:
-        resp = await self._client.get(
-            _STEAMSPY_BASE, params={"request": "all", "page": page}
-        )
+        resp = await self._client.get(_STEAMSPY_BASE, params={"request": "all", "page": page})
         resp.raise_for_status()
         data = resp.json()
         if not isinstance(data, dict):

@@ -45,9 +45,7 @@ async def embed_catalog(session: AsyncSession, batch_size: int = _BATCH_SIZE) ->
 
     while True:
         result = await session.execute(
-            select(CatalogGame)
-            .where(CatalogGame.embedding.is_(None))
-            .limit(batch_size)
+            select(CatalogGame).where(CatalogGame.embedding.is_(None)).limit(batch_size)
         )
         games = list(result.scalars())
         if not games:
