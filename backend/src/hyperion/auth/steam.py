@@ -146,9 +146,12 @@ async def verify_callback(
     settings = get_settings()
 
     # --- Local checks (cheap, no network) ---
-
-    if params.get("openid.realm") != settings.steam_openid_realm:
-        raise InvalidOpenIdCallback("realm mismatch")
+    #
+    # `openid.realm` is request-side only — Steam (per OpenID 2.0 §11.4.2.1)
+    # does NOT echo it in the positive-assertion response. The realm-binding
+    # defense comes from `openid.return_to` matching exactly: return_to must
+    # be within the realm by spec, and return_to IS signed + IS in the
+    # callback. Don't reintroduce a realm check against the callback params.
 
     expected_return_to = f"{settings.steam_openid_return_to}?nonce={expected_nonce}"
     if params.get("openid.return_to") != expected_return_to:
