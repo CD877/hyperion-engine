@@ -2,8 +2,25 @@
 
 > Read this before doing anything. It's the single source of truth for where the project is right now. Update it at the end of each session.
 
-**Last updated:** 2026-05-16 (post Taste Model v2 correction)
-**Current stage:** Stage A engine feature-complete per spec §5. Decision Report v1 shipped + hardened + corrected. **Taste Model v2 corrections landed this session** in response to real-data validation: abandoned owned games now route to LIKELY_BOUNCE (was masquerading as WAIT_FOR_SALE), owned and unowned candidates normalise separately (PLAY_NEXT was empty despite 71 viable backlog candidates), franchise-stem dedup prevents Civ III/IV/V/VI all appearing in one section, subgenre facets distinguish NetherRealm fighters from traditional 2D/tag/anime fighters, and per-user preferences (Dennie-hardcoded) downweight unloved substyles + boost the RPG/JRPG path that was missing entirely. Real-data preview now produces 4 PLAY_NEXT picks (Fallout: NV, KOTOR, Stick Fight, FF7), one clean BUY_OR_WISHLIST (MvC Fighting Collection: Arcade Classics), and routes all abandoned fighters to LIKELY_BOUNCE. **Cross-platform ingestion still deprioritised** — PSN/Xbox/GOG steps 3-5 parked. Validation gate (≥3 picks acted on) is measured via the `recommendation_feedback` table.
+**Last updated:** 2026-05-19 (auth fixes — login was broken end-to-end)
+**Current stage:** Stage A engine feature-complete per spec §5. Decision Report v1 shipped + hardened + corrected (squashed into commit `37ade90`). Taste Model v2 corrections landed (abandoned→LIKELY_BOUNCE, 3-pool normalisation, franchise dedup, facets, preferences). **This session: two surgical auth fixes — uncommitted on top of `37ade90` — that unblock fresh Steam OpenID login.** The 10-card validation pass is now actually runnable.
+
+**Cross-platform ingestion still deprioritised** — PSN/Xbox/GOG steps 3-5 parked. Validation gate (≥3 picks acted on) is measured via the `recommendation_feedback` table.
+
+## Auth fixes pending commit (2026-05-19)
+
+Two bugs surfaced when Dennie tried to do the 10-card validation pass. Both fixed in-place, lint + tests green, **NOT yet git-committed** (verify login works end-to-end first).
+
+1. **Auth redirect target was relative.** `auth/routes.py:42,119` used `RedirectResponse("/", ...)` and `_AUTH_FAILED_REDIRECT = "/?error=auth_failed"` — both relative to the backend origin. Since `/auth/steam/*` is on `localhost:8000`, both success and failure paths landed at `http://localhost:8000/` which has no route (`{"detail":"Not Found"}`). Fix: new `_auth_failed_response()` helper builds an absolute URL against `settings.frontend_url`; success redirect uses `settings.frontend_url` directly. Now lands at `http://localhost:3000/` (success) or `http://localhost:3000/?error=auth_failed` (failure).
+
+2. **`verify_callback` checked `openid.realm` against settings — but Steam never sends realm back.** Per OpenID 2.0 §11.4.2.1, `openid.realm` is request-side only. Every fresh login was failing with "realm mismatch" (logged as `openid_verify_failed`). Existing sessions kept refreshing via `refresh_session` so the bug was invisible until someone tried to re-auth. Tests passed because `_valid_payload` in `tests/auth/test_openid_hostile.py` hand-built a payload with a synthetic realm — the fixture embedded the same wrong assumption. Fix: deleted the 2-line realm check in `auth/steam.py`, dropped the `openid.realm` row from the realm-or-return_to parametrize. **Lossless security** — `return_to` matching (line 153, signed by Steam, in callback) is the real realm-binding defense and is unchanged. `SECURITY.md` §4.1 updated to reflect what we actually check.
+
+**Locked decisions added (don't reintroduce):**
+
+- **Auth redirects must be absolute against `settings.frontend_url`.** The backend has no root route; relative `/` redirects 404. Use `f"{settings.frontend_url}{path}"` for any user-facing redirect from an auth handler.
+- **Never re-add a check on `openid.realm` from callback params.** Steam (OpenID 2.0 §11.4.2.1) never echoes realm in the positive-assertion response. The realm-binding defense is `openid.return_to` matching exactly — `return_to` is in `openid.signed` so Steam authenticates it. The realm check was dead-wrong code; the fixture in `test_openid_hostile.py:_valid_payload` is now faithful to real Steam shape (synthetic realm field removed from the parametrize, kept in `_valid_payload` itself only for backward compat of other tests that read other fields out).
+
+**Verification:** `pytest tests/auth -q` → 58 passed (was 59; -1 parametrize row removed). ruff + mypy clean on touched files.
 
 **Cross-platform workstream — partially in flight, deferred.** Goal was to ingest play history (achievements + playtime) from PSN, Xbox, GOG and merge with Steam for stronger taste signal + true "already played" filter. Build order is (1) IGDB canonical game IDs → (2) `PlatformIdentity` + `PlayerUnlock` schema → (3) PSN ingest → (4) GOG → (5) Xbox via OpenXBL. Epic is locked (no public library API) and skipped. **Steps 1 and 2 code complete (prior session);** runtime verification of both waits on Twitch app registration + Docker being up. **Step 3 (PSN) deferred until Decision Report v1 has shipped + validated.** ALREADY_PLAYED_RISK verdict bucket exists and is wired to read cross-platform `player_unlocks.igdb_game_id` matches — currently always empty, lights up automatically when PSN ingest lands.
 
