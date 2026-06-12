@@ -5,8 +5,11 @@ Usage:
     python -m hyperion.catalog enrich [--batch-size N]
     python -m hyperion.catalog embed [--batch-size N]
     python -m hyperion.catalog tag-details [--batch-size N] [--limit N]
+    python -m hyperion.catalog canonical-ids [--batch-size N] [--limit N]
 
 All commands require POSTGRES_* env vars (or database_url in settings).
+The `canonical-ids` command additionally requires IGDB_CLIENT_ID and
+IGDB_CLIENT_SECRET (Twitch app credentials).
 """
 
 from __future__ import annotations
@@ -87,6 +90,36 @@ async def _run_enrich(batch_size: int) -> None:
     )
 
 
+async def _run_canonical_ids(batch_size: int, limit: int | None) -> None:
+    from hyperion.catalog.canonical_ids import backfill_canonical_ids
+    from hyperion.catalog.igdb import IGDBClient
+
+    settings = get_settings()
+    client_id = settings.igdb_client_id.get_secret_value()
+    client_secret = settings.igdb_client_secret.get_secret_value()
+    if not client_id or not client_secret:
+        log.error(
+            "IGDB_CLIENT_ID and IGDB_CLIENT_SECRET are required for canonical-ids. "
+            "Register a Twitch app at https://dev.twitch.tv/console/apps, then set "
+            "both via `just edit-secrets`."
+        )
+        sys.exit(2)
+
+    sessionmaker = get_sessionmaker()
+    async with IGDBClient(client_id, client_secret) as igdb_client:
+        result = await backfill_canonical_ids(
+            sessionmaker, igdb_client, batch_size=batch_size, limit=limit
+        )
+    await dispose_engine()
+    log.info(
+        "canonical-ids complete — processed=%d matched=%d unmatched=%d elapsed=%.1fs",
+        result.total_processed,
+        result.total_matched,
+        result.total_unmatched,
+        result.elapsed_s,
+    )
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m hyperion.catalog")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -126,6 +159,19 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Max rows to process this run (default: all)"
     )
 
+    canon_p = sub.add_parser(
+        "canonical-ids",
+        help="Map catalog Steam app_ids onto IGDB canonical cross-platform game IDs",
+    )
+    canon_p.add_argument(
+        "--batch-size", type=int, default=250,
+        help="Steam app_ids submitted per IGDB request (default: 250, IGDB cap: 500)"
+    )
+    canon_p.add_argument(
+        "--limit", type=int, default=None,
+        help="Max rows to process this run (default: all unmapped)"
+    )
+
     return parser
 
 
@@ -145,6 +191,8 @@ def main() -> None:
         asyncio.run(_run_embed(batch_size=args.batch_size))
     elif args.command == "tag-details":
         asyncio.run(_run_tag_details(batch_size=args.batch_size, limit=args.limit))
+    elif args.command == "canonical-ids":
+        asyncio.run(_run_canonical_ids(batch_size=args.batch_size, limit=args.limit))
     else:
         parser.print_help()
         sys.exit(1)

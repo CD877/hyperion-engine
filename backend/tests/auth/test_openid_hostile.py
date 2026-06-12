@@ -116,7 +116,10 @@ async def test_forged_signature_rejected() -> None:
 @pytest.mark.parametrize(
     ("field", "bad_value"),
     [
-        ("openid.realm", "http://evil.example"),
+        # openid.realm dropped: Steam (per OpenID 2.0 §11.4.2.1) doesn't echo
+        # realm in the callback, so checking it against params was always
+        # broken. return_to is the realm-binding defense (signed by Steam,
+        # required to be within the realm by spec).
         ("openid.return_to", "http://evil.example/callback?nonce=REPLACEME"),
     ],
 )

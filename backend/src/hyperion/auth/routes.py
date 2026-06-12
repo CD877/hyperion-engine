@@ -39,7 +39,21 @@ def _client_ip(request: Request) -> str | None:
     return request.client.host if request.client else None
 
 
-_AUTH_FAILED_REDIRECT = "/?error=auth_failed"
+_AUTH_FAILED_PATH = "/?error=auth_failed"
+
+
+def _auth_failed_response() -> RedirectResponse:
+    """SECURITY.md §4.1: failure redirects to FRONTEND root with the
+    auth_failed flag. Must be absolute against `settings.frontend_url`
+    because /auth/steam/* live on the backend origin — a relative `/`
+    would land on the backend root (no route, 404). Never leaks internal
+    detail; server-side log records the specific reason.
+    """
+    settings = get_settings()
+    return RedirectResponse(
+        f"{settings.frontend_url}{_AUTH_FAILED_PATH}",
+        status_code=status.HTTP_302_FOUND,
+    )
 
 
 @router.get(
@@ -85,20 +99,20 @@ async def steam_callback(request: Request) -> RedirectResponse:
     cookie_value = request.cookies.get(settings.nonce_cookie_name)
     if not cookie_value:
         _log.warning("auth.login.failure", reason="missing_nonce_cookie", client=client)
-        return RedirectResponse(_AUTH_FAILED_REDIRECT, status_code=status.HTTP_302_FOUND)
+        return _auth_failed_response()
 
     try:
         nonce_value = nonce.decode_cookie(cookie_value)
     except nonce.InvalidNonceCookie:
         _log.warning("auth.login.failure", reason="invalid_nonce_cookie", client=client)
-        return RedirectResponse(_AUTH_FAILED_REDIRECT, status_code=status.HTTP_302_FOUND)
+        return _auth_failed_response()
 
     http_client: httpx.AsyncClient = request.app.state.http_client
     try:
         steam_id = await steam.verify_callback(params, nonce_value, http_client)
     except steam.InvalidOpenIdCallback:
         _log.warning("auth.login.failure", reason="openid_verify_failed", client=client)
-        return RedirectResponse(_AUTH_FAILED_REDIRECT, status_code=status.HTTP_302_FOUND)
+        return _auth_failed_response()
 
     try:
         await nonce.consume(nonce_value)
@@ -109,14 +123,16 @@ async def steam_callback(request: Request) -> RedirectResponse:
             client=client,
             steam_id=steam_id,
         )
-        return RedirectResponse(_AUTH_FAILED_REDIRECT, status_code=status.HTTP_302_FOUND)
+        return _auth_failed_response()
 
     async with get_sessionmaker()() as db, db.begin():
         await _upsert_user(db, steam_id)
 
     cookie_attrs = await session.create_session(steam_id)
     _log.info("auth.login.success", steam_id=steam_id, client=client)
-    response = RedirectResponse("/", status_code=status.HTTP_302_FOUND)
+    # Absolute redirect to frontend — relative `/` would land on backend origin
+    # (no route, 404). settings.frontend_url is http://localhost:3000 in dev.
+    response = RedirectResponse(settings.frontend_url, status_code=status.HTTP_302_FOUND)
     response.set_cookie(**cookie_attrs)
     response.delete_cookie(key=settings.nonce_cookie_name, path="/")
     return response

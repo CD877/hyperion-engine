@@ -68,6 +68,12 @@ class Settings(BaseSettings):
     # crashing. Lets the rest of the app start with no Anthropic key in dev.
     anthropic_api_key: SecretStr = SecretStr("")
 
+    # ---- IGDB (Twitch app) for cross-platform canonical game IDs ----
+    # Required only when running `python -m hyperion.catalog canonical-ids`.
+    # Register a Twitch app at https://dev.twitch.tv/console/apps to obtain.
+    igdb_client_id: SecretStr = SecretStr("")
+    igdb_client_secret: SecretStr = SecretStr("")
+
     @field_validator("session_secret", "nonce_secret", "csrf_secret")
     @classmethod
     def _secret_must_not_be_empty(cls, v: SecretStr) -> SecretStr:

@@ -4,24 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 > This file doubles as the **session handoff** — single source of truth for where the project is right now. Update it at the end of each session. For mission / stage-gate / steering context see [`docs/PM_BRIEF.md`](docs/PM_BRIEF.md); for security posture [`docs/SECURITY.md`](docs/SECURITY.md) is authoritative.
 
-**Last updated:** 2026-06-10 (full-repo review + roadmap session)
-
----
-
-## ⚠️ READ FIRST — the repo is forked and the DB belongs to the branch, not main
-
-The live Postgres is at **alembic `0009`**; `main`'s migrations stop at **`0005`**. Running main's engine against the live DB crashes: `relation "player_achievements" does not exist` (a later migration renamed it `player_unlocks`).
-
-Migrations 0006–0009 plus a large unmerged feature set live on local branch **`claude/agitated-germain-406ce5`** (single commit `37ade90`), checked out in the worktree **`.claude/worktrees/agitated-germain-406ce5`**. That branch is **NOT pushed to any remote**, and the worktree additionally holds **4 uncommitted files** — real auth code fixes (absolute redirect URLs against `frontend_url`; removal of the incorrect `openid.realm` re-check per OpenID 2.0 §11.4.2.1) that main only has as *documentation* (commit `6f256b6`).
-
-What's on the branch (all tested, ~3,700 lines of tests, its own CLAUDE.md dated 2026-05-19):
-- **Decision Report subsystem** (`backend/src/hyperion/decision/`) — wraps (does not modify) the recommender into 5 verdict buckets (Play next / Buy / Wait for sale / Likely bounce / Already played elsewhere?) with deterministic templated reasons, risk callouts, best-time-to-play hints. Routes: `POST /recommend/decision-report`, `POST /recommend/feedback`.
-- **`recommendation_feedback` table** — purpose-built to capture the Stage A validation gate (user actions per pick).
-- **Taste Model v2 corrections** — three-pool normalisation, franchise dedup, 21 subgenre facets, hardcoded per-user facet preferences, abandoned-owned → LIKELY_BOUNCE.
-- **IGDB canonical-ID integration** (`catalog/igdb.py`) — written + tested, never run (needs Twitch app credentials).
-- **Schema:** `player_achievements` → `player_unlocks` rename (lossless, source column for psn/xbox/gog), `platform_identities`, `catalog_games.igdb_game_id`.
-
-**Until the fork is resolved:** run anything that touches the DB from the worktree, not from main's checkout. Do not run `alembic` from main against the live DB. First priorities for any session: (1) commit + push the worktree's auth fixes and branch, (2) validate the Decision Report (the Stage A gate), (3) merge `37ade90` into main.
+**Last updated:** 2026-06-12 (fork reunification session)
 
 ---
 
@@ -56,7 +39,7 @@ pnpm dev | build | lint | typecheck | format
 
 Data pipeline CLIs (all idempotent + resumable):
 ```bash
-python -m hyperion.catalog {seed|embed|enrich|tag-details}   # +canonical-ids on the branch
+python -m hyperion.catalog {seed|embed|enrich|tag-details|canonical-ids}
 python -m hyperion.ingestion {ingest|achievements}
 python -m hyperion.profile compute                            # profile JSON to stdout
 ```
@@ -91,7 +74,25 @@ asyncio.run(main())
 
 **Narrator** (`narrator/caller.py`): `POST /recommend/narrate` → claude-opus-4-7, profile JSON in a prompt-cached system prefix (sorted-key serialisation — don't break this, it silently invalidates the cache), per-pick payload outside the breakpoint. Returns 503 when `ANTHROPIC_API_KEY` unset. Module deliberately named `caller.py` (a `narrate.py` submodule gets shadowed by the package `__init__` from-import).
 
-**Frontend:** 3 pages — `/recommend` (3-mode tabs, cards with collapsible explanation + exclusion footer), `/dna` (live profile card + exclusions list), home. All API calls through `frontend/src/lib/api.ts` (cookie + `X-CSRF-Token`, typed `ApiError`, 403-refresh retry). The branch adds `/decision-report`.
+**Decision Report subsystem** (`backend/src/hyperion/decision/`): wraps (does not modify) the recommender into 5 verdict buckets. Key modules:
+- `verdicts.py` — `Verdict` + `Confidence` StrEnums + `classify()`. Precedence: ALREADY_PLAYED_RISK > LIKELY_BOUNCE > PLAY_NEXT > BUY_OR_WISHLIST > WAIT_FOR_SALE.
+- `templates.py` — pure functions: `why_this_fits`, `risk` (None when no honest signal), `best_time_to_play`, `evidence_tags`, `source_mode_label`.
+- `schemas.py` — `DecisionItem` dataclass + Pydantic output models + `SECTION_LABELS`.
+- `service.py` — `build_decision_report` orchestrator: three-pool normalisation (active-owned / abandoned-owned / unowned), cross-pool classification, franchise dedup per section.
+- `facets.py` — 21 subgenre facets across Fighting/RPG/Strategy extracted from Steam tags + name regex.
+- `preferences.py` — per-user facet weights (multiplicative, applied BEFORE normalisation). Hardcoded for Dennie at Stage A; shaped for Stage B DB-backed `get_preferences(steam_id)`.
+- `diversity.py` — `dedupe_by_franchise(items, max_per_stem=1)` per section.
+Routes: `POST /recommend/decision-report`, `POST /recommend/feedback`.
+
+**`recommendation_feedback` table** (`models/recommendation_feedback.py`, migration `0008`): one row per user reaction. Denormalised by design — `mode`, `rank`, `score`, `verdict`, `shown_reason` written at submission time so rows stay interpretable when scorers/templates evolve. `feedback_reason` nullable column (migration `0009`) with CHECK constraint for subgenre-level signal.
+
+**Schema (DB at alembic `0009` = head):** `player_achievements` → `player_unlocks` rename (lossless, `source` column for psn/xbox/gog), `platform_identities`, `catalog_games.igdb_game_id`, `recommendation_feedback` + `feedback_reason`.
+
+**Taste Model v2:** abandoned-owned → LIKELY_BOUNCE, three-pool normalisation, franchise dedup, 21 subgenre facets, hardcoded per-user facet preferences.
+
+**IGDB canonical-ID integration** (`catalog/igdb.py`): written + tested. Needs Twitch app credentials (`IGDB_CLIENT_ID` + `IGDB_CLIENT_SECRET` via `just edit-secrets`) before the `canonical-ids` CLI runs. Token lifecycle: ~60-day client-credentials token, proactive refresh within 1 day of expiry, reactive on 401.
+
+**Frontend:** 4 pages — `/recommend` (3-mode tabs, cards with collapsible explanation + exclusion footer), `/dna` (live profile card + exclusions list), `/decision-report` (four-section layout with verdict badges, confidence chips, Steam CTAs, per-verdict feedback buttons), home. All API calls through `frontend/src/lib/api.ts` (cookie + `X-CSRF-Token`, typed `ApiError`, 403-refresh retry).
 
 ---
 
@@ -101,11 +102,19 @@ asyncio.run(main())
 - **IDF is a fingerprint *selection* filter, not a weighting filter.** Top-15 tags picked by `playtime × idf`; weights stay normalised raw playtime. PlaystyleScorer applies IDF separately at scoring time — baking it into the fingerprint double-applies.
 - **`_MODE_TAGS`** (Singleplayer/Multiplayer/Co-op/PvP/…) describe HOW you play, not WHAT — excluded from genre-alignment checks. This filter, not IDF, is what kept CoD out of the top-10.
 - **Behavioural traits override heuristics:** `_inferred_session_fit` falls back to the legacy session bucket only when `inferred_median_session_hours == 0`. Never re-add the 45-min constant.
-- **Abandoned filter:** >2h playtime + 90 days inactive ⇒ excluded from candidates (and on the branch ⇒ LIKELY_BOUNCE verdict).
+- **Abandoned filter:** >2h playtime + 90 days inactive ⇒ excluded from candidates and ⇒ LIKELY_BOUNCE verdict (HIGH confidence regardless of score; empirical bounce evidence trumps any score-band call).
 - **Taste embedding:** top-10 games by playtime, playtime-weighted centroid.
 - **`/profile` never returns embeddings** (size + privacy). Dedicated consent-gated endpoint if ever needed.
-- **Auth:** redirect URLs must be absolute against `frontend_url`; never re-check `openid.realm` on callback — Steam doesn't echo it; signed `return_to` matching IS the realm binding.
+- **Auth:** redirect URLs must be absolute against `frontend_url`; never re-check `openid.realm` on callback — Steam doesn't echo it (OpenID 2.0 §11.4.2.1); signed `return_to` matching IS the realm binding.
 - **Migrations are explicit** (`just migrate`), never auto-run at startup.
+- **Decision Report verdict precedence (locked, see `decision/verdicts.py`):** ALREADY_PLAYED_RISK > LIKELY_BOUNCE (abandoned-owned or dropped-curve) > PLAY_NEXT (owned + not-abandoned + score ≥ SCORE_HIGH) > BUY_OR_WISHLIST (unowned + score ≥ SCORE_HIGH) > WAIT_FOR_SALE (default LOW). Do not reorder.
+- **`recommendation_feedback` rows are denormalised by design.** `score`/`verdict`/`shown_reason`/`mode` written at submission time — re-deriving from a join with a mutating engine silently invalidates historical signal.
+- **Three-pool normalisation is intentional.** Two-pool lets abandoned games' preference-boosted scores dominate the owned-pool max and suppress active-backlog scores below SCORE_HIGH (the exact failure that emptied PLAY_NEXT in v1).
+- **Preferences apply BEFORE normalisation.** Applying after means top-of-pool stays at 1.0 regardless.
+- **`dedupe_by_franchise` is per-section, not global.** Different verdicts can hold different items from the same franchise (e.g. Civ VI in BUY + Civ IV in LIKELY_BOUNCE). Within a verdict, only one survives.
+- **Played-out filter is owned-pool-only.** HLTB-aware: exclude when `playtime_hours >= hltb_main_hours × 0.5`; flat 50h ceiling when HLTB null. Never apply to the unowned pool — high playtime on an unowned game is impossible.
+- **`Verdict.WAIT_FOR_SALE` enum value stays.** The UI relabel ("Wishlist for later") is cosmetic-only — feedback rows + analytics stay joinable on the enum string.
+- **Decision Report scoring is unchanged from the recommender.** The report composes existing scorers; no new ML, no per-pool mode mixing in v1 ("mixed" reserved in `SourceMode` for future use).
 
 **The recurring bug class here:** green unit tests with silently-wrong product output (top-5 fingerprint missing 1,370h of fighting games; fake 45-min session heuristic). After any ranking-affecting change, run the recommender against the real user and read the top-10/20. Tests prove the math, not the product.
 
@@ -113,11 +122,11 @@ asyncio.run(main())
 
 ## Current state
 
-- **Stage A gate** (≥3 picks acted on — a user action, not a code task) is the only open Stage A deliverable. The branch's Decision Report + `recommendation_feedback` table exist precisely to capture it. Halo Wars Definitive = 1 confirmed; fighting picks (MK1, Capcom Fighting Collection, Injustice 2, SFIV, MvC) are the live candidates.
-- **Tests:** main 277 passed / 4 skipped; branch ~416 passed. Two pre-existing failures not to chase unless asked: `tests/ingestion/test_integration.py::test_invalid_steam_id_rejected[0]`, `tests/security/test_ratelimit.py::test_dep_uses_ip_when_anonymous`.
-- **mypy on main: 9 errors in 6 files** (config.py Settings call-args ×3, narrator/caller.py create() overload, auth/routes.py samesite literal, scorers.py bare dict ×2, quota.py Any-return, health.py await type). CI's backend job will fail until cleared.
+- **Fork reunified (2026-06-12).** Branch `claude/agitated-germain-406ce5` (commit `37ade90` + auth fixes committed as `7b1070c`) merged into main and pushed. DB is at alembic `0009` = head. Everything that was on the branch is now on main: Decision Report subsystem, `recommendation_feedback` table, Taste Model v2 corrections, IGDB canonical-ID integration, migrations 0006–0009, `player_unlocks` rename, `platform_identities`, auth fixes (absolute redirects against `frontend_url`; `openid.realm` check removed). Stale worktrees/branches can be deleted.
+- **Stage A gate** (≥3 picks acted on — a user action, not a code task) is the only open Stage A deliverable. Validation query: `SELECT user_action, COUNT(*) FROM recommendation_feedback WHERE user_steam_id = 76561198000001001 AND user_action IN ('good_pick', 'interested', 'wishlisted', 'installed', 'played') GROUP BY user_action;` — sum ≥ 3. Halo Wars Definitive = 1 confirmed; fighting picks (MK1, Capcom Fighting Collection, Injustice 2, SFIV, MvC) are the live candidates.
+- **Tests:** ~416 passed / 4 skipped (post-merge, branch count). Two pre-existing failures not to chase unless asked: `tests/ingestion/test_integration.py::test_invalid_steam_id_rejected[0]`, `tests/security/test_ratelimit.py::test_dep_uses_ip_when_anonymous`.
+- **mypy: 9 errors in 6 files** (config.py Settings call-args ×3, narrator/caller.py create() overload, auth/routes.py samesite literal, scorers.py bare dict ×2, quota.py Any-return, health.py await type) — being cleared this session. CI's backend job will fail until cleared.
 - **Data (live DB):** catalog 19,219 (100% embedded/tagged/covered, 60% HLTB), unlocks 2,833, owned 121, snapshots 242 across 2 dates — weekly Task Scheduler entry for `just snapshot` still not set up (manual until then).
-- **origin/main is in sync** as of `6f256b6`; PR #2 auto-closed as merged. The `claude/agitated-germain-406ce5` branch is the only unpushed work — plus its 4 uncommitted auth files.
 - Known infra gotchas: Docker Desktop sleeping kills long catalog runs silently (`tag_details.py` has no DB-write retry — parked debt); Redis needs AUTH inside the container; Postgres role is `hyperion`, not `postgres`; VS Code often misdetects the venv — ignore phantom import warnings.
 
 ---
@@ -147,11 +156,11 @@ Frontend:
 
 The engineering ladder, in order, each rung shippable on its own:
 
-1. **Reunify the fork** (now): commit the worktree auth fixes, push the branch, run the Decision Report validation pass, merge `37ade90`, clear the 9 mypy errors, delete stale worktrees/branches. One codebase, one schema, everything on origin.
+1. ~~**Reunify the fork:**~~ **Done (2026-06-12).** Branch merged, pushed, DB at head. mypy cleanup + worktree/branch deletion in-flight this session.
 2. **Hit the Stage A gate** via `recommendation_feedback` rows — nothing else matters until this passes (or honestly fails).
 3. **Profile productionisation** (the Stage B precondition): persist `PlayerProfile` (Postgres row or Redis TTL ~5 min), rebuild triggered by ingestion events instead of per-request; put a profile-service seam between routes and builder so the cache strategy can change without touching routes. Add IDF cache invalidation keyed on catalog version.
 4. **Multi-tenancy:** `steam_id` as task parameter everywhere (it's still a global setting in ingestion), scheduled per-user ingestion, Steam OAuth onboarding UX, Stripe + tiered quota (quota layer already exists), observability per tenant.
-5. **The learning loop** (this is the moat-builder): `recommendation_feedback` becomes training signal — offline eval set from verdict outcomes, scorer weights move from constants to per-user learned preferences (the hardcoded facet preferences on the branch are the explicit prototype of this), A/B harness for ranking changes. Every "wrong/obvious/act now" verdict makes the product better.
+5. **The learning loop** (this is the moat-builder): `recommendation_feedback` becomes training signal — offline eval set from verdict outcomes, scorer weights move from constants to per-user learned preferences (the hardcoded facet preferences are the explicit prototype of this), A/B harness for ranking changes. Every "wrong/obvious/act now" verdict makes the product better.
 6. **Catalog ×4** (20k → ~80k full Steam) + embedding/IDF refresh pipeline; long-tail indie coverage is where cross-genre surprise recommendations actually live.
 7. **Cross-platform ingestion:** IGDB canonical IDs (code ready, needs Twitch app), then PSN/Xbox/GOG adapters writing into the already-shipped `player_unlocks`/`platform_identities` schema. Kills the "played it on PS5" blind spot for everyone, not just via manual exclusions.
 8. **Stage C surface:** aggregate playstyle insights API + embeddable widget, with consent/privacy architecture designed in (per-user data never leaves; only aggregates are sold).
