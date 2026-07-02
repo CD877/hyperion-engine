@@ -2,9 +2,9 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-> This file doubles as the **session handoff** — single source of truth for where the project is right now. Update it at the end of each session. For mission / stage-gate / steering context see [`docs/PM_BRIEF.md`](docs/PM_BRIEF.md); for security posture [`docs/SECURITY.md`](docs/SECURITY.md) is authoritative.
+> This file doubles as the **session handoff** — single source of truth for where the project is right now. Update it at the end of each session. For mission / stage-gate / steering context see [`docs/PM_BRIEF.md`](docs/PM_BRIEF.md); for the full horizon map, workstreams, and cross-platform data-source ladder see [`docs/hyperion_master_execution_plan.md`](docs/hyperion_master_execution_plan.md) (supersedes the roadmap ladder below for horizon planning); for security posture [`docs/SECURITY.md`](docs/SECURITY.md) is authoritative.
 
-**Last updated:** 2026-06-12/13 (fork reunification — complete)
+**Last updated:** 2026-07-02 (master execution plan v1.0 added)
 
 ---
 
