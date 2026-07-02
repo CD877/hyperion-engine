@@ -145,15 +145,54 @@ The industry pattern (Exophase/TrueAchievements/PSNProfiles/GG.deals, verified):
 
 ---
 
-## §9 WS6 — Multi-tenancy & Stage B launch · WS7 — Learning loop · WS8 — Catalog scale · WS9 — The Graph
+## §9 WS6 — Multi-tenancy & Stage B launch (H2)
 
-**WS6 (H2):** `steam_id` → task parameter everywhere (still a global setting in ingestion); scheduled per-user ingestion queues; onboarding UX (Steam OAuth + platform linking); Stripe + tiered quota (quota layer exists); per-tenant observability; SECURITY.md §7 checklist is the A→B gate (public-ingress hardening, GDPR export/erasure, prompt-injection posture for narrator). Opus on billing + auth surfaces, mandatory Claude review.
+SECURITY.md §7 checklist is the A→B gate (public-ingress hardening, GDPR export/erasure, prompt-injection posture for the narrator). Effort ratings here are coarser — these land after WS4 and will be re-sliced into a dated Phase plan when H2 opens.
 
-**WS7 (H3, the moat-builder):** `recommendation_feedback` becomes training signal — offline eval set from verdict outcomes; scorer weights (`_SESSION_W` etc.), facet preferences, and WS3 thresholds move from constants to per-user learned values (the hardcoded Dennie preferences are the explicit prototype); A/B harness for ranking changes. Every "wrong/obvious/act now" click makes the product better — this is what compounds into the asset.
+| PR | Scope | Model | Effort | Deps | Reviewer |
+|---|---|---|---|---|---|
+| 6.1 | `steam_id` → task parameter everywhere (still a global setting in ingestion); per-user ingestion job model | Sonnet | M | 4.1 | **Claude** (contract) |
+| 6.2 | Scheduled per-user ingestion queue (worker + retry + per-source rate budgets) | Sonnet | L | 6.1, 5.a | Codex |
+| 6.3 | Onboarding UX: Steam OAuth signup → first-profile "maturing" flow → platform-link prompts | Sonnet | L | 6.1 | Codex |
+| 6.4 | Stripe + Pro entitlements on the existing quota layer; graceful-degradation copy | Opus | L | — | **Claude** (billing = protected) |
+| 6.5 | Public-ingress hardening per SECURITY.md §7 (WAF, CSP/HSTS, secrets rotation, audit trail) | Opus | M | — | **Claude** (security) |
+| 6.6 | GDPR surface: export endpoint + erasure path (incl. per-platform linked data) | Sonnet | M | 6.1 | **Claude** (privacy) |
+| 6.7 | Per-tenant observability: ingestion health, quota burn, per-source failure dashboards | Sonnet | M | 6.2 | Codex |
+| 6.8 | Narrator prompt-injection posture (structured-data-only inputs, output sanitisation) — deferred SECURITY §5 item | Sonnet | S | — | **Claude** (security) |
 
-**WS8:** catalog 20k → 80k (long-tail indie coverage is where cross-genre surprise lives); embedding + IDF refresh pipeline; HLTB coverage push (length drives session-fit); achievement-schema + semantics relabel at scale (~$125); **sign the IGDB commercial agreement early** — reportedly lightweight, de-risks the whole catalog layer before revenue exists.
+## §9b WS7 — Learning loop (H3, the moat-builder)
 
-**WS9 (H3/H4):** aggregate playstyle insights API ("X% of soulslike completionists also binge 4X"), embeddable rec widgets, publisher pre-launch audience queries. Privacy architecture designed in from day one: per-user data never leaves; only k-anonymous aggregates are sold; consent is a product surface, not a checkbox (Sentinel's consent-copy-is-a-brand-event lesson applies verbatim).
+`recommendation_feedback` becomes training signal; the hardcoded Dennie facet preferences are the explicit prototype of per-user learned weights. Every "wrong/obvious/act now" click makes the product better — this is what compounds into the asset.
+
+| PR | Scope | Model | Effort | Deps | Reviewer |
+|---|---|---|---|---|---|
+| 7.1 | Offline eval set: verdict-outcome joins over feedback rows; frozen replay fixtures (recommendation inputs snapshotted at submission — the denormalised rows make this possible) | Opus | M | gate data | **Claude** (contract — this is the QA layer of the moat) |
+| 7.2 | Scorer constants → config: `_SESSION_W`, IDF floor/ceiling, WS3 thresholds externalised with defaults (no behavior change) | Haiku | S | — | Codex |
+| 7.3 | Per-user learned facet/mode preferences v0: simple multiplicative weight updates from feedback, DB-backed `get_preferences(steam_id)` (the Stage-B shape `preferences.py` was built for) | Sonnet | M | 7.1, 7.2 | **Claude** (ranking-affecting) |
+| 7.4 | A/B harness for ranking changes: assignment, exposure logging, eval against 7.1 metrics | Opus | L | 7.1 | **Claude** |
+| 7.5 | Learned franchise/liveness thresholds (WS3 approach B) once feedback rows support it | Sonnet | M | 7.3, 3.4 | Codex |
+
+## §9c WS8 — Catalog scale
+
+| PR | Scope | Model | Effort | Deps | Reviewer |
+|---|---|---|---|---|---|
+| 8.1 | **Sign the IGDB commercial agreement** — reportedly lightweight; do it before revenue exists | ⚠ Dennie | S | — | n/a |
+| 8.2 | Catalog 20k → 80k seed + enrich (long-tail indie coverage is where cross-genre surprise lives); `tag_details` DB-write retry debt fixed as part of this | Sonnet | L | — | Codex |
+| 8.3 | Embedding + IDF refresh pipeline keyed on catalog version (pairs with 4.3) | Sonnet | M | 8.2 | Codex |
+| 8.4 | HLTB coverage push, 60% → target ≥80% (length drives session-fit scoring) | Haiku | M | 8.2 | Codex |
+| 8.5 | Achievement-schema + semantics relabel at 80k scale (~$125 batch rerun; resumable CLI already built in 2.1/2.3) | Haiku | S | 2.3, 8.2 | Codex |
+
+## §9d WS9 — The Graph (H3/H4)
+
+Privacy architecture designed in from day one: per-user data never leaves; only k-anonymous aggregates are sold; consent is a product surface, not a checkbox (Sentinel's consent-copy-is-a-brand-event lesson applies verbatim). Sliced properly only when H3 opens; held at epic granularity until then.
+
+| PR | Scope | Model | Effort | Deps | Reviewer |
+|---|---|---|---|---|---|
+| 9.1 | Aggregate schema + k-anonymity layer (cohort thresholds, suppression rules) — the contract everything B2B sits on | Opus | L | 6.x live | **Claude** (privacy + contract) |
+| 9.2 | Playstyle insights API v0 ("X% of soulslike completionists also binge 4X"): authed, quota'd, per-customer keys | Opus | L | 9.1 | **Claude** |
+| 9.3 | Embeddable rec widget (publisher/site-side, read-only, consent-scoped) | Sonnet | L | 9.2 | Codex |
+| 9.4 | Publisher pre-launch audience queries ("how many players play the way this game demands?") — the H4 wedge, gated on a real customer conversation | Opus | L | 9.2 | **Claude** |
+| 9.5 | Consent + data-provenance surface for end users (what's aggregated, what's never shared, one-click opt-out) | Sonnet | M | 9.1 | **Claude** (privacy) |
 
 ---
 
