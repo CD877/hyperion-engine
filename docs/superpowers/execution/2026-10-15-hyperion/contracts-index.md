@@ -337,3 +337,72 @@ GET `/sync/status` status polling, generic auth dependencies and scheduler do no
 activity. U1 must not fabricate a heartbeat or make status polling count as use.
 No app-entry endpoint was added. Later genuine mutations/actions use the same
 captured-generation helper as their owning integrations arrive.
+
+## R3 CORE canonical generation (unactivated)
+
+The internal `channels.RetrievalResult` now retains `affinity: AffinityProjection`,
+the exact immutable `profile.affinity.project_affinity` result already computed
+from retained public source features and the captured current preferences/states.
+No additional feature load, alternate projector, seed input or public DTO exists.
+
+```python
+def rank_candidates(
+    candidates: tuple[Candidate, ...], inputs: RankingInputs,
+    request: RunRequest, flags: PilotFlags, *,
+    affinity: AffinityProjection | None = None,
+) -> tuple[CandidateTrace, ...]: ...
+
+async def generate_ranked_run(
+    session: AsyncSession, steam_id: int,
+    request: RunRequest, inputs: RankingInputs,
+) -> GeneratedRun: ...
+```
+
+Canonical generation always passes the detailed retrieval affinity. The preserved
+four-positional-argument ranking call has no trusted source blobs: it invokes the
+sole existing projector with empty observed sources/blobs and unverified encoder,
+using explicit declarations only. It never reuses stale observed aggregate vectors
+or citations. Missing source blobs remain an error in the real projector; this
+compatibility fallback does not weaken that invariant.
+
+`GeneratedRun.retrieval_metadata: ImmutableMapping[str, object]` is additive,
+default-empty and deeply frozen. It retains bounded effective quotas, channel
+coverage and observed query/rejection/latency diagnostics. D3 automatically stores
+it in private `StoredContent.generated`; old JSON without the field hydrates to
+empty. It is not an evidence fact, public item/RunOut field, seed/score input or
+personal evidence-strength signal. No schema migration is needed.
+
+`recommender.version.EVIDENCE_POLICY_VERSION` remains the sole `evidence-v1`
+producer. Direct state/exclusion/dismissal and current imported membership/scope
+precede scoring. Similar uses maximum supported anchor cosine then supported
+overlap; Playstyle uses overlap then cosine; Mood uses fresh recent cosine with
+lifetime fallback then overlap. Nonnegative tuple components receive each explicit
+facet factor and the aggregate multiplier is capped to [0.25, 4]. Distinct tuple
+tiers map to `1/(tier+1)` for union-wide MMR (lambda .7), stable app-ID ties; these
+values are internal ordering, never certainty. No pool normalization, duration,
+HLTB/difficulty/session/inactivity heuristic or unvalidated series adjustment is
+used. Missing vectors produce no MMR penalty. Pilots remain off (enabling one
+fails closed). Series/edition identity remains unchanged without validated edges.
+
+The generator preserves captured `RankingInputs.auth_generation` and performs no
+private write, preference read, profile rebuild or quota operation. Pure
+`project_items(run, *, limit)` and `project_choices(run, *, dismissed_app_ids)`
+project immutable issued items without reranking or changing the candidate trace.
+Reasons/classification are deliberately conservative pending R4; actual legacy
+HTTP/engine/decision activation, duplicate old heuristic/person-registry removal,
+D3 real loader/DB-success-only route quota and final preserved-corpus R3/R4/R6
+review remain open. CORE is not full R3/D3/M1 acceptance.
+
+Compact `CandidateTrace.evidence_refs` contain at most four candidate-relevant
+citations: immutable catalog feature, observed aggregate support, relevant explicit
+preferences and one verified capability when present. Observed support cites at
+most nine deterministic compatible examples with their immutable source-feature
+hashes and profile snapshot reference, retaining the actual total contributing
+source count separately. Examples are labeled `cited_examples_only` and
+`per_title_similarity_assessed=false`; aggregate support is never presented as a
+measured per-title cosine. Full source tag/vector payloads stay with the retained
+profile/public features. Public item facts select the compact reason/capability
+citations, rather than exposing every private trace reference. This changes
+representation only; ranking features, factors, eligibility, scores, canonical
+order and diversity are unchanged. The preserved-corpus comparison verifies these
+invariants and records exact encoded/persisted sizing in the private R3 audit.

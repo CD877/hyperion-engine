@@ -444,3 +444,18 @@ async def test_resume_states_remain_eligible(status):
         c.app_id
         for c in (await run(Repository([feature(1)]), data, request(scope="library"))).candidates
     } == {1}
+
+
+async def test_detailed_result_carries_exact_current_affinity():
+    accepted = feature(1, ("JRPG",), V1)
+    rejected = feature(2, ("RTS",), V2)
+    result = await run(
+        Repository([feature(10, ("JRPG",), V1)], [accepted, rejected]),
+        inputs(
+            (source(accepted), source(rejected)),
+            states={2: UserGameState(2, enjoyment="not_for_me")},
+        ),
+    )
+    assert result.affinity.supporting_app_ids == (1,)
+    assert all(2 not in e.app_ids for e in result.affinity.evidence)
+    assert result.affinity.anchors[0].embedding == V1

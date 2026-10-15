@@ -21,7 +21,7 @@ from hyperion.catalog.feature_contracts import CatalogFeatureData, is_embedding_
 from hyperion.decision.facets import ALL_FACETS
 from hyperion.evidence import EvidenceRef, Ownership
 from hyperion.immutable import ImmutableMapping, freeze_mapping
-from hyperion.profile.affinity import project_affinity
+from hyperion.profile.affinity import AffinityProjection, project_affinity
 from hyperion.recommender.contracts import (
     Candidate,
     Channel,
@@ -106,6 +106,7 @@ class RetrievalResult:
     diagnostics: RetrievalDiagnostics
     sampling_seed: str
     context_assessments: tuple[ContextAssessment, ...]
+    affinity: AffinityProjection
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "effective_quotas", freeze_mapping(self.effective_quotas))
@@ -553,6 +554,7 @@ async def retrieve_from_repository(
         ),
         seed,
         assessments,
+        affinity,
     )
 
 

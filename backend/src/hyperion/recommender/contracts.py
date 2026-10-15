@@ -7,7 +7,7 @@ Candidate vectors are transient; persisted traces reference catalog_features.
 
 import hashlib
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
 from types import MappingProxyType
 from typing import Literal
@@ -152,9 +152,11 @@ class GeneratedRun:
     context_assessments: tuple[ContextAssessment, ...]
     sampling_seed: str
     unknown_app_ids: tuple[int, ...] = ()
+    retrieval_metadata: ImmutableMapping[str, object] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "exclusions_summary", freeze_mapping(self.exclusions_summary))
+        object.__setattr__(self, "retrieval_metadata", freeze_mapping(self.retrieval_metadata))
         ids = {item.app_id for item in self.items}
         if len(ids) != len(self.items) or len(ids) > 24 or len(self.candidate_snapshot) > 300:
             raise ValueError("Run must have <=24 unique items and <=300 candidate traces")
