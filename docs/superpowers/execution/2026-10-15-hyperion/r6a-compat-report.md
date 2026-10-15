@@ -47,9 +47,12 @@ mixed run exposed Git Bash discovery under mingw64/bin; ancestor discovery was
 fixed before the successful runs. No full backend suite was repeated.
 
 Owned test files pass Ruff check and Ruff format --check (3 files).
-git diff --check passed. Explicit diff against base confirms no changes to
+The initial unstaged-only diff check missed the runbook EOF blank in the
+committed range; the corrected exact-range result is recorded below. Explicit
+diff against base confirms no changes to
 backend/evaluation/export_baseline.py, backend/src/hyperion or shared D0 fixtures.
-Commit hook warned gitleaks unavailable; no scanner-pass claim.
+The initial commit hook lacked gitleaks on PATH. The review-fix staged scan
+below uses the independently verified task-local scanner.
 
 Q1/CI prerequisite: exact baseline Git object/tree must already exist locally.
 A shallow CI checkout must fetch suitable history during setup; tests do not
@@ -63,3 +66,36 @@ No preserved baseline-export worktree/artifact, original main, product source,
 provider or live database was touched. All generated SQL projects were torn down;
 successful tests asserted temporary clone/capture roots were removed. Parent
 provides the fresh scoped review before integration.
+
+
+## Scoped review cleanup
+
+Review found two Minor issues and no Critical/Important findings. Fix commit:
+3f4de19b0ea1b79086f91e26057fe2dadeb0f721, from reviewed task HEAD
+7d5ad71a2c417c5fbb0d0d1dd69868418752ee4f.
+
+Child pytest now receives --basetemp under the resolved generated root. Its
+session fixture records the actual basetemp, probe and catalog capture paths;
+the parent proves containment and deletion after successful SQL cases. A bounded
+simulated worker failure creates a real synthetic file, returns failure diagnostics
+containing a synthetic secret, and verifies nonzero status, redaction and removal.
+The regression failed before the fix and then passed (1 passed in 0.56s).
+
+One focused mixed-boundary command only:
+`python -m pytest tests/evaluation/test_export_baseline.py::test_immutable_legacy_sql_capture_preserves_head_database -q -s --tb=short`
+Result: 1 passed in 16.45s; four original child SQL cases passed in 5.05s.
+Printed head 0012/child 0009 separation, parent imports/path unchanged, and
+child_captures_contained_and_removed=true. Exact generated targets were torn down.
+No broad suite or preserved artifact was rerun/touched.
+
+Ruff check and format --check pass (3 files). Removed the runbook EOF blank.
+Exact command `git diff --check 236e6c3339b59a79de40a82456df12bf041b20bf HEAD`
+passed at the narrow fix commit; final handoff repeats it after this report commit.
+
+Approved gitleaks 8.30.1 binary SHA256 was reverified as
+17157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c.
+`gitleaks protect --staged --source <task-worktree> --redact=100 --no-banner --no-color --report-format=json`
+with process-local config overrides cleared returned exit 0, zero findings for the
+staged narrow code/runbook fix. Report/log are access-restricted outside Git under
+the approved task-local scanner directory. The report-only stage receives the same
+verified scan before commit; no full-history scan is claimed.
