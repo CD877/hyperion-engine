@@ -1,0 +1,61 @@
+# D2 preferences and game-state implementation report
+
+Ready for fresh independent review; not release-complete. Selected task checkout `X:\Projects\Hyperion-worktrees\preferences-state`, branch `codex/hyperion-preferences-state`. Exact task base `1383de7c7a81b47dd1766cd30dd7eb65ed7f7de1`; complete implementation commit `d11f8d9678b5cd8a3e9215afac443bb67f208579`. The later report-only commit is identified by the handoff's exact HEAD. No original/main checkout changes, live database operation, real provider call, baseline artifact copying/removal, reseed, schema migration edit, ranker/builder/frontend/worker edit, or main.py edit occurred.
+
+## Behavior and interfaces
+
+Frozen `PreferencesOut` and `UserGameState` output DTOs remain unchanged. New service functions are `get_preferences`, `replace_preferences`, `get_game_state`, `replace_game_state`, `list_game_states`, plus the legacy compatibility helper `set_exclusion`. All take a required keyword `expected_auth_generation: UUID`; identity comes from the caller's verified server session. Domain exceptions are `RevisionConflict(current_revision)`, `UnknownFacet`, `UnknownCatalogGame`, and `AccountContextChanged`. Service callers own the surrounding transaction and must finish it; services never commit independently.
+
+Mutations lock the matching still-current authoritative User row through the caller's commit; erase/recreation is fenced. Reads verify and share-lock that user and scope every value query by Steam ID plus generation. Revision zero uses INSERT ON CONFLICT DO NOTHING with RETURNING; existing rows use a revision-conditional UPDATE RETURNING. Stale revisions conflict before no-op handling; matching normalized values do not change revisions. Changed preferences increment their own revision; only timezone/typical-time changes increment declared_input_revision. Changed state and its state_revision counter commit/rollback atomically. Missing rows return neutral revision zero without materializing a no-op. State is user testimony and never mutates imported telemetry, current membership, historical observations, or profile snapshots. A5 affinity effects remain the downstream current projection's responsibility.
+
+Implemented route modules, awaiting sole-owner main.py registration:
+
+- `hyperion.routes.preferences.router`: GET/PATCH `/preferences`.
+- `hyperion.routes.library.router`: GET/PATCH `/library/games/{app_id}/state`.
+- Registration seam: `from hyperion.routes import preferences, library`; `app.include_router(preferences.router)`; `app.include_router(library.router)`. D1b was notified through the coordinator. Tests include these real modules in an isolated FastAPI application, not the still-unregistered production app.
+
+PATCH requests use the full replacement fields frozen in `2026-10-15-01-data-feedback.md`. Facets use the21-key vocabulary, finite weights0.25..2.0, confirmed IANA timezone or null, and15/30/60/120 minutes or null. All state fields are required; platform is bounded40 and note500; unknown/forged fields are rejected. Expected revision is a strict SQL INTEGER-range value0..2147483647. Positive IDs outside the SQL INTEGER range cannot be catalog identities and return404 without an overflowing bind. Missing session401; strict absent/malformed context400; wrong context409 before CSRF/domain work; invalid CSRF typed403; validation422; catalog miss404; revision conflict409 with the current revision. A route-level validation wrapper returns only JSON-safe location/message/type metadata, preventing FastAPI's raw-NaN error echo from causing a500.
+
+Exclusions GET/POST/DELETE now read/write the same current state rows. Legacy absence compatibility for the account assertion remains as explicitly permitted by A10; supplied assertions are checked. Removal preserves status/enjoyment/platform/note, POST replaces only exclusion metadata, repeated unchanged operations are no-ops, and an absent DELETE is idempotent. Migration0011 already seeded explicit preferences/backfilled exclusions; nothing was reseeded or inferred from playtime/feedback. The original excluded_games table is left preserved. Its older64-character platform labels were already projected by reviewed0011 to40-character prefixes in current state; new overlength input is rejected. Compatibility GET exposes the bounded current state and cannot claim a lossless64-character historical projection; D5 must export the preserved original legacy rows as well. Legacy created_at is represented by the current state's updated_at, as no separate creation timestamp exists in this frozen state schema.
+
+`FacetPreferences.adjust_score` and the pure multiplier behavior remain. Runtime per-person hardcoded lookup is removed; `decision.preferences.get_preferences` is explicitly a temporary neutral legacy adapter. R2/R3 must consume persisted `PreferencesOut` from the canonical ranking inputs before integrated ranking acceptance; D2 does not claim preference/state effects across both unfinished ranking surfaces. No free-correction path charges force-refresh quota.
+
+## Verification, actual source and target
+
+All commands used the selected task backend as cwd and explicit source selection. Dependency reuse only:
+
+```powershell
+$env:PYTHONPATH='X:\Projects\Hyperion-worktrees\preferences-state\backend\src;X:\Projects\Hyperion-worktrees\preferences-state\backend;X:\Projects\Hyperion\backend\.venv\Lib\site-packages'
+& 'X:\Projects\Hyperion-worktrees\evidence-profile\backend\.venv\Scripts\python.exe' -c 'import hyperion,tzdata; print(hyperion.__file__); print(tzdata.__version__)'
+```
+
+Observed `hyperion.__file__` was `X:\Projects\Hyperion-worktrees\preferences-state\backend\src\hyperion\__init__.py`, and tzdata was2026.5. R1's existing task-local environment supplies its reviewed pinned timezone package; original shared dependencies were read only. D2 did not edit pyproject/uv.lock or install packages into the original environment. The initial original locked Python lacked IANA data: first service run5passed/1failed on valid Europe/London, then all6passed with the explicit task-local pinned data. This real prerequisite failure was not skipped or replaced with a fake timezone.
+
+Generated target setup/teardown used only `scripts/test-data-up.sh` and `scripts/test-data-down.sh`, their exact generated env files, and the D0 strict Compose/database identity checks. First run ID65f2cb6ef1ba; final fresh run ID9894090b6040. Both exact generated targets were successfully torn down (exit0) and their env files removed. No production .env was read. `HYPERION_TEST_MIGRATION_TARGET` remained head; migrations were applied only by the guarded fixtures to generated targets.
+
+Commands were run under Git Bash with the generated env sourced and the explicit Windows PYTHONPATH above. Results:
+
+- Accepted foundation: account-context + producer-contract + identity tests:28passed.
+- Test-first service regressions:6failed for missing service; after implementation/dependency correction6passed. Covers actual concurrent preference CAS, stale no-op refusal, declaration counters, cross-user reads, deletion locks and same-Steam recreation.
+- HTTP tests initially failed because modules were absent. Initial implemented boundary20passed/1failed: raw NaN validation raised JSON encoder ValueError; exact regression then passed with safe422 metadata. Compatibility regression first failed with empty old-table results, then passed against current-state source. Out-of-range catalog regression first reproduced asyncpg int32 overflow, then passed404. Revision bounds first returned409, then passed strict422. These are real test-first findings, not skipped setup failures.
+- Earlier bounded suite42passed; expanded suite47passed. Final bounded suite on fresh target: `python -m pytest tests/data/test_preferences.py tests/data/test_game_state.py tests/data/test_correction_routes.py tests/routes/test_exclusions.py tests/decision/test_preferences.py tests/decision/test_service.py -q --tb=short` -> **70passed in20.15s**. Includes atomic rollback/counter preservation, concurrent state insert, neutral no-op, undo, minimal identity without telemetry, strict authentication/context/CSRF, two tenants, overlapping preference revisions under account switching, required full fields, bounded numeric/finite values and previous-value preservation after failed saves.
+- Full backend suite was run once: `python -m pytest -q --tb=short` -> **598passed,7failed,1warning in79.03s**. This is not a full-suite PASS. Exact failures are listed below. No WinError10055 occurred in this run.
+- The full run's legacy evaluation fixture stamped alembic_version0009 while retaining newer schema columns. The subsequent bounded run correctly errored during guarded migration (`DuplicateColumn: users.auth_generation`):29pure passes +41setup errors. Inspection found evaluation/test_export_baseline.py updates the shared migration stamp; no app failure or skip was inferred. Only that generated target was torn down; a fresh D0 target produced the final70passes above. No unsafe repair/reuse or repeated full suite occurred.
+- Final `python -m ruff check`: PASS. `python -m ruff format --check`:189files already formatted. `python -m mypy`: PASS,103source files. `git diff --check` and staged whitespace checks: PASS. Exactly one task self-review completed, including ownership, generation/read/write fences, lock ordering, no-op/CAS, bounds, error serialization, metadata preservation and known downstream limitations.
+- Verified temporary Gitleaks8.30.1 executable SHA256 matches approved17157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c. Explicit redacted staged scan exited0 with zero findings (~50.75KB); existing pre-commit hook also ran successfully with this tool supplied on process PATH only. The final exact report-head scan is recorded in the handoff. This is no replacement for Q3's final integrated release scan.
+
+Full-suite failures:
+
+1. `tests/decision/test_service.py::test_netherrealm_penalised_while_other_fighters_remain`: obsolete implicit per-person registry fixture after its authorized removal. Coordinator explicitly authorized a narrow test-only adaptation of this case and sibling `test_rpg_candidate_surfaces_with_explicit_prefs` in this otherwise R-owned test file. Both now inject explicit synthetic FacetPreferences, preserve actual score/order assertions, use synthetic account identity, and pass in final70. No ranking source was changed. The original full aggregate remains recorded rather than relabeled green.
+2. `tests/evaluation/test_export_baseline.py::test_export_sql_full_universe_privacy_and_manifest`: source-baseline-only assertion conflicts with current product.
+3. `tests/evaluation/test_export_baseline.py::test_snapshot_rejects_accidental_write_at_database_boundary`: baseline-only schema0009 assertion against head schema.
+4. `tests/evaluation/test_export_baseline.py::test_export_refuses_newer_schema_without_manifest`: original-source refusal occurs before expected schema refusal.
+5. `tests/evaluation/test_export_baseline.py::test_interrupted_sql_export_never_completes`: original-source refusal occurs before synthetic interruption.
+6. `tests/ingestion/test_integration.py::test_invalid_steam_id_rejected[0]`: known unset-zero sentinel expectation, D1b-owned.
+7. `tests/security/test_ratelimit.py::test_dep_uses_ip_when_anonymous`: known HTTPX127.0.0.1 versus unknown expectation, Q1-owned.
+
+Inherited warning: Alembic config lacks path_separator; Q1 owns the compatibility fix. Baseline-only test isolation and these compatibility fixes are separate pending integration work. No unrelated tests were weakened or skipped.
+
+## Review boundaries
+
+Production registration remains D1b-owned. Current membership reconciliation, minimal identity admission and durable sync remain D1b-owned. R1's captured source observations and A5 current affinity projection are unchanged; R2/R3 must consume these corrections. Frontend scope/draft handling, public/private packaging, full export/erasure, host reliability, final integrated scans and release gates are not certified by D2. Output fixture shapes remain unchanged; its endpoint-status markers stay pending until production registration/integration is accepted. No public release or efficacy claim.
