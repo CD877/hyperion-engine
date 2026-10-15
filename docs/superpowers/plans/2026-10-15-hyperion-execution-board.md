@@ -1,6 +1,6 @@
 # Hyperion Execution Board
 
-Status: owner approved the full delegated private-release packet on 15 October 2026 and continuous execution without routine approval stops. All six prior plan-review findings are closed. P0 setup and authorized baseline are independently reviewed and accepted with recorded baseline concerns; architecture/product pressure tests are complete and coordinator rulings are binding. D0 is complete and independently approved after one fix round. R6a is complete after independent review, completed-manifest checks and restricted private transfer; its baseline barrier is CLEARED for authorized isolated product development/migrations. Live migration/sync still requires an explicit deliberate command with the selected target. Combined D1a/R2a contracts/schema work is active; M0 still awaits reviewed producer contracts. No further plan-approval gate remains.
+Status: owner approved the full delegated private-release packet on 15 October 2026 and continuous execution without routine approval stops. All six prior plan-review findings are closed. P0 setup and authorized baseline are independently reviewed and accepted with recorded baseline concerns; architecture/product pressure tests are complete and coordinator rulings are binding. D0 is complete and independently approved after one fix round. R6a is complete after independent review, completed-manifest checks and restricted private transfer; its baseline barrier is CLEARED for authorized isolated product development/migrations. Live migration/sync still requires an explicit deliberate command with the selected target. Combined D1a/R2a is in fix round 1/5 after Needs fixes review with two Important findings; R1/D1b read-only preparation is complete and implementation held for the reviewed producer base. M0 still awaits accepted producer contracts. No further plan-approval gate remains.
 
 Selected source: `X:\Projects\Hyperion` at review baseline `94e5559f1c0a45e275d0f92435c24511aa4da71a`.
 
@@ -14,11 +14,11 @@ P0 setup and authorized baseline ran in X:\Projects\Hyperion-worktrees\private-r
 |---|---|---|---|---|
 | P0 | Accepted with baseline concerns | Owner approval recorded | execute_p0 / X:\Projects\Hyperion-worktrees\private-release / 94e5559f1c0a45e275d0f92435c24511aa4da71a | Reviewed through 0d104309; [independent verdict](../execution/2026-10-15-hyperion/p0-review.md): spec PASS, quality PASS with baseline concerns; original check evidence retained in P0 report |
 | D0 | Complete; review PASS after one fix round | P0; infrastructure prefix of D1a | Infrastructure agent / X:\Projects\Hyperion-worktrees\test-db-boundary / d456a59d9746b123395316f94e25a4a736b37e0e | Reviewed through 06bdffbf, integrated through 74cfa3e; [closure](../execution/2026-10-15-hyperion/d0-review.md); no source DB change |
-| D1a | Running with R2a | P0; accepted D0; R2a agreement; R6a before live changes | Combined contracts/schema agent / X:\Projects\Hyperion-worktrees\contracts-schema / 3c0a0609d8b35bb5a65ec270d3f60a6c2c138433 | Producer contract/schema prefix; review pending |
-| R2a | Running with D1a | P0; D1a contract agreement | Combined contracts/schema agent / X:\Projects\Hyperion-worktrees\contracts-schema / 3c0a0609d8b35bb5a65ec270d3f60a6c2c138433 | One agreed ranking/data fixture; review pending |
+| D1a | Fix round 1/5 active with original owner | Accepted D0/R6a; R2a agreement | Combined producer agent / X:\Projects\Hyperion-worktrees\contracts-schema / 101ddd8903e892fef85d93bdd9a4e750118885ca | [Needs fixes](../execution/2026-10-15-hyperion/d1a-r2a-review.md) at f8de51d (792e41e + f8de51d), report 76249eb; 0012 enum newlines and mutable producer dictionaries; not integrated |
+| R2a | Fix round 1/5 with D1a | P0; D1a contract agreement | Combined producer agent / X:\Projects\Hyperion-worktrees\contracts-schema / 101ddd8903e892fef85d93bdd9a4e750118885ca | Same f8de51d Needs fixes verdict; recursive defensive immutability required before producer acceptance |
 | R6a | Complete; baseline barrier CLEARED | P0; accepted D0 | Evaluation agent / X:\Projects\Hyperion-worktrees\baseline-export / 0d10430934803a3e598af1ad914444228ad190dc | Review PASS through dc86622; integrated 4aeb2e0 + 6d676b1; [manifest/transfer verified](../execution/2026-10-15-hyperion/r6a-integration.md); 22 artifacts private/ignored/untracked |
-| D1b | Planned | D1a; R1 final integration | Unassigned | Owns unchanged zero-Steam-ID ingestion baseline failure; D0 does not alter validation behavior |
-| R1 | Planned | R6a,D1a,R2a | Unassigned | Not run |
+| D1b | Read-only preparation complete; implementation held | Reviewed D1a/R2a base; R1 final integration | implement_d1b / implementation target held for reviewed producer base | Owns STEAM_ID=0 baseline expectation; preparation does not claim worker/catalog implementation |
+| R1 | Read-only preparation complete; implementation held | Accepted R6a; reviewed D1a/R2a base | implement_r1 / implementation target held for reviewed producer base | Immutable profile/build boundary required; no implementation accepted |
 | D2 | Planned | D1a | Unassigned | Not run |
 | R2b | Planned | R1,R2a,D2 contract | Unassigned | Not run |
 | U1 | Planned | D1a contract; D1b integration | Unassigned | Not run |
@@ -31,9 +31,9 @@ P0 setup and authorized baseline ran in X:\Projects\Hyperion-worktrees\private-r
 | U3 | Planned | U1,D3,R4 | Unassigned | Not run |
 | U4 | Planned | U3,D2,D4 | Unassigned | Not run |
 | R6b | Planned | R1–R4,D3,D4 | Unassigned | Not run |
-| Q1 | Planned | CoreD/R/U integration | Unassigned | Known anonymous rate-limit baseline failure remains Q1-owned; final suite gate still required |
-| Q2 | Planned | D1b,D3,D5; Q1 final smoke | Unassigned | Not run |
-| Q3 | Planned | Q1,Q2,R6b | Unassigned | gitleaks unavailable during P0/D0/R6a; required release scan and two reviewed documentation EOF whitespace warnings outstanding |
+| Q1 | Planned | CoreD/R/U integration | Unassigned | Known anonymous-IP baseline failure and inherited Alembic path_separator warning remain Q1-owned; final suite gate required |
+| Q2 | Artifact preflight complete; runtime/package pending | D1b,D3,D5; Q1 final smoke | Unassigned | [11 encoder files statically verified](../execution/2026-10-15-hyperion/encoder-artifact-preflight.md); explicit offline runtime proof and license-text packaging remain pending |
+| Q3 | Tool preflight complete; final gate pending | Q1,Q2,R6b | Unassigned | [Verified Gitleaks 8.30.1](../execution/2026-10-15-hyperion/secret-scan-preflight.md), full committed-Git scan frozen 7527a85 exit0/zero findings; fresh final-head scan and two EOF doc warnings outstanding |
 | U5 | Optional after core | U2,M2,Q1 | Unassigned | Not run |
 | R5a | Conditional pilot | M2,R6 harness,pilot schema | Unassigned | Not run |
 | R5b | Conditional pilot | M2,R6 harness,pilot schema/provider capability | Unassigned | Not run |
@@ -43,7 +43,7 @@ P0 setup and authorized baseline ran in X:\Projects\Hyperion-worktrees\private-r
 
 | Gate | State | Required evidence |
 |---|---|---|
-| M0 baseline/contracts | Not run | Selected SHA, isolated test target, old-engine snapshot, producer fixtures |
+| M0 baseline/contracts | D0/R6a accepted; producer fixes pending | Selected SHA/test target/baseline preserved; D1a/R2a Needs fixes, acceptance awaited |
 | M1 usable preview | Not run | One real integrated Steam-to-saved-decision journey |
 | M2 private technical release | Not run | All master-plan technical checkboxes and reviewed integration SHA |
 | Personal efficacy | Unproven | Three attributable unexpected acted-on picks plus separate enjoyment/return records |
