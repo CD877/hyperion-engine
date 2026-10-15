@@ -70,3 +70,27 @@ Initial RED reached the real migrated DB and failed because the saved-run module
 5. Serially update the producer-owned shared fixture through its integration owner, validate U consumers, and run the approved full D3 route/legacy/real-generator integration command. Core tests are not M2 evidence.
 
 For Q3 SECURITY.md: the new saved-run service charges committed successful forced generations only, using SQL under the final User lock; replay, ordinary cache/correction generation, GET, busy/error/empty/rollback/cancellation are free. Account-generation fences, strict HTTP intent assertions, rate admission and successful-refresh quota are separate controls. Legacy Redis precharge behavior remains until the HTTP adapter migration and must not be described as fixed globally by this core commit.
+
+## Independent-review correction: prepare/cache timing
+
+The coordinator released a production writer lane after the independent review in `d3-core-task-review.md`. Correction base was verified clean `dbf53eef95ab5ca991c7c81a55b0ccd40825de43`; code correction is **`9024d594b37e5cee3539e050b56242ad546dc9a7`**. Only `recommendation_runs/service.py` and `tests/data/test_runs.py` changed in that code commit. Original accepted base and all deferred integration gates above remain unchanged. No HTTP/main/real-loader/dependency adoption occurred.
+
+The Important finding was valid: ordinary cache hits bypass finalization, so refreshing time only in finalization left cache reuse and repeated claim polling vulnerable to a pre-lock/pre-boundary timestamp. `_prepare` now receives the clock, samples it immediately after acquiring User, and constructs the capture/cache/claim RunRequest from that instant. It returns that exact request with the captured inputs and claim; generation and finalization consume it unchanged. Every polling pass repeats this process. Same-ID historical replay is checked first and intentionally preserves its original immutable content, while successful request metadata uses current post-lock time.
+
+Four new parameterized real-SQL cases use independent sessions and a controlled monotonic clock: existing ordinary cache plus a new ID blocked across midnight or dismissal expiry; and an ordinary waiter polling a durable running claim across each boundary. They assert current input capture, exact generated/persisted as_of alignment, a fresh free result, shared-result recovery by the original worker, and unchanged historical same-ID replay. All four were observed **RED** before the fix: cache cases incorrectly returned created=False for the old run; polling cases captured the old timestamp. The focused command then passed **4 tests, 28 deselected in4.67s**.
+
+A new task-owned D0 target was generated: `hyperion-test-9f6d02f9024b` / `hyperion_test_9f6d02f9024b`, state file `/tmp/hyperion-test-9f6d02f9024b.eO8RKO.env`. The original core target and all sibling/live targets were untouched. Head migrations were used without setup skips or a0009 override. Explicit cwd/PYTHONPATH import proof printed only this checkout's backend and `saved-runs/backend/src/hyperion/recommendation_runs/service.py`; the original interpreter provided dependencies only.
+
+Final bounded command after sourcing that new generated env file:
+
+```bash
+cd /x/Projects/Hyperion-worktrees/saved-runs/backend
+export PYTHONPATH="$PWD/src"
+/x/Projects/Hyperion/backend/.venv/Scripts/python.exe -m pytest \
+  tests/data/test_runs.py tests/data/test_run_quota.py \
+  tests/data/test_producer_contracts.py tests/security/test_quota.py -q --tb=short
+```
+
+Result: **61 passed in25.00s, no skips**. Full configured mypy: **109 source files clean**. Scoped core/quota/test Ruff check: **passed**; scoped format check: **7 files already formatted**. Diff/staged whitespace checks passed. Verified Gitleaks executable hash still matched the preflight; actual staged scan covered **7.63KB with zero findings**, and the commit hook independently repeated that staged scan successfully. The final correction code/report range scan is supplied in the final handoff.
+
+Cleanup completed successfully through the accepted guard helper using the exact generated state file: both `hyperion-test-9f6d02f9024b` containers and its network were removed. No broad prune or production cleanup occurred. This correction is ready for the same reviewer's scoped closure; it does not complete full D3 or M2.
