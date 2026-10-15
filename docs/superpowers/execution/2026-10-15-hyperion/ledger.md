@@ -190,3 +190,5 @@ Fresh Gitleaks 8.30.1 scan of the new committed integration range `1d999bec..6c1
 ## U2 profile/preferences prefix integration — 2026-10-16
 
 U2 scoped review PASS at source `a6f24fccaa3faa4ea842260080745d69a2cddfe8`, closing all three findings. Commits `dbc1a1b`, `0e49edc`, `55d454a`, `a6f24fc` integrated as `2d509c7`, `185690d`, `8650251`, `91e2f85`; all 13 changed source paths match. Reused source evidence: 23 focused/79 full frontend tests, types, lint, build, touched-format and diff checks passed; 131-commit source Gitleaks scan zero findings. No suites or cross-seam checks were rerun because the reviewed frontend prefix is path-disjoint from producer/backend integration. D5 privacy, full U2, persisted browser journeys, U3/U4 and release gates remain open. See `u2-profile-integration.md` and `u2-profile-task-review.md`.
+
+Fresh Gitleaks 8.30.1 scan for the U2 integration range `8231c99..e91be89` passed: 5 commits / 103.39 KB, exit 0, zero findings. Exact target, binary and report hashes are in `u2-profile-integration.md`; the following documentation-only commit records that result.
