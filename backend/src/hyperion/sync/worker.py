@@ -476,8 +476,8 @@ async def _achievements(
             coverage.last_attempt_at = clock()
             coverage.attempt_count = count
             if failure is None:
-                await upsert_achievements(session, achievements)
-                await upsert_achievement_pcts(session, percentages)
+                await upsert_achievements(session, achievements, observed_at=clock())
+                await upsert_achievement_pcts(session, percentages, observed_at=clock())
                 coverage.last_success_at = clock()
                 coverage.next_due_at = clock() + timedelta(days=7)
                 coverage.last_outcome = "succeeded" if achievements else "no_schema"

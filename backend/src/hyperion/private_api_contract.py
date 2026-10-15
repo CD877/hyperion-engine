@@ -1,6 +1,6 @@
 """Private API v1 producer schemas and deterministic sanitized examples.
 
-Only /me is implemented here. Other models describe pending D1b-D4 routes;
+The /me, profile and sync producers are implemented. Other models describe pending routes;
 consumers must not treat fixture availability as endpoint availability.
 Run quota/freshness are live envelopes, never immutable run content.
 Generate with python -m hyperion.private_api_contract --output PATH.
@@ -20,6 +20,8 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 from hyperion.evidence import Ownership
 from hyperion.preferences.contracts import PreferencesOut, UserGameState
+from hyperion.profile.evidence import profile_evidence_out
+from hyperion.profile.models import PlayerProfile
 from hyperion.recommender.contracts import ContextAssessment, Mode, RunContext, Scope
 
 
@@ -82,6 +84,14 @@ class SyncStatusOut(Contract):
     profile_version: str | None = None
     versions: VersionsOut
     freshness: Literal["missing", "fresh", "stale", "partial"]
+
+
+class ProfileOut(Contract):
+    steam_id: str = Field(pattern=r"^[0-9]+$")
+    computed_at: datetime
+    profile_version: str
+    freshness: Literal["missing", "fresh", "stale", "partial"]
+    evidence: dict[str, object]
 
 
 class SyncCreate(Contract):
@@ -361,8 +371,8 @@ def build_fixture() -> dict[str, object]:
         "contract_version": "private-api-v1",
         "route_status": {
             "identity": "implemented",
-            "sync": "contract_pending_D1b",
-            "profile": "contract_pending_R1_D1b",
+            "sync": "implemented",
+            "profile": "implemented",
             "preferences": "contract_pending_D2",
             "game_state": "contract_pending_D2",
             "run": "contract_pending_D3",
@@ -373,7 +383,22 @@ def build_fixture() -> dict[str, object]:
         "sync_examples": sync_examples,
         "sync_request": dump(SyncCreate(request_id=uid(6))),
         "sync_accepted": dump(SyncAccepted(job_id=uid(5), status="queued", coalesced=False)),
-        "profile": {"status": "not_built", "profile_version": None, "evidence": []},
+        "profile": dump(
+            ProfileOut(
+                steam_id="76561198000000001",
+                computed_at=now,
+                profile_version="synthetic-profile-v1",
+                freshness="partial",
+                evidence=profile_evidence_out(
+                    PlayerProfile(
+                        steam_id=76561198000000001,
+                        computed_at=now,
+                        profile_schema_version="evidence-v1",
+                    ),
+                    "synthetic-profile-v1",
+                ),
+            )
+        ),
         "preferences": TypeAdapter(PreferencesOut).dump_python(PreferencesOut(), mode="json"),
         "game_state": TypeAdapter(UserGameState).dump_python(UserGameState(10), mode="json"),
         "run_request": dump(RunCreate(request_id=uid(7), mode="similar")),

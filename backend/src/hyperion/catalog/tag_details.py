@@ -8,7 +8,6 @@ rows that already have non-empty tags are skipped on re-run.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 import time
 from dataclasses import dataclass
@@ -76,8 +75,15 @@ async def _fetch_tags(client: httpx.AsyncClient, app_id: int) -> dict[str, int]:
         raise SteamApiError("malformed public app tags")
     tags: dict[str, int] = {}
     for tag, count in raw_tags.items():
-        with contextlib.suppress(ValueError, TypeError):
-            tags[str(tag)] = int(count)
+        if not isinstance(tag, str) or not tag or isinstance(count, bool):
+            raise SteamApiError("malformed public tag entry")
+        try:
+            value = int(count)
+        except (TypeError, ValueError, OverflowError):
+            raise SteamApiError("malformed public tag count") from None
+        if value < 0:
+            raise SteamApiError("malformed public tag count")
+        tags[tag] = value
     return tags
 
 

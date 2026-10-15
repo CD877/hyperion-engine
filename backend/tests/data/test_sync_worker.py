@@ -1,6 +1,8 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+import pytest
+
 from sqlalchemy import select
 
 from hyperion.ingestion.errors import ProviderUnavailable
@@ -357,3 +359,236 @@ async def test_failed_stage_backoff_is_not_bypassed_by_due_achievement_continuat
             builder_version="synthetic-v1",
         )
     assert provider.recent_calls == 1
+
+
+async def test_ambiguous_empty_library_preserves_membership_before_explicit_zero(
+    db_factory, account_generations
+):
+    from hyperion.ingestion.parsers import parse_owned_games
+    from hyperion.ingestion.store import reconcile_library
+    from hyperion.models.data_version import UserDataVersion
+    from hyperion.models.library_membership import CurrentLibraryMembership
+
+    class Ambiguous(Provider):
+        explicit = False
+
+        async def get_owned_games(self, user):
+            return parse_owned_games(
+                {"response": {"game_count": 0}} if self.explicit else {"response": {"games": []}},
+                user,
+            )
+
+        async def get_player_achievements(self, user, app):
+            return []
+
+    provider = Ambiguous()
+    generation = account_generations[101]
+    async with db_factory.begin() as s:
+        await reconcile_library(
+            s,
+            101,
+            [OwnedGameRow(101, 1, 100, 100, 0, 0, 0, None, "One")],
+            uuid4(),
+            NOW - timedelta(days=2),
+            expected_auth_generation=generation,
+        )
+        first = await enqueue_sync(
+            s, 101, uuid4(), NOW - timedelta(days=2), expected_auth_generation=generation
+        )
+        old = await s.get(SyncJob, first.job_id)
+        old.status = "succeeded"
+        old.stage_checkpoints = {
+            "library": {
+                "status": "succeeded",
+                "last_success_at": (NOW - timedelta(days=2)).isoformat(),
+            }
+        }
+        accepted = await enqueue_sync(s, 101, uuid4(), NOW, expected_auth_generation=generation)
+        revision = (await s.get(UserDataVersion, 101)).ownership_revision
+    async with db_factory.begin() as s:
+        claim = await claim_job(s, "worker", NOW)
+    await run_claimed_job(
+        claim,
+        lambda: provider,
+        NOW,
+        session_factory=db_factory,
+        profile_builder=build,
+        builder_version="synthetic-v1",
+    )
+    async with db_factory() as s:
+        assert (await s.get(CurrentLibraryMembership, (101, 1))).present is True
+        assert (await s.get(UserDataVersion, 101)).ownership_revision == revision
+        row = await s.get(SyncJob, accepted.job_id)
+        assert datetime.fromisoformat(
+            row.stage_checkpoints["library"]["last_success_at"]
+        ) == NOW - timedelta(days=2)
+    provider.explicit = True
+    async with db_factory.begin() as s:
+        retry = await claim_job(s, "retry", NOW + timedelta(seconds=31))
+    await run_claimed_job(
+        retry,
+        lambda: provider,
+        NOW + timedelta(seconds=31),
+        session_factory=db_factory,
+        profile_builder=build,
+        builder_version="synthetic-v1",
+    )
+    async with db_factory() as s:
+        assert (await s.get(CurrentLibraryMembership, (101, 1))).present is False
+
+
+@pytest.mark.parametrize(
+    "malformed_stats",
+    [{}, {"success": True, "achievements": [{"apiname": "retained", "unlocktime": 0}]}],
+)
+async def test_malformed_achievements_keep_unlock_and_success_date_through_worker(
+    db_factory, account_generations, malformed_stats
+):
+    from hyperion.ingestion.parsers import parse_player_achievements
+    from hyperion.ingestion.store import reconcile_library
+    from hyperion.models.player_unlock import PlayerUnlock
+
+    class Malformed(Provider):
+        async def get_owned_games(self, user):
+            return [OwnedGameRow(user, 1, 100, 100, 0, 0, 0, None, "One")]
+
+        async def get_player_achievements(self, user, app):
+            return parse_player_achievements(
+                {"playerstats": malformed_stats},
+                user,
+                app,
+            )
+
+    generation = account_generations[101]
+    old = NOW - timedelta(days=2)
+    async with db_factory.begin() as s:
+        await reconcile_library(
+            s,
+            101,
+            [OwnedGameRow(101, 1, 100, 100, 0, 0, 0, None, "One")],
+            uuid4(),
+            old,
+            expected_auth_generation=generation,
+        )
+        s.add(
+            PlayerUnlock(
+                steam_id=101,
+                source="steam",
+                source_game_key="1",
+                api_name="retained",
+                achieved=True,
+                unlock_time=old,
+                updated_at=old,
+            )
+        )
+        s.add(
+            AchievementSyncCoverage(
+                steam_id=101,
+                auth_generation=generation,
+                app_id=1,
+                last_success_at=old,
+                next_due_at=NOW,
+            )
+        )
+        prior = await enqueue_sync(s, 101, uuid4(), old, expected_auth_generation=generation)
+        row = await s.get(SyncJob, prior.job_id)
+        row.status = "succeeded"
+        row.stage_checkpoints = {
+            "achievements": {"status": "succeeded", "last_success_at": old.isoformat()}
+        }
+        accepted = await enqueue_sync(s, 101, uuid4(), NOW, expected_auth_generation=generation)
+    async with db_factory.begin() as s:
+        claim = await claim_job(s, "worker", NOW)
+    await run_claimed_job(
+        claim,
+        lambda: Malformed(),
+        NOW,
+        session_factory=db_factory,
+        profile_builder=build,
+        builder_version="synthetic-v1",
+    )
+    async with db_factory() as s:
+        unlock = await s.get(PlayerUnlock, (101, "steam", "1", "retained"))
+        coverage = await s.get(AchievementSyncCoverage, (101, generation, 1))
+        job = await s.get(SyncJob, accepted.job_id)
+        assert unlock.achieved and unlock.updated_at == old
+        assert coverage.last_success_at == old and coverage.last_outcome == "malformed_response"
+        assert job.stage_checkpoints["achievements"]["completed_count"] == 0
+        assert (
+            datetime.fromisoformat(job.stage_checkpoints["achievements"]["last_success_at"]) == old
+        )
+
+
+async def test_two_121_app_cycles_with_material_library_change_reuse_public_cache(
+    db_factory, account_generations, fake_redis
+):
+    import httpx
+
+    from hyperion.ingestion.client import SteamApiClient
+    from hyperion.sync.budget import ProviderBudget
+
+    class Budget(ProviderBudget):
+        async def acquire(self):
+            pass
+
+    clock = [NOW]
+    public_calls = []
+
+    async def handler(request):
+        public_calls.append(request.url.params["gameid"])
+        return httpx.Response(
+            200,
+            json={"achievementpercentages": {"achievements": [{"name": "public", "percent": 5}]}},
+        )
+
+    class CycleProvider(Provider):
+        size = 121
+
+        async def get_owned_games(self, user):
+            return [
+                OwnedGameRow(user, i, 100, 100, 0, 0, 0, None, f"App {i}")
+                for i in range(1, self.size + 1)
+            ]
+
+        async def get_achievement_percentages(self, app):
+            return await public.get_achievement_percentages(app)
+
+    provider = CycleProvider()
+    generation = account_generations[101]
+    async with SteamApiClient(
+        _transport=httpx.MockTransport(handler), _budget=Budget(), _now=lambda: clock[0]
+    ) as public:
+        for cycle in range(2):
+            base = NOW + timedelta(days=cycle)
+            if cycle:
+                # Genuine material membership change makes weekly coverage due early.
+                provider.size = 122
+                provider.attempts = []
+                provider.failed = False
+            async with db_factory.begin() as s:
+                accepted = await enqueue_sync(
+                    s, 101, uuid4(), base, expected_auth_generation=generation
+                )
+            for seconds in (0, 1, 31) if cycle == 0 else (0, 1, 31, 62):
+                clock[0] = base + timedelta(seconds=seconds)
+                async with db_factory.begin() as s:
+                    claim = await claim_job(s, f"cycle-{cycle}", clock[0])
+                assert claim
+                await run_claimed_job(
+                    claim,
+                    lambda: provider,
+                    clock[0],
+                    session_factory=db_factory,
+                    profile_builder=build,
+                    builder_version="synthetic-v1",
+                )
+            async with db_factory() as s:
+                row = await s.get(SyncJob, accepted.job_id)
+                assert row.status == "succeeded"
+                assert row.stage_checkpoints["achievements"]["completed_count"] == provider.size
+                assert row.stage_checkpoints["achievements"]["total_count"] == provider.size
+                assert row.achievement_checkpoint["attempted_count"] == provider.size + 1
+            assert provider.attempts.count(1) == 2
+            assert all(provider.attempts.count(i) == 1 for i in range(2, provider.size + 1))
+    assert len(public_calls) == 122
+    assert len(set(public_calls)) == 122

@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import logging
 import re
+from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 
@@ -63,6 +65,7 @@ class SteamApiClient:
         *,
         _transport: httpx.AsyncBaseTransport | None = None,
         _budget: ProviderBudget | None = None,
+        _now: Callable[[], datetime] | None = None,
     ) -> None:
         settings = get_settings()
         if not settings.steam_api_base_url.startswith("https://"):
@@ -78,6 +81,7 @@ class SteamApiClient:
         self._transport = _transport
         self._client: httpx.AsyncClient | None = None
         self._budget = _budget or ProviderBudget()
+        self._now = _now or (lambda: datetime.now(UTC))
 
     async def __aenter__(self) -> SteamApiClient:
         self._client = httpx.AsyncClient(timeout=self._timeout, transport=self._transport)
@@ -161,17 +165,21 @@ class SteamApiClient:
         return parse_player_achievements(payload, steam_id, app_id)
 
     async def get_achievement_percentages(self, app_id: int) -> list[AchievementPctRow]:
-        key = f"hyperion:public:achievement-percentages:v1:{app_id}"
+        key = f"hyperion:public:achievement-percentages:v2:{app_id}"
         try:
             redis = redis_client.get_redis()
             cached = await redis.get(key)
             if cached is not None:
-                payload = json.loads(cached)
-                return parse_achievement_percentages(payload, app_id)
+                envelope = json.loads(cached)
+                captured = datetime.fromisoformat(envelope["observed_at"])
+                if captured.utcoffset() is None or captured > self._now():
+                    raise ValueError("invalid cached source timestamp")
+                parsed = parse_achievement_percentages(envelope["payload"], app_id)
+                return [replace(row, observed_at=captured) for row in parsed]
         except (RedisError, OSError):
             raise ProviderUnavailable("provider_unavailable") from None
-        except (ValueError, SteamApiError):
-            pass  # corrupted public cache is fetched again under admission
+        except (ValueError, KeyError, TypeError, SteamApiError):
+            pass  # invalid public cache is fetched again under shared admission
         try:
             payload = await self._get(
                 "ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2", {"gameid": app_id}
@@ -181,12 +189,21 @@ class SteamApiClient:
             if exc.response.status_code not in (400, 404):
                 raise
             parsed = []
-            payload = {"achievementpercentages": {"achievements": []}}
+        captured = self._now()
+        public_payload = {
+            "achievementpercentages": {
+                "achievements": [{"name": row.api_name, "percent": row.percent} for row in parsed]
+            }
+        }
         try:
-            await redis.set(key, json.dumps(payload), ex=7 * 24 * 3600)
+            await redis.set(
+                key,
+                json.dumps({"observed_at": captured.isoformat(), "payload": public_payload}),
+                ex=7 * 24 * 3600,
+            )
         except (RedisError, OSError):
             raise ProviderUnavailable("provider_unavailable") from None
-        return parsed
+        return [replace(row, observed_at=captured) for row in parsed]
 
     async def get_catalog_tags(self, app_id: int) -> dict[str, int]:
         # Reuse the existing public SteamSpy adapter with the same shared start budget.

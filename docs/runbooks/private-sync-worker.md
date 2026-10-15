@@ -92,3 +92,11 @@ and must be closed/reloaded during packaging; this is not a public-readiness cla
 The D1b implementation prefix uses the frozen R1 seam. Full D1b acceptance additionally
 requires the reviewed R1 builder/current-affinity producer adopted and exercised in this
 checkout; deterministic injected-builder tests alone do not establish that integration.
+
+
+Activity and freshness: successful login, explicit sync mutation and canonical
+profile view count as real use through the captured-generation activity helper.
+Identity reads and status polling do not. A limited profile is usable even without
+a successful import; fresh requires a successful library within 24 hours and
+matching current profile inputs, including builder and verified local encoder.
+Public percentage cache hits retain the original provider observation timestamp.

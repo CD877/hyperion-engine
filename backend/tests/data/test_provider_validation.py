@@ -15,10 +15,18 @@ NOW = datetime(2026, 10, 15, tzinfo=UTC)
 
 def test_negative_and_future_values_rejected():
     with pytest.raises(SteamApiError):
-        parse_owned_games({"response": {"games": [{"appid": 1, "playtime_forever": -1}]}}, 101)
+        parse_owned_games(
+            {"response": {"game_count": 1, "games": [{"appid": 1, "playtime_forever": -1}]}}, 101
+        )
     with pytest.raises(SteamApiError):
         parse_owned_games(
-            {"response": {"games": [{"appid": 1, "rtime_last_played": 99999999999999}]}}, 101
+            {
+                "response": {
+                    "game_count": 1,
+                    "games": [{"appid": 1, "rtime_last_played": 99999999999999}],
+                }
+            },
+            101,
         )
     with pytest.raises(SteamApiError):
         parse_recently_played({"response": {}})

@@ -218,17 +218,26 @@ async def get_sync_status(
         for stage in STAGES
     }
     library_success = stages["library"].last_success_at
+    from hyperion.catalog.encoder import verified_encoder_version
+    from hyperion.profile.builder import BUILDER_VERSION
+
+    current_encoder = verified_encoder_version()
     freshness = "missing"
     if snapshot:
         freshness = "fresh"
         if (
-            snapshot.ingestion_revision != (versions.ingestion_revision if versions else 0)
+            library_success is None
+            or not now - timedelta(hours=24) <= library_success <= now
+            or snapshot.builder_version != BUILDER_VERSION
+            or cast(dict[str, object], snapshot.provenance.get("input_key", {})).get("encoder")
+            != current_encoder
+            or snapshot.ingestion_revision != (versions.ingestion_revision if versions else 0)
             or snapshot.catalog_version != catalog
             or snapshot.declared_input_revision != (prefs.declared_input_revision if prefs else 0)
             or snapshot.confirmed_timezone != (prefs.timezone if prefs else None)
             or snapshot.as_of.date() != now.date()
         ):
-            freshness = "stale"
+            freshness = "partial" if library_success is None else "stale"
         elif job and (
             job.status in ("partial", "blocked", "failed")
             or any(stages[s].status in ("partial", "failed", "blocked") for s in STAGES)

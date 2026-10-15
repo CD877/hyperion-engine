@@ -244,18 +244,29 @@
     "typical_available_minutes": null
   },
   "profile": {
-    "evidence": [],
-    "profile_version": null,
-    "status": "not_built"
+    "computed_at": "2026-10-15T12:00:00Z",
+    "evidence": {
+      "interests": [],
+      "observations": [],
+      "profile_version": "synthetic-profile-v1",
+      "schema_version": "evidence-v1",
+      "unavailable": [
+        "session_duration",
+        "difficulty_preference"
+      ]
+    },
+    "freshness": "partial",
+    "profile_version": "synthetic-profile-v1",
+    "steam_id": "76561198000000001"
   },
   "route_status": {
     "events": "contract_pending_D4",
     "game_state": "contract_pending_D2",
     "identity": "implemented",
     "preferences": "contract_pending_D2",
-    "profile": "contract_pending_R1_D1b",
+    "profile": "implemented",
     "run": "contract_pending_D3",
-    "sync": "contract_pending_D1b"
+    "sync": "implemented"
   },
   "run": {
     "freshness": {

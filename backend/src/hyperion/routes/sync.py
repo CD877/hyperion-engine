@@ -11,12 +11,17 @@ from hyperion.auth.session import CurrentUser
 from hyperion.data_versions import AccountChanged, record_app_activity
 from hyperion.db import get_session
 from hyperion.private_api_contract import SyncAccepted, SyncCreate, SyncStatusOut
+from hyperion.security.ratelimit import rate_limit
 from hyperion.sync.service import enqueue_sync, get_sync_status
 
 router = APIRouter(tags=["sync"])
 
 
-@router.get("/sync", response_model=SyncStatusOut)
+@router.get(
+    "/sync",
+    response_model=SyncStatusOut,
+    dependencies=[Depends(rate_limit("sync_status", limit=60, window_s=60))],
+)
 async def sync_status(
     current_user: Annotated[CurrentUser, Depends(require_account_context)],
     session: Annotated[AsyncSession, Depends(get_session)],
@@ -32,7 +37,12 @@ async def sync_status(
         raise HTTPException(409, detail={"code": "account_context_changed"}) from None
 
 
-@router.post("/sync", status_code=202, response_model=SyncAccepted)
+@router.post(
+    "/sync",
+    status_code=202,
+    response_model=SyncAccepted,
+    dependencies=[Depends(rate_limit("sync_create", limit=10, window_s=60))],
+)
 async def sync_create(
     body: SyncCreate,
     current_user: Annotated[CurrentUser, Depends(require_private_csrf)],

@@ -1,20 +1,25 @@
 """Observed evidence profile plus explicit history coverage."""
 
 from datetime import UTC, datetime
-from typing import Annotated, cast
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import TypeAdapter
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hyperion.auth.deps import require_account_context
 from hyperion.auth.session import CurrentUser
-from hyperion.data_versions import AccountChanged
+from hyperion.data_versions import AccountChanged, record_app_activity
 from hyperion.db import get_session
 from hyperion.models.playtime_snapshot import PlaytimeSnapshot
-from hyperion.profile.models import PlayerProfile
-from hyperion.profile.service import InputsChanged, get_last_profile_snapshot, get_profile_snapshot
+from hyperion.private_api_contract import ProfileOut
+from hyperion.profile.evidence import profile_evidence_out
+from hyperion.profile.service import (
+    InputsChanged,
+    get_last_profile_snapshot,
+    get_profile_affinity,
+    get_profile_snapshot,
+)
 from hyperion.profile.snapshots import coverage_weeks, fetch_snapshots
 from hyperion.security.ratelimit import rate_limit
 from hyperion.sync.service import get_sync_status
@@ -22,11 +27,15 @@ from hyperion.sync.service import get_sync_status
 router = APIRouter(tags=["profile"])
 
 
-@router.get("/profile", dependencies=[Depends(rate_limit("profile", limit=30, window_s=60))])
+@router.get(
+    "/profile",
+    response_model=ProfileOut,
+    dependencies=[Depends(rate_limit("profile", limit=30, window_s=60))],
+)
 async def profile(
     current_user: Annotated[CurrentUser, Depends(require_account_context)],
     session: Annotated[AsyncSession, Depends(get_session)],
-) -> dict[str, object]:
+) -> ProfileOut:
     now = datetime.now(UTC)
     failed = False
     try:
@@ -66,18 +75,32 @@ async def profile(
         )
         snapshot = last_good
         failed = True
-    # R1 supplies the public fields/evidence. Never project private embeddings.
-    payload = TypeAdapter(PlayerProfile).dump_python(
-        snapshot.profile, mode="json", warnings="error"
-    )
-    payload.pop("taste_embedding", None)
-    payload.pop("recent_taste_embedding", None)
-    payload["steam_id"] = str(current_user.steam_id)
-    payload.update(
+    try:
+        affinity = await get_profile_affinity(
+            session,
+            current_user.steam_id,
+            snapshot,
+            expected_auth_generation=current_user.auth_generation,
+        )
+        await record_app_activity(
+            session,
+            current_user.steam_id,
+            now,
+            expected_auth_generation=current_user.auth_generation,
+        )
+        await session.commit()
+    except AccountChanged:
+        await session.rollback()
+        raise HTTPException(409, detail={"code": "account_context_changed"}) from None
+    return ProfileOut(
+        steam_id=str(current_user.steam_id),
+        computed_at=snapshot.profile.computed_at,
         profile_version=snapshot.profile_version,
         freshness="partial" if failed else status.freshness,
+        evidence=profile_evidence_out(
+            snapshot.profile, snapshot.profile_version, affinity=affinity
+        ),
     )
-    return cast(dict[str, object], payload)
 
 
 @router.get(

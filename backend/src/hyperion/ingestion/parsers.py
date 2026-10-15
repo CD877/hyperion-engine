@@ -20,6 +20,7 @@ class AchievementPctRow:
     app_id: int
     api_name: str
     percent: float
+    observed_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -72,9 +73,14 @@ def _response(payload: object, name: str) -> dict[str, object]:
 def parse_owned_games(payload: object, steam_id: int) -> list[OwnedGameRow]:
     response = _response(payload, "response")
     games = response.get("games")
-    if not isinstance(games, list):
-        raise ProviderBlocked("private_or_unavailable")
-    if "game_count" in response and _integer(response["game_count"]) != len(games):
+    if "game_count" not in response:
+        if games is None:
+            raise ProviderBlocked("private_or_unavailable")
+        raise SteamApiError("incomplete owned games response")
+    count = _integer(response["game_count"])
+    if count == 0 and games is None:
+        games = []
+    if not isinstance(games, list) or count != len(games):
         raise SteamApiError("incomplete owned games response")
     rows = []
     seen = set()
@@ -155,21 +161,23 @@ def parse_player_achievements(payload: object, steam_id: int, app_id: int) -> li
     stats = _response(payload, "playerstats")
     if "steamID" in stats and str(stats["steamID"]) != str(steam_id):
         raise SteamApiError("mismatched achievement identity")
-    if not stats.get("success", True):
+    if "success" not in stats or stats["success"] not in (True, False):
+        raise SteamApiError("missing achievement result")
+    if not stats["success"]:
         error = str(stats.get("error", "")).lower()
         if "no stats" in error or "no achievement" in error:
             return []
         raise ProviderBlocked("private_or_unavailable")
     entries = stats.get("achievements")
-    if entries is None:
-        return []  # valid successful response with no schema
     if not isinstance(entries, list):
         raise SteamApiError("malformed achievements")
     rows = []
     for item in entries:
         if not isinstance(item, dict) or not isinstance(item.get("apiname"), str):
             raise SteamApiError("malformed achievement")
-        flag = item.get("achieved", 0)
+        if "achieved" not in item:
+            raise SteamApiError("missing achievement flag")
+        flag = item["achieved"]
         if flag not in (0, 1) or isinstance(flag, str):
             raise SteamApiError("malformed achievement flag")
         achieved = bool(flag)

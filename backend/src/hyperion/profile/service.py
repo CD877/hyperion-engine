@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID, uuid4
 
 from pydantic import TypeAdapter
@@ -25,6 +25,9 @@ from hyperion.profile.contracts import (
     ProfileSourceContribution,
 )
 from hyperion.profile.models import PlayerProfile
+
+if TYPE_CHECKING:
+    from hyperion.profile.affinity import AffinityProjection
 
 Builder = Callable[..., Awaitable[ProfileBuildResult]]
 
@@ -124,8 +127,8 @@ async def get_profile_snapshot(
         builder_version = builder_version or cast(str, producer.BUILDER_VERSION)
     from hyperion.catalog.encoder import verified_encoder_version
 
-    encoder_version = verified_encoder_version()
     for _ in range(2):
+        encoder_version = verified_encoder_version()
         versions = await get_data_versions(
             session, steam_id, expected_auth_generation=expected_auth_generation
         )
@@ -168,6 +171,7 @@ async def get_profile_snapshot(
         after = await read_declared_inputs(session, steam_id)
         if (
             versions.ingestion_revision != ingestion
+            or verified_encoder_version() != encoder_version
             or await get_catalog_version(session, lock=True) != catalog
             or after.declared_input_revision != preferences.declared_input_revision
             or after.timezone != preferences.timezone
@@ -231,3 +235,62 @@ async def get_last_profile_snapshot(
         .limit(1)
     )
     return await _hydrate(session, row) if row else None
+
+
+async def get_profile_affinity(
+    session: AsyncSession,
+    steam_id: int,
+    snapshot: ProfileSnapshot,
+    *,
+    expected_auth_generation: UUID,
+) -> AffinityProjection:
+    """Hydrate retained public features/current testimony; R1 owns pure projection."""
+    from hyperion.catalog.encoder import verified_encoder_version
+    from hyperion.data_versions import AccountChanged, lock_account
+    from hyperion.models.user_game_state import UserGameStateRow
+    from hyperion.preferences.contracts import Enjoyment, GameStatus, UserGameState
+    from hyperion.profile.affinity import project_affinity
+    from hyperion.recommender.tag_idf import get_tag_idf
+
+    await lock_account(session, steam_id, expected_auth_generation)
+    owner = await session.scalar(
+        select(ProfileSnapshotRow.id).where(
+            ProfileSnapshotRow.id == snapshot.snapshot_id,
+            ProfileSnapshotRow.steam_id == steam_id,
+            ProfileSnapshotRow.auth_generation == expected_auth_generation,
+        )
+    )
+    if owner is None or snapshot.profile.steam_id != steam_id:
+        raise AccountChanged("account_changed")
+    hashes = [source.feature_hash for source in snapshot.source_contributions]
+    from hyperion.catalog.store import load_public_features
+
+    features = await load_public_features(session, hashes)
+    rows = (
+        await session.scalars(
+            select(UserGameStateRow).where(
+                UserGameStateRow.steam_id == steam_id,
+                UserGameStateRow.auth_generation == expected_auth_generation,
+            )
+        )
+    ).all()
+    states = {
+        row.app_id: UserGameState(
+            row.app_id,
+            revision=row.revision,
+            status=cast(GameStatus, row.status),
+            excluded=row.excluded,
+            enjoyment=cast(Enjoyment | None, row.enjoyment),
+            platform=row.platform,
+            note=row.note,
+        )
+        for row in rows
+    }
+    return project_affinity(
+        snapshot.source_contributions,
+        features,
+        game_states=states,
+        preferences=await read_declared_inputs(session, steam_id),
+        expected_encoder_version=verified_encoder_version(),
+        tag_idf=await get_tag_idf(session),
+    )

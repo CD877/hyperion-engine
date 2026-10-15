@@ -1,6 +1,6 @@
 """Caller-owned ingestion transactions. Failed stages never clear last-good fields."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import select, update
@@ -8,7 +8,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hyperion.catalog.feature_contracts import make_encoder_input
-from hyperion.data_versions import bump_catalog_version, get_data_versions
+from hyperion.data_versions import bump_catalog_version, get_catalog_version, get_data_versions
 from hyperion.ingestion.errors import SteamApiError
 from hyperion.ingestion.parsers import (
     AchievementPctRow,
@@ -259,7 +259,9 @@ async def reconcile_library(
     return admitted
 
 
-async def upsert_achievements(session: AsyncSession, rows: list[AchievementRow]) -> int:
+async def upsert_achievements(
+    session: AsyncSession, rows: list[AchievementRow], *, observed_at: datetime | None = None
+) -> int:
     if not rows:
         return 0
     values = [
@@ -270,6 +272,7 @@ async def upsert_achievements(session: AsyncSession, rows: list[AchievementRow])
             "api_name": r.api_name,
             "achieved": r.achieved,
             "unlock_time": r.unlock_time,
+            "updated_at": observed_at or datetime.now(UTC),
         }
         for r in rows
     ]
@@ -277,21 +280,47 @@ async def upsert_achievements(session: AsyncSession, rows: list[AchievementRow])
     await session.execute(
         stmt.on_conflict_do_update(
             index_elements=["steam_id", "source", "source_game_key", "api_name"],
-            set_={"achieved": stmt.excluded.achieved, "unlock_time": stmt.excluded.unlock_time},
+            set_={
+                "achieved": stmt.excluded.achieved,
+                "unlock_time": stmt.excluded.unlock_time,
+                "updated_at": stmt.excluded.updated_at,
+            },
         )
     )
     return len(rows)
 
 
-async def upsert_achievement_pcts(session: AsyncSession, rows: list[AchievementPctRow]) -> int:
+async def upsert_achievement_pcts(
+    session: AsyncSession, rows: list[AchievementPctRow], *, observed_at: datetime | None = None
+) -> int:
     if not rows:
         return 0
-    stmt = pg_insert(GameAchievementPct).values(
-        [{"app_id": r.app_id, "api_name": r.api_name, "percent": r.percent} for r in rows]
-    )
-    await session.execute(
-        stmt.on_conflict_do_update(
-            index_elements=["app_id", "api_name"], set_={"percent": stmt.excluded.percent}
+    # Serialize shared source publication with final profile input checks. Timestamps
+    # alone do not change scoring inputs; meaningful percentage changes do.
+    await get_catalog_version(session, lock=True)
+    changed = False
+    for source in sorted(rows, key=lambda r: (r.app_id, r.api_name)):
+        captured = source.observed_at or observed_at or datetime.now(UTC)
+        if captured.utcoffset() is None:
+            raise ValueError("observation timestamp must be timezone aware")
+        row = await session.get(
+            GameAchievementPct, (source.app_id, source.api_name), populate_existing=True
         )
-    )
+        if row is None:
+            session.add(
+                GameAchievementPct(
+                    app_id=source.app_id,
+                    api_name=source.api_name,
+                    percent=source.percent,
+                    updated_at=captured,
+                )
+            )
+            changed = True
+        elif captured >= row.updated_at:
+            changed = changed or row.percent != source.percent
+            row.percent = source.percent
+            row.updated_at = captured
+    if changed:
+        await bump_catalog_version(session)
+    await session.flush()
     return len(rows)
