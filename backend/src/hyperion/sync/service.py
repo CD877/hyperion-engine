@@ -12,7 +12,6 @@ from hyperion.data_versions import AccountChanged, get_catalog_version, lock_acc
 from hyperion.models.data_version import UserDataVersion
 from hyperion.models.profile_snapshot import ProfileSnapshotRow
 from hyperion.models.sync_job import SyncJob, SyncRequest
-from hyperion.models.user_preference import UserPreference
 from hyperion.private_api_contract import (
     StageOut,
     SyncAccepted,
@@ -210,8 +209,15 @@ async def get_sync_status(
         .order_by(ProfileSnapshotRow.created_at.desc())
         .limit(1)
     )
+    from hyperion.preferences.service import AccountContextChanged, get_preferences
+
+    try:
+        prefs = await get_preferences(
+            session, steam_id, expected_auth_generation=expected_auth_generation
+        )
+    except AccountContextChanged:
+        raise AccountChanged("account_changed") from None
     versions = await session.get(UserDataVersion, steam_id)
-    prefs = await session.get(UserPreference, steam_id)
     catalog = await get_catalog_version(session)
     stages = {
         stage: StageOut.model_validate(job.stage_checkpoints.get(stage, {}) if job else {})
@@ -220,22 +226,34 @@ async def get_sync_status(
     library_success = stages["library"].last_success_at
     from hyperion.catalog.encoder import verified_encoder_version
     from hyperion.profile.builder import BUILDER_VERSION
+    from hyperion.profile.service import profile_cache_identity
 
-    current_encoder = verified_encoder_version()
+    _, expected_profile_version = profile_cache_identity(
+        auth_generation=expected_auth_generation,
+        ingestion_revision=versions.ingestion_revision if versions else 0,
+        catalog_version=catalog,
+        builder_version=BUILDER_VERSION,
+        as_of=now,
+        declared_inputs=prefs,
+        expected_encoder_version=verified_encoder_version(),
+    )
+    matching = await session.scalar(
+        select(ProfileSnapshotRow).where(
+            ProfileSnapshotRow.steam_id == steam_id,
+            ProfileSnapshotRow.auth_generation == expected_auth_generation,
+            ProfileSnapshotRow.profile_version == expected_profile_version,
+        )
+    )
+    # A prior immutable snapshot may become eligible again after an artifact toggle.
+    # Prefer its exact input identity; polling never builds or rewrites history.
+    snapshot = matching or snapshot
     freshness = "missing"
     if snapshot:
         freshness = "fresh"
         if (
             library_success is None
             or not now - timedelta(hours=24) <= library_success <= now
-            or snapshot.builder_version != BUILDER_VERSION
-            or cast(dict[str, object], snapshot.provenance.get("input_key", {})).get("encoder")
-            != current_encoder
-            or snapshot.ingestion_revision != (versions.ingestion_revision if versions else 0)
-            or snapshot.catalog_version != catalog
-            or snapshot.declared_input_revision != (prefs.declared_input_revision if prefs else 0)
-            or snapshot.confirmed_timezone != (prefs.timezone if prefs else None)
-            or snapshot.as_of.date() != now.date()
+            or snapshot.profile_version != expected_profile_version
         ):
             freshness = "partial" if library_success is None else "stale"
         elif job and (
@@ -256,8 +274,8 @@ async def get_sync_status(
         freshness=cast("LiteralFreshness", freshness),
         versions=VersionsOut(
             ingestion_revision=versions.ingestion_revision if versions else 0,
-            preferences_revision=prefs.revision if prefs else 0,
-            declared_input_revision=prefs.declared_input_revision if prefs else 0,
+            preferences_revision=prefs.revision,
+            declared_input_revision=prefs.declared_input_revision,
             state_revision=versions.state_revision if versions else 0,
             feedback_revision=versions.feedback_revision if versions else 0,
             catalog_version=catalog,

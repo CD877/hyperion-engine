@@ -17,6 +17,7 @@ from hyperion.catalog.store import retain_public_features
 from hyperion.data_versions import get_catalog_version, get_data_versions
 from hyperion.models.library_membership import CurrentLibraryMembership, LibraryMembershipSnapshot
 from hyperion.models.profile_snapshot import ProfileSnapshotRow, ProfileSourceFeature
+from hyperion.preferences.contracts import PreferencesOut
 from hyperion.preferences.service import get_preferences, list_game_states
 from hyperion.profile.contracts import (
     ProfileBuildResult,
@@ -91,6 +92,31 @@ async def _hydrate(session: AsyncSession, row: ProfileSnapshotRow) -> ProfileSna
     )
 
 
+def profile_cache_identity(
+    *,
+    auth_generation: UUID,
+    ingestion_revision: int,
+    catalog_version: str,
+    builder_version: str,
+    as_of: datetime,
+    declared_inputs: PreferencesOut,
+    expected_encoder_version: str | None,
+) -> tuple[dict[str, Any], str]:
+    """One deterministic observed-input identity for builds and non-building status reads."""
+    key = {
+        "account": str(auth_generation),
+        "ingestion": ingestion_revision,
+        "catalog": catalog_version,
+        "builder": builder_version,
+        "day": as_of.astimezone(UTC).date().isoformat(),
+        "declared": declared_inputs.declared_input_revision,
+        "timezone": declared_inputs.timezone,
+        "minutes": declared_inputs.typical_available_minutes,
+        "encoder": expected_encoder_version,
+    }
+    return key, hashlib.sha256(canonical_json(key).encode()).hexdigest()
+
+
 async def get_profile_snapshot(
     session: AsyncSession,
     steam_id: int,
@@ -123,18 +149,15 @@ async def get_profile_snapshot(
         )
         catalog = await get_catalog_version(session)
         ingestion = versions.ingestion_revision
-        key = {
-            "account": str(expected_auth_generation),
-            "ingestion": ingestion,
-            "catalog": catalog,
-            "builder": builder_version,
-            "day": as_of.date().isoformat(),
-            "declared": preferences.declared_input_revision,
-            "timezone": preferences.timezone,
-            "minutes": preferences.typical_available_minutes,
-            "encoder": encoder_version,
-        }
-        version = hashlib.sha256(canonical_json(key).encode()).hexdigest()
+        key, version = profile_cache_identity(
+            auth_generation=expected_auth_generation,
+            ingestion_revision=ingestion,
+            catalog_version=catalog,
+            builder_version=builder_version,
+            as_of=as_of,
+            declared_inputs=preferences,
+            expected_encoder_version=encoder_version,
+        )
         existing = await session.scalar(
             select(ProfileSnapshotRow).where(
                 ProfileSnapshotRow.steam_id == steam_id,

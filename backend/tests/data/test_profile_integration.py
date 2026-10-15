@@ -97,11 +97,19 @@ async def test_same_configured_encoder_path_transitions_version_and_vector_fallb
     from tests.data.test_encoder_verification import install
 
     from hyperion.catalog import encoder
+    from hyperion.models.sync_job import SyncJob
     from hyperion.profile import builder
+    from hyperion.sync.service import enqueue_sync, get_sync_status
 
     generation = account_generations[101]
     await seed(db_factory, generation)
     async with db_factory.begin() as s:
+        accepted = await enqueue_sync(s, 101, uuid4(), NOW, expected_auth_generation=generation)
+        job = await s.get(SyncJob, accepted.job_id)
+        job.status = "succeeded"
+        job.stage_checkpoints = {
+            "library": {"status": "succeeded", "last_success_at": NOW.isoformat()}
+        }
         game = await s.get(CatalogGame, 1)
         value = make_encoder_input(game.name, game.tags)
         game.canonical_input_hash = game.embedding_input_hash = value.input_hash
@@ -122,16 +130,25 @@ async def test_same_configured_encoder_path_transitions_version_and_vector_fallb
         async with db_factory.begin() as s:
             return await get_profile_snapshot(s, 101, NOW, expected_auth_generation=generation)
 
+    async def status():
+        async with db_factory() as s:
+            return await get_sync_status(s, 101, NOW, expected_auth_generation=generation)
+
     absent = await get()
+    assert (await status()).freshness == "fresh"
     assert absent.profile.taste_embedding == ()
     monkeypatch.setattr(encoder, "MANIFEST_SHA256", install(root))
     verified = await get()
     assert verified.snapshot_id != absent.snapshot_id
     assert len(verified.profile.taste_embedding) == 384
+    assert (await status()).profile_version == verified.profile_version
     (root / "00.bin").unlink()
     unavailable = await get()
     assert unavailable.snapshot_id == absent.snapshot_id
     assert unavailable.profile.taste_embedding == ()
+    current = await status()
+    assert current.profile_version == absent.profile_version
+    assert current.freshness == "fresh"
     assert calls == [None, encoder.ENCODER_VERSION]
 
 
