@@ -96,3 +96,6 @@ temp/
 
 # Claude Code local settings
 .claude/
+
+# Private frozen evaluation inputs and outputs
+backend/evaluation/local/

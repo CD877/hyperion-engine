@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hyperion private baseline manifest",
+  "type": "object",
+  "required": [
+    "dataset_version",
+    "created_at",
+    "status",
+    "schema_revision",
+    "source_sha",
+    "exporter_sha",
+    "exporter_file_sha256",
+    "as_of",
+    "baseline_profile_file",
+    "profile_snapshot_ids",
+    "catalog_version",
+    "policy_versions",
+    "train_before",
+    "validation_before",
+    "test_after",
+    "title_groups",
+    "excluded_feedback_ids",
+    "files",
+    "evaluation_consent",
+    "scope",
+    "private_access"
+  ],
+  "properties": {
+    "dataset_version": {
+      "type": "string"
+    },
+    "status": {
+      "const": "complete"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "as_of": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "schema_revision": {
+      "const": "0009"
+    },
+    "source_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "exporter_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "exporter_file_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "baseline_profile_file": {
+      "const": "baseline_profile.json"
+    },
+    "profile_snapshot_ids": {
+      "type": "array",
+      "maxItems": 0
+    },
+    "catalog_version": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "policy_versions": {
+      "type": "object"
+    },
+    "train_before": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "validation_before": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "test_after": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "title_groups": {
+      "type": "array"
+    },
+    "excluded_feedback_ids": {
+      "type": "array"
+    },
+    "evaluation_consent": {
+      "type": "string"
+    },
+    "scope": {
+      "type": "string"
+    },
+    "private_access": {
+      "type": "object"
+    },
+    "files": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "sha256",
+          "bytes",
+          "rows"
+        ],
+        "properties": {
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rows": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}

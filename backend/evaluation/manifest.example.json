@@ -1,0 +1,35 @@
+{
+  "dataset_version": "synthetic-schema0009-example",
+  "status": "complete",
+  "created_at": "2026-10-15T12:00:00+00:00",
+  "as_of": "2026-10-15T12:00:00+00:00",
+  "schema_revision": "0009",
+  "source_sha": "94e5559f1c0a45e275d0f92435c24511aa4da71a",
+  "exporter_sha": "0000000000000000000000000000000000000000",
+  "exporter_file_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "baseline_profile_file": "baseline_profile.json",
+  "profile_snapshot_ids": [],
+  "catalog_version": "0000000000000000000000000000000000000000000000000000000000000000",
+  "policy_versions": {
+    "legacy": "example-only",
+    "familiar-only": "centroid-cosine-v1"
+  },
+  "train_before": null,
+  "validation_before": null,
+  "test_after": null,
+  "title_groups": [],
+  "excluded_feedback_ids": [],
+  "files": {
+    "baseline_profile.json": {
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "bytes": 42,
+      "rows": 1
+    }
+  },
+  "evaluation_consent": "synthetic example; no personal history",
+  "scope": "illustrative shape only; hashes are placeholders",
+  "private_access": {
+    "verified": false,
+    "scope": "synthetic example only"
+  }
+}
