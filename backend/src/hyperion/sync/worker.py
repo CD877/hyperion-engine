@@ -40,6 +40,7 @@ from hyperion.models.playtime_snapshot import PlaytimeSnapshot
 from hyperion.models.sync_job import SyncJob
 from hyperion.private_api_contract import StageOut, SyncError
 from hyperion.profile.service import Builder, current_membership, get_profile_snapshot
+from hyperion.recommendation_events.service import record_sync_observations
 from hyperion.sync.schemas import ClaimedJob
 from hyperion.sync.service import STAGES, enqueue_sync, heartbeat, locked_job
 
@@ -247,14 +248,6 @@ async def _import_stages(
                 prior_membership = await current_membership(
                     session, job.steam_id, job.auth_generation
                 )
-                await reconcile_library(
-                    session,
-                    job.steam_id,
-                    owned,
-                    job.job_id,
-                    job.snapshot_at,
-                    expected_auth_generation=job.auth_generation,
-                )
                 last_snapshot = await session.scalar(
                     select(PlaytimeSnapshot.snapshot_at)
                     .where(PlaytimeSnapshot.steam_id == job.steam_id)
@@ -264,6 +257,14 @@ async def _import_stages(
                 write_snapshot = last_snapshot is None or last_snapshot <= (
                     job.snapshot_at - timedelta(days=7)
                 )
+                await reconcile_library(
+                    session,
+                    job.steam_id,
+                    owned,
+                    job.job_id,
+                    clock(),
+                    expected_auth_generation=job.auth_generation,
+                )
                 await write_ingestion(
                     session,
                     job.snapshot_at,
@@ -272,6 +273,12 @@ async def _import_stages(
                     summary,
                     write_snapshot=write_snapshot,
                     steam_id=job.steam_id,
+                )
+                await record_sync_observations(
+                    session,
+                    job.steam_id,
+                    job.job_id,
+                    expected_auth_generation=job.auth_generation,
                 )
                 if prior_membership is not None and prior_membership != frozenset(
                     game.app_id for game in owned
@@ -302,10 +309,24 @@ async def _import_stages(
                     "metadata_enrichment": {"pending_ids": minimal, "attempts": {}},
                 }
                 total = len(owned)
+                # Retain one maximum imported-counter anchor per app beyond the
+                # ordinary window. A regressed provider counter must not erase H.
+                anchors = (
+                    select(PlaytimeSnapshot.id)
+                    .where(PlaytimeSnapshot.steam_id == job.steam_id)
+                    .distinct(PlaytimeSnapshot.app_id)
+                    .order_by(
+                        PlaytimeSnapshot.app_id,
+                        PlaytimeSnapshot.playtime_forever.desc(),
+                        PlaytimeSnapshot.snapshot_at.desc(),
+                        PlaytimeSnapshot.id.desc(),
+                    )
+                )
                 await session.execute(
                     delete(PlaytimeSnapshot).where(
                         PlaytimeSnapshot.steam_id == job.steam_id,
                         PlaytimeSnapshot.snapshot_at < job.snapshot_at - timedelta(days=365),
+                        PlaytimeSnapshot.id.not_in(anchors),
                     )
                 )
             else:

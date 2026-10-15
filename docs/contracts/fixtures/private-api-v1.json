@@ -197,6 +197,18 @@
     "expires_at": null,
     "recorded_at": "2026-10-15T12:00:00Z"
   },
+  "event_summary": {
+    "events": [],
+    "intents": [],
+    "interactions": [],
+    "issued_count": 1,
+    "legacy": [],
+    "observations": [],
+    "reports": [],
+    "run_id": "00000000-0000-0000-0000-000000000002",
+    "this_run_dismissed_app_ids": [],
+    "visible_count": 0
+  },
   "game_state": {
     "app_id": 10,
     "enjoyment": null,
@@ -260,7 +272,7 @@
     "steam_id": "76561198000000001"
   },
   "route_status": {
-    "events": "contract_pending_D4",
+    "events": "implemented",
     "game_state": "contract_pending_D2",
     "identity": "implemented",
     "preferences": "contract_pending_D2",

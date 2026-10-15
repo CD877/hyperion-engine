@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -202,19 +202,72 @@ async def reconcile_library(
         membership.reconciled_snapshot_id = snapshot.id
         if membership.present:
             membership.last_seen_snapshot_id = snapshot.id
-    prior_playtime = {
-        result.app_id: result.playtime_forever
-        for result in (
+    prior_rows = {
+        row.app_id: row
+        for row in (
+            await session.scalars(select(OwnedGame).where(OwnedGame.steam_id == steam_id))
+        ).all()
+    }
+    highwater = {
+        app: value
+        for app, value in (
             await session.execute(
-                select(OwnedGame.app_id, OwnedGame.playtime_forever).where(
-                    OwnedGame.steam_id == steam_id
-                )
+                select(PlaytimeSnapshot.app_id, func.max(PlaytimeSnapshot.playtime_forever))
+                .where(PlaytimeSnapshot.steam_id == steam_id)
+                .group_by(PlaytimeSnapshot.app_id)
             )
         ).all()
     }
+    for app, value in (
+        await session.execute(
+            select(ActivityObservation.app_id, func.max(ActivityObservation.after_value))
+            .where(
+                ActivityObservation.steam_id == steam_id,
+                ActivityObservation.auth_generation == expected_auth_generation,
+                ActivityObservation.kind == "playtime_increased",
+                ActivityObservation.source_job_id != job_id,
+            )
+            .group_by(ActivityObservation.app_id)
+        )
+    ).all():
+        highwater[app] = max(highwater.get(app, 0), value)
     for item in owned:
-        before = prior_playtime.get(item.app_id)
-        if before is not None and item.playtime_forever > before:
+        prior = prior_rows.get(item.app_id)
+        before = max(highwater.get(item.app_id, 0), prior.playtime_forever if prior else 0)
+        # Capture retained legacy evidence before the latest provider counter overwrites
+        # it. updated_at is recorded provenance, not a claimed play-session timestamp.
+        if prior is not None and prior.playtime_forever > highwater.get(item.app_id, -1):
+            await session.execute(
+                pg_insert(PlaytimeSnapshot)
+                .values(
+                    steam_id=steam_id,
+                    app_id=item.app_id,
+                    snapshot_at=prior.updated_at,
+                    playtime_forever=prior.playtime_forever,
+                    playtime_2weeks=prior.playtime_2weeks,
+                    rtime_last_played=prior.rtime_last_played,
+                )
+                .on_conflict_do_nothing()
+            )
+        # First-ledger and newly encountered app values need a durable anchor even
+        # between weekly samples; this timestamp is the actual capture clock.
+        if previous is None or item.app_id not in old:
+            await session.execute(
+                pg_insert(PlaytimeSnapshot)
+                .values(
+                    steam_id=steam_id,
+                    app_id=item.app_id,
+                    snapshot_at=observed_at,
+                    playtime_forever=item.playtime_forever,
+                    rtime_last_played=item.rtime_last_played,
+                )
+                .on_conflict_do_nothing()
+            )
+        if (
+            previous is not None
+            and (prior is not None or item.app_id in highwater)
+            and item.playtime_forever > before
+        ):
             session.add(
                 ActivityObservation(
                     steam_id=steam_id,

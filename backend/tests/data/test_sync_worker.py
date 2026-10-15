@@ -202,7 +202,12 @@ async def test_crash_after_fetch_has_no_partial_stage_and_reclaim_is_idempotent(
         builder_version="synthetic-v1",
     )
     async with db_factory() as s:
-        assert len(list((await s.scalars(select(PlaytimeSnapshot))).all())) == 1
+        snapshots = list((await s.scalars(select(PlaytimeSnapshot))).all())
+        assert len(snapshots) == 2
+        assert {(row.app_id, row.snapshot_at, row.playtime_forever) for row in snapshots} == {
+            (1, claim.snapshot_at, 120),
+            (1, NOW + timedelta(seconds=121), 120),
+        }
         assert (await s.get(SyncJob, accepted.job_id)).stage_checkpoints["library"][
             "status"
         ] == "succeeded"
@@ -325,8 +330,12 @@ async def test_subprocess_hard_exit_after_fetch_recovers_same_job_snapshot(
     )
     async with db_factory() as s:
         snapshots = list((await s.scalars(select(PlaytimeSnapshot))).all())
-        assert len(snapshots) == 121
-        assert {row.snapshot_at for row in snapshots} == {claim.snapshot_at}
+        # Nominal weekly job provenance and actual captured baseline are distinct.
+        captured_at = NOW + timedelta(seconds=121)
+        assert len(snapshots) == 242
+        assert {(row.app_id, row.snapshot_at, row.playtime_forever) for row in snapshots} == {
+            (app_id, at, 100) for app_id in range(1, 122) for at in (claim.snapshot_at, captured_at)
+        }
 
 
 async def test_failed_stage_backoff_is_not_bypassed_by_due_achievement_continuation(

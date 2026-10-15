@@ -254,6 +254,59 @@ class ObservationOut(Contract):
     observed_at: datetime
 
 
+class EventOut(Contract):
+    event_id: UUID
+    run_id: UUID
+    impression_id: UUID
+    app_id: int
+    kind: EventKind
+    source: Literal["client_interaction", "user_report"]
+    note: str | None
+    reason: DismissalReason | None
+    scope: Literal["this_run", "until_tomorrow"] | None
+    recorded_at: datetime
+    expires_at: datetime | None
+
+
+class LinkedObservationOut(Contract):
+    observation: ObservationOut
+    source_job_id: UUID
+    impression_id: UUID
+    attribution_kind: Literal["temporal_association"] = "temporal_association"
+
+
+class LegacyFeedbackOut(Contract):
+    """Owner/app history only: no run or impression attribution exists."""
+
+    id: int
+    app_id: int | None
+    igdb_game_id: int | None
+    mode: str
+    rank: int
+    score: float
+    verdict: str
+    shown_reason: str
+    user_action: str
+    feedback_note: str | None
+    feedback_reason: str | None
+    created_at: datetime
+    provenance: Literal["legacy_client_report"] = "legacy_client_report"
+    verified: Literal[False] = False
+
+
+class RunOutcomeSummary(Contract):
+    run_id: UUID
+    issued_count: int
+    visible_count: int
+    events: list[EventOut]
+    intents: list[EventOut]
+    reports: list[EventOut]
+    interactions: list[EventOut]
+    observations: list[LinkedObservationOut]
+    this_run_dismissed_app_ids: list[int]
+    legacy: list[LegacyFeedbackOut]
+
+
 OWNERSHIP_LABELS = {
     "owned": "In imported library",
     "unowned": "Not in imported library",
@@ -376,7 +429,7 @@ def build_fixture() -> dict[str, object]:
             "preferences": "contract_pending_D2",
             "game_state": "contract_pending_D2",
             "run": "contract_pending_D3",
-            "events": "contract_pending_D4",
+            "events": "implemented",
         },
         "identity": dump(IdentityOut(steam_id="76561198000000001", account_incarnation=uid(1))),
         "sync_status": dump(sync),
@@ -413,6 +466,20 @@ def build_fixture() -> dict[str, object]:
             RunFreshnessOut(matches_current_inputs=False, stale_reasons=["game_state_changed"])
         ),
         "ownership_labels": OWNERSHIP_LABELS,
+        "event_summary": dump(
+            RunOutcomeSummary(
+                run_id=uid(2),
+                issued_count=1,
+                visible_count=0,
+                events=[],
+                intents=[],
+                reports=[],
+                interactions=[],
+                observations=[],
+                this_run_dismissed_app_ids=[],
+                legacy=[],
+            )
+        ),
         "event_receipt": dump(receipt),
         "event_examples": events,
         "observation_examples": [

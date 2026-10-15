@@ -1,3 +1,6 @@
+# Legacy /recommend/feedback retains unverified client-supplied historical values.
+# New attributable events use /recommend/runs/{run_id}/events. Never promote legacy
+# played/wishlisted rows into verified outcomes or invent saved-run provenance.
 """Decision Report v1 routes — `POST /recommend/decision-report` + `POST /recommend/feedback`.
 
 SECURITY.md §4.4 + §4.7 invariants:
