@@ -188,3 +188,33 @@ it("keeps invalid timezone drafts local and records time only as an explicit dec
   expect(patches[0]).toMatchObject({ timezone: "UTC", typical_available_minutes: 30 });
   expect(screen.getByText(/not an active recommendation filter/)).toBeVisible();
 });
+it("retains a latest-only unknown facet across reapply until a deliberate reset", async () => {
+  failStatus = 409;
+  mount();
+  await edit();
+  stored = preferencesFixture({ revision: 4, facet_weights: { future_facet: 1.3 } });
+  fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Reapply my draft to revision 4" }));
+  expect(screen.getByLabelText("Traditional 2D fighters")).toHaveValue("0.5");
+  expect(screen.getByRole("button", { name: "Save corrections" })).toBeDisabled();
+  expect(screen.getByRole("alert")).toHaveTextContent(/future_facet.*retained/i);
+  expect(patches).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Reset facet overrides" }));
+  expect(screen.getByRole("button", { name: "Save corrections" })).toBeEnabled();
+  failStatus = 0;
+  fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
+  await screen.findByText(/Corrections saved/);
+  expect(patches).toHaveLength(2);
+  expect(patches[1]).toMatchObject({ expected_revision: 4, facet_weights: {} });
+});
+it("retains an offset timezone draft with named-zone guidance and sends no PATCH", async () => {
+  mount();
+  await edit();
+  fireEvent.change(screen.getByLabelText("Confirmed IANA timezone"), {
+    target: { value: "+01:00" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Europe\/London or UTC/);
+  expect(screen.getByLabelText("Confirmed IANA timezone")).toHaveValue("+01:00");
+  expect(patches).toHaveLength(0);
+});

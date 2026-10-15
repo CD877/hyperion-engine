@@ -104,8 +104,8 @@ export function DnaClient() {
             ++preferenceRead.current;
             setPreferences(next);
             setPreferencesError(false);
+            setProfileRefresh((n) => n + 1);
           }}
-          onSaved={() => setProfileRefresh((n) => n + 1)}
         />
       ) : (
         !preferencesError && <p role="status">Loading your preferences…</p>

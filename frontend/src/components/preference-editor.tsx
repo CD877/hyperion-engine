@@ -157,7 +157,7 @@ function Editor({
         await readLatest();
       } else if (failure instanceof Error && !(failure instanceof ApiError)) {
         setError(
-          "We could not save your corrections. Check your timezone is a valid IANA name and try again; your draft is retained.",
+          "We could not save your corrections. Check your timezone is a valid IANA name, such as Europe/London or UTC, and try again; your draft is retained.",
         );
       } else
         setError(
@@ -299,14 +299,23 @@ function Editor({
                   ))}
                 </ul>
                 <p className="text-sm">
-                  Reapplying keeps your complete draft and replaces these saved values on your next
-                  Save. Reloading replaces your draft with the saved values.
+                  Reapplying keeps your draft and any unsupported saved facets, and replaces other
+                  saved values on your next Save. Reloading replaces your draft with the saved
+                  values.
                 </p>
                 <button
                   type="button"
                   className="mr-3 rounded-md border border-amber-400 px-3 py-2"
                   onClick={() => {
                     if (!current()) return;
+                    setWeights((draft) => ({
+                      ...draft,
+                      ...Object.fromEntries(
+                        Object.entries(latest.facet_weights).filter(
+                          ([key]) => !Object.hasOwn(FACETS, key),
+                        ),
+                      ),
+                    }));
                     setBase(latest);
                     setConflict(false);
                     setLatest(null);
@@ -322,6 +331,7 @@ function Editor({
                     if (!current()) return;
                     setBase(latest);
                     replaceDraft(latest);
+                    onPersisted?.(latest);
                     setConflict(false);
                     setLatest(null);
                     setError(null);

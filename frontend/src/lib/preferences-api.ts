@@ -53,7 +53,8 @@ function validValues(p: Record<string, unknown>, knownOnly: boolean): boolean {
     )
       return false;
   if (p.timezone !== null) {
-    if (typeof p.timezone !== "string" || !p.timezone.trim()) return false;
+    if (typeof p.timezone !== "string" || !p.timezone.trim() || /^[+-]/.test(p.timezone))
+      return false;
     try {
       new Intl.DateTimeFormat("en", { timeZone: p.timezone });
     } catch {

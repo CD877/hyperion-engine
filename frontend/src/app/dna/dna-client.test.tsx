@@ -118,3 +118,57 @@ it("cannot replace a saved timezone with an older same-account preference read",
   expect(screen.queryByText(/Timezone not confirmed/)).toBeNull();
   expect(screen.getAllByText(/Europe\/London/).length).toBeGreaterThan(0);
 });
+it("adopts reloaded persisted timezone and declarations in DNA without another PATCH or run", async () => {
+  let stored = preferencesFixture({ revision: 3 });
+  let patches = 0;
+  let profileReads = 0;
+  fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
+    if (url.endsWith("/me")) return reply(me);
+    if (url.endsWith("/api/csrf")) return reply({ token: "test-token" });
+    if (url.endsWith("/profile")) {
+      ++profileReads;
+      const profile = richProfileFixture();
+      if (stored.typical_available_minutes !== null) {
+        const declaration = profile.evidence.observations.find(
+          (o) => o.id === "declared_typical_available_minutes",
+        )!;
+        declaration.value = stored.typical_available_minutes;
+        declaration.source_class = "declared";
+      }
+      return reply(profile);
+    }
+    if (url.endsWith("/preferences") && init.method === "PATCH") {
+      ++patches;
+      return reply({ detail: { code: "revision_conflict" } }, 409);
+    }
+    if (url.endsWith("/preferences")) return reply(stored);
+    throw new Error("Unexpected request");
+  });
+  render(
+    <AccountShell>
+      <DnaClient />
+    </AccountShell>,
+  );
+  await screen.findByLabelText("Confirmed IANA timezone");
+  await screen.findByText(/Timezone not confirmed/);
+  stored = preferencesFixture({
+    revision: 4,
+    declared_input_revision: 1,
+    timezone: "Europe/London",
+    typical_available_minutes: 30,
+  });
+  fireEvent.change(screen.getByLabelText("Traditional 2D fighters"), { target: { value: "0.5" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Reload saved preferences" }));
+  expect(screen.getByLabelText("Confirmed IANA timezone")).toHaveValue("Europe/London");
+  await waitFor(() => expect(screen.queryByText(/Timezone not confirmed/)).toBeNull());
+  expect(
+    await screen.findByRole("heading", { name: "Declared typical available time · You told us" }),
+  ).toBeVisible();
+  expect(screen.getByText("30 minutes")).toBeVisible();
+  expect(screen.getAllByText(/Europe\/London/).length).toBeGreaterThan(0);
+  expect(profileReads).toBe(2);
+  expect(patches).toBe(1);
+  expect(screen.queryByText(/Corrections saved/)).toBeNull();
+  expect(fetchMock.mock.calls.some(([url]) => url.includes("/recommend"))).toBe(false);
+});

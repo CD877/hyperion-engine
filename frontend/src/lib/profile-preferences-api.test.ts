@@ -55,3 +55,15 @@ describe("producer contract adapters", () => {
     expect(() => validatePreferencesInput({ ...input, typical_available_minutes: 45 })).toThrow();
   });
 });
+it("accepts named zones and rejects numeric UTC offsets outside the backend contract", () => {
+  const input = {
+    expected_revision: 3,
+    facet_weights: {},
+    timezone: null,
+    typical_available_minutes: null,
+  };
+  for (const timezone of ["Europe/London", "UTC", "Etc/GMT+1"])
+    expect(validatePreferencesInput({ ...input, timezone }).timezone).toBe(timezone);
+  for (const timezone of ["+01:00", "-01:30", "+0100", "+01"])
+    expect(() => validatePreferencesInput({ ...input, timezone })).toThrow(/valid IANA/);
+});
