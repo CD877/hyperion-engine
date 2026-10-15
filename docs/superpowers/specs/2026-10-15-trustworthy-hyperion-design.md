@@ -1,6 +1,8 @@
 # Trustworthy Hyperion — Product and System Design
 
-Date: 15 October 2026. Status: proposed delivery contract, prepared for owner review. Execution method selected by Dennie: delegated subagents, with the parent agent coordinating and integrating. This document and its linked implementation plans form one review packet; no production code has been changed by preparing it.
+Date: 15 October 2026. Status: owner-approved delivery contract; approval recorded on 15 October 2026. Execution method selected by Dennie: delegated subagents, with the parent agent coordinating and integrating. This document and its linked implementation plans form one review packet; no production code has been changed by preparing it.
+
+**Binding amendments:** [Coordinator rulings A1–A9](../execution/2026-10-15-hyperion/execution-amendments.md) prevail wherever this original design or its workstream plans conflict. Read the amendments before affected contracts freeze. [Execution ledger](../execution/2026-10-15-hyperion/ledger.md) records task acceptance and current work.
 
 ## 1. Intended outcome
 

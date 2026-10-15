@@ -1,10 +1,10 @@
 # Hyperion private-release execution ledger
 
-Plan: [master](../../plans/2026-10-15-hyperion-delivery-master.md). Authority: [design](../../specs/2026-10-15-trustworthy-hyperion-design.md). Contracts: [index](contracts-index.md). Scratch recovery ledger: [.superpowers/sdd/2026-10-15-hyperion-delivery-master/progress.md](../../../../.superpowers/sdd/2026-10-15-hyperion-delivery-master/progress.md).
+Plan: [master](../../plans/2026-10-15-hyperion-delivery-master.md). Authority: [design](../../specs/2026-10-15-trustworthy-hyperion-design.md), with [binding amendments A1–A9](execution-amendments.md) prevailing over conflicting older packet text. Contracts: [index](contracts-index.md). Scratch recovery ledger: [.superpowers/sdd/2026-10-15-hyperion-delivery-master/progress.md](../../../../.superpowers/sdd/2026-10-15-hyperion-delivery-master/progress.md).
 
 ## Approval and identity
 
-Dennie approved the full delegated private-release plan on 15 October 2026 and continuous execution without routine approval stops. Independent architecture/product pressure tests are in progress; parent records their rulings before product implementation. No further plan-approval gate remains. This P0 slice is setup/docs/baseline only.
+Dennie approved the full delegated private-release plan on 15 October 2026 and continuous execution without routine approval stops. Independent [architecture](architecture-challenge-report.md) and [product](product-challenge-report.md) pressure tests are complete; coordinator rulings A1–A9 are recorded in the binding amendments before affected implementation contracts freeze. No further plan-approval gate remains. This P0 slice is setup/docs/baseline only.
 
 - Source: X:\Projects\Hyperion, main, 94e5559f1c0a45e275d0f92435c24511aa4da71a (verified, two commits ahead of cached origin/main).
 - Integration: X:\Projects\Hyperion-worktrees\private-release, codex/hyperion-private-release.
@@ -18,13 +18,13 @@ Dennie approved the full delegated private-release plan on 15 October 2026 and c
 | Field | Value |
 |---|---|
 | task_id / owner | P0 / execute_p0 |
-| state | Setup/baseline done with concerns; parent review pending |
-| dependencies | Approved packet; pressure tests pending for subsequent product work |
-| base/head | 94e5559f1c0a45e275d0f92435c24511aa4da71a / aa752608475d0bb7755853ac1d2982cb8e52f636 (then setup records commit) |
+| state | Accepted: setup/baseline done with recorded baseline concerns |
+| dependencies | Owner-approved packet; completed pressure-test rulings bind subsequent work |
+| base/reviewed head | 94e5559f1c0a45e275d0f92435c24511aa4da71a / 0d10430934803a3e598af1ad914444228ad190dc; packet aa752608475d0bb7755853ac1d2982cb8e52f636 |
 | worktree | X:\Projects\Hyperion-worktrees\private-release |
 | files | Seven planning docs; ledger.md; contracts-index.md; p0-report.md; ignored SDD workspace |
 | checks | See p0-report.md for commands, exits and actual results |
-| review verdict | Pending parent task review; prior independent plan review closed six findings, zero unresolved high/medium plan findings |
+| review verdict | [Independent P0 review](p0-review.md): spec PASS; quality PASS with recorded baseline concerns; no important blocker. Prior independent plan review remains closed; seven packet blob identities match. |
 | concerns | gitleaks absent: pre-commit warned secret scan skipped; only reviewed docs committed. Required full SQL/ingestion tests held until D1 guard replacement. |
 
 ## Preflight ownership and interface table
@@ -49,14 +49,15 @@ These rows reuse the master ownership map and independent plan review; they do n
 | D3 / U3/Q1 | RunEnvelope quota/current-input freshness | Review M2/M3 distinguish live metadata from immutable content; free deduplicated regeneration after corrections. |
 | D1b / U1/Q1 | achievement continuation/coverage | Review M4 requires 121-app retry/restart/two-cycle proof; partial slice cannot claim full freshness. |
 
-Task-text consistency is delegated to the recorded independent review (all six findings closed); parent pressure-test rulings remain pending. Every master task is accounted for below, with its current preflight state rather than an implementation verdict.
+Task-text consistency reuses the recorded independent review (all six findings closed); coordinator pressure-test rulings A1–A9 are now binding and must be reflected in producer contracts/fixtures before dependent work. Every master task is accounted for below, with its current preflight state rather than an implementation verdict.
 
 | Task | Consistency / readiness record |
 |---|---|
-| P0 | Setup-only brief agrees with master baseline boundaries. |
+| P0 | Accepted by independent spec/quality review through 0d104309; setup-only boundaries met, baseline concerns retained. |
+| D0 | Running in test-db-boundary from d456a59d; infrastructure prefix of D1a; isolated guard/schema0009 fixture only, independent review pending. |
 | D1a | H1/H2 and contracts freeze prerequisites recorded; early isolated harness may precede full fixture work under parent ruling. |
 | R2a | Contract collaboration before either D1a/R2a contract commit. |
-| R6a | M1 baseline bootstrap closed; needs guarded disposable schema0009 test target. |
+| R6a | Running in baseline-export from 0d104309; preserved old engine/read-only schema0009 export; D0 target required before SQL proof/capture. No baseline completion claimed. |
 | D1b | R1 final builder integration and M4 continuation proof required. |
 | R1 | R6a baseline and immutable contracts precede behavior changes. |
 | D2 | Sole preferences/state producer; revision contract precedes consumers. |
@@ -81,7 +82,7 @@ Task-text consistency is delegated to the recorded independent review (all six f
 
 ## Queue and rulings
 
-Next: parent pressure-test rulings, early guarded disposable test infrastructure if required, then R6a schema0009 baseline and contract producer work. No P0 product implementation.
+Running: D0 guarded disposable test infrastructure and R6a standalone baseline preparation in their isolated worktrees. Integrate only after their independent reviews; R6a captures/tests against reviewed D0 tooling. Verified baseline completion must precede live migrations, sync or profile/ranking behavior changes. Next contract producers D1a/R2a must incorporate A1–A9 in one agreed schema/fixture; no competing definitions.
 
 Ruling: Record baseline failures and assign their downstream owner without asking routine permission — explicit user approval and P0 brief override skill baseline-stop suggestion — cost if wrong: later implementation starts with a documented existing defect rather than a clean check.
 

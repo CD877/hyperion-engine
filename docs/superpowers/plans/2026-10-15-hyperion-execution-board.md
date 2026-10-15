@@ -1,10 +1,10 @@
 # Hyperion Execution Board
 
-Status: owner approved the full delegated private-release packet on 15 October 2026 and continuous execution without routine approval stops. All six prior plan-review findings are closed. P0 setup and authorized baseline are complete with concerns, pending parent task review; independent architecture/product pressure tests are in progress before product implementation. No further plan-approval gate remains.
+Status: owner approved the full delegated private-release packet on 15 October 2026 and continuous execution without routine approval stops. All six prior plan-review findings are closed. P0 setup and authorized baseline are independently reviewed and accepted with recorded baseline concerns; architecture/product pressure tests are complete and coordinator rulings are binding. D0 and R6a are running in isolated worktrees; product changes remain behind the R6a baseline barrier. No further plan-approval gate remains.
 
 Selected source: `X:\Projects\Hyperion` at review baseline `94e5559f1c0a45e275d0f92435c24511aa4da71a`.
 
-Primary index: [master plan](2026-10-15-hyperion-delivery-master.md). Binding behaviour: [design](../specs/2026-10-15-trustworthy-hyperion-design.md).
+Primary index: [master plan](2026-10-15-hyperion-delivery-master.md). Binding behaviour: [design](../specs/2026-10-15-trustworthy-hyperion-design.md), amended by [rulings A1–A9](../execution/2026-10-15-hyperion/execution-amendments.md), which prevail over conflicting older text.
 
 ## Ready queue
 
@@ -12,10 +12,11 @@ P0 setup and authorized baseline ran in X:\Projects\Hyperion-worktrees\private-r
 
 | Task | State | Depends on | Implementer / worktree / base SHA | Evidence / review / integrated SHA |
 |---|---|---|---|---|
-| P0 | Review; baseline complete with concerns | Owner approval recorded | execute_p0 / X:\Projects\Hyperion-worktrees\private-release / 94e5559f1c0a45e275d0f92435c24511aa4da71a | Packet aa752608475d0bb7755853ac1d2982cb8e52f636; setup d456a59d9746b123395316f94e25a4a736b37e0e; 271 backend/16 frontend tests pass; ruff/mypy/types/lint/build pass; 11 baseline formatting files; parent task review pending |
+| P0 | Accepted with baseline concerns | Owner approval recorded | execute_p0 / X:\Projects\Hyperion-worktrees\private-release / 94e5559f1c0a45e275d0f92435c24511aa4da71a | Reviewed through 0d104309; [independent verdict](../execution/2026-10-15-hyperion/p0-review.md): spec PASS, quality PASS with baseline concerns; original check evidence retained in P0 report |
+| D0 | Running | P0; infrastructure prefix of D1a | Infrastructure agent / X:\Projects\Hyperion-worktrees\test-db-boundary / d456a59d9746b123395316f94e25a4a736b37e0e | Guarded disposable schema0009 target; review/integration pending; no live data change |
 | D1a | Planned | P0; R2a contract agreement | Unassigned | Not run |
 | R2a | Planned | P0; D1a contract agreement | Unassigned | Not run |
-| R6a | Planned | P0, untouched baseline | Unassigned | Not run |
+| R6a | Running | P0; D0 reviewed target before SQL tests/capture | Evaluation agent / X:\Projects\Hyperion-worktrees\baseline-export / 0d10430934803a3e598af1ad914444228ad190dc | Untouched schema0009 exporter/baseline; A4/A6 coverage evidence; completion not yet claimed |
 | D1b | Planned | D1a; R1 final integration | Unassigned | Not run |
 | R1 | Planned | R6a,D1a,R2a | Unassigned | Not run |
 | D2 | Planned | D1a | Unassigned | Not run |

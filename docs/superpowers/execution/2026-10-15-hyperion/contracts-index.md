@@ -1,6 +1,6 @@
 # Hyperion producer contracts index
 
-Status: preflight ownership index, not a claim that future files or fixtures exist. Binding authority: [approved design](../../specs/2026-10-15-trustworthy-hyperion-design.md). Recovery/state: [ledger](ledger.md).
+Status: preflight ownership index, not a claim that future files or fixtures exist. Binding authority: [approved design](../../specs/2026-10-15-trustworthy-hyperion-design.md) as amended by [coordinator rulings A1–A9](execution-amendments.md), which prevail over conflicting older packet text. Recovery/state: [ledger](ledger.md).
 
 | Contract | Sole producer / file | Shared JSON fixture | Consuming checks/tasks |
 |---|---|---|---|
@@ -16,4 +16,4 @@ Status: preflight ownership index, not a claim that future files or fixtures exi
 
 Frontend adapter: U1 owns frontend/src/test-fixtures/private-api.ts importing the checked-in docs/contracts/fixtures/private-api-v1.json (resolve relative to the actual adapter location). It clones producer fixtures with typed explicit overrides. The exact early identity producer test is backend/tests/data/test_identity_contract.py. Fixture roots frozen by D1a/D3 are .identity/.sync_status/.preferences/.game_state/.run/.event_receipt/.errors/.event_examples. Backend producer contract tests must reject incompatible fixture keys/types; frontend tests consume the same fixture. Exact new backend test filenames are frozen by producer tasks, then appended here before consumers diverge; no independently invented schema.
 
-Review closures to preserve: H1 incarnation fence; H2 shared safe DB guard; M1 schema0009 standalone baseline; M2 live quota outside immutable content; M3 current-input freshness and deduplicated regeneration; M4 nonstarving achievement continuation. Parent pressure-test amendments will be appended before product implementation.
+Review closures to preserve: H1 incarnation fence; H2 shared safe DB guard; M1 schema0009 standalone baseline; M2 live quota outside immutable content; M3 current-input freshness and deduplicated regeneration; M4 nonstarving achievement continuation. Pressure-test amendments A1–A9 are now binding. D1a/R2a must freeze scope and ownership certainty, limited-evidence profile/fallback, catalog input/encoder provenance, state-dependent affinity sources, current membership, shared immutable feature references, generation claims and streaming export with their consumers; D5/Q2 own erasure-journal recovery. These are additions to the sole producer contracts above, not a second schema. A9 first-value/background collection applies to D1/U1/R1.
