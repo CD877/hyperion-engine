@@ -28,3 +28,6 @@ async def client() -> AsyncIterator[AsyncClient]:
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
+
+
+pytest_plugins = ("tests.db_fixtures",)

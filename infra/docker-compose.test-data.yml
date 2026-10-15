@@ -1,0 +1,38 @@
+# Standalone file: never merge the production Compose file or its .env.
+services:
+  postgres:
+    image: pgvector/pgvector:pg16@sha256:6f2fedef8e4311682b3a5989a21bf527d3310ab5421258ad6e41e52955c16294
+    environment:
+      POSTGRES_USER: ${HYPERION_TEST_DB_USER:?}
+      POSTGRES_PASSWORD: ${HYPERION_TEST_DB_PASSWORD:?}
+      POSTGRES_DB: hyperion_test_${HYPERION_TEST_RUN_ID:?}
+    ports:
+      - "127.0.0.1::5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    labels:
+      io.hyperion.test.run: ${HYPERION_TEST_RUN_ID:?}
+      io.hyperion.test.sentinel: disposable
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 1s
+      timeout: 3s
+      retries: 45
+  redis:
+    image: redis:7-alpine@sha256:84b07a33a16c4584d2933128ffb28b66ee4d3284ac9dc327a5170782d5cf5b27
+    command: ["redis-server", "--requirepass", "${HYPERION_TEST_REDIS_PASSWORD:?}", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1::6379"
+    labels:
+      io.hyperion.test.run: ${HYPERION_TEST_RUN_ID:?}
+      io.hyperion.test.sentinel: disposable
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${HYPERION_TEST_REDIS_PASSWORD:?}", "--no-auth-warning", "ping"]
+      interval: 1s
+      timeout: 3s
+      retries: 45
+networks:
+  default:
+    labels:
+      io.hyperion.test.run: ${HYPERION_TEST_RUN_ID:?}
+      io.hyperion.test.sentinel: disposable
