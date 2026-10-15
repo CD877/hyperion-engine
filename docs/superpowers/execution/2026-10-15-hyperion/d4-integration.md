@@ -1,0 +1,11 @@
+# D4 event and observation integration — 16 October 2026
+
+D4 source commits `40875a3`, `8a4898b`, `61369d1`, and `4719982` were cherry-picked in that order as `6a1b83b`, `b41409b`, `c3d49dc`, and `e8da3f1`. The fresh scoped review at `d4-task-review.md` is PASS; both P2 findings are closed. Comparing all 17 paths from `8231c99..4719982` against integration found no content mismatches, including the producer fixture. No product conflict occurred.
+
+The closure separates durable `snapshot_max` from merged observation `highwater`, and computes weekly sample due status per current app. The optional `write_ingestion.snapshot_app_ids` only filters snapshot insertion; raw OwnedGame upserts remain unfiltered. Durable maxima use existing timestamps as provenance. D5 must export/erase retained maximum anchors consistently with the existing legacy owner-scoped data map.
+
+Integrated helpers/contracts include `record_event(...) -> EventResult` (`receipt`, `created`), `get_active_dismissals(...) -> ActiveDismissals(app_ids, digest)`, and `record_sync_observations(...) -> int`. The observation helper links existing flushed observations to the latest strictly earlier same-owner/generation/app impression inside 30 days; it does not create a second observation writer. D3's final real loader still needs to consume the dismissal helper. Event activity and observation linking run inside their owning transactions.
+
+Inherited source evidence: initial 142 tests passed; the final affected correction suite passed 61/61 with no skips; mypy passed 126 files; Ruff and format (237 files) passed; both staged and committed source scans reported zero findings. The task-owned disposable D0 project was removed. These source checks were not broadly rerun during integration. Because the canonical private API fixture changed, integration additionally ran its focused parity test (5 passed) and frontend `pnpm typecheck` (passed).
+
+D4 is accepted as its reviewed prefix. D3 real loader/HTTP/free-regeneration integration, R3 CORE fixes/review/activation, D5 journal/export/erasure, browser journeys and full M1/M2 remain open. D5 preparation is ready from this accepted D4 base; Q1/Q2 remain preparation only. No full D3/D4 journey, privacy completion, M1 or M2 claim follows.
