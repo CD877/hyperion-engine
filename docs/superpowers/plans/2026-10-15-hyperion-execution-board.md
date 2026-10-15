@@ -33,7 +33,7 @@ P0 setup and authorized baseline ran in X:\Projects\Hyperion-worktrees\private-r
 | R6b | Planned | R1–R4,D3,D4 | Unassigned | Not run |
 | Q1 | Preparation ready; implementation/final gate pending | CoreD/R/U integration | Prepared lane | Anonymous-IP baseline failure and Alembic path_separator warning remain; see q1-preparation.md |
 | Q2 | Preparation ready; runtime/package pending | D1b,D3,D5; Q1 final smoke | Prepared lane | [11 encoder files statically verified](../execution/2026-10-15-hyperion/encoder-artifact-preflight.md); offline runtime and license/package proof remain pending |
-| Q3 | Tool preflight complete; release gate pending | Q1,Q2,R6b | Unassigned | Verified Gitleaks 8.30.1; fresh ranges `1d999be..6c1552c` (8/262.43 KB), `8231c99..e91be89` (5/103.39 KB), and `e91be89..527eb00` (7/208.68 KB) scanned exit0/zero findings; final release scan and two EOF doc warnings remain |
+| Q3 | Tool preflight complete; release gate pending | Q1,Q2,R6b | Unassigned | Verified Gitleaks 8.30.1; fresh ranges `1d999be..6c1552c` (8/262.43 KB), `8231c99..e91be89` (5/103.39 KB), `e91be89..527eb00` (7/208.68 KB), and `527eb00..cedb961` (6/138.50 KB) scanned exit0/zero findings; final release scan and two EOF doc warnings remain |
 | U5 | Optional after core | U2,M2,Q1 | Unassigned | Not run |
 | R5a | Conditional pilot | M2,R6 harness,pilot schema | Unassigned | Not run |
 | R5b | Conditional pilot | M2,R6 harness,pilot schema/provider capability | Unassigned | Not run |
