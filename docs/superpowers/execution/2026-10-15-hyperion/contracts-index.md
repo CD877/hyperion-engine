@@ -43,7 +43,7 @@ retrieval, ranker, generation orchestration, or deletion service is implemented 
 - `profile/contracts.py`: `ProfileSnapshot(snapshot_id, profile_version, profile,
   builder_version, ingestion_revision, catalog_version, source_contributions=())`;
   `ProfileSourceContribution(app_id, base_weight, tag_contributions,
-  facet_contributions, feature_hash)`. Tag/facet contributions are immutable tuples
+  facet_contributions, feature_hash, recent_weight=0.0)`. Tag/facet contributions are immutable tuples
   of `(name, float)` pairs. Per-user weights are private; feature references point
   to immutable public metadata. R1 owns the actual builder-version constant and
   PlayerProfile semantics. No new builder-version constant is fabricated here.
@@ -207,7 +207,7 @@ Stored SQL types; `?` marks nullable.
 | `GenerationClaim` / `generation_claims` | `id:CHAR(32)`, `normalized_key:TEXT`, `lease_token:CHAR(32)`, `lease_until:DATETIME`, `attempt_count:INTEGER`, `status:TEXT`, `run_id:CHAR(32)?`, `created_at:DATETIME`, `steam_id:BIGINT`, `auth_generation:CHAR(32)` |
 | `LibraryMembershipSnapshot` / `library_membership_snapshots` | `id:CHAR(32)`, `revision:INTEGER`, `complete:BOOLEAN`, `request_app_ids:ARRAY?`, `include_played_free_games:BOOLEAN`, `game_count:INTEGER`, `source_job_id:CHAR(32)`, `observed_at:DATETIME`, `steam_id:BIGINT`, `auth_generation:CHAR(32)` |
 | `ProfileSnapshotRow` / `profile_snapshots` | `id:CHAR(32)`, `profile_version:TEXT`, `builder_version:TEXT`, `ingestion_revision:INTEGER`, `catalog_version:TEXT`, `declared_input_revision:INTEGER`, `confirmed_timezone:TEXT?`, `as_of:DATETIME`, `profile:JSONB`, `provenance:JSONB`, `created_at:DATETIME`, `steam_id:BIGINT`, `auth_generation:CHAR(32)` |
-| `ProfileSourceFeature` / `profile_source_features` | `snapshot_id:CHAR(32)`, `app_id:INTEGER`, `feature_hash:TEXT`, `base_weight:FLOAT`, `tag_contributions:JSONB`, `facet_contributions:JSONB`, `steam_id:BIGINT`, `auth_generation:CHAR(32)` |
+| `ProfileSourceFeature` / `profile_source_features` | `snapshot_id:CHAR(32)`, `app_id:INTEGER`, `feature_hash:TEXT`, `base_weight:FLOAT`, `recent_weight:FLOAT`, `tag_contributions:JSONB`, `facet_contributions:JSONB`, `steam_id:BIGINT`, `auth_generation:CHAR(32)` |
 | `RecommendationCandidateFeature` / `recommendation_candidate_features` | `run_id:CHAR(32)`, `app_id:INTEGER`, `feature_hash:TEXT`, `position:INTEGER`, `trace:JSONB`, `steam_id:BIGINT`, `auth_generation:CHAR(32)` |
 | `RecommendationEvent` / `recommendation_events` | `steam_id:BIGINT`, `event_id:CHAR(32)`, `run_id:CHAR(32)`, `impression_id:CHAR(32)`, `kind:TEXT`, `source:TEXT`, `payload_hash:TEXT`, `note:TEXT?`, `reason:TEXT?`, `scope:TEXT?`, `expires_at:DATETIME?`, `recorded_at:DATETIME`, `auth_generation:CHAR(32)` |
 | `RecommendationImpression` / `recommendation_impressions` | `id:CHAR(32)`, `run_id:CHAR(32)`, `app_id:INTEGER`, `position:INTEGER`, `ownership:TEXT`, `shown_reason:TEXT`, `verdict:TEXT?`, `content:JSONB`, `steam_id:BIGINT`, `auth_generation:CHAR(32)` |
@@ -219,3 +219,19 @@ Stored SQL types; `?` marks nullable.
 | `UserDataVersion` / `user_data_versions` | `steam_id:BIGINT`, `ingestion_revision:INTEGER`, `state_revision:INTEGER`, `feedback_revision:INTEGER`, `ownership_revision:INTEGER`, `auth_generation:CHAR(32)` |
 | `UserGameStateRow` / `user_game_states` | `steam_id:BIGINT`, `app_id:INTEGER`, `revision:INTEGER`, `status:TEXT`, `excluded:BOOLEAN`, `enjoyment:TEXT?`, `platform:TEXT?`, `note:TEXT?`, `source:TEXT`, `updated_at:DATETIME`, `auth_generation:CHAR(32)` |
 | `UserPreference` / `user_preferences` | `steam_id:BIGINT`, `revision:INTEGER`, `declared_input_revision:INTEGER`, `facet_weights:JSONB`, `timezone:TEXT?`, `typical_available_minutes:INTEGER?`, `updated_at:DATETIME`, `auth_generation:CHAR(32)` |
+
+
+Final A5 source completion: `ProfileSourceContribution.recent_weight: float = 0.0`
+is separately preserved from lifetime `base_weight`; both are finite/nonnegative.
+`profile_source_features.recent_weight` is nonnull FLOAT DEFAULT 0, with the
+existing `ck_source_weight` checking both finite/nonnegative values. R1 records the raw
+per-app recent contribution so current affinity can remove not_for_me support
+from both lifetime and recent centroids without altering the source snapshot.
+
+
+Frozen R1 implementation signature (implemented by R1 after this producer):
+`async build_evidence_profile(session, steam_id, *, as_of,
+declared_inputs: PreferencesOut, expected_encoder_version: str | None,
+current_owned_app_ids: frozenset[int] | None) -> ProfileBuildResult`.
+Confirmed timezone is `declared_inputs.timezone`, never a duplicate parameter.
+D1b supplies encoder identity/current membership; no new service DTO is required.

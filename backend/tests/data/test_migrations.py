@@ -198,7 +198,7 @@ async def test_membership_scope_and_generation_constraints(db_factory):
             )
 
 
-async def seed_run_graph(db_factory):
+async def seed_run_graph(db_factory, *, recent_weight=12):
     from datetime import UTC, datetime
 
     from hyperion.models import (
@@ -246,6 +246,7 @@ async def seed_run_graph(db_factory):
             app_id=10,
             feature_hash=feature.feature_hash,
             base_weight=1,
+            recent_weight=recent_weight,
             tag_contributions={},
             facet_contributions={},
         )
@@ -292,6 +293,8 @@ async def seed_run_graph(db_factory):
 
 async def test_owner_safe_references_feature_retention_and_account_cascade(db_factory):
     first, second, run, impression, profile = await seed_run_graph(db_factory)
+    async with db_factory() as db:
+        assert await db.scalar(text("SELECT recent_weight FROM profile_source_features")) == 12
     cases = [
         (
             "INSERT INTO generation_claims (id,steam_id,auth_generation,"
@@ -394,3 +397,9 @@ async def test_dismissed_event_requires_scope_and_until_tomorrow_expiry(db_facto
             )
             with pytest.raises(IntegrityError):
                 await db.flush()
+
+
+@pytest.mark.parametrize("recent_weight", [-1, float("nan"), float("inf")])
+async def test_profile_source_sql_rejects_invalid_recent_weight(db_factory, recent_weight):
+    with pytest.raises(IntegrityError):
+        await seed_run_graph(db_factory, recent_weight=recent_weight)

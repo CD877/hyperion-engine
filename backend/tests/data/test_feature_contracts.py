@@ -77,9 +77,10 @@ def test_build_result_requires_matching_public_features_for_private_sources():
 
     public = feature()
     source = ProfileSourceContribution(
-        10, 0.7, (("RPG", 0.7),), (("jrpg", 0.7),), public.feature_hash
+        10, 0.7, (("RPG", 0.7),), (("jrpg", 0.7),), public.feature_hash, recent_weight=12.0
     )
     result = ProfileBuildResult(PlayerProfile(101, datetime.now(UTC)), (source,), (public,))
     assert result.public_features[0].feature_hash == result.source_contributions[0].feature_hash
+    assert result.source_contributions[0].recent_weight == 12.0
     with pytest.raises(ValueError, match="feature"):
         replace(result, public_features=())

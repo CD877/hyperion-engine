@@ -62,12 +62,17 @@ class ProfileSourceFeature(AccountOwned, Base):
             ondelete="RESTRICT",
             name="fk_source_feature",
         ),
-        CheckConstraint("base_weight >= 0", name="ck_source_weight"),
+        CheckConstraint(
+            "base_weight >= 0 AND base_weight < 'Infinity'::float "
+            "AND recent_weight >= 0 AND recent_weight < 'Infinity'::float",
+            name="ck_source_weight",
+        ),
         Index("ix_source_feature", "feature_hash"),
     )
     snapshot_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
     app_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     feature_hash: Mapped[str] = mapped_column(Text)
     base_weight: Mapped[float] = mapped_column(Float)
+    recent_weight: Mapped[float] = mapped_column(Float, server_default="0")
     tag_contributions: Mapped[dict[str, float]] = mapped_column(JSONB)
     facet_contributions: Mapped[dict[str, float]] = mapped_column(JSONB)

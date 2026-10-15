@@ -73,3 +73,15 @@ def test_generation_claim_key_includes_scope_incarnation_and_force_request():
     assert key.normalized_key != replace(key, scope="discovery").normalized_key
     assert key.normalized_key != replace(key, auth_generation=uuid4()).normalized_key
     assert key.normalized_key != replace(key, forced_request_id=uuid4()).normalized_key
+
+
+def test_recent_source_weight_is_retained_separately_and_nonnegative():
+    from hyperion.profile.contracts import ProfileSourceContribution
+
+    source = ProfileSourceContribution(10, 0.7, (), (), "a" * 64, recent_weight=12.0)
+    assert source.base_weight == 0.7 and source.recent_weight == 12.0
+    assert replace(source, base_weight=0).recent_weight == 12.0
+    with pytest.raises(ValueError, match="weight"):
+        replace(source, recent_weight=-1)
+    with pytest.raises(ValueError, match="weight"):
+        replace(source, recent_weight=float("nan"))

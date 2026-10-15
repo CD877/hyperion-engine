@@ -15,9 +15,12 @@ class ProfileSourceContribution:
     tag_contributions: tuple[tuple[str, float], ...]
     facet_contributions: tuple[tuple[str, float], ...]
     feature_hash: str
+    recent_weight: float = 0.0
 
     def __post_init__(self) -> None:
-        if not isfinite(self.base_weight) or self.base_weight < 0:
+        if any(
+            not isfinite(weight) or weight < 0 for weight in (self.base_weight, self.recent_weight)
+        ):
             raise ValueError("Source weight must be finite and nonnegative")
 
 

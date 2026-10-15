@@ -225,6 +225,7 @@ CREATE TABLE profile_source_features (
 	app_id INTEGER NOT NULL,
 	feature_hash TEXT NOT NULL,
 	base_weight FLOAT NOT NULL,
+    recent_weight FLOAT DEFAULT '0' NOT NULL,
 	tag_contributions JSONB NOT NULL,
 	facet_contributions JSONB NOT NULL,
 	steam_id BIGINT NOT NULL,
@@ -236,7 +237,8 @@ users (steam_id, auth_generation) ON DELETE CASCADE,
 REFERENCES profile_snapshots (steam_id, auth_generation, id) ON DELETE CASCADE,
         CONSTRAINT fk_source_feature FOREIGN KEY(feature_hash, app_id) REFERENCES
 catalog_features (feature_hash, app_id) ON DELETE RESTRICT,
-	CONSTRAINT ck_source_weight CHECK (base_weight >= 0)
+	CONSTRAINT ck_source_weight CHECK (base_weight >= 0 AND base_weight < 'Infinity'::float
+AND recent_weight >= 0 AND recent_weight < 'Infinity'::float)
 )""")
     op.execute("CREATE INDEX ix_source_feature ON profile_source_features (feature_hash)")
     op.execute("""
