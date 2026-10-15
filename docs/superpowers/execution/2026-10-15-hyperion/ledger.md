@@ -41,7 +41,7 @@ The cherry-picks applied without conflicts. A fresh diff comparison confirms all
 
 The D0 handoff was consumed by R6a: reviewed schema0009 SQL tests and the completed read-only source capture are now independently accepted; see the R6a record below. [Runbook](../../../runbooks/disposable-test-data.md) defines generated environment handling, schema target selection and checked teardown. Downstream writers may independently adopt the exact three reviewed D0 commits above, in that order, in their own worktrees; they must preserve their local work and must not invent a second guard. R6a completion and restricted artifact transfer are recorded separately below.
 
-The combined D1a/R2a agent remains the sole producer owner in X:\Projects\Hyperion-worktrees\contracts-schema, branch codex/hyperion-contracts-schema. Current reviewed base is 101ddd8903e892fef85d93bdd9a4e750118885ca; its initial worktree start was 3c0a060. Code is under fix round 1/5 after independent Needs fixes review; no product acceptance/integration has occurred. Verified R6a completion has now cleared the baseline barrier for authorized isolated product development and migrations. Live migration/sync remains an explicit deliberate command; no implicit checkout/database target change is allowed.
+The combined D1a/R2a agent remains the sole producer owner in X:\Projects\Hyperion-worktrees\contracts-schema, branch codex/hyperion-contracts-schema. Current reviewed base is 101ddd8903e892fef85d93bdd9a4e750118885ca; its initial worktree start was 3c0a060. Producer code is now accepted after one scoped fix round and integrated through 5748e80894265dba6b31a84c696af2af2bc6f93b; actual consumer services remain pending. Verified R6a completion has now cleared the baseline barrier for authorized isolated product development and migrations. Live migration/sync remains an explicit deliberate command; no implicit checkout/database target change is allowed.
 
 ## R6a acceptance and preserved baseline
 
@@ -51,25 +51,45 @@ The 22 private artifacts were copied from baseline-export to the exact same back
 
 Provenance is complete schema0009, original product SHA 94e5559f1c0a45e275d0f92435c24511aa4da71a, exporter SHA dc866229e9698cc6f5acc8b5a5812dfc55d99d4e. Catalog 19,219; owned 121; supported catalog/vector titles 111/121 (91.7355%); playtime-weighted support 96.8767%; 10 missing owned support remains unknown and validates A6 admission work.
 
-Baseline barrier: CLEARED for authorized isolated product development and migrations. Live migration or sync still requires an explicit deliberate command in the selected owning task and target; no implicit verification/product/database target change. M0 still awaits independently reviewed D1a/R2a producer contracts. the fresh final-head Gitleaks scan and two reviewed documentation EOF whitespace warnings remain Q3-owned; task-local scanner availability is now resolved by preflight; known zero-Steam-ID validation and anonymous rate-limit baseline failures remain D1b/Q1-owned. No release-readiness or human-efficacy claim follows from this baseline.
+Baseline barrier: CLEARED for authorized isolated product development and migrations. Live migration or sync still requires an explicit deliberate command in the selected owning task and target; no implicit verification/product/database target change. M0 baseline/producer foundation is now accepted with known baseline concerns; real services remain pending. The fresh final-head Gitleaks scan and two reviewed documentation EOF whitespace warnings remain Q3-owned; task-local scanner availability is now resolved by preflight; known zero-Steam-ID validation and anonymous rate-limit baseline failures remain D1b/Q1-owned. No release-readiness or human-efficacy claim follows from this baseline.
 
 ## D1a/R2a review and resource preparation
 
-State: FIX, round 1/5 active with the original combined producer implementer. [Independent scoped review](d1a-r2a-review.md): spec issues found, task quality Needs fixes at exact code head f8de51d3dd5ad97926b79080ee6721fcd94578a5. Reviewed base 101ddd8903e892fef85d93bdd9a4e750118885ca; producer code commits 792e41efc281892eb7aef77dd02bb1f914aa75b5 and f8de51d3dd5ad97926b79080ee6721fcd94578a5; subsequent report-only commit 76249eb52b453b3579b7e2468be84fa9ac03d650. These are source task identities, not integrated product SHAs.
+State: COMPLETE after one fix round with the original combined producer implementer. [Independent scoped review closure](d1a-r2a-review.md): spec PASS and task quality Approved at exact fix head 4a35e5ec62d1f95d7cde1c4c310b60e8bbb7368a, with both Important findings closed and no new blocker. The original Needs fixes verdict at f8de51d remains in the review history. Reviewed base 101ddd8903e892fef85d93bdd9a4e750118885ca; producer code commits 792e41efc281892eb7aef77dd02bb1f914aa75b5 and f8de51d3dd5ad97926b79080ee6721fcd94578a5; subsequent report-only commit 76249eb52b453b3579b7e2468be84fa9ac03d650. Reviewed source-to-integration mapping is recorded below; these original identities are retained for audit.
 
-Two Important findings require closure: migration0012 embeds newlines inside four canonical event/dismissal enum literals, and shallowly frozen producer contracts retain caller-aliased writable dictionaries/nested values. The original owner is fixing both with focused acceptance/regression tests; independent closure review is required before producer acceptance or product cherry-picks. The minor SQL-type table labeling and inherited Alembic path_separator warning remain tracked; Q1 owns that warning with the anonymous-IP baseline failure. No second schema, speculative consumer fix or product integration is authorized by this record.
+The four broken migration0012 enum literals and caller-aliased mutable producer dictionaries/nested values were corrected, exercised by meaningful red/green checks and independently closed. Generic ORM display-type labeling is also corrected. Accepted fix evidence: 45 migrated SQL passes, 27 pure producer/feature/fixture passes, mypy green on 99 source files, focused Ruff/format green and staged Gitleaks zero findings. These are reviewed source-task results, not reruns on the integration checkout. Q1 still owns the inherited Alembic path_separator warning and anonymous-IP baseline failure; D1b owns the STEAM_ID=0 expectation. Staged scans do not replace Q3 final-head scanning.
 
-R1 and D1b read-only preparation is complete, owned by implement_r1 and implement_d1b. Their implementation is HELD until a reviewed producer base is supplied. R1 must provide an immutable profile/build boundary rather than carry mutable legacy PlayerProfile semantics; D1b owns the STEAM_ID=0 baseline expectation and actual encoder provenance/collection work. Neither preparation record is an implementation-complete verdict.
+R1 and D1b read-only preparation is complete, owned by implement_r1 and implement_d1b. They are READY for implementation from the accepted producer foundation, using the prepared isolated worktrees recorded below. R1 must provide an immutable profile/build boundary rather than carry mutable legacy PlayerProfile semantics; D1b owns the STEAM_ID=0 baseline expectation and actual encoder provenance/collection work. Neither preparation record is an implementation-complete verdict.
 
 [Secret-scan preflight](secret-scan-preflight.md) resolved the missing-tool resource: official Gitleaks 8.30.1 archive checksum and executable hash verified; frozen full committed-Git history through 7527a851ff3a826fd7f7de7c62b0c91167df9252 scanned with exit0 and zero findings. Task-local executable only; no global PATH change. This evidence does not cover these or later commits, ignored private payloads or all historical merge-result trees. A fresh scan of the frozen final head remains Q3 work.
 
 [Encoder artifact preflight](encoder-artifact-preflight.md) statically verified the existing local all-MiniLM-L6-v2 snapshot c9745ed1d9f207416be6d2e6f8de32d1f16199bf: 11 regular files, 91,578,367 bytes, canonical file-manifest SHA256 338a97afe513c8ca18351d5c4fdf6e2931f5ad5858fb982d09b5d9a4c4ab9c3d. Proposed identity remains for D1b adoption; no historical vector provenance is inferred. Explicit local-only/offline runtime loading and finite normalized 384-dimension proof, packaging verification and the absent standalone license-text file remain Q2 work. No model loading/download, provider call or database operation was performed by this bookkeeping update.
 
-D0 and R6a remain accepted; M0 still awaits reviewed producer contracts. Coordinator seam decisions are deliberately not copied here: the producer commit owns that file for future reviewed integration.
+D0 and R6a remain accepted. M0 baseline/producer foundation is accepted with known baseline concerns; worker/profile/ranker/run/event/privacy services and real integrated journeys are not complete. Coordinator seam decisions landed with the reviewed producer commits, and the complete producer contracts index is preserved with accepted history/resource preflights.
+
+| Reviewed source commit | Integrated commit |
+|---|---|
+| 792e41efc281892eb7aef77dd02bb1f914aa75b5 | 2f0fa8c793921a4d3559614945d500099b8f63e9 |
+| f8de51d3dd5ad97926b79080ee6721fcd94578a5 | 6b6bec5ccb02e49f8a119a17a5b7af8c80e63253 |
+| 76249eb52b453b3579b7e2468be84fa9ac03d650 | 82d1617ecb6c15f31f9de2a7fc9a270f99c61124 |
+| 4a35e5ec62d1f95d7cde1c4c310b60e8bbb7368a | 5748e80894265dba6b31a84c696af2af2bc6f93b |
+
+Integration verification: 51 exact producer-owned paths match reviewed 4a35e5e. The two merge conflicts were documentation index and additive .gitignore rules only; preserved the private evaluation ignore and added producer-test directory inclusion, verified through Git ignore checks. Existing R6a exporter/tests and private captures remain preserved. No concrete product merge risk justified rerunning passing tests. No live migration, sync or source DB command was performed.
+
+## Prepared next-task ownership
+
+Create both isolated worktrees only after this bookkeeping commit is finalized, from that exact commit. The creation handoff records the pinned SHA and clean branch states; no branch is based on a moving HEAD. These paths are planned for verified creation, not claims of already-started implementations.
+
+| Task / owner | Prepared path | Prepared branch | Base / readiness |
+|---|---|---|---|
+| R1 / implement_r1 | X:\Projects\Hyperion-worktrees\evidence-profile | codex/hyperion-evidence-profile | Exact finalized commit containing this preparation record; ready for truthful evidence-profile implementation. |
+| D1b / implement_d1b | X:\Projects\Hyperion-worktrees\durable-sync | codex/hyperion-durable-sync | Same exact finalized bookkeeping commit; ready for durable sync/catalog integration; final R1 builder wiring required before completion. |
+
+R1 owns the deep immutable PlayerProfile/build boundary. D1b/D2/D3/D4 must implement actual captured-generation read/final-write service fences; owning lanes must prove A1–A9 hard scope, membership, provenance, resource/claim behavior, first value and recovery. Producer approval does not certify those consumer implementations. Live migration/sync remains explicit, deliberate and tied to the selected target; no implicit checkout/database switch.
 
 ## Preflight ownership and interface table
 
-These rows reuse the master ownership map and independent plan review; they do not redo the design review. Product contract files remain planned until their producer lands. The shared D0 DB guard/fixtures are now implemented and accepted as recorded above.
+These rows reuse the master ownership map and independent plan review; they do not redo the design review. The D1a/R2a producer contracts/schema/fixture are now implemented and accepted; services marked pending in the fixture and producer seam remain future work. The shared D0 DB guard/fixtures are now implemented and accepted as recorded above.
 
 | Producer / consumer task(s) | Shared file/interface and sole writer | Preflight result |
 |---|---|---|
@@ -95,11 +115,11 @@ Task-text consistency reuses the recorded independent review (all six findings c
 |---|---|
 | P0 | Accepted by independent spec/quality review through 0d104309; setup-only boundaries met, baseline concerns retained. |
 | D0 | Complete; one fix round, independent spec PASS/quality Approved through 06bdffbf; integrated through 74cfa3e; helper/test contents match reviewed source. |
-| D1a | Fix round 1/5 active with original combined producer owner; Needs fixes at f8de51d from base 101ddd8; two Important findings, no product integration. |
-| R2a | Fix round 1/5 with D1a on exact reviewed producer head f8de51d; one immutable producer contract/fixture remains pending acceptance. |
+| D1a | Complete after one fix round; independent PASS/Approved through 4a35e5e, integrated through 5748e80; foundation accepted with known baseline concerns, services pending. |
+| R2a | Complete with D1a; reviewed immutable producer DTOs/serialization and shared fixture accepted through 4a35e5e/integrated 5748e80; ranking services pending. |
 | R6a | Complete; independent spec PASS/quality Approved, manifest and 22-artifact transfer verified; integrated through 6d676b1. Baseline barrier CLEARED; source capture preserved. |
-| D1b | Read-only preparation complete, implement_d1b; implementation held for reviewed producer base; owns STEAM_ID=0 baseline expectation, R1 final builder and M4 continuation proof. |
-| R1 | Read-only preparation complete, implement_r1; implementation held for reviewed producer base; immutable profile/build boundary required. |
+| D1b | Ready for implementation, implement_d1b, prepared durable-sync worktree from finalized bookkeeping base; owns STEAM_ID=0 expectation, R1 final builder and M4 continuation proof. |
+| R1 | Ready for implementation, implement_r1, prepared evidence-profile worktree from finalized bookkeeping base; immutable profile/build boundary required. |
 | D2 | Sole preferences/state producer; revision contract precedes consumers. |
 | R2b | R1/D2/R2a precede channels. |
 | U1 | Producer fixtures precede transport; real sync proof follows D1b. |
@@ -122,7 +142,7 @@ Task-text consistency reuses the recorded independent review (all six findings c
 
 ## Queue and rulings
 
-Complete: reviewed D0 infrastructure through 74cfa3e and R6a implementation/capture through 6d676b1; completed manifest and restricted transfer verified. Baseline barrier CLEARED for authorized isolated development/migrations; live migration/sync stays explicit, deliberate and target-bound. Running: original combined D1a/R2a producer fix round 1/5 in contracts-schema, reviewed base 101ddd8/code f8de51d, two Important findings awaiting closure. R1/D1b preparation complete; implementation held for a reviewed producer base. M0 awaits accepted producer contracts/fixtures incorporating A1–A9; no competing definitions. Resource preflights resolve scanner availability and static encoder identity, with final-head scan and runtime/license packaging gates pending. Downstream writers may adopt the exact reviewed D0 sequence recorded above.
+Complete: reviewed D0 infrastructure through 74cfa3e and R6a implementation/capture through 6d676b1; completed manifest and restricted transfer verified. Baseline barrier CLEARED for authorized isolated development/migrations; live migration/sync stays explicit, deliberate and target-bound. Complete: D1a/R2a accepted after one fix round through reviewed 4a35e5e/integrated 5748e80. M0 baseline/producer foundation accepted with known baseline concerns. Ready: R1 and D1b from the exact finalized bookkeeping base in their prepared isolated worktrees; real services and journey proof remain pending. A1–A9 and all captured-generation service fences remain binding; no competing definitions. Resource preflights resolve scanner availability and static encoder identity, with final-head scan and runtime/license packaging gates pending. Downstream writers may adopt the exact reviewed D0 sequence recorded above.
 
 Ruling: Record baseline failures and assign their downstream owner without asking routine permission — explicit user approval and P0 brief override skill baseline-stop suggestion — cost if wrong: later implementation starts with a documented existing defect rather than a clean check.
 
