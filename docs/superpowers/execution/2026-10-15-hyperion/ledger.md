@@ -184,3 +184,5 @@ D3 CORE review PASS at source `758125c79cfbcdfb8c4ff86f94edaaa431d719d0`, with t
 ## R2b bounded retrieval integration — 2026-10-16
 
 R2b review PASS at source `e279a736d60294424feb302c61cb309c6194d670`. Commits `8612a749` and `e279a736` integrated as `5380493` and `0dfd2c6` after D3 CORE; all six source paths match exactly. Targeted mypy on the three implementation modules passed. Reused source evidence: 228 focused tests, mypy117, Ruff/format223, scoped Gitleaks70.89KB/zero findings, own disposable target removed; earlier broad 727/one known anonymous-IP failure predates final deduplication. No broad tests or focused SQL tests were rerun. R3 activation and R2b-through-D3 generator/SQL guard remain pending. D4 preparation is ready from the combined head. See `r2b-integration.md` and `r2b-task-review.md`.
+
+Fresh Gitleaks 8.30.1 scan of the new committed integration range `1d999bec..6c1552c` passed: 8 commits / 262.43 KB, exit 0, zero findings; scanner hash and protected report SHA are recorded in `d3-core-integration.md`. The later documentation-only scan-result commit records that frozen target.

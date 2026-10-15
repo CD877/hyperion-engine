@@ -33,7 +33,7 @@ P0 setup and authorized baseline ran in X:\Projects\Hyperion-worktrees\private-r
 | R6b | Planned | R1–R4,D3,D4 | Unassigned | Not run |
 | Q1 | Planned | CoreD/R/U integration | Unassigned | Known anonymous-IP baseline failure and inherited Alembic path_separator warning remain Q1-owned; final suite gate required |
 | Q2 | Artifact preflight complete; runtime/package pending | D1b,D3,D5; Q1 final smoke | Unassigned | [11 encoder files statically verified](../execution/2026-10-15-hyperion/encoder-artifact-preflight.md); explicit offline runtime proof and license-text packaging remain pending |
-| Q3 | Tool preflight complete; final gate pending | Q1,Q2,R6b | Unassigned | [Verified Gitleaks 8.30.1](../execution/2026-10-15-hyperion/secret-scan-preflight.md), full committed-Git scan frozen 7527a85 exit0/zero findings; fresh final-head scan and two EOF doc warnings outstanding |
+| Q3 | Tool preflight complete; release gate pending | Q1,Q2,R6b | Unassigned | Verified Gitleaks 8.30.1; fresh integration range `1d999be..6c1552c` scanned 8 commits/262.43 KB, exit0/zero findings; final-head release scan and two EOF doc warnings remain |
 | U5 | Optional after core | U2,M2,Q1 | Unassigned | Not run |
 | R5a | Conditional pilot | M2,R6 harness,pilot schema | Unassigned | Not run |
 | R5b | Conditional pilot | M2,R6 harness,pilot schema/provider capability | Unassigned | Not run |
