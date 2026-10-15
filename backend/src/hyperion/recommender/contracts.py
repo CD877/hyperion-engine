@@ -7,15 +7,16 @@ Candidate vectors are transient; persisted traces reference catalog_features.
 
 import hashlib
 import json
-from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
+from types import MappingProxyType
 from typing import Literal
 from uuid import UUID
 
 from hyperion.evidence import EvidenceRef as EvidenceRef
 from hyperion.evidence import Ownership as Ownership
 from hyperion.evidence import Strength as Strength
+from hyperion.immutable import ImmutableMapping, freeze_mapping
 from hyperion.preferences.contracts import AvailableMinutes, PreferencesOut, UserGameState
 from hyperion.profile.contracts import ProfileSnapshot
 
@@ -82,7 +83,7 @@ class RankingInputs:
     auth_generation: UUID
     profile_snapshot: ProfileSnapshot
     preferences: PreferencesOut
-    game_states: Mapping[int, UserGameState]
+    game_states: ImmutableMapping[int, UserGameState]
     catalog_version: str
     prefs_revision: int
     state_revision: int
@@ -92,6 +93,10 @@ class RankingInputs:
     library_synced_at: datetime | None
     achievement_synced_at: datetime | None
     current_owned_app_ids: frozenset[int] | None
+
+    def __post_init__(self) -> None:
+        # UserGameState is frozen and contains scalar values only.
+        object.__setattr__(self, "game_states", MappingProxyType(dict(self.game_states)))
 
 
 @dataclass(frozen=True)
@@ -104,10 +109,16 @@ class CandidateTrace:
     base_score: float
     adjusted_score: float
     selection_score: float
-    adjustments: tuple[dict[str, object], ...]
+    adjustments: tuple[ImmutableMapping[str, object], ...]
     evidence_refs: tuple[EvidenceRef, ...]
-    features: dict[str, float | None]
+    features: ImmutableMapping[str, float | None]
     feature_hash: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "adjustments", tuple(freeze_mapping(item) for item in self.adjustments)
+        )
+        object.__setattr__(self, "features", freeze_mapping(self.features))
 
 
 @dataclass(frozen=True)
@@ -118,10 +129,13 @@ class GeneratedItem:
     verdict: str | None
     shown_reason: str
     reasons: tuple[str, ...]
-    explanation: dict[str, object]
+    explanation: ImmutableMapping[str, object]
     pool: Ownership
     section: str | None
     context_assessments: tuple[ContextAssessment, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "explanation", freeze_mapping(self.explanation))
 
 
 @dataclass(frozen=True)
@@ -129,7 +143,7 @@ class GeneratedRun:
     items: tuple[GeneratedItem, ...]
     candidate_snapshot: tuple[CandidateTrace, ...]
     policy_version: str
-    exclusions_summary: dict[str, int]
+    exclusions_summary: ImmutableMapping[str, int]
     notes: tuple[str, ...]
     lead_app_id: int | None
     alternative_app_ids: tuple[int, ...]
@@ -140,6 +154,7 @@ class GeneratedRun:
     unknown_app_ids: tuple[int, ...] = ()
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "exclusions_summary", freeze_mapping(self.exclusions_summary))
         ids = {item.app_id for item in self.items}
         if len(ids) != len(self.items) or len(ids) > 24 or len(self.candidate_snapshot) > 300:
             raise ValueError("Run must have <=24 unique items and <=300 candidate traces")

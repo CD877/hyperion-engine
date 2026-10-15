@@ -195,7 +195,7 @@ Focused pure tests: `tests/data/test_feature_contracts.py`.
 
 ### Exact ORM table/field index
 
-Stored SQL types; `?` marks nullable.
+Generic ORM display types (PostgreSQL renders UUID and timezone-aware timestamp types); `?` marks nullable.
 
 | Producer class / table | Fields |
 |---|---|
@@ -235,3 +235,44 @@ declared_inputs: PreferencesOut, expected_encoder_version: str | None,
 current_owned_app_ids: frozenset[int] | None) -> ProfileBuildResult`.
 Confirmed timezone is `declared_inputs.timezone`, never a duplicate parameter.
 D1b supplies encoder identity/current membership; no new service DTO is required.
+
+
+## Immutable mapping boundary and serialization (review round 1)
+
+`hyperion.immutable.ImmutableMapping[K, V]` is a `Mapping` annotation with the
+existing Pydantic serializer. `freeze_mapping()` defensively snapshots mappings
+as `MappingProxyType` and recursively copies JSON arrays to tuples and nested
+objects to read-only mappings. JSON scalar leaves are retained; unsupported
+object values raise `TypeError` rather than retaining mutable aliases.
+`PreferencesOut.facet_weights`, `EvidenceRef.detail`,
+`CandidateTrace.adjustments/features`, `GeneratedItem.explanation`, and
+`GeneratedRun.exclusions_summary` use this boundary. `RankingInputs.game_states`
+copies its mapping and retains scalar-only frozen `UserGameState` values.
+
+R1/D1b/D3/R6 consumers serialize a producer dataclass through the existing adapter:
+
+```python
+from pydantic import TypeAdapter
+from hyperion.catalog.feature_contracts import canonical_json
+from hyperion.recommender.contracts import GeneratedRun
+
+payload = TypeAdapter(GeneratedRun).dump_python(value, mode="json", warnings="error")
+canonical = canonical_json(payload)
+```
+
+Use the corresponding declared dataclass type for other producer transports.
+This yields fresh ordinary JSON objects/arrays, preserving the shared fixture.
+The example canonicalizes an ordered GeneratedRun payload; it does not define a
+new ranking-input/cache key. Claims use `GenerationKey.normalized_key`; its domain
+fields and versioning remain authoritative (do not hash unsorted set arrays).
+For a mapping/tuple subtree only, `hyperion.immutable.plain_containers(value)`
+returns fresh dict/list containers; it is not a dataclass or arbitrary-object
+serializer. Do not use `dataclasses.asdict()` or `copy.deepcopy()` on these
+mapping-proxy-backed producer values, or pass a producer dataclass directly to
+`canonical_json()`. `GenerationKey.normalized_key` remains unchanged: its own
+fields contain no immutable mappings. Public catalog feature hashes continue to
+use `CatalogFeatureData.canonical_json` / `.feature_hash` exactly as specified.
+
+The legacy mutable `PlayerProfile` inside `ProfileSnapshot` / `ProfileBuildResult`
+is explicitly R1-owned follow-up; this mapping fix does not certify end-to-end
+profile immutability.

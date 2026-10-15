@@ -216,3 +216,87 @@ schemas/fixture without inventing alternate definitions.
 Both task-owned disposable projects (2253ce8f0ed7 and87e2e4a520d1) were removed
 successfully with the reviewed D0 teardown helper after verification. Generated
 credential env files were removed by that helper; no test credentials are committed.
+
+
+## Independent review fix round 1
+
+Fix base: `76249eb52b453b3579b7e2468be84fa9ac03d650` (report-only child of reviewed
+code `f8de51d3dd5ad97926b79080ee6721fcd94578a5`). Both Important findings were
+reproduced with focused failing tests before their implementation fixes.
+
+1. Corrected only the four split SQL literals in migration0012. New migrated-DB
+   coverage enumerates all12 canonical EventKind/source pairs, all8 dismissal
+   reasons, and16 invalid cases (all12 mismatched source pairs, invalid kind,
+   invalid source, invalid reason, and a reason on a non-dismissal). Accepted
+   records are read back and compared exactly. This is actual PostgreSQL migrated
+   constraint coverage, not ORM metadata/create_all inference.
+2. Added `hyperion.immutable` as the single small pure JSON-container boundary.
+   `freeze_mapping()` privately copies mappings into read-only MappingProxyType;
+   nested mappings and list/tuple values recursively become immutable copies.
+   Unsupported object leaves fail closed. PreferencesOut.facet_weights,
+   EvidenceRef.detail, CandidateTrace.adjustments/features,
+   GeneratedItem.explanation, and GeneratedRun.exclusions_summary now use it.
+   RankingInputs.game_states snapshots its dict; UserGameState values are already
+   frozen scalar dataclasses. Direct writes and original caller/nested aliases
+   are covered. `ImmutableMapping` uses the already-installed Pydantic
+   PlainSerializer; no dependency/framework was added.
+
+Transport recipe: `TypeAdapter(DeclaredProducerType).dump_python(value,
+mode="json", warnings="error")` produces fresh ordinary objects/arrays.
+`canonical_json()` may then canonicalize an ordered payload, as proved for
+GeneratedRun; this does not invent a cache-key algorithm. GenerationKey's existing
+normalized_key remains the claim key and CatalogFeatureData retains its existing
+public feature hash. Exported `plain_containers()` thaws mapping/tuple subtrees
+only. Do not use dataclasses.asdict/deepcopy on MappingProxyType-backed producer
+values or feed dataclasses directly to canonical_json. The contracts index now
+records this recipe and labels generic ORM display types accurately.
+
+The legacy mutable PlayerProfile in ProfileSnapshot/ProfileBuildResult remains
+explicitly R1-owned and unchanged; this fix does not claim complete immutable
+profile semantics. No worker/ranker/provider behavior or existing API fixture
+content changed. Inherited Alembic warning and anonymous-IP/SteamID0 baseline
+issues remain with Q1/owning lanes as recorded above.
+
+### Commands and observed results
+
+All commands used the existing interpreter
+`X:/Projects/Hyperion/backend/.venv/Scripts/python.exe` from this task's backend.
+Only reviewed D0 helpers provisioned/removed disposable instances. No live/source
+DB connection, migration, provider call, or baseline mutation occurred.
+
+- `bash scripts/test-data-up.sh > /tmp/hyperion-contracts-fix-env-path`;
+  source that generated environment for SQL tests. Initial project
+  `hyperion-test-f04214ad9a0a` reproduced the original0012 constraints.
+- `python -m pytest tests/data/test_migrations.py -k migrated_event -q --tb=short`:
+  **32 passed, 4 failed, 9 deselected** (12.04s). Failures were exactly
+  started_reported, wishlisted_reported, not_interested, already_played_elsewhere.
+- After correcting literals, removed initial project with
+  `bash scripts/test-data-down.sh "$(cat /tmp/hyperion-contracts-fix-env-path)"`
+  and provisioned fresh `hyperion-test-313aacbc83dd`, ensuring corrected migration
+  source actually ran. `python -m pytest tests/data/test_migrations.py -q
+  --tb=short`: **45 passed** (16.67s). Final scoped rerun after SQL whitespace
+  formatting, including downgrade/upgrade roundtrip: **45 passed** (17.28s).
+- `python -m pytest tests/data/test_producer_contracts.py -k
+  'mapping_boundaries or nested_boundary' -q --tb=short` before implementation:
+  **10 failed, 7 deselected** (0.62s), showing all seven caller aliases and three
+  nested aliases retained mutation. An earlier test-file write used a redundant
+  backend path and failed before writing; corrected path then produced this RED.
+- `python -m pytest tests/data/test_producer_contracts.py
+  tests/data/test_feature_contracts.py tests/data/test_private_api_fixture.py
+  -q --tb=short`: initial GREEN **25 passed** (0.09s); final expanded serialization
+  and unsupported-mutable-leaf coverage **27 passed** (0.12s). Includes unchanged
+  shared fixture equality, nested TypeAdapter JSON compatibility, detached output,
+  canonical JSON roundtrip, and typed RankingInputs.game_states serialization.
+- `python -m mypy src/hyperion`: **success, 99 source files**.
+- `python -m ruff check` on immutable.py, evidence.py, preferences/contracts.py,
+  recommender/contracts.py, migration0012, and the three changed tests:
+  **all checks passed**. Matching `python -m ruff format --check`: **8 files
+  already formatted**. Initial lint feedback was resolved by formatting plus
+  safe SQL-token line breaks and the Python3.12 generic function spelling.
+- Final D0 teardown removed project313aacbc83dd and its generated credential env;
+  both review-round projects are removed. No socket/resource error occurred in
+  these SQL runs; the earlier pre-review transient remains documented above.
+- `git diff --cached --check`: passed. Verified official Gitleaks8.30.1
+  `protect --staged --verbose`: exit0, ~20,140 bytes scanned, **no leaks found**.
+  The binary is the parent-verified temporary tool; only process PATH is extended
+  for the commit hook. This is a staged-diff scan, not a full-history claim.

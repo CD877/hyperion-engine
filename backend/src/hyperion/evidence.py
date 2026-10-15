@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
+from hyperion.immutable import ImmutableMapping, freeze_mapping
+
 Strength = Literal["unknown", "limited", "supported"]
 Ownership = Literal["owned", "unowned", "unknown"]
 
@@ -18,4 +20,7 @@ class EvidenceRef:
     sample_size: int
     coverage: float | None
     strength: Strength
-    detail: dict[str, object]
+    detail: ImmutableMapping[str, object]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "detail", freeze_mapping(self.detail))

@@ -61,3 +61,71 @@ def test_fixture_covers_all_client_and_server_events():
         "playtime_increased",
         "ownership_first_seen",
     }
+
+
+def test_frozen_mappings_serialize_as_original_json_objects_and_arrays():
+    from pydantic import TypeAdapter
+
+    from hyperion.catalog.feature_contracts import canonical_json
+    from hyperion.evidence import EvidenceRef
+    from hyperion.preferences.contracts import PreferencesOut
+    from hyperion.recommender.contracts import CandidateTrace, GeneratedItem, GeneratedRun
+
+    preferences = PreferencesOut(facet_weights={"rpg": 0.5})
+    assert TypeAdapter(PreferencesOut).dump_python(preferences, mode="json")["facet_weights"] == {
+        "rpg": 0.5
+    }
+    nested = {"rows": [{"weights": [0.5, None]}]}
+    evidence = EvidenceRef("e", "kind", "source", (), None, 0, None, "unknown", nested)
+    trace = CandidateTrace(
+        10, "unknown", (), True, (), 0, 0, 0, (nested,), (evidence,), {"a": None}, "h"
+    )
+    item = GeneratedItem(10, 1, 0, None, "why", (), nested, "unknown", None, ())
+    run = GeneratedRun(
+        (item,), (trace,), "v", {"excluded": 1}, (), 10, (), (), (), (), "seed", (10,)
+    )
+    payload = TypeAdapter(GeneratedRun).dump_python(run, mode="json", warnings="error")
+    assert payload["items"][0]["explanation"] == nested
+    assert payload["candidate_snapshot"][0]["adjustments"] == [nested]
+    assert payload["candidate_snapshot"][0]["evidence_refs"][0]["detail"] == nested
+    assert payload["candidate_snapshot"][0]["features"] == {"a": None}
+    assert payload["exclusions_summary"] == {"excluded": 1}
+    assert json.loads(canonical_json(payload)) == payload
+    payload["items"][0]["explanation"]["rows"][0]["weights"].append(99)
+    assert len(item.explanation["rows"][0]["weights"]) == 2
+    assert json.loads(TypeAdapter(GeneratedRun).dump_json(run)) == TypeAdapter(
+        GeneratedRun
+    ).dump_python(run, mode="json")
+
+
+def test_ranking_input_state_mapping_serializes_with_declared_dataclass_values():
+    from datetime import UTC, datetime
+    from uuid import uuid4
+
+    from pydantic import TypeAdapter
+
+    from hyperion.preferences.contracts import PreferencesOut, UserGameState
+    from hyperion.profile.contracts import ProfileSnapshot
+    from hyperion.profile.models import PlayerProfile
+    from hyperion.recommender.contracts import RankingInputs
+
+    profile = ProfileSnapshot(uuid4(), "p", PlayerProfile(101, datetime.now(UTC)), "b", 0, "1")
+    inputs = RankingInputs(
+        uuid4(),
+        profile,
+        PreferencesOut(),
+        {10: UserGameState(10)},
+        "1",
+        0,
+        0,
+        0,
+        frozenset(),
+        "none",
+        None,
+        None,
+        None,
+    )
+    payload = TypeAdapter(RankingInputs).dump_python(inputs, mode="json", warnings="error")
+    assert payload["game_states"] == {
+        "10": TypeAdapter(UserGameState).dump_python(UserGameState(10), mode="json")
+    }

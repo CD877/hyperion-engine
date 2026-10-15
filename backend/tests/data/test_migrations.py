@@ -403,3 +403,88 @@ async def test_dismissed_event_requires_scope_and_until_tomorrow_expiry(db_facto
 async def test_profile_source_sql_rejects_invalid_recent_weight(db_factory, recent_weight):
     with pytest.raises(IntegrityError):
         await seed_run_graph(db_factory, recent_weight=recent_weight)
+
+
+EVENT_PAIRS = [
+    (kind, "client_interaction")
+    for kind in ("impression_visible", "why_opened", "store_opened", "dismissed")
+] + [
+    (kind, "user_report")
+    for kind in (
+        "intended_play",
+        "intended_buy",
+        "intended_wishlist",
+        "started_reported",
+        "enjoyed_reported",
+        "returned_reported",
+        "bought_reported",
+        "wishlisted_reported",
+    )
+]
+DISMISSAL_REASONS = (
+    "not_tonight",
+    "not_interested",
+    "wrong_subgenre",
+    "wrong_combat_style",
+    "too_old",
+    "already_known",
+    "already_played_elsewhere",
+    "other",
+)
+
+
+async def insert_event(db_factory, kind, source, reason=None):
+    from hyperion.models import RecommendationEvent
+
+    generation, _, run, impression, _ = await seed_run_graph(db_factory)
+    async with db_factory() as db, db.begin():
+        event = RecommendationEvent(
+            steam_id=101,
+            auth_generation=generation,
+            event_id=uuid4(),
+            run_id=run,
+            impression_id=impression,
+            kind=kind,
+            source=source,
+            payload_hash="hash",
+            scope="this_run" if kind == "dismissed" else None,
+            reason=reason,
+        )
+        db.add(event)
+        await db.flush()
+    async with db_factory() as db:
+        stored = (
+            await db.execute(
+                text("SELECT kind,source,reason FROM recommendation_events WHERE event_id=:id"),
+                {"id": event.event_id},
+            )
+        ).one()
+        assert tuple(stored) == (kind, source, reason)
+
+
+@pytest.mark.parametrize("kind,source", EVENT_PAIRS)
+async def test_migrated_event_accepts_every_canonical_kind_source(db_factory, kind, source):
+    await insert_event(db_factory, kind, source)
+
+
+@pytest.mark.parametrize("reason", DISMISSAL_REASONS)
+async def test_migrated_event_accepts_every_dismissal_reason(db_factory, reason):
+    await insert_event(db_factory, "dismissed", "client_interaction", reason)
+
+
+@pytest.mark.parametrize(
+    "kind,source,reason",
+    [
+        (kind, "user_report" if source == "client_interaction" else "client_interaction", None)
+        for kind, source in EVENT_PAIRS
+    ]
+    + [
+        ("invalid_kind", "user_report", None),
+        ("started_reported", "invalid_source", None),
+        ("dismissed", "client_interaction", "invalid_reason"),
+        ("why_opened", "client_interaction", "not_tonight"),
+    ],
+)
+async def test_migrated_event_rejects_invalid_values(db_factory, kind, source, reason):
+    with pytest.raises(IntegrityError):
+        await insert_event(db_factory, kind, source, reason)

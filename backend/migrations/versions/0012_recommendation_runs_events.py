@@ -152,14 +152,15 @@ id) ON DELETE CASCADE,
 	CONSTRAINT uq_event_user_id UNIQUE (steam_id, event_id),
         CONSTRAINT ck_event_kind_source CHECK ((kind IN
 ('impression_visible','why_opened','store_opened','dismissed') AND source =
-'client_interaction') OR (kind IN ('intended_play','intended_buy','intended_wishlist','sta
-rted_reported','enjoyed_reported','returned_reported','bought_reported','wishlisted_report
-ed') AND source = 'user_report')),
+'client_interaction') OR (kind IN ('intended_play','intended_buy','intended_wishlist',
+'started_reported','enjoyed_reported','returned_reported','bought_reported',
+'wishlisted_reported') AND source = 'user_report')),
 	CONSTRAINT ck_event_note CHECK (char_length(note) <= 500),
         CONSTRAINT ck_event_dismissal CHECK ((kind = 'dismissed' AND scope IS NOT NULL AND scope IN
-('this_run','until_tomorrow') AND (reason IS NULL OR reason IN ('not_tonight','not_interes
-ted','wrong_subgenre','wrong_combat_style','too_old','already_known','already_played_elsew
-here','other'))) OR (kind <> 'dismissed' AND scope IS NULL AND reason IS NULL AND
+('this_run','until_tomorrow') AND (reason IS NULL OR reason IN ('not_tonight',
+'not_interested','wrong_subgenre','wrong_combat_style','too_old','already_known',
+'already_played_elsewhere','other'))) OR (kind <> 'dismissed' AND scope IS NULL
+AND reason IS NULL AND
 expires_at IS NULL))
 )""")
     op.execute("""

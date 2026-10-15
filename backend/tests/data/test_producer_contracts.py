@@ -85,3 +85,109 @@ def test_recent_source_weight_is_retained_separately_and_nonnegative():
         replace(source, recent_weight=-1)
     with pytest.raises(ValueError, match="weight"):
         replace(source, recent_weight=float("nan"))
+
+
+@pytest.mark.parametrize(
+    "boundary",
+    [
+        "preferences",
+        "evidence",
+        "adjustments",
+        "features",
+        "explanation",
+        "exclusions",
+        "game_states",
+    ],
+)
+def test_mapping_boundaries_defensively_snapshot_and_reject_direct_mutation(boundary):
+    from hyperion.evidence import EvidenceRef
+    from hyperion.preferences.contracts import PreferencesOut, UserGameState
+    from hyperion.profile.contracts import ProfileSnapshot
+    from hyperion.profile.models import PlayerProfile
+    from hyperion.recommender.contracts import (
+        CandidateTrace,
+        GeneratedItem,
+        GeneratedRun,
+        RankingInputs,
+    )
+
+    original = {"weight": 1.0}
+    if boundary == "preferences":
+        value = PreferencesOut(facet_weights=original).facet_weights
+    elif boundary == "evidence":
+        value = EvidenceRef("e", "kind", "source", (), None, 0, None, "unknown", original).detail
+    elif boundary in ("adjustments", "features"):
+        trace = CandidateTrace(10, "unknown", (), True, (), 0, 0, 0, (original,), (), original, "h")
+        value = trace.adjustments[0] if boundary == "adjustments" else trace.features
+    elif boundary == "explanation":
+        value = GeneratedItem(10, 1, 0, None, "why", (), original, "unknown", None, ()).explanation
+    elif boundary == "exclusions":
+        original = {"weight": 1}
+        value = GeneratedRun(
+            (), (), "v", original, (), None, (), (), (), (), "seed"
+        ).exclusions_summary
+    else:
+        original = {10: UserGameState(10)}
+        profile = ProfileSnapshot(uuid4(), "p", PlayerProfile(101, datetime.now(UTC)), "b", 0, "1")
+        value = RankingInputs(
+            uuid4(),
+            profile,
+            PreferencesOut(),
+            original,
+            "1",
+            0,
+            0,
+            0,
+            frozenset(),
+            "none",
+            None,
+            None,
+            None,
+        ).game_states
+    expected = dict(original)
+    original.clear()
+    assert dict(value) == expected
+    key = next(iter(expected))
+    with pytest.raises(TypeError):
+        value[key] = None
+
+
+@pytest.mark.parametrize("boundary", ["evidence", "adjustments", "explanation"])
+def test_nested_boundary_values_are_immutable_and_detached_from_caller(boundary):
+    from hyperion.evidence import EvidenceRef
+    from hyperion.recommender.contracts import CandidateTrace, GeneratedItem
+
+    nested = {"rows": [{"values": [1, 2]}]}
+    if boundary == "evidence":
+        value = EvidenceRef("e", "kind", "source", (), None, 0, None, "unknown", nested).detail
+    elif boundary == "adjustments":
+        value = CandidateTrace(
+            10, "unknown", (), True, (), 0, 0, 0, (nested,), (), {}, "h"
+        ).adjustments[0]
+    else:
+        value = GeneratedItem(10, 1, 0, None, "why", (), nested, "unknown", None, ()).explanation
+    nested["rows"][0]["values"].append(3)
+    nested["rows"].append({"other": True})
+    assert len(value["rows"]) == 1
+    assert tuple(value["rows"][0]["values"]) == (1, 2)
+    with pytest.raises(TypeError):
+        value["rows"][0]["values"][0] = 99
+    with pytest.raises(TypeError):
+        value["rows"][0]["new"] = True
+
+
+def test_json_boundary_rejects_unknown_mutable_objects():
+    from hyperion.evidence import EvidenceRef
+
+    with pytest.raises(TypeError, match="Unsupported immutable JSON value"):
+        EvidenceRef(
+            "e",
+            "kind",
+            "source",
+            (),
+            None,
+            0,
+            None,
+            "unknown",
+            {"unsupported": bytearray(b"mutable")},
+        )
