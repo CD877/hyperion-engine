@@ -34,6 +34,7 @@ async def write_ingestion(
     summary: PlayerSummaryRow | None,
     *,
     write_snapshot: bool = True,
+    snapshot_app_ids: frozenset[int] | None = None,
     steam_id: int | None = None,
 ) -> None:
     selected = (
@@ -99,10 +100,12 @@ async def write_ingestion(
                     "rtime_last_played": g.rtime_last_played,
                 }
                 for g in owned
+                if snapshot_app_ids is None or g.app_id in snapshot_app_ids
             ]
-            await session.execute(
-                pg_insert(PlaytimeSnapshot).values(snapshots).on_conflict_do_nothing()
-            )
+            if snapshots:
+                await session.execute(
+                    pg_insert(PlaytimeSnapshot).values(snapshots).on_conflict_do_nothing()
+                )
     if recent is not None:
         await session.execute(
             update(OwnedGame).where(OwnedGame.steam_id == selected).values(playtime_2weeks=0)
@@ -208,7 +211,7 @@ async def reconcile_library(
             await session.scalars(select(OwnedGame).where(OwnedGame.steam_id == steam_id))
         ).all()
     }
-    highwater = {
+    snapshot_max = {
         app: value
         for app, value in (
             await session.execute(
@@ -218,6 +221,8 @@ async def reconcile_library(
             )
         ).all()
     }
+    # Expiring observations constrain emission but cannot substitute for durable anchors.
+    highwater = dict(snapshot_max)
     for app, value in (
         await session.execute(
             select(ActivityObservation.app_id, func.max(ActivityObservation.after_value))
@@ -236,7 +241,7 @@ async def reconcile_library(
         before = max(highwater.get(item.app_id, 0), prior.playtime_forever if prior else 0)
         # Capture retained legacy evidence before the latest provider counter overwrites
         # it. updated_at is recorded provenance, not a claimed play-session timestamp.
-        if prior is not None and prior.playtime_forever > highwater.get(item.app_id, -1):
+        if prior is not None and prior.playtime_forever > snapshot_max.get(item.app_id, -1):
             await session.execute(
                 pg_insert(PlaytimeSnapshot)
                 .values(

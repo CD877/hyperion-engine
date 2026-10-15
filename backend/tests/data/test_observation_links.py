@@ -322,3 +322,178 @@ async def test_observation_highwater_and_tenant_generation_fence(
             )
             == []
         )
+
+
+async def test_expired_observation_cannot_erase_unsampled_highwater(
+    db_factory, account_generations
+):
+    from sqlalchemy import delete
+
+    from hyperion.models.recommendation_event import RecommendationObservationLink
+    from hyperion.sync.service import claim_job, enqueue_sync
+    from hyperion.sync.worker import _import_stages
+
+    generation = account_generations[101]
+    # No weekly110 sample: only the short-lived observation sees that maximum.
+    for day, value in [(0, 100), (1, 110), (2, 90)]:
+        await imported(db_factory, generation, value, AT + timedelta(days=day))
+    async with db_factory.begin() as s:
+        assert list((await s.scalars(select(RecommendationObservationLink))).all()) == []
+        expired = await s.scalar(select(ActivityObservation))
+        assert expired is not None and expired.after_value == 110
+        # Simulate the already approved D5 expiry of an unlinked observation.
+        await s.execute(
+            delete(ActivityObservation).where(
+                ActivityObservation.observed_at < AT + timedelta(days=100) - timedelta(days=90),
+            )
+        )
+    retained_at = AT + timedelta(days=400)
+    async with db_factory.begin() as s:
+        await enqueue_sync(s, 101, uuid4(), retained_at, expected_auth_generation=generation)
+        claim = await claim_job(s, "d4-pruned-observation", retained_at)
+    await _import_stages(claim, LibraryProvider(90), db_factory, lambda: retained_at, None)
+    for day, value in [(401, 105), (402, 110), (403, 120)]:
+        await imported(db_factory, generation, value, AT + timedelta(days=day))
+    async with db_factory() as s:
+        observations = list((await s.scalars(select(ActivityObservation))).all())
+        assert [(row.before_value, row.after_value) for row in observations] == [(110, 120)]
+        anchors = list(
+            (
+                await s.scalars(
+                    select(PlaytimeSnapshot).where(
+                        PlaytimeSnapshot.snapshot_at < retained_at - timedelta(days=365),
+                    )
+                )
+            ).all()
+        )
+        assert [(row.snapshot_at, row.playtime_forever) for row in anchors] == [
+            (AT + timedelta(days=1), 110),
+        ]
+
+
+async def test_new_app_anchors_do_not_postpone_other_apps_weekly_samples(
+    db_factory,
+    account_generations,
+):
+    from hyperion.models.sync_job import SyncJob
+    from hyperion.profile.contracts import ProfileBuildResult
+    from hyperion.profile.models import PlayerProfile
+    from hyperion.sync.service import claim_job, enqueue_sync
+    from hyperion.sync.worker import run_claimed_job
+
+    class MultiAppProvider(LibraryProvider):
+        def __init__(self, apps):
+            self.apps = apps
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def get_owned_games(self, user):
+            return [
+                OwnedGameRow(user, app, 100, 100, 0, 0, 0, None, "Synthetic") for app in self.apps
+            ]
+
+        async def get_player_achievements(self, user, app):
+            return []
+
+        async def get_achievement_percentages(self, app):
+            return []
+
+        async def get_catalog_tags(self, app):
+            return {}
+
+    async def build(session, user, **kwargs):
+        return ProfileBuildResult(PlayerProfile(steam_id=user, computed_at=kwargs["as_of"]), (), ())
+
+    jobs = []
+    for day, count in [(0, 1), (6, 2), (7, 2), (13, 3), (14, 3), (20, 4), (21, 4)]:
+        nominal = AT + timedelta(days=day)
+        captured = nominal + timedelta(seconds=30 if day else 0)
+        async with db_factory.begin() as s:
+            accepted = await enqueue_sync(
+                s, 101, uuid4(), nominal, expected_auth_generation=account_generations[101]
+            )
+            claim = await claim_job(s, "d4-weekly-coverage", captured)
+        assert claim is not None and claim.job_id == accepted.job_id
+        jobs.append(claim.job_id)
+        await run_claimed_job(
+            claim,
+            lambda count=count: MultiAppProvider(range(730, 730 + count)),
+            captured,
+            session_factory=db_factory,
+            profile_builder=build,
+            builder_version="d4-weekly-fixture",
+        )
+        async with db_factory() as s:
+            assert (await s.get(SyncJob, claim.job_id)).status == "succeeded"
+            if day == 6:
+                original_times = list(
+                    (
+                        await s.scalars(
+                            select(PlaytimeSnapshot.snapshot_at).where(
+                                PlaytimeSnapshot.steam_id == 101,
+                                PlaytimeSnapshot.app_id == 730,
+                            )
+                        )
+                    ).all()
+                )
+                assert original_times == [AT]
+                assert (
+                    await s.scalar(
+                        select(PlaytimeSnapshot.id).where(
+                            PlaytimeSnapshot.app_id == 731,
+                            PlaytimeSnapshot.snapshot_at == captured,
+                        )
+                    )
+                    is not None
+                )
+    assert len(set(jobs)) == 7
+    async with db_factory() as s:
+        samples = list(
+            (
+                await s.scalars(
+                    select(PlaytimeSnapshot)
+                    .where(
+                        PlaytimeSnapshot.steam_id == 101,
+                        PlaytimeSnapshot.app_id == 730,
+                    )
+                    .order_by(PlaytimeSnapshot.snapshot_at)
+                )
+            ).all()
+        )
+        assert [(row.snapshot_at, row.playtime_forever) for row in samples] == [
+            (AT + timedelta(days=day), 100) for day in (0, 7, 14, 21)
+        ]
+
+
+async def test_snapshot_filter_preserves_raw_upserts_and_default_all_apps(db_factory):
+    def rows(first, second):
+        return [
+            OwnedGameRow(101, app, value, value, 0, 0, 0, None, "Synthetic")
+            for app, value in [(730, first), (731, second)]
+        ]
+
+    async with db_factory.begin() as s:
+        await write_ingestion(s, AT, rows(100, 200), None, None, snapshot_app_ids=frozenset({730}))
+        await write_ingestion(
+            s, AT + timedelta(days=1), rows(110, 210), None, None, snapshot_app_ids=frozenset()
+        )
+    async with db_factory() as s:
+        assert (await s.get(OwnedGame, (101, 730))).playtime_forever == 110
+        assert (await s.get(OwnedGame, (101, 731))).playtime_forever == 210
+        snapshots = list((await s.scalars(select(PlaytimeSnapshot))).all())
+        assert [(row.app_id, row.snapshot_at, row.playtime_forever) for row in snapshots] == [
+            (730, AT, 100),
+        ]
+    async with db_factory.begin() as s:
+        await write_ingestion(s, AT + timedelta(days=2), rows(120, 220), None, None)
+    async with db_factory() as s:
+        snapshots = list((await s.scalars(select(PlaytimeSnapshot))).all())
+        assert {(row.app_id, row.snapshot_at, row.playtime_forever) for row in snapshots} == {
+            (730, AT, 100),
+            (730, AT + timedelta(days=2), 120),
+            (731, AT + timedelta(days=2), 220),
+        }

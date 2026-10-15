@@ -11,7 +11,7 @@ from typing import Any, Protocol, cast
 from uuid import NAMESPACE_URL, uuid5
 
 import httpx
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -248,14 +248,26 @@ async def _import_stages(
                 prior_membership = await current_membership(
                     session, job.steam_id, job.auth_generation
                 )
-                last_snapshot = await session.scalar(
-                    select(PlaytimeSnapshot.snapshot_at)
-                    .where(PlaytimeSnapshot.steam_id == job.steam_id)
-                    .order_by(PlaytimeSnapshot.snapshot_at.desc())
-                    .limit(1)
-                )
-                write_snapshot = last_snapshot is None or last_snapshot <= (
-                    job.snapshot_at - timedelta(days=7)
+                # Anchors may cover only one app. Their timestamp must not reset
+                # another app's weekly coverage; keep due samples at the job timestamp.
+                last_snapshots = {
+                    app_id: captured
+                    for app_id, captured in (
+                        await session.execute(
+                            select(PlaytimeSnapshot.app_id, func.max(PlaytimeSnapshot.snapshot_at))
+                            .where(
+                                PlaytimeSnapshot.steam_id == job.steam_id,
+                                PlaytimeSnapshot.app_id.in_([game.app_id for game in owned]),
+                            )
+                            .group_by(PlaytimeSnapshot.app_id)
+                        )
+                    ).all()
+                }
+                snapshot_app_ids = frozenset(
+                    game.app_id
+                    for game in owned
+                    if game.app_id not in last_snapshots
+                    or last_snapshots[game.app_id] <= job.snapshot_at - timedelta(days=7)
                 )
                 await reconcile_library(
                     session,
@@ -271,7 +283,8 @@ async def _import_stages(
                     owned,
                     None,
                     summary,
-                    write_snapshot=write_snapshot,
+                    write_snapshot=bool(snapshot_app_ids),
+                    snapshot_app_ids=snapshot_app_ids,
                     steam_id=job.steam_id,
                 )
                 await record_sync_observations(
