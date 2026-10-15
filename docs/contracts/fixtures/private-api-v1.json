@@ -1,6 +1,15 @@
 {
   "contract_version": "private-api-v1",
   "errors": {
+    "account_context_changed": {
+      "code": "account_context_changed"
+    },
+    "account_context_required": {
+      "code": "account_context_required"
+    },
+    "csrf_failed": {
+      "code": "csrf_failed"
+    },
     "generation_busy": {
       "code": "generation_busy",
       "retry_after_seconds": 2,

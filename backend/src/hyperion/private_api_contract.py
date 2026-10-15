@@ -94,6 +94,10 @@ class SyncAccepted(Contract):
     coalesced: bool
 
 
+class PrivateAccessError(Contract):
+    code: Literal["account_context_required", "account_context_changed", "csrf_failed"]
+
+
 class RevisionConflict(Contract):
     code: Literal["revision_conflict"] = "revision_conflict"
     current_revision: int
@@ -409,6 +413,9 @@ def build_fixture() -> dict[str, object]:
             ),
         ],
         "errors": {
+            "account_context_required": dump(PrivateAccessError(code="account_context_required")),
+            "account_context_changed": dump(PrivateAccessError(code="account_context_changed")),
+            "csrf_failed": dump(PrivateAccessError(code="csrf_failed")),
             "revision_conflict": dump(RevisionConflict(current_revision=2)),
             "quota": dump(
                 QuotaExceeded(

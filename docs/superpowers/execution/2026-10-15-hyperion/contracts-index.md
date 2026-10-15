@@ -280,3 +280,16 @@ profile immutability.
 ## Integration acceptance and next owners
 
 Producer source 792e41e/f8de51d/report 76249eb/fix 4a35e5e integrated as 2f0fa8c/6b6bec5/82d1617/5748e80. Closure [review](d1a-r2a-review.md) accepted SQL 45, pure 27, mypy 99 and staged Gitleaks zero findings; exact reviewed producer content matches 51 owned paths after documentation/ignore-only merge resolution. Prior D0/R6a history, resource preflights and private-capture ignore were preserved, and producer SQL test source inclusion was verified. No passing tests were repeated or live DB command performed by integration. R1/implement_r1 is ready in prepared evidence-profile; D1b/implement_d1b is ready in prepared durable-sync, both to be created from the exact finalized bookkeeping commit recorded in the handoff. R1 still owns deep immutable PlayerProfile/build semantics; D1b/D2/D3/D4 must prove captured-generation service read/final-write fences and owning A1–A9 behavior. Q1 baseline anonymous-IP/Alembic warning, D1b STEAM_ID=0, Q2 runtime/license packaging and Q3 final-head scan/two documentation EOF warnings remain assigned. Foundation acceptance is not end-to-end service/release acceptance.
+
+## A10 account-context producer prefix
+
+[Captured account contract](account-context-contract.md) is binding. Shared helpers:
+auth/deps.py require_account_context (strict private reads) and require_private_csrf
+(strict mutations). require_session/optional_session validate every supplied
+X-Account-Incarnation assertion, including legacy routes and /api/csrf. Missing
+legacy headers remain temporary compatibility. The assertion never selects identity.
+PrivateAccessError in private_api_contract.py owns codes account_context_required
+(400), account_context_changed (409), csrf_failed (403), with canonical .errors
+examples in private-api-v1.json. Context checking precedes CSRF and domain work.
+See d1b-account-context-report.md for the bounded prefix evidence. D2-D5 consume
+these exact helpers; legacy compatibility is not public-ready account-intent fencing.
