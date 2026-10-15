@@ -24,8 +24,8 @@ P0 setup and authorized baseline ran in X:\Projects\Hyperion-worktrees\private-r
 | U1 | Complete; fresh review PASS and integrated | D1a contract; D1b integration | account-sync-ui source | Three reviewed commits integrated; all 14 source paths match; see d1b-u1-integration.md |
 | R3 | Planned | R2b,D2 | Unassigned | Not run |
 | R4 | Planned | R3 | Unassigned | Not run |
-| D3 | CORE running | D1a,D2,R2a; R3/R4 integration for full completion | Current D3 lane | CORE only; later real generator/HTTP integration required; no M1/M2 claim |
-| D4 | Planned | D3 | Unassigned | Not run |
+| D3 | CORE prefix accepted; full integration pending | D1a,D2,R2a; R3/R4 for real generator | saved-runs source | Four reviewed commits integrated; 8/8 source paths match; 57 SQL passes/mypy109/Ruff+format/scoped scan inherited; see d3-core-integration.md |
+| D4 | Preparation ready | D3 CORE; coordinator-cleared producer/worker seams | Prepared next lane | Exact scoped boundaries and RED/GREEN checks in d4-preparation.md; implementation pending |
 | D5 | Planned | D1b,D2,D3,D4 | Unassigned | Not run |
 | U2 | Planned | U1,R1,D2; D5 privacy controls | Unassigned | Not run |
 | U3 | Planned | U1,D3,R4 | Unassigned | Not run |
@@ -94,3 +94,5 @@ R6a compatibility integration update: COMPLETE for the reviewed test-only compat
 D2 update: COMPLETE for the reviewed preferences/game-state producer and compatibility integration, source `d11f8d9` -> `fe51777`, report `68f89fc` -> `5c9982e`. All 13 paths match the reviewed source range from `1383de7`; no main.py registration, ranking consumer, schema/migration, or reseed work was added. Inherited final 70 focused passes, mypy103, Ruff and format189, whitespace and zero-finding staged scan are recorded; tests were not rerun during integration. D1b route wiring/current membership admission and R3 persisted-preference consumption remain pending, so this is not a complete feature journey or M2 claim. See d2-task-review.md and d2-integration.md.
 
 D1b/U1 integration update (15 October 2026): Both fresh reviews passed. D1b's seven reviewed commits and U1's three reviewed commits are integrated at the exact sequence recorded in the ledger; all 95 D1b and 14 U1 changed paths match source content. Cross-task frontend tests passed (30 tests, two files) and typecheck passed. D3 CORE is running; R2b preparation is ready. U2–U4, browser/Steam journey and final gates remain pending; M1/M2 are not complete. See `../execution/2026-10-15-hyperion/d1b-u1-integration.md`.
+
+D3 CORE update (16 October 2026): Reviewed CORE prefix PASS and integrated from source `758125c`; all eight changed paths match. Inherited evidence is 57 real-SQL passes without skips, mypy 109, Ruff/format pass, scoped two-commit Gitleaks zero findings, and disposable target removal. Full D3/HTTP/loader and R2b/R3/R4 generation, D4 activity/dismissal, producer fixtures and browser/Steam gates remain open. D4 preparation is ready from this integration base. No M1/M2 claim. See `../execution/2026-10-15-hyperion/d3-core-integration.md` and `d4-preparation.md`.
