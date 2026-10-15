@@ -6,6 +6,7 @@ Each returns a list of ScoredGame sorted descending by raw_score.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -116,7 +117,7 @@ class ScoredGame:
     explanation: Explanation | None = None
 
 
-def _cosine(a: list[float], b: list[float]) -> float:
+def _cosine(a: Sequence[float], b: Sequence[float]) -> float:
     va = np.array(a, dtype=np.float32)
     vb = np.array(b, dtype=np.float32)
     denom = float(np.linalg.norm(va)) * float(np.linalg.norm(vb))

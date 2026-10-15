@@ -29,29 +29,30 @@ from hyperion.profile.models import PlayerProfile
 
 def _profile() -> PlayerProfile:
     """Minimal-but-realistic profile fixture."""
-    p = PlayerProfile.__new__(PlayerProfile)
-    p.steam_id = 76561198000000000
-    p.computed_at = datetime(2026, 5, 12, tzinfo=UTC)
-    p.taste_embedding = [0.1] * 16
-    p.recent_taste_embedding = []
-    p.games_owned = 121
-    p.total_playtime_minutes = 322610
-    p.completionist = 0.293
-    p.avg_session_hours = 0.75
-    p.stickiness = 0.711
-    p.recency_drift = 0.05
-    p.difficulty_seeker = 0.607
-    p.genre_fingerprint = {"Strategy": 0.3, "Fighting": 0.15, "4X": 0.1}
-    p.session_profile = "short"
-    p.recent_session_profile = ""
-    p.inferred_total_sessions = 352
-    p.inferred_median_session_hours = 0.5
-    p.inferred_p90_session_hours = 3.0
-    p.binge_coefficient = 0.983
-    p.achievement_velocity = 1.88
-    p.weekday_distribution = [0.143] * 7
-    p.hour_distribution = [1 / 24] * 24
-    p.dominant_curve_shape = "steady"
+    p = PlayerProfile(
+        steam_id=76561198000000000,
+        computed_at=datetime(2026, 5, 12, tzinfo=UTC),
+        taste_embedding=[0.1] * 16,
+        recent_taste_embedding=[],
+        games_owned=121,
+        total_playtime_minutes=322610,
+        completionist=0.293,
+        avg_session_hours=0.75,
+        stickiness=0.711,
+        recency_drift=0.05,
+        difficulty_seeker=0.607,
+        genre_fingerprint={"Strategy": 0.3, "Fighting": 0.15, "4X": 0.1},
+        session_profile="short",
+        recent_session_profile="",
+        inferred_total_sessions=352,
+        inferred_median_session_hours=0.5,
+        inferred_p90_session_hours=3.0,
+        binge_coefficient=0.983,
+        achievement_velocity=1.88,
+        weekday_distribution=[0.143] * 7,
+        hour_distribution=[1 / 24] * 24,
+        dominant_curve_shape="steady",
+    )
     return p
 
 

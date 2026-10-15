@@ -85,19 +85,20 @@ class TestPlaystyleScorer:
         short_game = _make_game(2, _embed(0.5), avg_playtime=60, hltb_main_hours=2.0)
         from datetime import UTC, datetime
 
-        profile = PlayerProfile.__new__(PlayerProfile)
-        profile.steam_id = 1
-        profile.computed_at = datetime.now(UTC)
-        profile.taste_embedding = _embed(0.5)
-        profile.session_profile = "marathon"
-        profile.completionist = 0.3
-        profile.difficulty_seeker = 0.3
-        profile.stickiness = 0.5
-        profile.avg_session_hours = 4.0
-        profile.recency_drift = 0.1
-        profile.genre_fingerprint = {}
-        profile.recent_taste_embedding = []
-        profile.recent_session_profile = ""
+        profile = PlayerProfile(
+            steam_id=1,
+            computed_at=datetime.now(UTC),
+            taste_embedding=_embed(0.5),
+            session_profile="marathon",
+            completionist=0.3,
+            difficulty_seeker=0.3,
+            stickiness=0.5,
+            avg_session_hours=4.0,
+            recency_drift=0.1,
+            genre_fingerprint={},
+            recent_taste_embedding=[],
+            recent_session_profile="",
+        )
 
         scorer = PlaystyleScorer()
         results = scorer.score(
@@ -110,19 +111,20 @@ class TestPlaystyleScorer:
         game = _make_game(1, _embed(0.5), avg_playtime=600, hltb_main_hours=20.0)
         from datetime import UTC, datetime
 
-        profile = PlayerProfile.__new__(PlayerProfile)
-        profile.steam_id = 1
-        profile.computed_at = datetime.now(UTC)
-        profile.taste_embedding = _embed(0.5)
-        profile.session_profile = "medium"
-        profile.completionist = 0.5
-        profile.difficulty_seeker = 0.5
-        profile.stickiness = 0.5
-        profile.avg_session_hours = 2.0
-        profile.recency_drift = 0.1
-        profile.genre_fingerprint = {}
-        profile.recent_taste_embedding = []
-        profile.recent_session_profile = ""
+        profile = PlayerProfile(
+            steam_id=1,
+            computed_at=datetime.now(UTC),
+            taste_embedding=_embed(0.5),
+            session_profile="medium",
+            completionist=0.5,
+            difficulty_seeker=0.5,
+            stickiness=0.5,
+            avg_session_hours=2.0,
+            recency_drift=0.1,
+            genre_fingerprint={},
+            recent_taste_embedding=[],
+            recent_session_profile="",
+        )
 
         scorer = PlaystyleScorer()
         results = scorer.score([game], taste_embedding=_embed(0.5), profile=profile)
@@ -141,19 +143,20 @@ class TestPlaystyleScorer:
             tags={"Multiplayer": 100, "Strategy": 100},
         )
 
-        profile = PlayerProfile.__new__(PlayerProfile)
-        profile.steam_id = 1
-        profile.computed_at = datetime.now(UTC)
-        profile.taste_embedding = _embed(0.5)
-        profile.session_profile = "medium"
-        profile.completionist = 0.5
-        profile.difficulty_seeker = 0.5
-        profile.stickiness = 0.5
-        profile.avg_session_hours = 2.0
-        profile.recency_drift = 0.1
-        profile.genre_fingerprint = {"Multiplayer": 0.40, "Strategy": 0.15}
-        profile.recent_taste_embedding = []
-        profile.recent_session_profile = ""
+        profile = PlayerProfile(
+            steam_id=1,
+            computed_at=datetime.now(UTC),
+            taste_embedding=_embed(0.5),
+            session_profile="medium",
+            completionist=0.5,
+            difficulty_seeker=0.5,
+            stickiness=0.5,
+            avg_session_hours=2.0,
+            recency_drift=0.1,
+            genre_fingerprint={"Multiplayer": 0.40, "Strategy": 0.15},
+            recent_taste_embedding=[],
+            recent_session_profile="",
+        )
 
         # IDF: Multiplayer common (low weight), Strategy rare (high weight).
         idf = {"Multiplayer": 0.35, "Strategy": 2.5}
@@ -187,19 +190,20 @@ class TestPlaystyleScorer:
             tags={"Strategy": 100, "RTS": 90, "Sci-fi": 70, "Multiplayer": 60},
         )
 
-        profile = PlayerProfile.__new__(PlayerProfile)
-        profile.steam_id = 1
-        profile.computed_at = datetime.now(UTC)
-        profile.taste_embedding = _embed(0.5)
-        profile.session_profile = "medium"
-        profile.completionist = 0.5
-        profile.difficulty_seeker = 0.5
-        profile.stickiness = 0.5
-        profile.avg_session_hours = 2.0
-        profile.recency_drift = 0.1
-        profile.genre_fingerprint = {"Strategy": 0.30, "Multiplayer": 0.20}
-        profile.recent_taste_embedding = []
-        profile.recent_session_profile = ""
+        profile = PlayerProfile(
+            steam_id=1,
+            computed_at=datetime.now(UTC),
+            taste_embedding=_embed(0.5),
+            session_profile="medium",
+            completionist=0.5,
+            difficulty_seeker=0.5,
+            stickiness=0.5,
+            avg_session_hours=2.0,
+            recency_drift=0.1,
+            genre_fingerprint={"Strategy": 0.30, "Multiplayer": 0.20},
+            recent_taste_embedding=[],
+            recent_session_profile="",
+        )
 
         # Tuned IDF: Multiplayer is generic → low weight, so it never wins the
         # distinctive-tag signature. Shooter/FPS and Strategy/RTS are distinctive.
@@ -234,19 +238,20 @@ class TestPlaystyleScorer:
         from datetime import UTC, datetime
 
         shooter = _make_game(1, _embed(0.5), tags={"FPS": 100})
-        profile = PlayerProfile.__new__(PlayerProfile)
-        profile.steam_id = 1
-        profile.computed_at = datetime.now(UTC)
-        profile.taste_embedding = _embed(0.5)
-        profile.session_profile = "medium"
-        profile.completionist = 0.5
-        profile.difficulty_seeker = 0.5
-        profile.stickiness = 0.5
-        profile.avg_session_hours = 2.0
-        profile.recency_drift = 0.1
-        profile.genre_fingerprint = {"Strategy": 0.5}
-        profile.recent_taste_embedding = []
-        profile.recent_session_profile = ""
+        profile = PlayerProfile(
+            steam_id=1,
+            computed_at=datetime.now(UTC),
+            taste_embedding=_embed(0.5),
+            session_profile="medium",
+            completionist=0.5,
+            difficulty_seeker=0.5,
+            stickiness=0.5,
+            avg_session_hours=2.0,
+            recency_drift=0.1,
+            genre_fingerprint={"Strategy": 0.5},
+            recent_taste_embedding=[],
+            recent_session_profile="",
+        )
 
         # No tag_idf passed — penalty must not fire.
         scorer = PlaystyleScorer()
@@ -265,19 +270,20 @@ class TestPlaystyleScorer:
         from datetime import UTC, datetime
 
         game = _make_game(1, _embed(0.5), tags={"SomeObscureTag": 50})
-        profile = PlayerProfile.__new__(PlayerProfile)
-        profile.steam_id = 1
-        profile.computed_at = datetime.now(UTC)
-        profile.taste_embedding = _embed(0.5)
-        profile.session_profile = "medium"
-        profile.completionist = 0.5
-        profile.difficulty_seeker = 0.5
-        profile.stickiness = 0.5
-        profile.avg_session_hours = 2.0
-        profile.recency_drift = 0.1
-        profile.genre_fingerprint = {"SomeObscureTag": 0.3}
-        profile.recent_taste_embedding = []
-        profile.recent_session_profile = ""
+        profile = PlayerProfile(
+            steam_id=1,
+            computed_at=datetime.now(UTC),
+            taste_embedding=_embed(0.5),
+            session_profile="medium",
+            completionist=0.5,
+            difficulty_seeker=0.5,
+            stickiness=0.5,
+            avg_session_hours=2.0,
+            recency_drift=0.1,
+            genre_fingerprint={"SomeObscureTag": 0.3},
+            recent_taste_embedding=[],
+            recent_session_profile="",
+        )
 
         scorer = PlaystyleScorer()
         # IDF map doesn't contain the tag — should still produce a valid result.
@@ -294,27 +300,28 @@ class TestInferredSessionFit:
     ) -> PlayerProfile:
         from datetime import UTC, datetime
 
-        p = PlayerProfile.__new__(PlayerProfile)
-        p.steam_id = 1
-        p.computed_at = datetime.now(UTC)
-        p.taste_embedding = _embed(0.5)
-        p.session_profile = session_profile
-        p.completionist = 0.5
-        p.difficulty_seeker = 0.5
-        p.stickiness = 0.5
-        p.avg_session_hours = 2.0
-        p.recency_drift = 0.1
-        p.genre_fingerprint = {}
-        p.recent_taste_embedding = []
-        p.recent_session_profile = ""
-        p.inferred_total_sessions = 100
-        p.inferred_median_session_hours = median
-        p.inferred_p90_session_hours = p90
-        p.binge_coefficient = binge
-        p.achievement_velocity = 1.0
-        p.weekday_distribution = [0.0] * 7
-        p.hour_distribution = [0.0] * 24
-        p.dominant_curve_shape = "steady"
+        p = PlayerProfile(
+            steam_id=1,
+            computed_at=datetime.now(UTC),
+            taste_embedding=_embed(0.5),
+            session_profile=session_profile,
+            completionist=0.5,
+            difficulty_seeker=0.5,
+            stickiness=0.5,
+            avg_session_hours=2.0,
+            recency_drift=0.1,
+            genre_fingerprint={},
+            recent_taste_embedding=[],
+            recent_session_profile="",
+            inferred_total_sessions=100,
+            inferred_median_session_hours=median,
+            inferred_p90_session_hours=p90,
+            binge_coefficient=binge,
+            achievement_velocity=1.0,
+            weekday_distribution=[0.0] * 7,
+            hour_distribution=[0.0] * 24,
+            dominant_curve_shape="steady",
+        )
         return p
 
     def test_short_session_player_prefers_short_games(self) -> None:
@@ -374,27 +381,28 @@ class TestTimingAffinity:
     def _make_profile(self, *, weekday_dist: list[float], hour_dist: list[float]) -> PlayerProfile:
         from datetime import UTC, datetime
 
-        p = PlayerProfile.__new__(PlayerProfile)
-        p.steam_id = 1
-        p.computed_at = datetime.now(UTC)
-        p.taste_embedding = _embed(0.5)
-        p.session_profile = "medium"
-        p.completionist = 0.5
-        p.difficulty_seeker = 0.5
-        p.stickiness = 0.5
-        p.avg_session_hours = 2.0
-        p.recency_drift = 0.1
-        p.genre_fingerprint = {}
-        p.recent_taste_embedding = []
-        p.recent_session_profile = ""
-        p.inferred_total_sessions = 0
-        p.inferred_median_session_hours = 0.0
-        p.inferred_p90_session_hours = 0.0
-        p.binge_coefficient = 0.0
-        p.achievement_velocity = 0.0
-        p.weekday_distribution = weekday_dist
-        p.hour_distribution = hour_dist
-        p.dominant_curve_shape = "unknown"
+        p = PlayerProfile(
+            steam_id=1,
+            computed_at=datetime.now(UTC),
+            taste_embedding=_embed(0.5),
+            session_profile="medium",
+            completionist=0.5,
+            difficulty_seeker=0.5,
+            stickiness=0.5,
+            avg_session_hours=2.0,
+            recency_drift=0.1,
+            genre_fingerprint={},
+            recent_taste_embedding=[],
+            recent_session_profile="",
+            inferred_total_sessions=0,
+            inferred_median_session_hours=0.0,
+            inferred_p90_session_hours=0.0,
+            binge_coefficient=0.0,
+            achievement_velocity=0.0,
+            weekday_distribution=weekday_dist,
+            hour_distribution=hour_dist,
+            dominant_curve_shape="unknown",
+        )
         return p
 
     def test_peak_time_returns_one(self) -> None:
@@ -450,10 +458,11 @@ class TestDroppedCurvePenalty:
             _dropped_curve_penalty,
         )
 
-        p = PlayerProfile.__new__(PlayerProfile)
-        p.steam_id = 1
-        p.computed_at = datetime.now(UTC)
-        p.dominant_curve_shape = "dropped"
+        p = PlayerProfile(
+            steam_id=1,
+            computed_at=datetime.now(UTC),
+            dominant_curve_shape="dropped",
+        )
 
         long_game = _make_game(1, _embed(0.5), hltb_main_hours=80.0)
         short_game = _make_game(2, _embed(0.5), hltb_main_hours=10.0)
@@ -467,10 +476,11 @@ class TestDroppedCurvePenalty:
         from hyperion.recommender.scorers import _dropped_curve_penalty
 
         for curve in ("steady", "rushed", "back-loaded", "unknown"):
-            p = PlayerProfile.__new__(PlayerProfile)
-            p.steam_id = 1
-            p.computed_at = datetime.now(UTC)
-            p.dominant_curve_shape = curve
+            p = PlayerProfile(
+                steam_id=1,
+                computed_at=datetime.now(UTC),
+                dominant_curve_shape=curve,
+            )
             long_game = _make_game(1, _embed(0.5), hltb_main_hours=80.0)
             assert _dropped_curve_penalty(long_game, p) == 1.0
 
@@ -484,27 +494,28 @@ def _mood_profile(
 ) -> PlayerProfile:
     from datetime import UTC, datetime
 
-    p = PlayerProfile.__new__(PlayerProfile)
-    p.steam_id = 1
-    p.computed_at = datetime.now(UTC)
-    p.taste_embedding = lifetime_embedding if lifetime_embedding is not None else _embed(0.5)
-    p.session_profile = lifetime_session
-    p.completionist = 0.5
-    p.difficulty_seeker = 0.5
-    p.stickiness = 0.5
-    p.avg_session_hours = 2.0
-    p.recency_drift = 0.1
-    p.genre_fingerprint = {}
-    p.recent_taste_embedding = recent_embedding if recent_embedding is not None else []
-    p.recent_session_profile = recent_session
-    p.inferred_total_sessions = 0
-    p.inferred_median_session_hours = 0.0
-    p.inferred_p90_session_hours = 0.0
-    p.binge_coefficient = 0.0
-    p.achievement_velocity = 0.0
-    p.weekday_distribution = [0.0] * 7
-    p.hour_distribution = [0.0] * 24
-    p.dominant_curve_shape = "unknown"
+    p = PlayerProfile(
+        steam_id=1,
+        computed_at=datetime.now(UTC),
+        taste_embedding=lifetime_embedding if lifetime_embedding is not None else _embed(0.5),
+        session_profile=lifetime_session,
+        completionist=0.5,
+        difficulty_seeker=0.5,
+        stickiness=0.5,
+        avg_session_hours=2.0,
+        recency_drift=0.1,
+        genre_fingerprint={},
+        recent_taste_embedding=recent_embedding if recent_embedding is not None else [],
+        recent_session_profile=recent_session,
+        inferred_total_sessions=0,
+        inferred_median_session_hours=0.0,
+        inferred_p90_session_hours=0.0,
+        binge_coefficient=0.0,
+        achievement_velocity=0.0,
+        weekday_distribution=[0.0] * 7,
+        hour_distribution=[0.0] * 24,
+        dominant_curve_shape="unknown",
+    )
     return p
 
 

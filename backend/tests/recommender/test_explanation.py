@@ -43,27 +43,28 @@ def _game(app_id: int = 1, embedding: list[float] | None = None, **kwargs) -> Ca
 
 
 def _profile(**kwargs) -> PlayerProfile:
-    p = PlayerProfile.__new__(PlayerProfile)
-    p.steam_id = 1
-    p.computed_at = datetime.now(UTC)
-    p.taste_embedding = kwargs.get("taste_embedding", [0.5] * 16)
-    p.recent_taste_embedding = kwargs.get("recent_taste_embedding", [])
-    p.completionist = kwargs.get("completionist", 0.5)
-    p.avg_session_hours = 1.0
-    p.stickiness = kwargs.get("stickiness", 0.5)
-    p.recency_drift = 0.1
-    p.difficulty_seeker = kwargs.get("difficulty_seeker", 0.5)
-    p.genre_fingerprint = kwargs.get("genre_fingerprint", {})
-    p.session_profile = kwargs.get("session_profile", "medium")
-    p.recent_session_profile = kwargs.get("recent_session_profile", "")
-    p.inferred_total_sessions = kwargs.get("inferred_total_sessions", 100)
-    p.inferred_median_session_hours = kwargs.get("inferred_median_session_hours", 0.5)
-    p.inferred_p90_session_hours = kwargs.get("inferred_p90_session_hours", 3.0)
-    p.binge_coefficient = kwargs.get("binge_coefficient", 0.5)
-    p.achievement_velocity = 1.0
-    p.weekday_distribution = kwargs.get("weekday_distribution", [0.143] * 7)
-    p.hour_distribution = kwargs.get("hour_distribution", [1 / 24] * 24)
-    p.dominant_curve_shape = kwargs.get("dominant_curve_shape", "steady")
+    p = PlayerProfile(
+        steam_id=1,
+        computed_at=datetime.now(UTC),
+        taste_embedding=kwargs.get("taste_embedding", [0.5] * 16),
+        recent_taste_embedding=kwargs.get("recent_taste_embedding", []),
+        completionist=kwargs.get("completionist", 0.5),
+        avg_session_hours=1.0,
+        stickiness=kwargs.get("stickiness", 0.5),
+        recency_drift=0.1,
+        difficulty_seeker=kwargs.get("difficulty_seeker", 0.5),
+        genre_fingerprint=kwargs.get("genre_fingerprint", {}),
+        session_profile=kwargs.get("session_profile", "medium"),
+        recent_session_profile=kwargs.get("recent_session_profile", ""),
+        inferred_total_sessions=kwargs.get("inferred_total_sessions", 100),
+        inferred_median_session_hours=kwargs.get("inferred_median_session_hours", 0.5),
+        inferred_p90_session_hours=kwargs.get("inferred_p90_session_hours", 3.0),
+        binge_coefficient=kwargs.get("binge_coefficient", 0.5),
+        achievement_velocity=1.0,
+        weekday_distribution=kwargs.get("weekday_distribution", [0.143] * 7),
+        hour_distribution=kwargs.get("hour_distribution", [1 / 24] * 24),
+        dominant_curve_shape=kwargs.get("dominant_curve_shape", "steady"),
+    )
     return p
 
 

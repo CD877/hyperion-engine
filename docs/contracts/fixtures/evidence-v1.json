@@ -1,0 +1,213 @@
+{
+  "schema_version": "evidence-v1",
+  "profile_version": "synthetic-evidence-v1",
+  "observations": [
+    {
+      "id": "unlock_burst_count",
+      "label": "Observed unlock bursts",
+      "value": null,
+      "unit": "bursts",
+      "source_class": "unknown",
+      "sample_size": 0,
+      "eligible_count": null,
+      "coverage": null,
+      "source": "steam_unlock",
+      "observed_at": null,
+      "time_coverage": {
+        "from": null,
+        "to": null
+      },
+      "computation_version": "evidence-v1",
+      "limitations": [
+        "Unlock bursts do not measure play sessions"
+      ]
+    },
+    {
+      "id": "single_unlock_bursts",
+      "label": "Bursts containing one unlock",
+      "value": null,
+      "unit": "bursts",
+      "source_class": "unknown",
+      "sample_size": 0,
+      "eligible_count": null,
+      "coverage": null,
+      "source": "steam_unlock",
+      "observed_at": null,
+      "time_coverage": {
+        "from": null,
+        "to": null
+      },
+      "computation_version": "evidence-v1",
+      "limitations": []
+    },
+    {
+      "id": "rejected_unlock_events",
+      "label": "Rejected or duplicate unlock timestamps",
+      "value": 0,
+      "unit": "events",
+      "source_class": "observed",
+      "sample_size": 0,
+      "eligible_count": null,
+      "coverage": null,
+      "source": "steam_unlock",
+      "observed_at": null,
+      "time_coverage": {
+        "from": null,
+        "to": null
+      },
+      "computation_version": "evidence-v1",
+      "limitations": []
+    },
+    {
+      "id": "measured_session_duration",
+      "label": "Session duration",
+      "value": null,
+      "unit": "hours",
+      "source_class": "unknown",
+      "sample_size": 0,
+      "eligible_count": null,
+      "coverage": null,
+      "source": "none",
+      "observed_at": null,
+      "time_coverage": {
+        "from": null,
+        "to": null
+      },
+      "computation_version": "evidence-v1",
+      "limitations": [
+        "Measured session boundaries are unavailable"
+      ]
+    },
+    {
+      "id": "achievement_unlock_ratio",
+      "label": "Unlocked share of known imported achievements",
+      "value": null,
+      "unit": "ratio",
+      "source_class": "unknown",
+      "sample_size": 0,
+      "eligible_count": null,
+      "coverage": null,
+      "source": "steam_achievement",
+      "observed_at": null,
+      "time_coverage": {
+        "from": null,
+        "to": null
+      },
+      "computation_version": "evidence-v1",
+      "limitations": [
+        "Denominator contains known imported entries only; global coverage is unknown"
+      ]
+    },
+    {
+      "id": "rare_unlock_exposure",
+      "label": "Mean global unlock percentage for matched unlocks",
+      "value": null,
+      "unit": "percent",
+      "source_class": "unknown",
+      "sample_size": 0,
+      "eligible_count": null,
+      "coverage": null,
+      "source": "steam_global_achievement_percent",
+      "observed_at": null,
+      "time_coverage": {
+        "from": null,
+        "to": null
+      },
+      "computation_version": "evidence-v1",
+      "limitations": [
+        "Global unlock percentages do not establish difficulty preference"
+      ]
+    },
+    {
+      "id": "library_engagement_breadth",
+      "label": "Current imported games with more than 30 minutes",
+      "value": 1.0,
+      "unit": "ratio",
+      "source_class": "observed",
+      "sample_size": 2,
+      "eligible_count": 2,
+      "coverage": null,
+      "source": "steam_library",
+      "observed_at": "2026-10-15T00:00:00+00:00",
+      "time_coverage": {
+        "from": null,
+        "to": null
+      },
+      "computation_version": "evidence-v1",
+      "limitations": [
+        "Engagement breadth does not measure retention or enjoyment"
+      ]
+    },
+    {
+      "id": "recent_activity_share",
+      "label": "Recent reported playtime share of retained lifetime minutes",
+      "value": 0.008375209380234505,
+      "unit": "ratio",
+      "source_class": "observed",
+      "sample_size": 11,
+      "eligible_count": null,
+      "coverage": null,
+      "source": "steam_library",
+      "observed_at": "2026-10-15T00:00:00+00:00",
+      "time_coverage": {
+        "from": null,
+        "to": null
+      },
+      "computation_version": "evidence-v1",
+      "limitations": [
+        "Steam recent playtime is activity share, not taste drift"
+      ]
+    },
+    {
+      "id": "declared_typical_available_minutes",
+      "label": "Declared typical available time",
+      "value": null,
+      "unit": "minutes",
+      "source_class": "unknown",
+      "sample_size": 0,
+      "eligible_count": null,
+      "coverage": null,
+      "source": "user_report",
+      "observed_at": null,
+      "time_coverage": {
+        "from": null,
+        "to": null
+      },
+      "computation_version": "evidence-v1",
+      "limitations": [
+        "Recorded declaration; candidate time fit is not assessed"
+      ]
+    }
+  ],
+  "interests": [
+    {
+      "facet": "Action",
+      "source": "observed_play",
+      "supporting_title_count": 10,
+      "evidence_ids": [
+        "play:1",
+        "play:10",
+        "play:2",
+        "play:3",
+        "play:4",
+        "play:5",
+        "play:6",
+        "play:7",
+        "play:8",
+        "play:9"
+      ]
+    },
+    {
+      "facet": "RPG",
+      "source": "observed_play",
+      "supporting_title_count": 1,
+      "evidence_ids": [
+        "play:11"
+      ]
+    }
+  ],
+  "unavailable": [
+    "session_duration",
+    "difficulty_preference"
+  ]
+}

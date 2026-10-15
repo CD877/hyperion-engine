@@ -272,13 +272,13 @@ async def _score_pool(
 
     if mode == "similar":
         scorer = SimilarScorer(top3_embeddings=top3_embeds, top3_names=top3_names)
-        return scorer.score(candidates, taste_embedding=profile.taste_embedding)
+        return scorer.score(candidates, taste_embedding=list(profile.taste_embedding))
 
     if mode == "playstyle":
         tag_idf = await get_tag_idf(session)
         return PlaystyleScorer().score(
             candidates,
-            taste_embedding=profile.taste_embedding,
+            taste_embedding=list(profile.taste_embedding),
             profile=profile,
             tag_idf=tag_idf,
         )
@@ -339,11 +339,11 @@ async def build_decision_report(
 
     # Anchor data (Similar mode reuses this; cheap to fetch in advance.)
     top3_embeds, top3_names = await _top3_played_embeddings(
-        session, steam_id, profile.taste_embedding
+        session, steam_id, list(profile.taste_embedding)
     )
 
     unowned = await fetch_candidates(
-        session, steam_id, profile.taste_embedding, pool_size=_UNOWNED_POOL
+        session, steam_id, list(profile.taste_embedding), pool_size=_UNOWNED_POOL
     )
     owned, abandoned_ids = await _fetch_owned_pool(session, steam_id)
 

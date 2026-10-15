@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -10,7 +11,7 @@ log = logging.getLogger(__name__)
 
 
 def compute_taste_embedding(
-    game_embeddings: list[tuple[list[float], int]],
+    game_embeddings: Sequence[tuple[Sequence[float], float]],
 ) -> list[float]:
     """
     game_embeddings: list of (embedding_vector, playtime_minutes)

@@ -21,7 +21,7 @@ class TestCompletionist:
         assert compute_completionist(25, 100) == pytest.approx(0.25)
 
     def test_zero_total(self) -> None:
-        assert compute_completionist(0, 0) == 0.0
+        assert compute_completionist(0, 0) is None
 
     def test_clamped_at_one(self) -> None:
         # achieved > total shouldn't happen, but clamp defensively
@@ -36,7 +36,7 @@ class TestStickiness:
         assert compute_stickiness(5, 10) == pytest.approx(0.5)
 
     def test_no_games_owned(self) -> None:
-        assert compute_stickiness(0, 0) == 0.0
+        assert compute_stickiness(0, 0) is None
 
 
 class TestRecencyDrift:
@@ -47,7 +47,7 @@ class TestRecencyDrift:
         assert compute_recency_drift(0, 500) == 0.0
 
     def test_no_playtime(self) -> None:
-        assert compute_recency_drift(0, 0) == 0.0
+        assert compute_recency_drift(0, 0) is None
 
     def test_partial(self) -> None:
         assert compute_recency_drift(60, 300) == pytest.approx(0.2)
@@ -56,15 +56,15 @@ class TestRecencyDrift:
 class TestDifficultySeeker:
     def test_very_rare_achievements(self) -> None:
         # 2% global unlock → high difficulty score
-        assert compute_difficulty_seeker(2.0) == pytest.approx(0.98)
+        assert compute_difficulty_seeker(2.0) is None
 
     def test_easy_achievements(self) -> None:
         # 90% global unlock → low difficulty score
-        assert compute_difficulty_seeker(90.0) == pytest.approx(0.1)
+        assert compute_difficulty_seeker(90.0) is None
 
     def test_clamped(self) -> None:
-        assert compute_difficulty_seeker(0.0) == 1.0
-        assert compute_difficulty_seeker(100.0) == 0.0
+        assert compute_difficulty_seeker(0.0) is None
+        assert compute_difficulty_seeker(100.0) is None
 
 
 class TestGenreFingerprint:
@@ -127,22 +127,31 @@ class TestGenreFingerprint:
 
 class TestSessionProfile:
     def test_short(self) -> None:
-        assert compute_session_profile(0.3) == "short"
+        assert compute_session_profile(0.3) == "unknown"
 
     def test_medium(self) -> None:
-        assert compute_session_profile(1.0) == "medium"
+        assert compute_session_profile(1.0) == "unknown"
 
     def test_long(self) -> None:
-        assert compute_session_profile(3.0) == "long"
+        assert compute_session_profile(3.0) == "unknown"
 
     def test_marathon(self) -> None:
-        assert compute_session_profile(6.0) == "marathon"
+        assert compute_session_profile(6.0) == "unknown"
 
 
 class TestAvgSessionHours:
     def test_basic(self) -> None:
-        # 120 minutes / 60 / 2 sessions = 1 hour
-        assert compute_avg_session_hours(120, 2) == pytest.approx(1.0)
+        # An invented session count supplies no measured duration.
+        assert compute_avg_session_hours(120, 2) is None
 
     def test_zero_sessions(self) -> None:
-        assert compute_avg_session_hours(300, 0) == 0.0
+        assert compute_avg_session_hours(300, 0) is None
+
+
+def test_missing_denominators_are_unknown_and_legacy_inferences_are_disabled():
+    assert compute_completionist(0, 0) is None
+    assert compute_stickiness(0, 0) is None
+    assert compute_recency_drift(0, 0) is None
+    assert compute_avg_session_hours(1000, 22) is None
+    assert compute_difficulty_seeker(2.0) is None
+    assert compute_session_profile(None) == "unknown"

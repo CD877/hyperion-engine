@@ -148,24 +148,24 @@ async def run_recommendation(
     if profile is None:
         return None
 
-    candidates = await fetch_candidates(session, steam_id, profile.taste_embedding)
+    candidates = await fetch_candidates(session, steam_id, list(profile.taste_embedding))
     if not candidates:
         return []
 
     if mode == "similar":
         top3_embeds, top3_names = await _top3_games(session, steam_id, profile)
         if not top3_embeds:
-            top3_embeds = [profile.taste_embedding]
+            top3_embeds = [list(profile.taste_embedding)]
             top3_names = ["your top game"]
         scorer = SimilarScorer(top3_embeddings=top3_embeds, top3_names=top3_names)
-        scored = scorer.score(candidates, taste_embedding=profile.taste_embedding)
+        scored = scorer.score(candidates, taste_embedding=list(profile.taste_embedding))
     elif mode == "playstyle":
         # IDF is cached after the first call; adds no measurable latency after warmup.
         tag_idf = await get_tag_idf(session)
         scorer_ps = PlaystyleScorer()
         scored = scorer_ps.score(
             candidates,
-            taste_embedding=profile.taste_embedding,
+            taste_embedding=list(profile.taste_embedding),
             profile=profile,
             tag_idf=tag_idf,
         )

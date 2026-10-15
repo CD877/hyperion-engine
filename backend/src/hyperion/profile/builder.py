@@ -1,173 +1,366 @@
-"""Orchestrate profile computation from DB data."""
+"""Build versioned evidence from captured rows; persistence belongs to profile.service."""
 
 from __future__ import annotations
 
-import logging
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
+from math import isfinite, log1p
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from hyperion.catalog.feature_contracts import CatalogFeatureData, make_encoder_input
+from hyperion.decision.facets import extract_facets
 from hyperion.models.catalog_game import CatalogGame
 from hyperion.models.game_achievement_pct import GameAchievementPct
 from hyperion.models.owned_game import OwnedGame
 from hyperion.models.player_unlock import PlayerUnlock
-from hyperion.profile.embedding import compute_taste_embedding
-from hyperion.profile.models import PlayerProfile
-from hyperion.profile.session_analysis import compute_behavioural_traits
-from hyperion.profile.traits import (
-    compute_avg_session_hours,
-    compute_completionist,
-    compute_difficulty_seeker,
-    compute_genre_fingerprint,
-    compute_recency_drift,
-    compute_session_profile,
-    compute_stickiness,
+from hyperion.preferences.contracts import PreferencesOut
+from hyperion.profile.affinity import project_affinity
+from hyperion.profile.contracts import ProfileBuildResult, ProfileSourceContribution
+from hyperion.profile.evidence import (
+    describe_unlock_bursts,
+    observation,
+    unlock_distribution_evidence,
+    valid_unlock_events,
 )
+from hyperion.profile.models import PlayerProfile
 from hyperion.recommender.tag_idf import get_tag_idf
 
-log = logging.getLogger(__name__)
+BUILDER_VERSION = "evidence-v1.0.0"
 
-# Heuristic: assume an average session is ~45 minutes; derive session count from playtime
-_AVG_SESSION_MINUTES = 45
+
+def _public_feature(game: CatalogGame) -> CatalogFeatureData:
+    tags = tuple(sorted((str(tag), int(votes)) for tag, votes in (game.tags or {}).items()))
+    encoded = make_encoder_input(game.name, (tag for tag, _ in tags))
+    vector = tuple(float(value) for value in game.embedding) if game.embedding is not None else None
+    if vector is not None and (len(vector) != 384 or any(not isfinite(v) for v in vector)):
+        vector = None
+    positive, negative = game.positive or 0, game.negative or 0
+    reviews = positive + negative
+    return CatalogFeatureData(
+        app_id=game.app_id,
+        name=game.name,
+        tags=tags,
+        facets=tuple(extract_facets(dict(tags), game.name)),
+        reviews=reviews,
+        positive_ratio=positive / reviews if reviews > 0 else None,
+        hltb_main_hours=game.hltb_main_hours,
+        embedding=vector,
+        canonical_input_hash=game.canonical_input_hash,
+        embedding_input_hash=game.embedding_input_hash,
+        embedding_encoder_version=game.embedding_encoder_version,
+        encoder_input=encoded if game.canonical_input_hash == encoded.input_hash else None,
+    )
+
+
+def build_profile_from_data(
+    steam_id: int,
+    games: Sequence[OwnedGame],
+    achievements: Sequence[PlayerUnlock],
+    catalog_games: Sequence[CatalogGame],
+    percentages: Sequence[GameAchievementPct],
+    *,
+    as_of: datetime,
+    declared_inputs: PreferencesOut,
+    expected_encoder_version: str | None,
+    current_owned_app_ids: frozenset[int] | None,
+    tag_idf: Mapping[str, float],
+) -> ProfileBuildResult:
+    """Pure computation over captured rows. No writes, model calls or wall clock.
+
+    Known imported achievement entries provide a local denominator, not catalog-wide
+    coverage. Retained playtime supports interests independently of current ownership.
+    """
+    if as_of.utcoffset() is None:
+        raise ValueError("as_of must be timezone-aware")
+    as_of = as_of.astimezone(UTC)
+    by_app = {game.app_id: game for game in games}
+    played = {app: game for app, game in by_app.items() if game.playtime_forever > 0}
+    features = tuple(
+        _public_feature(game)
+        for game in sorted(catalog_games, key=lambda g: g.app_id)
+        if game.app_id in played
+    )
+    sources = tuple(
+        ProfileSourceContribution(
+            app_id=feature.app_id,
+            base_weight=log1p(played[feature.app_id].playtime_forever),
+            recent_weight=log1p(max(0, played[feature.app_id].playtime_2weeks or 0)),
+            tag_contributions=tuple(
+                (tag, log1p(played[feature.app_id].playtime_forever)) for tag, _ in feature.tags
+            ),
+            facet_contributions=tuple(
+                (facet, log1p(played[feature.app_id].playtime_forever)) for facet in feature.facets
+            ),
+            feature_hash=feature.feature_hash,
+        )
+        for feature in features
+    )
+    affinity = project_affinity(
+        sources,
+        {f.feature_hash: f for f in features},
+        game_states={},
+        preferences=PreferencesOut(),
+        expected_encoder_version=expected_encoder_version,
+        tag_idf=tag_idf,
+    )
+    owned_count = len(current_owned_app_ids) if current_owned_app_ids is not None else None
+    engaged_count = (
+        sum(app in by_app and by_app[app].playtime_forever > 30 for app in current_owned_app_ids)
+        if current_owned_app_ids is not None and current_owned_app_ids <= by_app.keys()
+        else None
+    )
+    total_minutes = sum(max(0, g.playtime_forever) for g in games)
+    recent_minutes = sum(max(0, g.playtime_2weeks or 0) for g in games)
+    steam_rows = {(a.source_game_key, a.api_name): a for a in achievements if a.source == "steam"}
+    known = list(steam_rows.values())
+    achieved = [a for a in known if a.achieved]
+    events = [
+        (int(a.source_game_key), a.unlock_time)
+        for a in achieved
+        if a.unlock_time is not None and a.source_game_key.isdecimal()
+    ]
+    bursts = describe_unlock_bursts(events, as_of)
+    valid = valid_unlock_events(events, as_of)
+    first = min((stamp for _, stamp in valid), default=None)
+    last = max((stamp for _, stamp in valid), default=None)
+    # Provider-row updated_at is observation time; as_of is never invented as capture time.
+    captures = [
+        g.updated_at
+        for g in games
+        if g.updated_at is not None and g.updated_at.utcoffset() is not None
+    ]
+    library_observed = max(captures, default=None)
+    achievement_captures = [
+        a.updated_at
+        for a in known
+        if a.updated_at is not None and a.updated_at.utcoffset() is not None
+    ]
+    achievement_observed = max(achievement_captures, default=None)
+    unlocked_keys = {
+        (int(a.source_game_key), a.api_name) for a in achieved if a.source_game_key.isdecimal()
+    }
+    matched_percentages = [
+        row
+        for row in percentages
+        if (row.app_id, row.api_name) in unlocked_keys and 0 <= row.percent <= 100
+    ]
+    pcts = [row.percent for row in matched_percentages]
+    percentage_observed = max(
+        (
+            row.updated_at
+            for row in matched_percentages
+            if row.updated_at is not None and row.updated_at.utcoffset() is not None
+        ),
+        default=None,
+    )
+    refs = [
+        observation(
+            "unlock_burst_count",
+            "Observed unlock bursts",
+            bursts["burst_count"] if valid else None,
+            unit="bursts",
+            source="steam_unlock",
+            sample_size=len(valid),
+            from_time=first,
+            to_time=last,
+            observed_at=achievement_observed,
+            limitations=("Unlock bursts do not measure play sessions",),
+        ),
+        observation(
+            "single_unlock_bursts",
+            "Bursts containing one unlock",
+            bursts["single_unlock_bursts"] if valid else None,
+            unit="bursts",
+            source="steam_unlock",
+            sample_size=len(valid),
+            from_time=first,
+            to_time=last,
+            observed_at=achievement_observed,
+        ),
+        observation(
+            "rejected_unlock_events",
+            "Rejected or duplicate unlock timestamps",
+            bursts["rejected_event_count"],
+            unit="events",
+            source="steam_unlock",
+            sample_size=len(events),
+        ),
+        observation(
+            "measured_session_duration",
+            "Session duration",
+            None,
+            unit="hours",
+            source="none",
+            sample_size=0,
+            limitations=("Measured session boundaries are unavailable",),
+        ),
+        observation(
+            "achievement_unlock_ratio",
+            "Unlocked share of known imported achievements",
+            len(achieved) / len(known) if known else None,
+            unit="ratio",
+            source="steam_achievement",
+            sample_size=len(known),
+            eligible_count=len(known) or None,
+            observed_at=achievement_observed,
+            limitations=(
+                "Denominator contains known imported entries only; global coverage is unknown",
+            ),
+        ),
+        observation(
+            "rare_unlock_exposure",
+            "Mean global unlock percentage for matched unlocks",
+            sum(pcts) / len(pcts) if pcts else None,
+            unit="percent",
+            source="steam_global_achievement_percent",
+            sample_size=len(pcts),
+            eligible_count=len(achieved) or None,
+            coverage=len(pcts) / len(achieved) if achieved else None,
+            observed_at=percentage_observed,
+            limitations=("Global unlock percentages do not establish difficulty preference",),
+        ),
+        observation(
+            "library_engagement_breadth",
+            "Current imported games with more than 30 minutes",
+            engaged_count / owned_count if owned_count and engaged_count is not None else None,
+            unit="ratio",
+            source="steam_library",
+            sample_size=engaged_count or 0,
+            eligible_count=owned_count,
+            observed_at=library_observed,
+            limitations=("Engagement breadth does not measure retention or enjoyment",),
+        ),
+        observation(
+            "recent_activity_share",
+            "Recent reported playtime share of retained lifetime minutes",
+            min(1.0, recent_minutes / total_minutes) if total_minutes else None,
+            unit="ratio",
+            source="steam_library",
+            sample_size=len(games),
+            observed_at=library_observed,
+            limitations=("Steam recent playtime is activity share, not taste drift",),
+        ),
+        observation(
+            "declared_typical_available_minutes",
+            "Declared typical available time",
+            declared_inputs.typical_available_minutes,
+            unit="minutes",
+            source="user_report",
+            sample_size=1 if declared_inputs.typical_available_minutes is not None else 0,
+            source_class="declared",
+            limitations=("Recorded declaration; candidate time fit is not assessed",),
+        ),
+    ]
+    refs[0] = replace(
+        refs[0],
+        detail={
+            **refs[0].detail,
+            "observed_spans_seconds": bursts["observed_spans_seconds"],
+            "grouping_gap_hours": 3,
+        },
+    )
+    refs[-1] = replace(
+        refs[-1],
+        detail={
+            **refs[-1].detail,
+            "declared_input_revision": declared_inputs.declared_input_revision,
+        },
+    )
+    refs.extend(unlock_distribution_evidence(valid, timezone=declared_inputs.timezone))
+    for ref in affinity.evidence:
+        game = played[ref.app_ids[0]]
+        refs.append(
+            replace(
+                ref,
+                observed_at=game.updated_at,
+                detail={
+                    **ref.detail,
+                    "playtime_minutes": game.playtime_forever,
+                    "recent_minutes": game.playtime_2weeks,
+                },
+            )
+        )
+    profile = PlayerProfile(
+        steam_id=steam_id,
+        computed_at=as_of,
+        games_owned=owned_count,
+        total_playtime_minutes=total_minutes,
+        taste_embedding=affinity.taste_embedding,
+        recent_taste_embedding=affinity.recent_taste_embedding,
+        genre_fingerprint=affinity.genre_fingerprint,
+        evidence=tuple(refs),
+        interest_anchors=affinity.anchors,
+        profile_schema_version="evidence-v1",
+    )
+    return ProfileBuildResult(profile, sources, features)
+
+
+async def build_evidence_profile(
+    session: AsyncSession,
+    steam_id: int,
+    *,
+    as_of: datetime,
+    declared_inputs: PreferencesOut,
+    expected_encoder_version: str | None,
+    current_owned_app_ids: frozenset[int] | None,
+) -> ProfileBuildResult:
+    games = list(
+        (await session.execute(select(OwnedGame).where(OwnedGame.steam_id == steam_id))).scalars()
+    )
+    achievements = list(
+        (
+            await session.execute(
+                select(PlayerUnlock).where(
+                    PlayerUnlock.steam_id == steam_id, PlayerUnlock.source == "steam"
+                )
+            )
+        ).scalars()
+    )
+    app_ids = {g.app_id for g in games}
+    catalog = list(
+        (
+            await session.execute(select(CatalogGame).where(CatalogGame.app_id.in_(app_ids)))
+        ).scalars()
+    )
+    percentage_app_ids = app_ids | {
+        int(a.source_game_key) for a in achievements if a.achieved and a.source_game_key.isdecimal()
+    }
+    percentages = list(
+        (
+            await session.execute(
+                select(GameAchievementPct).where(GameAchievementPct.app_id.in_(percentage_app_ids))
+            )
+        ).scalars()
+    )
+    return build_profile_from_data(
+        steam_id,
+        games,
+        achievements,
+        catalog,
+        percentages,
+        as_of=as_of,
+        declared_inputs=declared_inputs,
+        expected_encoder_version=expected_encoder_version,
+        current_owned_app_ids=current_owned_app_ids,
+        tag_idf=await get_tag_idf(session),
+    )
 
 
 async def build_profile(session: AsyncSession, steam_id: int) -> PlayerProfile:
-    now = datetime.now(UTC)
+    """Compatibility wrapper. Durable/current callers must use the explicit primary seam.
 
-    # --- owned games ---
-    games_result = await session.execute(select(OwnedGame).where(OwnedGame.steam_id == steam_id))
-    games = list(games_result.scalars())
-
-    total_owned = len(games)
-    games_with_playtime = sum(1 for g in games if g.playtime_forever > 30)
-    total_playtime_minutes = sum(g.playtime_forever for g in games)
-    total_2weeks_minutes = sum(g.playtime_2weeks or 0 for g in games)
-    num_sessions_estimate = max(1, total_playtime_minutes // _AVG_SESSION_MINUTES)
-    game_app_ids = {g.app_id for g in games}
-    playtime_by_app = {g.app_id: g.playtime_forever for g in games}
-
-    # --- unlocks (Steam achievements) ---
-    # Filtered to source='steam' for now. When PSN / Xbox / GOG ingestion lands
-    # (workstream steps 3-5), aggregate traits below — weekday + hour
-    # distributions, session count, binge coefficient — should consume all
-    # sources via `compute_behavioural_traits`, while Steam-only paths
-    # (difficulty_seeker via game_achievement_pcts, per-game completion
-    # curves keyed by Steam app_id) stay scoped to source='steam'.
-    ach_result = await session.execute(
-        select(PlayerUnlock).where(
-            PlayerUnlock.steam_id == steam_id,
-            PlayerUnlock.source == "steam",
+    Ownership and encoder provenance are unknown here, never inferred from retained rows.
+    """
+    return (
+        await build_evidence_profile(
+            session,
+            steam_id,
+            as_of=datetime.now(UTC),
+            declared_inputs=PreferencesOut(),
+            expected_encoder_version=None,
+            current_owned_app_ids=None,
         )
-    )
-    achievements = list(ach_result.scalars())
-    total_achievements = len(achievements)
-    achieved_count = sum(1 for a in achievements if a.achieved)
-
-    # Timestamped unlocks drive behavioural-trait inference (session clustering,
-    # completion-curve classification, etc.). Skip rows where achieved=True but
-    # unlock_time is null — Steam doesn't stamp achievements unlocked before
-    # April 2009, so some legacy rows are timestamp-less.
-    unlock_events: list[tuple[int, datetime]] = [
-        (int(a.source_game_key), a.unlock_time)
-        for a in achievements
-        if a.achieved and a.unlock_time is not None
-    ]
-    last_played_by_app: dict[int, datetime] = {
-        g.app_id: g.rtime_last_played for g in games if g.rtime_last_played is not None
-    }
-    behavioural = compute_behavioural_traits(unlock_events, last_played_by_app)
-
-    # --- difficulty: avg global pct of achievements the player has unlocked ---
-    difficulty_seeker = 0.0
-    if achieved_count > 0:
-        achieved_names = {(int(a.source_game_key), a.api_name) for a in achievements if a.achieved}
-        pct_result = await session.execute(
-            select(GameAchievementPct.percent).where(
-                func.row(GameAchievementPct.app_id, GameAchievementPct.api_name).in_(
-                    [(app_id, api_name) for app_id, api_name in achieved_names]
-                )
-            )
-        )
-        pcts = [row[0] for row in pct_result]
-        if pcts:
-            avg_pct = sum(pcts) / len(pcts)
-            difficulty_seeker = compute_difficulty_seeker(avg_pct)
-
-    # --- catalog embeddings + genre fingerprint ---
-    catalog_result = await session.execute(
-        select(CatalogGame).where(CatalogGame.app_id.in_(game_app_ids))
-    )
-    catalog_games = list(catalog_result.scalars())
-
-    game_embeddings: list[tuple[list[float], int]] = []
-    tag_playtimes: dict[str, int] = {}
-
-    # Cap to top-10 most-played games so the taste embedding isn't diluted
-    # by a large library of unplayed purchases.
-    _TOP_N_FOR_EMBEDDING = 10
-    for cg in sorted(
-        catalog_games,
-        key=lambda g: playtime_by_app.get(g.app_id, 0),
-        reverse=True,
-    )[:_TOP_N_FOR_EMBEDDING]:
-        pt = playtime_by_app.get(cg.app_id, 0)
-        if cg.embedding is not None and len(cg.embedding) > 0:
-            game_embeddings.append((list(cg.embedding), pt))
-        if isinstance(cg.tags, dict):
-            for tag in cg.tags:
-                tag_playtimes[tag] = tag_playtimes.get(tag, 0) + pt
-
-    taste_embedding = compute_taste_embedding(game_embeddings)
-    avg_session_hours = compute_avg_session_hours(total_playtime_minutes, num_sessions_estimate)
-
-    # IDF map is used to select distinctive tags for the fingerprint. Cached
-    # per-process after first call; cheap on subsequent profile rebuilds.
-    tag_idf = await get_tag_idf(session)
-
-    # --- recent context for Mood mode ---
-    # "Right now, this week" signal per spec §5. Uses playtime_2weeks as Steam's
-    # own definition of recent activity. Empty output when the user hasn't played
-    # anything in the last 2 weeks — Mood scorer falls back to lifetime taste.
-    recent_weights: dict[int, int] = {
-        g.app_id: (g.playtime_2weeks or 0) for g in games if (g.playtime_2weeks or 0) > 0
-    }
-    recent_embeddings: list[tuple[list[float], int]] = []
-    if recent_weights:
-        for cg in catalog_games:
-            weight = recent_weights.get(cg.app_id)
-            if weight and cg.embedding is not None and len(cg.embedding) > 0:
-                recent_embeddings.append((list(cg.embedding), weight))
-
-    recent_taste_embedding = compute_taste_embedding(recent_embeddings)
-
-    recent_session_profile = ""
-    if total_2weeks_minutes > 0:
-        recent_sessions_estimate = max(1, total_2weeks_minutes // _AVG_SESSION_MINUTES)
-        recent_avg_hours = compute_avg_session_hours(total_2weeks_minutes, recent_sessions_estimate)
-        recent_session_profile = compute_session_profile(recent_avg_hours)
-
-    return PlayerProfile(
-        steam_id=steam_id,
-        computed_at=now,
-        taste_embedding=taste_embedding,
-        games_owned=total_owned,
-        total_playtime_minutes=total_playtime_minutes,
-        completionist=compute_completionist(achieved_count, total_achievements),
-        avg_session_hours=avg_session_hours,
-        stickiness=compute_stickiness(games_with_playtime, total_owned),
-        recency_drift=compute_recency_drift(total_2weeks_minutes, total_playtime_minutes),
-        difficulty_seeker=difficulty_seeker,
-        genre_fingerprint=compute_genre_fingerprint(tag_playtimes, tag_idf=tag_idf),
-        session_profile=compute_session_profile(avg_session_hours),
-        recent_taste_embedding=recent_taste_embedding,
-        recent_session_profile=recent_session_profile,
-        inferred_total_sessions=behavioural.total_sessions,
-        inferred_median_session_hours=behavioural.median_session_hours,
-        inferred_p90_session_hours=behavioural.p90_session_hours,
-        binge_coefficient=behavioural.binge_coefficient,
-        achievement_velocity=behavioural.achievement_velocity,
-        weekday_distribution=behavioural.weekday_distribution,
-        hour_distribution=behavioural.hour_distribution,
-        dominant_curve_shape=behavioural.dominant_curve_shape,
-    )
+    ).profile

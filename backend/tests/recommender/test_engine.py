@@ -20,19 +20,20 @@ pytestmark = pytest.mark.usefixtures("account_sessions")
 
 
 def _make_profile() -> PlayerProfile:
-    p = PlayerProfile.__new__(PlayerProfile)
-    p.steam_id = 76561198000000000
-    p.computed_at = datetime.now(UTC)
-    p.taste_embedding = [0.1] * 384
-    p.session_profile = "medium"
-    p.completionist = 0.5
-    p.difficulty_seeker = 0.5
-    p.stickiness = 0.5
-    p.avg_session_hours = 2.0
-    p.recency_drift = 0.1
-    p.genre_fingerprint = {}
-    p.recent_taste_embedding = []
-    p.recent_session_profile = ""
+    p = PlayerProfile(
+        steam_id=76561198000000000,
+        computed_at=datetime.now(UTC),
+        taste_embedding=[0.1] * 384,
+        session_profile="medium",
+        completionist=0.5,
+        difficulty_seeker=0.5,
+        stickiness=0.5,
+        avg_session_hours=2.0,
+        recency_drift=0.1,
+        genre_fingerprint={},
+        recent_taste_embedding=[],
+        recent_session_profile="",
+    )
     return p
 
 
