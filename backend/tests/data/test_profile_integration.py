@@ -207,3 +207,65 @@ async def test_public_feature_repository_deduplicates_and_preserves_historical_b
         assert await session.scalar(select(func.count()).select_from(CatalogFeature)) == 2
         assert dict(retained[original.feature_hash].tags) == {"RPG": 5}
         assert dict(retained[updated.feature_hash].tags) == {"Strategy": 7}
+
+
+async def test_registered_d2_corrections_feed_current_profile_projection(
+    db_factory, account_sessions, fake_redis
+):
+    from hyperion.security.csrf import mint_token
+
+    await seed(db_factory, account_sessions[101])
+    app = create_app()
+
+    async def db():
+        async with db_factory() as session:
+            yield session
+
+    app.dependency_overrides[get_session] = db
+    cookie = await create_session(101, auth_generation=account_sessions[101])
+    headers = {
+        "X-Account-Incarnation": str(account_sessions[101]),
+        "X-CSRF-Token": mint_token(cookie["value"]),
+    }
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        client.cookies.set(get_settings().session_cookie_name, cookie["value"])
+        original = await client.get("/profile", headers=headers)
+        assert original.status_code == 200
+        original = original.json()
+        saved = await client.patch(
+            "/library/games/1/state",
+            headers=headers,
+            json={
+                "expected_revision": 0,
+                "status": "unknown",
+                "excluded": False,
+                "enjoyment": "not_for_me",
+                "platform": None,
+                "note": None,
+            },
+        )
+        assert saved.status_code == 200, saved.text
+        assert (await client.get("/library/games/1/state", headers=headers)).json()[
+            "enjoyment"
+        ] == "not_for_me"
+        current = (await client.get("/profile", headers=headers)).json()
+        assert current["profile_version"] == original["profile_version"]
+        assert current["evidence"]["observations"] == original["evidence"]["observations"]
+        assert any(i["facet"] == "RPG" for i in original["evidence"]["interests"])
+        assert not any(i["facet"] == "RPG" for i in current["evidence"]["interests"])
+        declared = await client.patch(
+            "/preferences",
+            headers=headers,
+            json={
+                "expected_revision": 0,
+                "facet_weights": {"jrpg": 1.2},
+                "timezone": "UTC",
+                "typical_available_minutes": 60,
+            },
+        )
+        assert declared.status_code == 200, declared.text
+        assert (await client.get("/preferences", headers=headers)).json()[
+            "typical_available_minutes"
+        ] == 60
+        rebuilt = (await client.get("/profile", headers=headers)).json()
+        assert rebuilt["profile_version"] != current["profile_version"]

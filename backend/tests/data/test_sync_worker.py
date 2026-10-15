@@ -2,7 +2,6 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
-
 from sqlalchemy import select
 
 from hyperion.ingestion.errors import ProviderUnavailable

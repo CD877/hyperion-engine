@@ -17,8 +17,7 @@ from hyperion.catalog.store import retain_public_features
 from hyperion.data_versions import get_catalog_version, get_data_versions
 from hyperion.models.library_membership import CurrentLibraryMembership, LibraryMembershipSnapshot
 from hyperion.models.profile_snapshot import ProfileSnapshotRow, ProfileSourceFeature
-from hyperion.models.user_preference import UserPreference
-from hyperion.preferences.contracts import AvailableMinutes, PreferencesOut
+from hyperion.preferences.service import get_preferences, list_game_states
 from hyperion.profile.contracts import (
     ProfileBuildResult,
     ProfileSnapshot,
@@ -60,19 +59,6 @@ async def current_membership(
                 )
             )
         ).all()
-    )
-
-
-async def read_declared_inputs(session: AsyncSession, steam_id: int) -> PreferencesOut:
-    row = await session.get(UserPreference, steam_id, populate_existing=True)
-    if row is None:
-        return PreferencesOut()
-    return PreferencesOut(
-        revision=row.revision,
-        declared_input_revision=row.declared_input_revision,
-        facet_weights=row.facet_weights,
-        timezone=row.timezone,
-        typical_available_minutes=cast(AvailableMinutes | None, row.typical_available_minutes),
     )
 
 
@@ -132,7 +118,9 @@ async def get_profile_snapshot(
         versions = await get_data_versions(
             session, steam_id, expected_auth_generation=expected_auth_generation
         )
-        preferences = await read_declared_inputs(session, steam_id)
+        preferences = await get_preferences(
+            session, steam_id, expected_auth_generation=expected_auth_generation
+        )
         catalog = await get_catalog_version(session)
         ingestion = versions.ingestion_revision
         key = {
@@ -168,7 +156,9 @@ async def get_profile_snapshot(
         )
         # No provider I/O occurs in builder; account lock serializes private mutations.
         await session.refresh(versions)
-        after = await read_declared_inputs(session, steam_id)
+        after = await get_preferences(
+            session, steam_id, expected_auth_generation=expected_auth_generation
+        )
         if (
             versions.ingestion_revision != ingestion
             or verified_encoder_version() != encoder_version
@@ -247,8 +237,6 @@ async def get_profile_affinity(
     """Hydrate retained public features/current testimony; R1 owns pure projection."""
     from hyperion.catalog.encoder import verified_encoder_version
     from hyperion.data_versions import AccountChanged, lock_account
-    from hyperion.models.user_game_state import UserGameStateRow
-    from hyperion.preferences.contracts import Enjoyment, GameStatus, UserGameState
     from hyperion.profile.affinity import project_affinity
     from hyperion.recommender.tag_idf import get_tag_idf
 
@@ -266,31 +254,16 @@ async def get_profile_affinity(
     from hyperion.catalog.store import load_public_features
 
     features = await load_public_features(session, hashes)
-    rows = (
-        await session.scalars(
-            select(UserGameStateRow).where(
-                UserGameStateRow.steam_id == steam_id,
-                UserGameStateRow.auth_generation == expected_auth_generation,
-            )
-        )
-    ).all()
-    states = {
-        row.app_id: UserGameState(
-            row.app_id,
-            revision=row.revision,
-            status=cast(GameStatus, row.status),
-            excluded=row.excluded,
-            enjoyment=cast(Enjoyment | None, row.enjoyment),
-            platform=row.platform,
-            note=row.note,
-        )
-        for row in rows
-    }
+    states = await list_game_states(
+        session, steam_id, expected_auth_generation=expected_auth_generation
+    )
     return project_affinity(
         snapshot.source_contributions,
         features,
         game_states=states,
-        preferences=await read_declared_inputs(session, steam_id),
+        preferences=await get_preferences(
+            session, steam_id, expected_auth_generation=expected_auth_generation
+        ),
         expected_encoder_version=verified_encoder_version(),
         tag_idf=await get_tag_idf(session),
     )
