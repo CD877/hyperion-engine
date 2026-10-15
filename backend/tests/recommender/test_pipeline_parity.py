@@ -637,3 +637,153 @@ def test_many_sources_retain_bounded_candidate_relevant_citations_and_exact_rank
         for t in traces
         for e in t.evidence_refs
     )
+
+
+@pytest.mark.parametrize("mode", ["similar", "playstyle", "mood"])
+def test_vector_citations_exclude_unrelated_vectorless_observations_before_example_bound(mode):
+    sources = tuple(feature(i, (f"Unrelated{i}",)) for i in range(1, 13)) + (
+        feature(20, ("VectorSupport",), V1),
+    )
+    inputs = data(sources)
+    traces = rank([cand(100, ("CandidateOnly",), V1)], inputs, req(mode=mode), sources)
+    trace = traces[0]
+    # Recent is unavailable because the sole recent observation has no vector.
+    observed = next(e for e in trace.evidence_refs if e.source == "observed_play")
+    assert trace.features["anchor_cosine"] == 1 and trace.features["overlap"] == 0
+    assert observed.app_ids == (20,)
+    assert observed.sample_size == trace.features["supporting_source_count"] == 1
+    assert observed.detail["basis"] == "aggregate_anchor_support"
+    assert observed.detail["source_features"][0]["feature_hash"] == sources[-1].feature_hash
+
+
+def test_selected_vector_and_genuine_overlap_sources_both_retain_provenance():
+    sources = (
+        feature(1, ("VectorOnly",), V1),
+        feature(2, ("CandidateTag",)),
+        feature(3, ("Unrelated",)),
+    )
+    inputs = data(sources)
+    trace = rank([cand(100, ("CandidateTag",), V1)], inputs, features=sources)[0]
+    observed = next(e for e in trace.evidence_refs if e.source == "observed_play")
+    assert set(observed.app_ids) == {1, 2}
+    assert observed.sample_size == 2
+    assert trace.features["anchor_cosine"] == 1 and trace.features["overlap"] > 0
+
+
+def test_mood_recent_zero_does_not_emit_unused_lifetime_support_or_reason():
+    sources = (feature(1, ("RecentOnly",), V1), feature(2, ("LifetimeOnly",), V2))
+    inputs = data(sources)
+    request = req(mode="mood")
+    traces = rank([cand(100, ("CandidateOnly",), V2)], inputs, request, sources)
+    trace = traces[0]
+    assert trace.features["anchor_cosine"] == 1 and trace.features["recent_cosine"] == 0
+    assert trace.features["overlap"] == trace.base_score == trace.adjusted_score == 0
+    assert not any(e.source == "observed_play" for e in trace.evidence_refs)
+    assert trace.features["supporting_source_count"] == 0
+    generated = build_generated_run(traces, inputs, request, notes=(), sampling_seed="unchanged")
+    assert generated.items[0].shown_reason == "Limited evidence: available catalog candidate."
+    assert generated.items[0].explanation["strength"] == "unknown"
+
+
+def test_mood_unavailable_recent_still_cites_selected_lifetime_fallback():
+    sources = (feature(1, ("VectorlessRecent",)), feature(2, ("LifetimeOnly",), V2))
+    inputs = data(sources)
+    request = req(mode="mood")
+    traces = rank([cand(100, ("CandidateOnly",), V2)], inputs, request, sources)
+    trace = traces[0]
+    assert trace.features["recent_cosine"] is None and trace.base_score == 1
+    observed = next(e for e in trace.evidence_refs if e.source == "observed_play")
+    assert observed.app_ids == (2,) and observed.sample_size == 1
+    generated = build_generated_run(traces, inputs, request, notes=(), sampling_seed="unchanged")
+    assert (
+        generated.items[0].shown_reason
+        == "Catalog similarity to an aggregate of retained positive-play evidence."
+    )
+
+
+def test_mood_selected_positive_recent_aggregate_ignores_unused_lifetime_members():
+    sources = (
+        feature(1, ("RecentOnly",), V1),
+        feature(2, ("LifetimeOnly",), V2),
+        feature(3, ("Unrelated",)),
+    )
+    inputs = data(sources)
+    trace = rank(
+        [cand(100, ("CandidateOnly",), (0.6, 0.8) + (0.0,) * 382)],
+        inputs,
+        req(mode="mood"),
+        sources,
+    )[0]
+    assert trace.features["anchor_cosine"] > trace.features["recent_cosine"] > 0
+    observed = next(e for e in trace.evidence_refs if e.source == "observed_play")
+    assert observed.app_ids == (1,) and observed.sample_size == 1
+
+
+def test_mood_recent_zero_can_explain_genuine_overlap_without_lifetime_similarity_claim():
+    sources = (feature(1, ("RecentOnly",), V1), feature(2, ("Shared",), V2))
+    inputs = data(sources)
+    request = req(mode="mood")
+    traces = rank([cand(100, ("Shared",), V2)], inputs, request, sources)
+    observed = next(e for e in traces[0].evidence_refs if e.source == "observed_play")
+    assert observed.app_ids == (2,)
+    assert observed.detail["basis"] == "tag_facet_overlap"
+    generated = build_generated_run(traces, inputs, request, notes=(), sampling_seed="unchanged")
+    assert generated.items[0].shown_reason.startswith("Shares catalog tags")
+
+
+@pytest.mark.parametrize("vectors", [False, True])
+def test_old_contributor_metadata_fails_closed_without_changing_score_order_or_seed(vectors):
+    from hyperion.recommender.channels import sampling_seed
+
+    sources = (feature(1, ("SourceTag",), V1 if vectors else None), feature(2, ("Other",)))
+    inputs = data(sources)
+    projection = affinity(inputs, sources)
+    legacy = replace(
+        projection, anchors=tuple(replace(a, vector_app_ids=()) for a in projection.anchors)
+    )
+    candidates = (
+        cand(100, ("CandidateOnly",), V1),
+        cand(101, ("Other",)),
+        cand(102, ("SourceTag",)),
+    )
+    request = req()
+    current = rank_candidates(candidates, inputs, request, PilotFlags(), affinity=projection)
+    restored = rank_candidates(candidates, inputs, request, PilotFlags(), affinity=legacy)
+    components = (
+        "anchor_cosine",
+        "recent_cosine",
+        "tag_overlap",
+        "facet_overlap",
+        "overlap",
+        "preference_multiplier",
+        "series_multiplier",
+        "ordinal_relevance",
+        "diversity_penalty",
+    )
+    for before, after in zip(current, restored, strict=True):
+        assert (
+            before.app_id,
+            before.base_score,
+            before.adjusted_score,
+            before.selection_score,
+            before.adjustments,
+        ) == (
+            after.app_id,
+            after.base_score,
+            after.adjusted_score,
+            after.selection_score,
+            after.adjustments,
+        )
+        assert {k: before.features[k] for k in components} == {
+            k: after.features[k] for k in components
+        }
+    seed = sampling_seed(inputs, request)
+    assert seed == sampling_seed(inputs, request)
+    if vectors:
+        candidate = next(t for t in restored if t.app_id == 100)
+        assert not any(e.source == "observed_play" for e in candidate.evidence_refs)
+    else:
+        assert current == restored
+        assert build_generated_run(
+            current, inputs, request, notes=(), sampling_seed=seed
+        ) == build_generated_run(restored, inputs, request, notes=(), sampling_seed=seed)

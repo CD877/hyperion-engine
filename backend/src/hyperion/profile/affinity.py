@@ -65,16 +65,21 @@ def project_affinity(
     def centroid(
         members: Sequence[tuple[ProfileSourceContribution, CatalogFeatureData]],
         recent: bool = False,
-    ) -> tuple[float, ...]:
-        vectors = [
-            (f.embedding, s.recent_weight if recent else s.base_weight)
+    ) -> tuple[tuple[float, ...], tuple[int, ...]]:
+        contributors = [
+            (s, f)
             for s, f in members
             if expected_encoder_version
             and f.embedding is not None
             and is_embedding_verified(f, expected_encoder_version=expected_encoder_version)
             and (s.recent_weight if recent else s.base_weight) > 0
         ]
-        return tuple(compute_taste_embedding(vectors))
+        vectors = [
+            (f.embedding, s.recent_weight if recent else s.base_weight)
+            for s, f in contributors
+            if f.embedding is not None
+        ]
+        return tuple(compute_taste_embedding(vectors)), tuple(s.app_id for s, _ in contributors)
 
     totals: dict[str, float] = {}
     evidence: list[EvidenceRef] = []
@@ -94,8 +99,8 @@ def project_affinity(
                 {"tags": tuple(t for t, _ in source.tag_contributions)},
             )
         )
-    lifetime = centroid(resolved)
-    recent = centroid(resolved, recent=True)
+    lifetime, lifetime_ids = centroid(resolved)
+    recent, recent_ids = centroid(resolved, recent=True)
     anchors: list[TasteAnchor] = []
     if resolved:
         anchors.append(
@@ -105,6 +110,7 @@ def project_affinity(
                 tuple(sorted(totals)),
                 "lifetime",
                 tuple(f"play:{s.app_id}" for s, _ in resolved),
+                lifetime_ids,
             )
         )
     selected = sorted(totals, key=lambda tag: (-totals[tag] * (tag_idf or {}).get(tag, 1.0), tag))[
@@ -112,13 +118,15 @@ def project_affinity(
     ]
     for tag in selected:
         members = [(s, f) for s, f in resolved if tag in dict(s.tag_contributions)]
+        vector, vector_ids = centroid(members)
         anchors.append(
             TasteAnchor(
                 tuple(s.app_id for s, _ in members),
-                centroid(members),
+                vector,
                 (tag,),
                 "interest",
                 tuple(f"play:{s.app_id}" for s, _ in members),
+                vector_ids,
             )
         )
     recent_members = [(s, f) for s, f in resolved if s.recent_weight > 0]
@@ -130,6 +138,7 @@ def project_affinity(
                 tuple(sorted({t for s, _ in recent_members for t, _ in s.tag_contributions})),
                 "recent",
                 tuple(f"play:{s.app_id}" for s, _ in recent_members),
+                recent_ids,
             )
         )
     for facet, weight in sorted(preferences.facet_weights.items()):

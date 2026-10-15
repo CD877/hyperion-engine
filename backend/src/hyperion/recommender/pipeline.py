@@ -147,29 +147,48 @@ def rank_candidates(
             else (similarity or 0.0, overlap)
         )
         orders[candidate.app_id] = (primary * factor, secondary * factor)
-        used_ids: set[str] = set()
-        for value, anchor in similarities:
-            if value is not None and value > 0 and value == lifetime:
-                used_ids.update(anchor.evidence_ids)
-        if request.mode == "mood" and recent is not None and recent > 0:
-            used_ids.update(
-                e for a in affinity.anchors if a.source == "recent" for e in a.evidence_ids
-            )
+        vector_support_ids: set[int] = set()
+        if similarity is not None and similarity > 0:
+            if request.mode == "mood" and recent is not None:
+                vector_support_ids.update(
+                    app
+                    for anchor in affinity.anchors
+                    if anchor.source == "recent"
+                    for app in anchor.vector_app_ids
+                )
+            else:
+                vector_support_ids.update(
+                    app
+                    for value, anchor in similarities
+                    if value == lifetime
+                    for app in anchor.vector_app_ids
+                )
+        overlap_support_ids: set[int] = set()
         for source in inputs.profile_snapshot.source_contributions:
-            if source.app_id in supported and (
-                tags & {t.casefold() for t, _ in source.tag_contributions}
-                or set(candidate.facets) & {f for f, _ in source.facet_contributions}
-            ):
-                used_ids.add(f"play:{source.app_id}")
-        used_ids.update(
-            f"pref:{inputs.preferences.revision}:{f}"
-            for f in candidate.facets
-            if inputs.preferences.facet_weights.get(f, 1) > 1
-        )
+            if source.app_id not in supported:
+                continue
+            tag_support = (
+                tag_overlap > 0
+                and tag_overlap == overlap
+                and any(
+                    weight > 0 and tag.casefold() in tags and tag_weights.get(tag.casefold(), 0) > 0
+                    for tag, weight in source.tag_contributions
+                )
+            )
+            facet_support = (
+                facet_overlap > 0
+                and facet_overlap == overlap
+                and any(
+                    weight > 0 and facet in candidate.facets
+                    for facet, weight in source.facet_contributions
+                )
+            )
+            if tag_support or facet_support:
+                overlap_support_ids.add(source.app_id)
         source_rows = [
             source
             for source in inputs.profile_snapshot.source_contributions
-            if f"play:{source.app_id}" in used_ids and source.app_id in supported
+            if source.app_id in (vector_support_ids | overlap_support_ids) & supported
         ]
         # Examples explain aggregate support, never unassessed per-title cosine.
         # Full source observations/features stay at the immutable snapshot once.
@@ -212,8 +231,10 @@ def rank_candidates(
                     "limited",
                     {
                         "basis": "aggregate_anchor_support"
-                        if (similarity or 0.0) > 0
+                        if vector_support_ids
                         else "tag_facet_overlap",
+                        "vector_supporting_app_count": len(vector_support_ids & supported),
+                        "overlap_supporting_app_count": len(overlap_support_ids),
                         "profile_snapshot_id": str(inputs.profile_snapshot.snapshot_id),
                         "profile_version": inputs.profile_snapshot.profile_version,
                         "state_revision": inputs.state_revision,

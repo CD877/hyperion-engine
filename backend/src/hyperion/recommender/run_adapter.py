@@ -90,19 +90,24 @@ def context_assessments(
 def _item(
     trace: CandidateTrace, rank: int, inputs: RankingInputs, request: RunRequest
 ) -> GeneratedItem:
-    observed = any(e.kind == "observed_affinity" for e in trace.evidence_refs)
+    observed_refs = tuple(e for e in trace.evidence_refs if e.kind == "observed_affinity")
+    observed = bool(observed_refs)
+    overlap_supported = any(
+        isinstance(count, int) and count > 0
+        for count in (e.detail.get("overlap_supporting_app_count") for e in observed_refs)
+    )
+    vector_supported = any(
+        e.detail.get("basis") == "aggregate_anchor_support" for e in observed_refs
+    )
     declared = any(
         e.kind == "explicit_preferences" and e.detail.get("has_interest") is True
         for e in trace.evidence_refs
     )
     if declared:
         reason = "Matches a declared facet interest."
-    elif observed and (trace.features.get("overlap") or 0) > 0:
+    elif overlap_supported:
         reason = "Shares catalog tags or facets with retained positive-play evidence."
-    elif observed and (
-        (trace.features.get("anchor_cosine") or 0) > 0
-        or (trace.features.get("recent_cosine") or 0) > 0
-    ):
+    elif vector_supported:
         reason = "Catalog similarity to an aggregate of retained positive-play evidence."
     else:
         reason = "Limited evidence: available catalog candidate."

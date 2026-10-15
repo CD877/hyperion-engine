@@ -26,9 +26,11 @@ class TasteAnchor:
     tags: tuple[str, ...]
     source: Literal["lifetime", "recent", "interest"]
     evidence_ids: tuple[str, ...]
+    # Exact verified positive-weight members of this vector, not all observations.
+    vector_app_ids: tuple[int, ...] = ()
 
     def __post_init__(self) -> None:
-        for name in ("app_ids", "embedding", "tags", "evidence_ids"):
+        for name in ("app_ids", "embedding", "tags", "evidence_ids", "vector_app_ids"):
             object.__setattr__(self, name, tuple(getattr(self, name)))
 
 

@@ -406,3 +406,25 @@ citations, rather than exposing every private trace reference. This changes
 representation only; ranking features, factors, eligibility, scores, canonical
 order and diversity are unchanged. The preserved-corpus comparison verifies these
 invariants and records exact encoded/persisted sizing in the private R3 audit.
+
+### R3 CORE review correction: selected vector provenance
+
+`profile.evidence.TasteAnchor` adds immutable default-empty
+`vector_app_ids: tuple[int, ...] = ()`. The sole current `project_affinity`
+producer derives these identities from the exact same verified-embedding,
+positive-lifetime/recent-weight member list passed to each centroid. Existing
+`app_ids` and `evidence_ids` still describe all retained observations; they must
+not be interpreted as vector membership. Old payloads hydrate with empty vector
+metadata and cannot supply positive vector-contributor citations until the
+current trusted projection is recomputed. No second load/projector, public DTO,
+version constant, migration or seed field is introduced.
+
+Ranking evidence selects actual positive recent contributors for fresh Mood,
+actual lifetime/interest-anchor contributors when lifetime is selected (including
+real recent-unavailable fallback), plus positive contributors to the selected
+candidate overlap component. This filtering happens before compact examples and
+totals. Private compact citation detail records separate
+`vector_supporting_app_count` / `overlap_supporting_app_count`; public conservative
+copy uses that effective support/basis, never an unused diagnostic lifetime
+cosine. A present recent cosine of zero is not unavailable and cannot manufacture
+lifetime support. Numeric ranking/order, preference factors and seeds are unchanged.
