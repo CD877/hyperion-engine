@@ -1,0 +1,11 @@
+# R3 CORE integration — 16 October 2026
+
+R3 CORE source commits `283b891`, `73db5f6`, `27f26c6`, and `4865638` were cherry-picked in that order as `1418999`, `6e4b9dd`, `cbf5309`, and `3bd934a`. Fresh scoped review `r3-core-task-review.md` is PASS for the unactivated CORE prefix and closes both P2 selected-evidence findings. All 11 product paths and all 14 total reviewed paths from `8231c99..4865638` match integration exactly; no product or documentation conflicts occurred.
+
+The accepted handoff passes `affinity: AffinityProjection | None` into ranking: R2b supplies its verified immutable retrieval affinity when available; omission means explicit-declaration-only evidence, not a reconstructed stale aggregate. R3 adds unactivated policy/pipeline/run-adapter code, with no HTTP activation. Private metadata/compact citations are bounded; selected vector contributor identity remains separate from observational evidence IDs.
+
+Reused source evidence: 191 relevant tests passed, six-case before/after ranking invariants and static checks passed, Ruff/format/mypy (124 files) passed, the 140-commit source Gitleaks scan had zero findings, and the task-owned target was removed. The earlier bounded run of 428 passes plus two Windows setup errors and four serial recovery passes is retained as qualified history, not a final aggregate green. The source review does not recertify the private audit corpus. No broad suite or SQL rerun was performed here.
+
+Because D4 changed the canonical producer fixture after the R3 base, this integration additionally ran `backend/tests/data/test_private_api_fixture.py` (5 passed) and focused frontend profile API/evidence hydration tests (7 passed). No HTTP/fixture activation test or private-corpus rerun was added.
+
+The review identified and fixed the immediate >4 MiB serialized evidence blocker through compact selected contributors; actual 900-run storage and p95 measurements remain open, including the reported ~262.8 MiB extrapolation warning. R4 evidence enrichment, full D3 loader/HTTP/real-generator/SQL activation, preserved-corpus validation, and legacy route/heuristic removal remain open. No M1/M2 claim follows. D5 remains pinned to its independently assigned base `6503304`; do not move its branch implicitly.
