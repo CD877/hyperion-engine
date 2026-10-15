@@ -176,3 +176,53 @@ Parent independent review/integration remains outstanding. No contract/schema
 additions for future D models were introduced. No provider unknowns or external
 provider calls were involved. R6a must generate its own fresh disposable target;
 all D0 targets and temporary credentials were cleaned.
+
+## Review fix round 1 — Docker enumeration failures
+
+Review source: d0-review.md supplied by the controller. Fix-round base:
+b092486a45aab1139ed0b3c0903e497e2116f696. Scope is the reviewed P1 shell
+enumeration error handling and its regressions; no product/SQL fixtures/schema
+or unrelated validation behavior changed.
+
+Verified cause: command substitution inside a for expansion or [[ ... ]]
+condition does not propagate failed Docker listing status through set -e.
+Before the fix, the actual helper treated Docker exit17 (network list) and exit19
+(volume list) as empty resource sets, reached Compose teardown, and deleted state.
+
+Changes:
+- test-data-down.sh captures network/volume listings in standalone assignments
+  with explicit failure branches before loops/emptiness checks. Any listing
+  failure returns nonzero before Compose or state removal.
+- test-data-up.sh uses the same checked-assignment pattern for container/network
+  pre-provision checks, as requested by the review.
+- New backend/tests/test_test_data_scripts.py runs the actual helpers under
+  Windows Git Bash with an exported mock docker function. Every Docker call is
+  intercepted, so none can reach the real daemon. Three teardown failure cases
+  (container23/network17/volume19) require nonzero, no Compose call, and retained
+  state; a verified-empty success case still removes state and invokes exactly
+  one Compose down. Two provisioning failure cases require no Compose call and
+  preserve the generated state file.
+
+Red command, backend cwd:
+```
+/x/Projects/Hyperion/backend/.venv/Scripts/python.exe -m pytest tests/test_test_data_scripts.py -q --tb=short
+```
+Before implementation: **4 failed, 2 passed**, 1.55s. The reported network/volume
+teardown cases returned0, and both provisioning cases reached Compose. Existing
+container-enumeration abort and successful empty teardown already passed.
+
+Final covering command, backend cwd:
+```
+/x/Projects/Hyperion/backend/.venv/Scripts/python.exe -m pytest tests/test_test_data_scripts.py tests/test_db_guard.py tests/test_db_fixtures.py::test_unsafe_target_rejected_before_engine_creation tests/test_db_fixtures.py::test_missing_url_fails_fixture_setup_instead_of_skipping -q --tb=short
+```
+Output: **33 passed in 3.77s**, 0 failed/skipped/errors.
+This includes all six helper cases plus pure guard/fail-closed fixture checks.
+ruff check on the new test: All checks passed.
+ruff format --check: 1 file already formatted.
+bash -n scripts/test-data-up.sh scripts/test-data-down.sh: exit0.
+git diff --check: exit0. Self-review confirms only reviewed failure paths changed.
+
+No real Docker calls, live services, database migration, full application suite,
+or integration/cherry-pick occurred in this fix round. Earlier SQL evidence and
+known zero-ID failure remain as recorded above. Gitleaks remains unavailable;
+its previously recorded skipped scan is not represented as passing.

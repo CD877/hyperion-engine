@@ -34,13 +34,19 @@ for id in $containers; do
     echo "Refusing cleanup: container identity mismatch" >&2; exit 1;
   }
 done
-for id in $(docker network ls -q --filter "label=com.docker.compose.project=$project"); do
+networks="$(docker network ls -q --filter "label=com.docker.compose.project=$project")" || {
+  echo "Refusing cleanup: network enumeration failed" >&2; exit 1;
+}
+for id in $networks; do
   identity="$(docker network inspect --format '{{index .Labels "com.docker.compose.project"}} {{index .Labels "io.hyperion.test.run"}} {{index .Labels "io.hyperion.test.sentinel"}}' "$id")"
   [[ "$identity" == "$project $HYPERION_TEST_RUN_ID disposable" ]] || {
     echo "Refusing cleanup: network identity mismatch" >&2; exit 1;
   }
 done
-[[ -z "$(docker volume ls -q --filter "label=com.docker.compose.project=$project")" ]] || {
+volumes="$(docker volume ls -q --filter "label=com.docker.compose.project=$project")" || {
+  echo "Refusing cleanup: volume enumeration failed" >&2; exit 1;
+}
+[[ -z "$volumes" ]] || {
   echo "Refusing unexpected project volumes" >&2; exit 1;
 }
 docker compose --env-file "$state" -p "$project" -f "$root/infra/docker-compose.test-data.yml" down --timeout 10

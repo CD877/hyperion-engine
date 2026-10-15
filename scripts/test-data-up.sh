@@ -24,8 +24,13 @@ write_env() {
 unset TEST_DATABASE_URL DATABASE_URL TEST_REDIS_URL REDIS_URL
 write_env
 compose=(docker compose --env-file "$state" -p "$HYPERION_TEST_PROJECT" -f "$root/infra/docker-compose.test-data.yml")
-if [[ -n "$(docker ps -aq --filter "label=com.docker.compose.project=$HYPERION_TEST_PROJECT")" \
-   || -n "$(docker network ls -q --filter "label=com.docker.compose.project=$HYPERION_TEST_PROJECT")" ]]; then
+containers="$(docker ps -aq --filter "label=com.docker.compose.project=$HYPERION_TEST_PROJECT")" || {
+  echo "Refusing provisioning: container enumeration failed" >&2; exit 1;
+}
+networks="$(docker network ls -q --filter "label=com.docker.compose.project=$HYPERION_TEST_PROJECT")" || {
+  echo "Refusing provisioning: network enumeration failed" >&2; exit 1;
+}
+if [[ -n "$containers" || -n "$networks" ]]; then
   echo "Generated project already exists; refusing reuse: $HYPERION_TEST_PROJECT" >&2
   exit 1
 fi
