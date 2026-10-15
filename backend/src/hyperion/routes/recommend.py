@@ -7,6 +7,7 @@ Rate-limited per steam_id. Free-tier quota consumed server-side.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -18,7 +19,7 @@ from hyperion.db import get_session
 from hyperion.entitlements import quota
 from hyperion.narrator import NarratorError, NarratorUnavailableError, narrate
 from hyperion.narrator.caller import NarrateInput
-from hyperion.profile.builder import build_profile
+from hyperion.profile.service import get_profile_snapshot
 from hyperion.recommender.engine import run_recommendation
 from hyperion.security.csrf import require_csrf
 from hyperion.security.ratelimit import rate_limit
@@ -74,7 +75,7 @@ async def recommend(
         )
 
     return {
-        "steam_id": current_user.steam_id,
+        "steam_id": str(current_user.steam_id),
         "mode": body.mode,
         "recommendations": results,
     }
@@ -99,7 +100,14 @@ async def recommend_narrate(
     re-running the recommender. Cheaper, faster, and the narrator's
     output isn't security-sensitive.
     """
-    profile = await build_profile(session, current_user.steam_id)
+    observed = await get_profile_snapshot(
+        session,
+        current_user.steam_id,
+        datetime.now(UTC),
+        expected_auth_generation=current_user.auth_generation,
+    )
+    await session.commit()
+    profile = observed.profile
     if not profile.taste_embedding:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

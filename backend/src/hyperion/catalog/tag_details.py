@@ -14,11 +14,14 @@ import time
 from dataclasses import dataclass
 
 import httpx
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
+from hyperion.catalog.store import publish_catalog_changes
+from hyperion.ingestion.errors import SteamApiError
 from hyperion.models.catalog_game import CatalogGame
+from hyperion.sync.budget import ProviderBudget
 
 log = logging.getLogger(__name__)
 
@@ -49,17 +52,28 @@ class TagDetailsResult:
 )
 async def _fetch_tags(client: httpx.AsyncClient, app_id: int) -> dict[str, int]:
     """Return tags dict for a single app, or {} if none."""
+    budget = ProviderBudget()
+    await budget.acquire()
     resp = await client.get(
         _STEAMSPY_BASE,
         params={"request": "appdetails", "appid": app_id},
     )
+    if resp.status_code == 429:
+        from hyperion.ingestion.client import retry_after
+
+        await budget.cooldown(retry_after(resp.headers.get("Retry-After")))
     resp.raise_for_status()
-    data = resp.json()
-    if not isinstance(data, dict):
-        return {}
-    raw_tags = data.get("tags") or {}
+    try:
+        data = resp.json()
+    except ValueError:
+        raise SteamApiError("malformed public app metadata") from None
+    if not isinstance(data, dict) or "tags" not in data:
+        raise SteamApiError("missing public app tags")
+    raw_tags = data["tags"]
+    if raw_tags == 0:
+        raw_tags = {}
     if not isinstance(raw_tags, dict):
-        return {}
+        raise SteamApiError("malformed public app tags")
     tags: dict[str, int] = {}
     for tag, count in raw_tags.items():
         with contextlib.suppress(ValueError, TypeError):
@@ -117,9 +131,7 @@ async def fetch_tag_details(
                 return
 
             async with sessionmaker() as write_session, write_session.begin():
-                await write_session.execute(
-                    update(CatalogGame).where(CatalogGame.app_id == app_id).values(tags=tags)
-                )
+                await publish_catalog_changes(write_session, app_id, {"tags": tags})
             total_updated += 1
 
         for chunk_start in range(0, len(rows), batch_size):

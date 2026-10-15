@@ -13,8 +13,9 @@ blocks naive cross-origin form posts.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Annotated
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 import structlog
@@ -130,8 +131,22 @@ async def steam_callback(request: Request) -> RedirectResponse:
 
     async with get_sessionmaker()() as db, db.begin():
         generation = await _upsert_user(db, steam_id)
+        from hyperion.data_versions import record_app_activity
+
+        await record_app_activity(
+            db, steam_id, datetime.now(UTC), expected_auth_generation=generation
+        )
 
     cookie_attrs = await session.create_session(steam_id, auth_generation=generation)
+    try:
+        from hyperion.sync.service import enqueue_sync
+
+        async with get_sessionmaker()() as db, db.begin():
+            await enqueue_sync(
+                db, steam_id, uuid4(), datetime.now(UTC), expected_auth_generation=generation
+            )
+    except Exception as exc:
+        _log.warning("auth.sync.enqueue_failed", error_class=type(exc).__name__)
     _log.info("auth.login.success", steam_id=steam_id, client=client)
     # Absolute redirect to frontend — relative `/` would land on backend origin
     # (no route, 404). settings.frontend_url is http://localhost:3000 in dev.

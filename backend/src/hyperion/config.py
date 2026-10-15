@@ -58,10 +58,13 @@ class Settings(BaseSettings):
 
     # ---- Steam data ingestion ----
     steam_api_key: SecretStr = SecretStr("")  # required when ingestion runs; validated at CLI
-    steam_id: int = 0  # required when ingestion runs; validated at CLI
+    steam_id: int | None = None  # required when ingestion runs; validated at CLI
     steam_api_base_url: str = "https://api.steampowered.com"
     steam_http_timeout_connect_s: float = 10.0
     steam_http_timeout_read_s: float = 30.0
+
+    sync_scheduler_enabled: bool = True
+    encoder_directory: str | None = None
 
     # ---- LLM Taste Narrative (Stage B Pro tier) ----
     # Empty string disables the narrator — the route returns 503 rather than
@@ -85,8 +88,8 @@ class Settings(BaseSettings):
 
     @field_validator("steam_id")
     @classmethod
-    def _steam_id_range(cls, v: int) -> int:
-        if v != 0 and not (1 <= v < _STEAM_ID_MAX):
+    def _steam_id_range(cls, v: int | None) -> int | None:
+        if v is not None and not (1 <= v < _STEAM_ID_MAX):
             raise ValueError("STEAM_ID must be a 64-bit positive integer (1 ≤ value < 2^63)")
         return v
 

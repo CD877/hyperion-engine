@@ -22,7 +22,7 @@ def _check_settings() -> int:
     if not settings.steam_api_key.get_secret_value():
         print("error: STEAM_API_KEY is required (SR1)", file=sys.stderr)
         sys.exit(1)
-    if settings.steam_id == 0:
+    if settings.steam_id is None:
         print(
             "error: STEAM_ID is required and must be a valid 64-bit Steam ID (SR2)",
             file=sys.stderr,
@@ -33,6 +33,7 @@ def _check_settings() -> int:
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m hyperion.ingestion")
+    parser.add_argument("--steam-id", type=int, default=None)
     sub = parser.add_subparsers(dest="cmd")
     sub.add_parser("ingest", help="Fetch owned games + playtime")
     ach_parser = sub.add_parser("achievements", help="Fetch achievement data for top-N games")
@@ -40,11 +41,13 @@ def main() -> None:
         "--top-n",
         type=int,
         default=50,
-        help="Number of most-played games to fetch achievements for",
+        help="Deprecated compatibility option; each durable slice attempts at most50 due apps",
     )
     args = parser.parse_args()
 
-    steam_id = _check_settings()
+    steam_id = args.steam_id if args.steam_id is not None else _check_settings()
+    if not 1 <= steam_id < 2**63:
+        parser.error("--steam-id must be a positive 64-bit Steam ID")
 
     try:
         if args.cmd == "achievements":

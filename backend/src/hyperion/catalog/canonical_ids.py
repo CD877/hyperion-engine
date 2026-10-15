@@ -20,6 +20,7 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from hyperion.catalog.igdb import IGDBClient
+from hyperion.catalog.store import publish_catalog_changes
 from hyperion.models.catalog_game import CatalogGame
 
 log = logging.getLogger(__name__)
@@ -81,13 +82,13 @@ async def backfill_canonical_ids(
         async with sessionmaker() as write_session, write_session.begin():
             # Matched rows: real igdb_game_id + igdb_external_game_id
             for app_id, m in matches.items():
-                await write_session.execute(
-                    update(CatalogGame)
-                    .where(CatalogGame.app_id == app_id)
-                    .values(
-                        igdb_game_id=m.igdb_game_id,
-                        igdb_external_game_id=m.igdb_external_game_id,
-                    )
+                await publish_catalog_changes(
+                    write_session,
+                    app_id,
+                    {
+                        "igdb_game_id": m.igdb_game_id,
+                        "igdb_external_game_id": m.igdb_external_game_id,
+                    },
                 )
             # Unmatched rows in this chunk: mark with sentinel so we don't
             # re-query on the next run.

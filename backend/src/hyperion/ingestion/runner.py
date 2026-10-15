@@ -1,14 +1,17 @@
-import asyncio
-import logging
+"""Legacy command adapter over durable sync; no competing ingestion path."""
+
+from __future__ import annotations
+
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from uuid import UUID, uuid4
 
+from hyperion.auth.routes import _upsert_user
 from hyperion.db import get_sessionmaker
-from hyperion.ingestion.client import SteamApiClient
-from hyperion.ingestion.store import upsert_achievement_pcts, upsert_achievements, write_ingestion
-
-log = logging.getLogger(__name__)
+from hyperion.ingestion.errors import IngestionError
+from hyperion.sync.service import enqueue_sync, get_sync_status
+from hyperion.sync.worker import run_claimed_job
 
 
 @dataclass
@@ -17,33 +20,8 @@ class IngestionReport:
     game_count: int
     recent_count: int
     elapsed_ms: int
-
-    def __str__(self) -> str:
-        return (
-            f"snapshot_at={self.snapshot_at.isoformat()} "
-            f"games={self.game_count} recent={self.recent_count} "
-            f"elapsed_ms={self.elapsed_ms}"
-        )
-
-
-async def ingest_once(steam_id: int) -> IngestionReport:
-    start = time.monotonic()
-    snapshot_at = datetime.now(UTC)
-
-    async with SteamApiClient() as client:
-        owned = await client.get_owned_games(steam_id)
-        recent = await client.get_recently_played(steam_id)
-        summary = await client.get_player_summary(steam_id)
-
-    async with get_sessionmaker()() as session, session.begin():
-        await write_ingestion(session, snapshot_at, owned, recent, summary)
-
-    return IngestionReport(
-        snapshot_at=snapshot_at,
-        game_count=len(owned),
-        recent_count=len(recent),
-        elapsed_ms=int((time.monotonic() - start) * 1000),
-    )
+    job_id: UUID | None = None
+    status: str = "queued"
 
 
 @dataclass
@@ -52,55 +30,66 @@ class AchievementReport:
     achievement_rows: int
     pct_rows: int
     elapsed_ms: int
+    attempted_count: int = 0
+    succeeded_count: int = 0
+    failed_count: int = 0
+    status: str = "queued"
 
-    def __str__(self) -> str:
-        return (
-            f"games={self.games_processed} achievements={self.achievement_rows} "
-            f"pcts={self.pct_rows} elapsed_ms={self.elapsed_ms}"
+
+async def ingest_once(steam_id: int) -> IngestionReport:
+    start = time.monotonic()
+    now = datetime.now(UTC)
+    factory = get_sessionmaker()
+    async with factory.begin() as session:
+        generation = await _upsert_user(session, steam_id)
+        accepted = await enqueue_sync(
+            session, steam_id, uuid4(), now, expected_auth_generation=generation
         )
+    # One bounded slice; queued continuations are completed by the regular worker.
+    async with factory.begin() as session:
+        # Claim exactly the CLI account job, never another account.
+        from hyperion.sync.service import claim_specific_job
+
+        job = await claim_specific_job(session, accepted.job_id, "cli", now)
+    if job:
+        await run_claimed_job(job)
+    async with factory() as session:
+        status = await get_sync_status(
+            session, steam_id, datetime.now(UTC), expected_auth_generation=generation
+        )
+    if status.status in ("blocked", "failed"):
+        raise IngestionError(
+            "sync blocked; inspect GET /sync and retry after correcting configuration"
+        )
+    return IngestionReport(
+        now,
+        status.stages["library"].completed_count,
+        status.stages["recent"].completed_count,
+        int((time.monotonic() - start) * 1000),
+        accepted.job_id,
+        status.status,
+    )
 
 
 async def ingest_achievements(steam_id: int, top_n: int = 50) -> AchievementReport:
-    """Fetch achievement data for the top_n most-played games and upsert into DB."""
-    start = time.monotonic()
+    # Compatibility parameter no longer limits lifetime eligibility.
+    del top_n
+    report = await ingest_once(steam_id)
+    from typing import Any, cast
+
+    from hyperion.models.sync_job import SyncJob
 
     async with get_sessionmaker()() as session:
-        from sqlalchemy import select
-
-        from hyperion.models.owned_game import OwnedGame
-
-        result = await session.execute(
-            select(OwnedGame.app_id)
-            .where(OwnedGame.steam_id == steam_id)
-            .order_by(OwnedGame.playtime_forever.desc())
-            .limit(top_n)
-        )
-        app_ids = [row[0] for row in result]
-
-    if not app_ids:
-        return AchievementReport(0, 0, 0, int((time.monotonic() - start) * 1000))
-
-    all_achievements = []
-    all_pcts = []
-
-    async with SteamApiClient() as client:
-        for app_id in app_ids:
-            try:
-                achievements = await client.get_player_achievements(steam_id, app_id)
-                pcts = await client.get_achievement_percentages(app_id)
-                all_achievements.extend(achievements)
-                all_pcts.extend(pcts)
-            except Exception:
-                log.warning("achievement fetch failed", extra={"app_id": app_id})
-            await asyncio.sleep(0.5)
-
-    async with get_sessionmaker()() as session, session.begin():
-        ach_count = await upsert_achievements(session, all_achievements)
-        pct_count = await upsert_achievement_pcts(session, all_pcts)
-
+        row = await session.get(SyncJob, report.job_id)
+        assert row is not None
+        checkpoint = cast(dict[str, Any], row.achievement_checkpoint)
     return AchievementReport(
-        games_processed=len(app_ids),
-        achievement_rows=ach_count,
-        pct_rows=pct_count,
-        elapsed_ms=int((time.monotonic() - start) * 1000),
+        len(checkpoint.get("attempts", {})),
+        int(checkpoint.get("achievement_rows", 0)),
+        int(checkpoint.get("pct_rows", 0)),
+        report.elapsed_ms,
+        int(checkpoint.get("attempted_count", 0)),
+        len(checkpoint.get("succeeded_ids", [])),
+        int(checkpoint.get("failed_count", 0)),
+        report.status,
     )

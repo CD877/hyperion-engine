@@ -127,8 +127,8 @@ def test_parse_recently_played_happy_path():
 
 
 def test_parse_recently_played_empty_games_key():
-    result = parse_recently_played(_recent_payload(None))
-    assert result == {}
+    with pytest.raises(SteamApiError):
+        parse_recently_played(_recent_payload(None))
 
 
 def test_parse_recently_played_empty_list():

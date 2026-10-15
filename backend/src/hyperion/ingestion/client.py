@@ -1,20 +1,20 @@
-"""Steam API HTTP client.
+"""Steam HTTP adapter: sanitized outcomes, bounded retries and shared request budget."""
 
-Wraps httpx.AsyncClient with:
-- HTTPS enforcement (SR3)
-- Key masking in all log lines (SR5)
-- Tenacity retries on 5xx/429 and transport errors
-- Typed return values via domain dataclasses from parsers.py
-"""
+from __future__ import annotations
 
+import json
 import logging
 import re
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 
 import httpx
+from redis.exceptions import RedisError
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
+from hyperion import redis_client
 from hyperion.config import get_settings
-from hyperion.ingestion.errors import SteamApiError
+from hyperion.ingestion.errors import ProviderBlocked, ProviderUnavailable, SteamApiError
 from hyperion.ingestion.parsers import (
     AchievementPctRow,
     AchievementRow,
@@ -26,9 +26,9 @@ from hyperion.ingestion.parsers import (
     parse_player_summary,
     parse_recently_played,
 )
+from hyperion.sync.budget import ProviderBudget
 
 log = logging.getLogger(__name__)
-
 _KEY_RE = re.compile(r"key=[^&]+")
 
 
@@ -38,28 +38,48 @@ def _mask_url(url: str) -> str:
 
 def _is_retryable(exc: BaseException) -> bool:
     if isinstance(exc, httpx.HTTPStatusError):
-        return exc.response.status_code in (429,) or exc.response.status_code >= 500
+        return exc.response.status_code == 429 or exc.response.status_code >= 500
     return isinstance(exc, httpx.TransportError)
 
 
+def retry_after(value: str | None) -> int:
+    try:
+        delay = int(value or "30")
+    except ValueError:
+        try:
+            delay = int(
+                (
+                    parsedate_to_datetime(value or "").astimezone(UTC) - datetime.now(UTC)
+                ).total_seconds()
+            )
+        except (TypeError, ValueError, OverflowError):
+            delay = 30
+    return max(1, min(900, delay))
+
+
 class SteamApiClient:
-    def __init__(self, *, _transport: httpx.AsyncBaseTransport | None = None) -> None:
-        s = get_settings()
-        base = s.steam_api_base_url
-        if not base.startswith("https://"):
+    def __init__(
+        self,
+        *,
+        _transport: httpx.AsyncBaseTransport | None = None,
+        _budget: ProviderBudget | None = None,
+    ) -> None:
+        settings = get_settings()
+        if not settings.steam_api_base_url.startswith("https://"):
             raise SteamApiError("steam_api_base_url must use HTTPS (SR3)")
-        self._key = s.steam_api_key.get_secret_value()
-        self._base = base
+        self._key = settings.steam_api_key.get_secret_value()
+        self._base = settings.steam_api_base_url
         self._timeout = httpx.Timeout(
-            connect=s.steam_http_timeout_connect_s,
-            read=s.steam_http_timeout_read_s,
+            connect=settings.steam_http_timeout_connect_s,
+            read=settings.steam_http_timeout_read_s,
             write=10.0,
             pool=10.0,
         )
-        self._transport = _transport  # injected in tests to skip real SSL init
+        self._transport = _transport
         self._client: httpx.AsyncClient | None = None
+        self._budget = _budget or ProviderBudget()
 
-    async def __aenter__(self) -> "SteamApiClient":
+    async def __aenter__(self) -> SteamApiClient:
         self._client = httpx.AsyncClient(timeout=self._timeout, transport=self._transport)
         return self
 
@@ -76,72 +96,101 @@ class SteamApiClient:
     )
     async def _get(self, path: str, params: dict[str, str | int]) -> object:
         assert self._client is not None, "use SteamApiClient as async context manager"
-        params = dict(params)
-        params["key"] = self._key
+        await self._budget.acquire()
+        params = dict(params, key=self._key)
         url = f"{self._base}/{path}"
         if not url.startswith("https://"):
             raise SteamApiError("refusing non-HTTPS Steam API request (SR3)")
         log.debug("steam request", extra={"url": _mask_url(str(httpx.URL(url, params=params)))})
         try:
-            resp = await self._client.get(url, params=params)
-            resp.raise_for_status()
+            response = await self._client.get(url, params=params)
+            if response.status_code == 429:
+                await self._budget.cooldown(retry_after(response.headers.get("Retry-After")))
+            response.raise_for_status()
         except httpx.HTTPStatusError as exc:
-            status = exc.response.status_code
-            masked = _mask_url(str(exc.request.url))
-            log.warning("steam http error", extra={"status": status, "url": masked})
+            log.warning(
+                "steam http error",
+                extra={"status": exc.response.status_code, "url": _mask_url(str(exc.request.url))},
+            )
+            if exc.response.status_code in (401, 403):
+                raise ProviderBlocked("private_or_unavailable") from None
             raise
         except httpx.TransportError as exc:
             log.warning("steam transport error", extra={"error": type(exc).__name__})
             raise
         try:
-            return resp.json()
-        except Exception:
+            return response.json()
+        except ValueError:
             raise SteamApiError("malformed JSON from Steam API") from None
 
     async def get_owned_games(self, steam_id: int) -> list[OwnedGameRow]:
-        payload = await self._get(
-            "IPlayerService/GetOwnedGames/v1",
-            {"steamid": steam_id, "include_appinfo": 0, "include_played_free_games": 1},
+        return parse_owned_games(
+            await self._get(
+                "IPlayerService/GetOwnedGames/v1",
+                {"steamid": steam_id, "include_appinfo": 1, "include_played_free_games": 1},
+            ),
+            steam_id,
         )
-        return parse_owned_games(payload, steam_id)
 
     async def get_recently_played(self, steam_id: int) -> dict[int, int]:
-        payload = await self._get(
-            "IPlayerService/GetRecentlyPlayedGames/v1",
-            {"steamid": steam_id, "count": 0},
+        return parse_recently_played(
+            await self._get(
+                "IPlayerService/GetRecentlyPlayedGames/v1", {"steamid": steam_id, "count": 0}
+            )
         )
-        return parse_recently_played(payload)
 
     async def get_player_summary(self, steam_id: int) -> PlayerSummaryRow:
-        payload = await self._get(
-            "ISteamUser/GetPlayerSummaries/v2",
-            {"steamids": steam_id},
+        return parse_player_summary(
+            await self._get("ISteamUser/GetPlayerSummaries/v2", {"steamids": steam_id}), steam_id
         )
-        return parse_player_summary(payload, steam_id)
 
     async def get_player_achievements(self, steam_id: int, app_id: int) -> list[AchievementRow]:
-        """Returns [] when the game has no achievement schema."""
         try:
             payload = await self._get(
                 "ISteamUserStats/GetPlayerAchievements/v1",
                 {"steamid": steam_id, "appid": app_id, "l": "en"},
             )
         except httpx.HTTPStatusError as exc:
-            # 400 = game has no stats endpoint; treat as no achievements
             if exc.response.status_code == 400:
-                return []
+                # A 400 alone does not prove no schema. Parse its sanitized outcome.
+                try:
+                    return parse_player_achievements(exc.response.json(), steam_id, app_id)
+                except ValueError:
+                    raise SteamApiError("malformed achievement error") from None
             raise
         return parse_player_achievements(payload, steam_id, app_id)
 
     async def get_achievement_percentages(self, app_id: int) -> list[AchievementPctRow]:
-        """Global unlock rates — does not require user auth."""
+        key = f"hyperion:public:achievement-percentages:v1:{app_id}"
+        try:
+            redis = redis_client.get_redis()
+            cached = await redis.get(key)
+            if cached is not None:
+                payload = json.loads(cached)
+                return parse_achievement_percentages(payload, app_id)
+        except (RedisError, OSError):
+            raise ProviderUnavailable("provider_unavailable") from None
+        except (ValueError, SteamApiError):
+            pass  # corrupted public cache is fetched again under admission
         try:
             payload = await self._get(
-                "ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2",
-                {"gameid": app_id},
+                "ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2", {"gameid": app_id}
             )
+            parsed = parse_achievement_percentages(payload, app_id)
         except httpx.HTTPStatusError as exc:
-            if exc.response.status_code in (400, 403, 404):
-                return []
-            raise
-        return parse_achievement_percentages(payload, app_id)
+            if exc.response.status_code not in (400, 404):
+                raise
+            parsed = []
+            payload = {"achievementpercentages": {"achievements": []}}
+        try:
+            await redis.set(key, json.dumps(payload), ex=7 * 24 * 3600)
+        except (RedisError, OSError):
+            raise ProviderUnavailable("provider_unavailable") from None
+        return parsed
+
+    async def get_catalog_tags(self, app_id: int) -> dict[str, int]:
+        # Reuse the existing public SteamSpy adapter with the same shared start budget.
+        from hyperion.catalog.tag_details import _fetch_tags
+
+        assert self._client is not None
+        return await _fetch_tags(self._client, app_id)

@@ -13,9 +13,10 @@ import time
 from dataclasses import dataclass
 
 from howlongtobeatpy import HowLongToBeat  # type: ignore[import-untyped]
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from hyperion.catalog.store import publish_catalog_changes
 from hyperion.models.catalog_game import CatalogGame
 
 log = logging.getLogger(__name__)
@@ -96,14 +97,14 @@ async def enrich_hltb(
             return
 
         async with sessionmaker() as write_session, write_session.begin():
-            await write_session.execute(
-                update(CatalogGame)
-                .where(CatalogGame.app_id == app_id)
-                .values(
-                    hltb_main_hours=main,
-                    hltb_extra_hours=extra,
-                    hltb_completionist_hours=comp,
-                )
+            await publish_catalog_changes(
+                write_session,
+                app_id,
+                {
+                    "hltb_main_hours": main,
+                    "hltb_extra_hours": extra,
+                    "hltb_completionist_hours": comp,
+                },
             )
         total_enriched += 1
 

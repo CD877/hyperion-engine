@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from hyperion.ingestion.client import SteamApiClient
+from hyperion.ingestion.errors import ProviderBlocked
 
 STEAM_ID = 76561197960287930
 FAKE_KEY = "SUPERSECRETKEY_MUSTNOTLEAK"
@@ -75,7 +76,7 @@ async def test_key_masked_on_4xx(monkeypatch: pytest.MonkeyPatch, caplog: pytest
     client = _make_client(monkeypatch, httpx.MockTransport(handler))
     async with client as c:
         with caplog.at_level(logging.DEBUG, logger="hyperion.ingestion.client"):
-            with pytest.raises(httpx.HTTPStatusError):
+            with pytest.raises(ProviderBlocked):
                 await c.get_owned_games(STEAM_ID)
 
     _assert_key_not_in_logs(caplog)

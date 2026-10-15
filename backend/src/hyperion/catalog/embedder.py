@@ -1,28 +1,25 @@
-"""Compute and store sentence-transformer embeddings for catalog_games.
-
-Uses all-MiniLM-L6-v2 (384-dim, runs locally, no API key needed).
-Processes rows with embedding IS NULL in batches to allow resumability.
-"""
+"""Publish vectors only after encoding their current canonical input locally."""
 
 from __future__ import annotations
 
-import logging
+import asyncio
+import math
+import time
 from dataclasses import dataclass
 
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from hyperion.catalog.encoder import ENCODER_VERSION, load_encoder
+from hyperion.catalog.feature_contracts import make_encoder_input
+from hyperion.data_versions import bump_catalog_version
 from hyperion.models.catalog_game import CatalogGame
 
-log = logging.getLogger(__name__)
-
-_MODEL_NAME = "all-MiniLM-L6-v2"
 _BATCH_SIZE = 256
 
 
 def _make_input(game: CatalogGame) -> str:
-    tags = " ".join(game.tags.keys()) if isinstance(game.tags, dict) else ""
-    return f"{game.name} {tags}".strip()
+    return make_encoder_input(game.name, game.tags).text
 
 
 @dataclass
@@ -30,42 +27,45 @@ class EmbedResult:
     total: int
     elapsed_ms: int
 
-    def __str__(self) -> str:
-        return f"embedded={self.total} elapsed_ms={self.elapsed_ms}"
-
 
 async def embed_catalog(session: AsyncSession, batch_size: int = _BATCH_SIZE) -> EmbedResult:
-    import time
-
-    from sentence_transformers import SentenceTransformer
-
-    model = SentenceTransformer(_MODEL_NAME)
-    total = 0
-    start = time.monotonic()
-
-    while True:
-        result = await session.execute(
-            select(CatalogGame).where(CatalogGame.embedding.is_(None)).limit(batch_size)
-        )
-        games = list(result.scalars())
-        if not games:
-            break
-
-        texts = [_make_input(g) for g in games]
-        vectors = model.encode(texts, show_progress_bar=False, normalize_embeddings=True)
-
-        for game, vec in zip(games, vectors, strict=True):
-            await session.execute(
-                update(CatalogGame)
-                .where(CatalogGame.app_id == game.app_id)
-                .values(embedding=vec.tolist())
+    model = await asyncio.to_thread(load_encoder)
+    started = time.monotonic()
+    # Include NULL-provenance legacy vectors. Nothing is stamped until actually encoded.
+    games = list(
+        (
+            await session.scalars(
+                select(CatalogGame).order_by(CatalogGame.app_id).with_for_update()
             )
-
-        total += len(games)
-        log.info("embedded batch", extra={"count": len(games), "total": total})
-
-        if len(games) < batch_size:
-            break
-
-    elapsed_ms = int((time.monotonic() - start) * 1000)
-    return EmbedResult(total=total, elapsed_ms=elapsed_ms)
+        ).all()
+    )
+    stale = [
+        g
+        for g in games
+        if g.embedding is None
+        or g.canonical_input_hash != make_encoder_input(g.name, g.tags).input_hash
+        or g.embedding_input_hash != make_encoder_input(g.name, g.tags).input_hash
+        or g.embedding_encoder_version != ENCODER_VERSION
+    ]
+    total = 0
+    for start in range(0, len(stale), batch_size):
+        batch = stale[start : start + batch_size]
+        inputs = [make_encoder_input(g.name, g.tags) for g in batch]
+        vectors = await asyncio.to_thread(
+            model.encode,
+            [value.text for value in inputs],
+            normalize_embeddings=True,
+            show_progress_bar=False,
+        )
+        for game, value, vector in zip(batch, inputs, vectors, strict=True):
+            output = [float(v) for v in vector]
+            if len(output) != 384 or not all(math.isfinite(v) for v in output):
+                raise ValueError("encoder_output_invalid")
+            game.embedding = output
+            game.canonical_input_hash = value.input_hash
+            game.embedding_input_hash = value.input_hash
+            game.embedding_encoder_version = ENCODER_VERSION
+        if batch:
+            await bump_catalog_version(session)
+        total += len(batch)
+    return EmbedResult(total, int((time.monotonic() - started) * 1000))

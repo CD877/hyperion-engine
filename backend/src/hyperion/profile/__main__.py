@@ -53,7 +53,7 @@ def main() -> None:
     args = parser.parse_args()
 
     settings = get_settings()
-    if settings.steam_id == 0:
+    if settings.steam_id is None:
         print("error: STEAM_ID must be set", file=sys.stderr)
         sys.exit(1)
 

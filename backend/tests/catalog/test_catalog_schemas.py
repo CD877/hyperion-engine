@@ -80,7 +80,7 @@ def test_parse_steamspy_page_missing_optional_fields():
     assert len(apps) == 1
     assert apps[0].app_id == 123
     assert apps[0].positive == 0
-    assert apps[0].tags == {}
+    assert apps[0].tags is None
 
 
 def test_parse_steamspy_page_skips_malformed_entries():
@@ -104,7 +104,7 @@ def test_parse_steamspy_page_tags_zero_int_handled():
     # SteamSpy sometimes returns 0 for the tags field
     raw = {"100": {"name": "Game", "tags": 0}}
     apps = parse_steamspy_page(raw)
-    assert apps[0].tags == {}
+    assert apps[0].tags is None
 
 
 def test_parse_steamspy_page_empty():

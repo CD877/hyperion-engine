@@ -125,7 +125,7 @@ async def test_happy_path_db_rows(db_session: AsyncSession):
 
     og_730 = await db_session.get(OwnedGame, (STEAM_ID, 730))
     assert og_730 is not None
-    assert og_730.playtime_2weeks is None  # not in recently-played
+    assert og_730.playtime_2weeks == 0  # validated complete recent response establishes zero
 
     snaps = (
         (

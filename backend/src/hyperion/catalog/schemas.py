@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 _OWNERS_RE = re.compile(r"[\d,]+")
 
@@ -25,7 +25,7 @@ class SteamSpyApp:
     negative: int
     owners_min: int
     avg_playtime_forever: int  # minutes
-    tags: dict[str, int] = field(default_factory=dict)
+    tags: dict[str, int] | None = None
 
     @property
     def total_reviews(self) -> int:
@@ -53,9 +53,9 @@ def parse_steamspy_page(raw: dict[str, object]) -> list[SteamSpyApp]:
             owners_raw = value.get("owners") or ""
             owners_min = _parse_owners_min(str(owners_raw))
             avg_playtime = int(value.get("average_forever") or 0)
-            raw_tags = value.get("tags") or {}
-            tags: dict[str, int] = {}
-            if isinstance(raw_tags, dict):
+            raw_tags = value.get("tags")
+            tags: dict[str, int] | None = {} if isinstance(raw_tags, dict) else None
+            if isinstance(raw_tags, dict) and tags is not None:
                 for tag, count in raw_tags.items():
                     with contextlib.suppress(ValueError, TypeError):
                         tags[str(tag)] = int(count)
