@@ -5,7 +5,7 @@ Bounded test/tooling checkpoint. **Final browser result: 2 passed, 1 failed (4.0
 - Checkout: `X:/Projects/Hyperion-worktrees/browser-harness`; branch `codex/hyperion-browser-harness`.
 - Exact selected base: `550a5cf6bf411b0d4656d94d3091762bb7ba96c5`.
 - Code head: `1056b728a0936e1a2d590e9ec1eab19a3c2dd463`.
-- Report head: `ec4812a7ecdebf6e927a63956f578bfd15fd92af` (report-only commit; this C staging copy resolves its SHA after commit).
+- Report head: supplied in the final handoff after this report-only commit; the C staging copy records the resolved SHA.
 - Preserved and completed the eight existing tooling/test files. No reset, production/auth edit, shared-fixture edit, CI change, dependency upgrade, or original-environment mutation.
 
 ## Implemented boundary
@@ -76,7 +76,7 @@ Two edit attempts used a root-relative path while already in frontend and stoppe
 
 ## Secret scan and cleanup
 
-Rechecked Gitleaks8.30.1 binary SHA256 `17157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c`. Executed redacted `protect --staged` on the exact eight files: exit0, **0 findings**, 153412bytes. Executed redacted `detect --source=. --log-opts=550a5cf6bf411b0d4656d94d3091762bb7ba96c5..1056b728a0936e1a2d590e9ec1eab19a3c2dd463`: exit0, **1 commit, 0 findings**. After report commit, final scan `--log-opts=550a5cf6bf411b0d4656d94d3091762bb7ba96c5..HEAD` with HEAD pinned to the report head above: exit0, **2 commits, 0 findings**, 163709bytes. Reports/logs remain in the existing protected task-temp scan directory (`q1-auth-prefix-staged`, `q1-auth-prefix-1056b728`, `q1-auth-prefix-final`). The code commit's hook warned Gitleaks was absent from PATH; these explicit verified scans actually ran and are the scan evidence. The report commit's actual staged hook scan also passed after process-only PATH configuration. Final Prettier `--check` passed all four owned frontend files.
+Rechecked Gitleaks8.30.1 binary SHA256 `17157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c`. Executed redacted `protect --staged` on the exact eight files: exit0, **0 findings**, 153412bytes. Executed redacted `detect --source=. --log-opts=550a5cf6bf411b0d4656d94d3091762bb7ba96c5..1056b728a0936e1a2d590e9ec1eab19a3c2dd463`: exit0, **1 commit, 0 findings**. Reports/logs remain in the existing protected task-temp scan directory. The code commit's hook warned Gitleaks was absent from PATH; these explicit verified scans actually ran and are the scan evidence.
 
 Independent cleanup checks after final run: no containers, networks, volumes or generated env files for any of the four exact run IDs; no listener on13000/18000; no selected-checkout/runner/factory process markers; known initial/final temporary log directories absent. Original `hyperion-postgres` `2f716a7d059f` and `hyperion-redis` `2d8d1f0c902c` remain healthy and untouched. Existing task browser cache and ignored selected frontend build artifacts remain available.
 
