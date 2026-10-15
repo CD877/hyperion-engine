@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 from hyperion.decision.preferences import (
-    DENNIE_PREFERENCES,
-    DENNIE_STEAM_ID,
     FacetPreferences,
     get_preferences,
 )
@@ -59,88 +57,10 @@ def test_is_downweighted_detects_lt_one_weight():
 
 
 # ---------------------------------------------------------------------------
-# Dennie's specific prefs — pinned because they're a product call
-# ---------------------------------------------------------------------------
 
 
-def test_dennie_netherrealm_is_downweighted():
-    """Spec'd local override: NetherRealm fighters score dampened."""
-    weight = DENNIE_PREFERENCES.facet_weights["netherrealm_cinematic_fighter"]
-    assert weight < 1.0
-    # Pin the specific value so a re-tune is a deliberate diff.
-    assert weight == 0.4
-
-
-def test_dennie_traditional_2d_anime_tag_fighter_boosted():
-    """Spec'd local override: substyles user demonstrably plays get boosted."""
-    for f in ("traditional_2d_fighter", "anime_fighter", "tag_fighter"):
-        weight = DENNIE_PREFERENCES.facet_weights[f]
-        assert weight > 1.0, f"{f} should be boosted for Dennie"
-
-
-def test_dennie_rpg_facets_have_positive_weights():
-    """RPG / JRPG / action-RPG must have a path into the report — at minimum
-    a small boost so they can compete with the user's Civ-dominated taste."""
-    for f in ("jrpg", "action_rpg"):
-        weight = DENNIE_PREFERENCES.facet_weights[f]
-        assert weight > 1.0, f"{f} must be boosted to surface RPG variety"
-
-
-def test_dennie_no_other_fighter_substyles_are_downweighted():
-    """Sanity: the only fighting downweight is NetherRealm. The other
-    fighter substyles (traditional/tag/anime/arena) are not negative,
-    so users can still receive picks across the family."""
-    fighter_facets = (
-        "traditional_2d_fighter",
-        "anime_fighter",
-        "tag_fighter",
-        "platform_fighter",
-        "3d_fighter",
-        "arena_fighter",
-    )
-    for f in fighter_facets:
-        weight = DENNIE_PREFERENCES.facet_weights.get(f, 1.0)
-        assert weight >= 1.0, f"{f} unexpectedly downweighted (only NetherRealm should be)"
-
-
-def test_adjust_score_dennie_mk_vs_capcom_collection():
-    """The product-level case: identical raw score, different facets.
-
-    Capcom Fighting Collection (traditional_2d_fighter, tag_fighter) should
-    end up scoring HIGHER than MK1 (netherrealm_cinematic_fighter) after
-    preferences, even though they have the same starting score.
-    """
-    mk_adjusted = DENNIE_PREFERENCES.adjust_score(0.9, ["netherrealm_cinematic_fighter"])
-    capcom_adjusted = DENNIE_PREFERENCES.adjust_score(
-        0.9, ["traditional_2d_fighter", "tag_fighter"]
-    )
-    assert capcom_adjusted > mk_adjusted
-    # Pin: 0.9 * 0.4 = 0.36, 0.9 * 1.3 * 1.3 = 1.521 → so ~4x gap
-    assert mk_adjusted < 0.5 < capcom_adjusted
-
-
-def test_adjust_score_dennie_rpg_beats_unloved_fighter():
-    """An RPG candidate should overtake an MK candidate of equal raw score
-    after preferences — i.e. the RPG affinity path is real."""
-    rpg = DENNIE_PREFERENCES.adjust_score(0.7, ["jrpg"])
-    mk = DENNIE_PREFERENCES.adjust_score(0.7, ["netherrealm_cinematic_fighter"])
-    assert rpg > mk
-
-
-# ---------------------------------------------------------------------------
-# Registry lookup
-# ---------------------------------------------------------------------------
-
-
-def test_get_preferences_returns_dennie_for_his_steam_id():
-    prefs = get_preferences(DENNIE_STEAM_ID)
-    assert prefs is DENNIE_PREFERENCES
-
-
-def test_get_preferences_returns_neutral_for_unknown_user():
-    """Stage B will replace this with a per-user lookup; for now unknown
-    users get an empty prefs map (identity multipliers)."""
-    prefs = get_preferences(0)
-    assert prefs.facet_weights == {}
-    # Identity behaviour:
-    assert prefs.adjust_score(0.7, ["jrpg", "netherrealm_cinematic_fighter"]) == 0.7
+def test_legacy_lookup_cannot_reintroduce_seed_after_user_reset():
+    # Seed belongs to migration0011. A process registry would override a saved
+    # neutral reset once the legacy ranking caller runs again.
+    assert get_preferences(76561198000001001).facet_weights == {}
+    assert get_preferences(202).adjust_score(0.7, ["jrpg"]) == 0.7

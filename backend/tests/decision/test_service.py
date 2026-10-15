@@ -20,6 +20,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from hyperion.decision import service
+from hyperion.decision.preferences import FacetPreferences
 from hyperion.decision.schemas import SECTION_LABELS
 from hyperion.decision.verdicts import Verdict
 from hyperion.models.catalog_game import CatalogGame
@@ -649,15 +650,22 @@ async def test_multiple_civ_candidates_diversified_to_one_per_section():
 
 
 @pytest.mark.asyncio
-async def test_netherrealm_penalised_while_other_fighters_remain():
+async def test_netherrealm_penalised_while_other_fighters_remain(monkeypatch):
     """The product case from validation: MK1/Injustice surfaced as
     BUY_OR_WISHLIST even though Dennie doesn't like NetherRealm. With
     facet preferences applied, an MK candidate (NetherRealm) should fall
     relative to a Capcom-Fighting-Collection-style candidate (traditional
     2D + tag fighter) of equal raw score.
 
-    Uses Dennie's actual steam_id to exercise the real preference map.
+    Explicit synthetic weights exercise ordering independently of account identity.
     """
+    monkeypatch.setattr(
+        service,
+        "get_preferences",
+        lambda _: FacetPreferences(
+            {"netherrealm_cinematic_fighter": 0.4, "traditional_2d_fighter": 1.3}
+        ),
+    )
     profile = _make_profile()
 
     mk = _make_game(app_id=1971870, name="Mortal Kombat 1")
@@ -694,10 +702,10 @@ async def test_netherrealm_penalised_while_other_fighters_remain():
             new=AsyncMock(return_value=set()),
         ),
     ):
-        # Use Dennie's steam_id so get_preferences returns his actual map.
+        # The preference dependency above supplies explicit testimony.
         sections, items, _, _ = await service.build_decision_report(
             session=AsyncMock(),
-            steam_id=76561198000001001,
+            steam_id=101,
             mode="playstyle",
         )
 
@@ -718,10 +726,11 @@ async def test_netherrealm_penalised_while_other_fighters_remain():
 
 
 @pytest.mark.asyncio
-async def test_rpg_candidate_surfaces_with_dennie_prefs():
+async def test_rpg_candidate_surfaces_with_explicit_prefs(monkeypatch):
     """RPG / JRPG affinity has a path into the report. A JRPG candidate
     with a lower raw score than a Civ candidate should still appear in
     the output thanks to the RPG boost."""
+    monkeypatch.setattr(service, "get_preferences", lambda _: FacetPreferences({"jrpg": 1.2}))
     profile = _make_profile()
 
     civ = _civ_like(100, "Sid Meier's Civilization VI")  # 4X facet
@@ -764,7 +773,7 @@ async def test_rpg_candidate_surfaces_with_dennie_prefs():
     ):
         _sections, items, _, _ = await service.build_decision_report(
             session=AsyncMock(),
-            steam_id=76561198000001001,  # Dennie's steam_id -> real prefs
+            steam_id=101,  # Synthetic user; no identity-specific runtime registry.
             mode="playstyle",
         )
 
