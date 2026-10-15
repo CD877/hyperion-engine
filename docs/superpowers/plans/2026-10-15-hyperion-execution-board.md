@@ -27,7 +27,7 @@ P0 setup and authorized baseline ran in X:\Projects\Hyperion-worktrees\private-r
 | D3 | CORE prefix accepted; full integration pending | D1a,D2,R2a; R3/R4 for real generator | saved-runs source | Four reviewed commits integrated; 8/8 source paths match; 57 SQL passes/mypy109/Ruff+format/scoped scan inherited; see d3-core-integration.md |
 | D4 | Preparation ready | D3 CORE; coordinator-cleared producer/worker seams | Prepared next lane | Exact scoped boundaries and RED/GREEN checks in d4-preparation.md; implementation pending |
 | D5 | Planned | D1b,D2,D3,D4 | Unassigned | Not run |
-| U2 | Planned | U1,R1,D2; D5 privacy controls | Unassigned | Not run |
+| U2 | Profile/preferences prefix accepted; full U2 pending | U1,R1,D2; D5 privacy controls for full acceptance | profile-experience source | Four reviewed commits; all 13 paths match; 23 focused/79 full frontend tests and source checks inherited; see u2-profile-integration.md |
 | U3 | Planned | U1,D3,R4 | Unassigned | Not run |
 | U4 | Planned | U3,D2,D4 | Unassigned | Not run |
 | R6b | Planned | R1–R4,D3,D4 | Unassigned | Not run |
