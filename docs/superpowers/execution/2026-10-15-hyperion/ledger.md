@@ -1,0 +1,86 @@
+# Hyperion private-release execution ledger
+
+Plan: [master](../../plans/2026-10-15-hyperion-delivery-master.md). Authority: [design](../../specs/2026-10-15-trustworthy-hyperion-design.md). Contracts: [index](contracts-index.md). Scratch recovery ledger: [.superpowers/sdd/2026-10-15-hyperion-delivery-master/progress.md](../../../../../.superpowers/sdd/2026-10-15-hyperion-delivery-master/progress.md).
+
+## Approval and identity
+
+Dennie approved the full delegated private-release plan on 15 October 2026 and continuous execution without routine approval stops. Independent architecture/product pressure tests are in progress; parent records their rulings before product implementation. No further plan-approval gate remains. This P0 slice is setup/docs/baseline only.
+
+- Source: X:\Projects\Hyperion, main, 94e5559f1c0a45e275d0f92435c24511aa4da71a (verified, two commits ahead of cached origin/main).
+- Integration: X:\Projects\Hyperion-worktrees\private-release, codex/hyperion-private-release.
+- Plan commit: aa752608475d0bb7755853ac1d2982cb8e52f636 (exactly seven reviewed planning documents).
+- Original untracked validation-log.md and all original planning files preserved. No reset, push, migration, ingestion, live DB mutation or product behavior change.
+- Applicable project guidance: CLAUDE.md; no AGENTS.md found in source tree or X:/Projects/X:/ ancestors. Approved design supersedes its listed old heuristics; handoff/security reconciliation remains Q3-owned.
+- Native worktree tools cannot select X: from C: staging; approved CLI fallback used after checking target/branch absence and exact baseline. Initial restricted Git failed; explicit approved escalation allowed verified access.
+
+## P0 task record
+
+| Field | Value |
+|---|---|
+| task_id / owner | P0 / execute_p0 |
+| state | Setup ready; safe baseline checks running |
+| dependencies | Approved packet; pressure tests pending for subsequent product work |
+| base/head | 94e5559f1c0a45e275d0f92435c24511aa4da71a / aa752608475d0bb7755853ac1d2982cb8e52f636 (then setup records commit) |
+| worktree | X:\Projects\Hyperion-worktrees\private-release |
+| files | Seven planning docs; ledger.md; contracts-index.md; p0-report.md; ignored SDD workspace |
+| checks | See p0-report.md for commands, exits and actual results |
+| review verdict | Pending parent task review; prior independent plan review closed six findings, zero unresolved high/medium plan findings |
+| concerns | gitleaks absent: pre-commit warned secret scan skipped; only reviewed docs committed. Required full SQL/ingestion tests held until D1 guard replacement. |
+
+## Preflight ownership and interface table
+
+These rows reuse the master ownership map and independent plan review; they do not redo the design review. All contract files below are planned, not asserted present.
+
+| Producer / consumer task(s) | Shared file/interface and sole writer | Preflight result |
+|---|---|---|
+| D1a / all DB tasks, Q1, R6a harness | Alembic revisions/ORM schema; D1 schema lane | One linear schema lane; no live migration before R6a baseline. Existing destructive ingestion fixture must be replaced first (review H2). |
+| D1 / R1, D1b, D3, U2 | profile/contracts.py; D1 | Immutable ProfileSnapshot and versions; R1 builder only wired at final integration. |
+| D2 / R2b, R3, D3, U2, U4 | preferences/contracts.py; D2 | Explicit revision/state precedence; freeze before dependent consumers. |
+| R2a / D1a, D3, R2b/R3/R4, U3 | recommender/contracts.py; R2a | Shared pure DTOs; agreement and review before dependent implementation. |
+| R1 / D1, U2 | profile evidence projection / routes/profile.py; D1 owns route | R1 provides projection and evidence fixture; no two route writers. |
+| R3/R4 / D3, U3 | recommender/run_adapter.py generator; R lane; run routes / legacy HTTP adapters; D3 | Frozen generate_ranked_run seam; D3 uses stub until final integration. |
+| Data tasks / integration | main.py registrations; data/integration serial writer | Small patches handed over; no concurrent shared-file edits. |
+| D1a/D2/D3/D4/D5 / U1-U4 | private-api-v1.json producer D; frontend/src/lib/api.ts writer U1 then serial handoff | Consumer clones shared fixture; no competing wire schema. |
+| D1a / Q1 and task owners | shared DB guard first D1a; CI/shared fixtures later Q1 | Exact hyperion_test_<12 lowercase hex> plus matching Compose project/sentinel; no live/fallback config. |
+| U3 / U4 | decision-card.tsx serial U3 then U4 | U3 display completes before U4 event controls. |
+| All tasks / Q3 | SECURITY.md/release notes Q3; PM/old master/CLAUDE handoff release docs agent | Factual task amendments handed over; old claims not completion evidence. |
+| R6a / R1/R2, D1 real sync/migration | schema0009 exporter and old engine baseline; R6a | Standalone read-only snapshot before behavior/data changes; no future D5 dependency (review M1). |
+| D1/D3/D5 / U1-U4, Q1 | auth_generation/incarnation and final-write fencing | Review H1 lifetime fence required across sessions, jobs, run generation and frontend scope. |
+| D3 / U3/Q1 | RunEnvelope quota/current-input freshness | Review M2/M3 distinguish live metadata from immutable content; free deduplicated regeneration after corrections. |
+| D1b / U1/Q1 | achievement continuation/coverage | Review M4 requires 121-app retry/restart/two-cycle proof; partial slice cannot claim full freshness. |
+
+Task-text consistency is delegated to the recorded independent review (all six findings closed); parent pressure-test rulings remain pending. Every master task is accounted for below, with its current preflight state rather than an implementation verdict.
+
+| Task | Consistency / readiness record |
+|---|---|
+| P0 | Setup-only brief agrees with master baseline boundaries. |
+| D1a | H1/H2 and contracts freeze prerequisites recorded; early isolated harness may precede full fixture work under parent ruling. |
+| R2a | Contract collaboration before either D1a/R2a contract commit. |
+| R6a | M1 baseline bootstrap closed; needs guarded disposable schema0009 test target. |
+| D1b | R1 final builder integration and M4 continuation proof required. |
+| R1 | R6a baseline and immutable contracts precede behavior changes. |
+| D2 | Sole preferences/state producer; revision contract precedes consumers. |
+| R2b | R1/D2/R2a precede channels. |
+| U1 | Producer fixtures precede transport; real sync proof follows D1b. |
+| R3 | R2b/D2 precede policy; generator seam shared with D3. |
+| R4 | R3 precedes reasons; no fabricated confidence. |
+| D3 | Frozen contracts allow stub generation; final proof requires R3/R4. |
+| D4 | D3 event attribution precedes outcomes. |
+| D5 | All data producers precede complete export/erasure proof. |
+| U2 | U1/R1/D2 precede profile; privacy controls integrate after D5. |
+| U3 | U1/D3/R4 precede current/history UX; M2/M3 closure applies. |
+| U4 | U3/D2/D4 precede feedback/state UI; serial card ownership. |
+| R6b | Same frozen corpus after R1-R4/D3/D4. |
+| Q1 | Early harness after contracts; complete gate after core implementation. |
+| Q2 | Packaging after process/data seams; final smoke after Q1. |
+| Q3 | One release evidence/reconciliation gate after Q1/Q2/R6b. |
+| U5 | Optional post-M2; does not delay core. |
+| R5a | Disabled semantics pilot after M2/R6 harness; D schema lane. |
+| R5b | Disabled series pilot after M2/R6 harness; reviewed fixtures allowed. |
+| R6c | Human outcomes after M2; agents cannot fabricate study completion. |
+
+## Queue and rulings
+
+Next: parent pressure-test rulings, early guarded disposable test infrastructure if required, then R6a schema0009 baseline and contract producer work. No P0 product implementation.
+
+Ruling: Record baseline failures and assign their downstream owner without asking routine permission — explicit user approval and P0 brief override skill baseline-stop suggestion — cost if wrong: later implementation starts with a documented existing defect rather than a clean check.
