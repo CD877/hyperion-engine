@@ -1,164 +1,115 @@
 "use client";
-
-import { useEffect, useState } from "react";
-
-import { GamerDNACard, type GamerProfile } from "@/components/dna-card";
-import { ApiError, fetchProfile, type ProfileResponse } from "@/lib/api";
-
-/**
- * Map the raw /profile response to the DNA card's display shape.
- *
- * The scalar traits (completionist, difficulty_seeker, etc.) are all 0-1 so
- * they map cleanly to the card's 0-100% bars. For the archetype + tagline we
- * do a tiny rule-based heuristic over the dominant trait values — a more
- * nuanced narrative is Pro-tier LLM territory.
- */
-function mapProfile(p: ProfileResponse): GamerProfile {
-  // Top-4 genres come from the IDF-weighted fingerprint: generic tags like
-  // Singleplayer/Multiplayer are already filtered out at profile-build time.
-  const topGenres = Object.entries(p.genre_fingerprint)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 4)
-    .map(([tag]) => tag);
-
-  const { archetype, tagline } = deriveArchetype(p);
-
-  return {
-    name: "Your DNA",
-    archetype,
-    tagline,
-    stats: {
-      gamesOwned: p.games_owned,
-      totalHours: Math.round(p.total_playtime_minutes / 60),
-      avgCompletion: Math.round(p.completionist * 100),
-      // Prefer the inferred median (from real unlock clustering) over the
-      // 45-min heuristic that powers avg_session_hours.
-      avgSessionHours:
-        p.inferred_median_session_hours > 0
-          ? roundTo(p.inferred_median_session_hours, 1)
-          : roundTo(p.avg_session_hours, 1),
-    },
-    traits: [
-      { label: "Completionist", score: Math.round(p.completionist * 100) },
-      { label: "Stickiness", score: Math.round(p.stickiness * 100) },
-      { label: "Difficulty", score: Math.round(p.difficulty_seeker * 100) },
-      // binge_coefficient is unbounded in principle; floor at 0, cap at 2 for a
-      // clean 0-100 scale. Above 2 is extreme binge and still renders as 100.
-      { label: "Binge", score: Math.min(100, Math.round((p.binge_coefficient / 2) * 100)) },
-      { label: "Recency", score: Math.round(p.recency_drift * 100) },
-    ],
-    topGenres,
-  };
-}
-
-function roundTo(n: number, decimals: number): number {
-  const f = 10 ** decimals;
-  return Math.round(n * f) / f;
-}
-
-function deriveArchetype(p: ProfileResponse): { archetype: string; tagline: string } {
-  if (p.dominant_curve_shape === "rushed") {
-    return {
-      archetype: "The Rusher",
-      tagline: "Front-loads achievements fast. Closes the loop before the game has a chance to drag.",
-    };
-  }
-  if (p.dominant_curve_shape === "dropped") {
-    return {
-      archetype: "The Sampler",
-      tagline: "Quick to try, quick to move on. Breadth over depth.",
-    };
-  }
-  if (p.dominant_curve_shape === "back-loaded") {
-    return {
-      archetype: "The Lingerer",
-      tagline: "Takes the long way round. The late-game is where you show up.",
-    };
-  }
-  if (p.completionist > 0.5) {
-    return {
-      archetype: "The Completionist",
-      tagline: "A methodical explorer who leaves no stone unturned.",
-    };
-  }
-  if (p.binge_coefficient > 1.2) {
-    return {
-      archetype: "The Binger",
-      tagline: "Short sessions, sharp deep-dives. You don't play often, but when you do — you vanish.",
-    };
-  }
-  if (p.stickiness > 0.6) {
-    return {
-      archetype: "The Deep Player",
-      tagline: "Most of your library actually gets played. Rare.",
-    };
-  }
-  return {
-    archetype: "The Curator",
-    tagline: "A broad library with a clear signal underneath.",
-  };
-}
-
+import { useEffect, useRef, useState } from "react";
+import { useAccountScope } from "@/components/account-shell";
+import { ActionableError } from "@/components/actionable-error";
+import { GamerDNACard } from "@/components/dna-card";
+import { PreferenceEditor } from "@/components/preference-editor";
+import { assertAccountScope } from "@/lib/api";
+import { fetchEvidenceProfile, type EvidenceProfile } from "@/lib/profile-api";
+import { fetchPreferences, type Preferences } from "@/lib/preferences-api";
 export function DnaClient() {
-  const [profile, setProfile] = useState<GamerProfile | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [errorStatus, setErrorStatus] = useState<number | null>(null);
-
+  const account = useAccountScope();
+  const [profile, setProfile] = useState<EvidenceProfile | null>(null);
+  const [preferences, setPreferences] = useState<Preferences | null>(null);
+  const [profileError, setProfileError] = useState(false);
+  const [preferencesError, setPreferencesError] = useState(false);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [retry, setRetry] = useState(0);
+  const [profileRefresh, setProfileRefresh] = useState(0);
+  const preferenceRead = useRef(0);
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      setLoading(true);
-      setError(null);
-      setErrorStatus(null);
-      try {
-        const raw = await fetchProfile();
-        if (!cancelled) setProfile(mapProfile(raw));
-      } catch (e) {
-        if (cancelled) return;
-        if (e instanceof ApiError) {
-          setError(e.message);
-          setErrorStatus(e.status);
-        } else if (e instanceof Error) {
-          setError(e.message);
-        } else {
-          setError("Something went wrong.");
+    if (!account.accountIncarnation || account.checking) return;
+    const scope = { accountIncarnation: account.accountIncarnation, epoch: account.epoch };
+    const controller = new AbortController();
+    let alive = true;
+    setProfileLoading(true);
+    setProfileError(false);
+    void fetchEvidenceProfile(scope, controller.signal)
+      .then((next) => {
+        assertAccountScope(scope);
+        if (alive) setProfile(next);
+      })
+      .catch(() => {
+        try {
+          assertAccountScope(scope);
+          if (alive) setProfileError(true);
+        } catch {
+          /* Obsolete view. */
         }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
+      })
+      .finally(() => {
+        try {
+          assertAccountScope(scope);
+          if (alive) setProfileLoading(false);
+        } catch {
+          /* Obsolete view. */
+        }
+      });
     return () => {
-      cancelled = true;
+      alive = false;
+      controller.abort();
     };
-  }, []);
-
-  if (loading) {
-    return (
-      <div className="h-[620px] w-full max-w-sm animate-pulse rounded-2xl bg-gradient-to-br from-slate-900 to-slate-950 ring-1 ring-inset ring-slate-800" />
-    );
-  }
-
-  if (error) {
-    const needsAuth = errorStatus === 401 || errorStatus === 403;
-    const needsProfile = errorStatus === 404;
-    return (
-      <div className="w-full max-w-sm rounded-xl border border-rose-500/20 bg-rose-500/5 p-5 text-sm">
-        <p className="font-medium text-rose-200">{error}</p>
-        {needsAuth && (
-          <p className="mt-2 text-rose-300/80">
-            Sign in with Steam, then come back to this page.
-          </p>
-        )}
-        {needsProfile && (
-          <p className="mt-2 text-rose-300/80">
-            Your profile hasn&rsquo;t been computed yet. Sync your Steam library first.
-          </p>
-        )}
-      </div>
-    );
-  }
-
-  if (!profile) return null;
-  return <GamerDNACard profile={profile} />;
+  }, [account.accountIncarnation, account.epoch, account.checking, retry, profileRefresh]);
+  useEffect(() => {
+    if (!account.accountIncarnation || account.checking) return;
+    const scope = { accountIncarnation: account.accountIncarnation, epoch: account.epoch };
+    const controller = new AbortController();
+    let alive = true;
+    const ownRead = ++preferenceRead.current;
+    setPreferencesError(false);
+    void fetchPreferences(scope, controller.signal)
+      .then((next) => {
+        assertAccountScope(scope);
+        if (alive && ownRead === preferenceRead.current) setPreferences(next);
+      })
+      .catch(() => {
+        try {
+          assertAccountScope(scope);
+          if (alive && ownRead === preferenceRead.current) setPreferencesError(true);
+        } catch {
+          /* Obsolete view. */
+        }
+      });
+    return () => {
+      alive = false;
+      controller.abort();
+    };
+  }, [account.accountIncarnation, account.epoch, account.checking, retry]);
+  if (!account.accountIncarnation) return null;
+  return (
+    <div className="w-full max-w-3xl space-y-6">
+      {profileLoading && <p role="status">Loading your evidence profile…</p>}
+      {profileError && (
+        <ActionableError
+          message="We could not load your profile. Check your connection and try again. You can still review preferences below."
+          onRetry={() => setRetry((n) => n + 1)}
+        />
+      )}
+      {profile && profileError && (
+        <p>Showing previously loaded evidence. Saved corrections may not yet appear here.</p>
+      )}
+      {profile && !profileLoading && (
+        <GamerDNACard profile={profile} timezone={preferences?.timezone ?? null} />
+      )}
+      {preferencesError && (
+        <ActionableError
+          message="We could not load your preferences. Try again before editing to use the latest saved revision."
+          onRetry={() => setRetry((n) => n + 1)}
+        />
+      )}
+      {preferences ? (
+        <PreferenceEditor
+          initial={preferences}
+          onPersisted={(next) => {
+            ++preferenceRead.current;
+            setPreferences(next);
+            setPreferencesError(false);
+          }}
+          onSaved={() => setProfileRefresh((n) => n + 1)}
+        />
+      ) : (
+        !preferencesError && <p role="status">Loading your preferences…</p>
+      )}
+    </div>
+  );
 }
