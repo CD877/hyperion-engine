@@ -1,5 +1,7 @@
 """Disposable SQL smoke checks; run only with scripts/test-data-up.sh env."""
 
+from uuid import uuid4
+
 import pytest
 from sqlalchemy import text
 
@@ -35,7 +37,10 @@ async def test_existing_migrations_applied(db_engine, db_migration_target):
 
 async def test_committed_session_work_is_rolled_back(db_session):
     async with db_session.begin():
-        await db_session.execute(text("INSERT INTO users (steam_id) VALUES (101)"))
+        await db_session.execute(
+            text("INSERT INTO users (steam_id,auth_generation) VALUES (101,:generation)"),
+            {"generation": uuid4()},
+        )
     assert await db_session.scalar(text("SELECT count(*) FROM users")) == 1
 
 
@@ -76,7 +81,10 @@ async def test_factory_uses_independent_transactions(db_factory):
     async with db_factory() as first, db_factory() as second:
         async with first.begin():
             first_pid = await first.scalar(text("SELECT pg_backend_pid()"))
-            await first.execute(text("INSERT INTO users (steam_id) VALUES (202)"))
+            await first.execute(
+                text("INSERT INTO users (steam_id,auth_generation) VALUES (202,:generation)"),
+                {"generation": uuid4()},
+            )
             second_pid = await second.scalar(text("SELECT pg_backend_pid()"))
             assert first_pid != second_pid
             assert await second.scalar(text("SELECT count(*) FROM users")) == 0

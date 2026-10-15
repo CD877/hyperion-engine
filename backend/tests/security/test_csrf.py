@@ -7,10 +7,12 @@ from collections.abc import AsyncIterator
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from hyperion.auth import session
 from hyperion.config import get_settings
 from hyperion.main import create_app
 from hyperion.security.csrf import mint_token
+from tests.auth_helpers import issue_session
+
+pytestmark = pytest.mark.usefixtures("account_sessions")
 
 
 @pytest.fixture
@@ -51,7 +53,7 @@ async def test_csrf_endpoint_returns_deterministic_token(
     api_client: AsyncClient,
 ) -> None:
     settings = get_settings()
-    attrs = await session.create_session(steam_id=1)
+    attrs = await issue_session(steam_id=1)
     api_client.cookies.set(settings.session_cookie_name, attrs["value"])
 
     r1 = await api_client.get("/api/csrf")
@@ -71,7 +73,7 @@ async def test_mutating_route_rejects_missing_csrf_header(
     api_client: AsyncClient,
 ) -> None:
     settings = get_settings()
-    attrs = await session.create_session(steam_id=2)
+    attrs = await issue_session(steam_id=2)
     api_client.cookies.set(settings.session_cookie_name, attrs["value"])
     r = await api_client.post("/auth/logout")  # no X-CSRF-Token
     assert r.status_code == 403
@@ -81,7 +83,7 @@ async def test_mutating_route_rejects_wrong_csrf_token(
     api_client: AsyncClient,
 ) -> None:
     settings = get_settings()
-    attrs = await session.create_session(steam_id=3)
+    attrs = await issue_session(steam_id=3)
     api_client.cookies.set(settings.session_cookie_name, attrs["value"])
     r = await api_client.post("/auth/logout", headers={"X-CSRF-Token": "0" * 64})
     assert r.status_code == 403
@@ -91,7 +93,7 @@ async def test_mutating_route_rejects_token_for_different_session(
     api_client: AsyncClient,
 ) -> None:
     settings = get_settings()
-    attrs = await session.create_session(steam_id=4)
+    attrs = await issue_session(steam_id=4)
     api_client.cookies.set(settings.session_cookie_name, attrs["value"])
     # Mint a token for a DIFFERENT session id.
     foreign_token = mint_token("not-my-session-id")
@@ -103,7 +105,7 @@ async def test_mutating_route_accepts_valid_csrf_token(
     api_client: AsyncClient,
 ) -> None:
     settings = get_settings()
-    attrs = await session.create_session(steam_id=5)
+    attrs = await issue_session(steam_id=5)
     api_client.cookies.set(settings.session_cookie_name, attrs["value"])
     token = mint_token(attrs["value"])
     r = await api_client.post("/auth/logout", headers={"X-CSRF-Token": token})

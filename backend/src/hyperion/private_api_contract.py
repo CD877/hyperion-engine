@@ -1,0 +1,436 @@
+"""Private API v1 producer schemas and deterministic sanitized examples.
+
+Only /me is implemented here. Other models describe pending D1b-D4 routes;
+consumers must not treat fixture availability as endpoint availability.
+Run quota/freshness are live envelopes, never immutable run content.
+Generate with python -m hyperion.private_api_contract --output PATH.
+Canonical PATH: ../docs/contracts/fixtures/private-api-v1.json.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Literal, Self, cast, get_args
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
+
+from hyperion.evidence import Ownership
+from hyperion.preferences.contracts import PreferencesOut, UserGameState
+from hyperion.recommender.contracts import ContextAssessment, Mode, RunContext, Scope
+
+
+class Contract(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class IdentityOut(Contract):
+    steam_id: str = Field(pattern=r"^[0-9]+$")
+    account_incarnation: UUID
+
+
+SyncStatus = Literal[
+    "never_synced", "queued", "running", "succeeded", "partial", "blocked", "failed"
+]
+SyncStage = Literal["library", "recent", "achievements", "profile"]
+SyncError = Literal[
+    "private_or_unavailable",
+    "malformed_response",
+    "provider_rate_limited",
+    "provider_unavailable",
+    "credentials_unavailable",
+    "worker_lease_expired",
+    "profile_build_failed",
+]
+
+
+class VersionsOut(Contract):
+    ingestion_revision: int = 0
+    preferences_revision: int = 0
+    declared_input_revision: int = 0
+    state_revision: int = 0
+    feedback_revision: int = 0
+    catalog_version: str = "1"
+    profile_version: str | None = None
+    builder_version: str | None = None
+    policy_version: str | None = None
+
+
+class StageOut(Contract):
+    status: Literal["not_started", "running", "succeeded", "partial", "blocked", "failed"] = (
+        "not_started"
+    )
+    last_attempt_at: datetime | None = None
+    last_success_at: datetime | None = None
+    error_code: SyncError | None = None
+    completed_count: int = Field(default=0, ge=0)
+    total_count: int = Field(default=0, ge=0)
+
+
+class SyncStatusOut(Contract):
+    status: SyncStatus
+    job_id: UUID | None = None
+    requested_at: datetime | None = None
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    next_retry_at: datetime | None = None
+    last_success_at: datetime | None = None
+    stages: dict[SyncStage, StageOut]
+    profile_version: str | None = None
+    versions: VersionsOut
+    freshness: Literal["missing", "fresh", "stale", "partial"]
+
+
+class SyncCreate(Contract):
+    request_id: UUID
+
+
+class SyncAccepted(Contract):
+    job_id: UUID
+    status: SyncStatus
+    coalesced: bool
+
+
+class RevisionConflict(Contract):
+    code: Literal["revision_conflict"] = "revision_conflict"
+    current_revision: int
+
+
+class RunCreate(Contract):
+    request_id: UUID
+    mode: Mode
+    context: RunContext = Field(default_factory=RunContext)
+    scope: Scope = "library"
+    force_refresh: bool = False
+
+
+class ItemOut(Contract):
+    impression_id: UUID
+    app_id: int
+    name: str
+    rank: int
+    pool: Ownership
+    ownership_label: str
+    verdict: str | None
+    shown_reason: str
+    reasons: list[str]
+    explanation: dict[str, object]
+    section: str | None
+    context_assessments: tuple[ContextAssessment, ...]
+
+
+class RunOut(Contract):
+    run_id: UUID
+    created_at: datetime
+    as_of: datetime
+    mode: Mode
+    scope: Scope
+    context: RunContext
+    versions: VersionsOut
+    items: list[ItemOut]
+    lead: ItemOut | None
+    alternatives: list[ItemOut]
+    owned: list[ItemOut]
+    discovery: list[ItemOut]
+    unknown: list[ItemOut]
+    notes: list[str]
+    context_assessments: tuple[ContextAssessment, ...]
+
+
+class QuotaOut(Contract):
+    limit: int = Field(ge=0)
+    used: int = Field(ge=0)
+    remaining: int = Field(ge=0)
+    resets_at: datetime
+
+
+class RunFreshnessOut(Contract):
+    matches_current_inputs: bool
+    stale_reasons: list[
+        Literal[
+            "account_changed",
+            "profile_changed",
+            "catalog_changed",
+            "policy_changed",
+            "preferences_changed",
+            "game_state_changed",
+            "as_of_day_changed",
+            "dismissal_changed",
+        ]
+    ]
+
+
+class RunEnvelope(Contract):
+    run: RunOut
+    quota: QuotaOut
+    freshness: RunFreshnessOut
+
+
+class QuotaExceeded(Contract):
+    code: Literal["daily_refresh_quota_exceeded"] = "daily_refresh_quota_exceeded"
+    quota: QuotaOut
+    retry_after_seconds: int = Field(ge=0)
+
+
+class GenerationBusy(Contract):
+    code: Literal["generation_busy"] = "generation_busy"
+    retryable: Literal[True] = True
+    retry_after_seconds: int = Field(ge=1)
+
+
+EventKind = Literal[
+    "impression_visible",
+    "why_opened",
+    "store_opened",
+    "dismissed",
+    "intended_play",
+    "intended_buy",
+    "intended_wishlist",
+    "started_reported",
+    "enjoyed_reported",
+    "returned_reported",
+    "bought_reported",
+    "wishlisted_reported",
+]
+DismissalReason = Literal[
+    "not_tonight",
+    "not_interested",
+    "wrong_subgenre",
+    "wrong_combat_style",
+    "too_old",
+    "already_known",
+    "already_played_elsewhere",
+    "other",
+]
+
+
+class EventCreate(Contract):
+    event_id: UUID
+    impression_id: UUID
+    kind: EventKind
+    note: str | None = Field(default=None, max_length=500)
+    reason: DismissalReason | None = None
+    scope: Literal["this_run", "until_tomorrow"] | None = None
+
+    @model_validator(mode="after")
+    def dismissal_fields(self) -> Self:
+        if self.kind != "dismissed" and ({"reason", "scope"} & self.model_fields_set):
+            raise ValueError("reason/scope are only allowed for dismissed")
+        if self.kind == "dismissed" and self.scope is None:
+            self.scope = "this_run"
+        return self
+
+
+class EventReceipt(Contract):
+    event_id: UUID
+    recorded_at: datetime
+    expires_at: datetime | None
+
+
+class ObservationOut(Contract):
+    observation_id: UUID
+    kind: Literal["playtime_increased", "ownership_first_seen"]
+    source: Literal["steam_sync"] = "steam_sync"
+    app_id: int
+    before_value: int
+    after_value: int
+    observed_at: datetime
+
+
+OWNERSHIP_LABELS = {
+    "owned": "In imported library",
+    "unowned": "Not in imported library",
+    "unknown": "Library membership unknown",
+}
+
+
+def build_fixture() -> dict[str, object]:
+    """Examples are synthetic, deterministic and serialized by owning DTOs."""
+    now = datetime(2026, 10, 15, 12, tzinfo=UTC)
+
+    def uid(n: int) -> UUID:
+        return UUID(int=n)
+
+    def dump(value: BaseModel) -> dict[str, object]:
+        return value.model_dump(mode="json")
+
+    stages = {stage: StageOut() for stage in get_args(SyncStage)}
+    sync = SyncStatusOut(
+        status="never_synced", stages=stages, versions=VersionsOut(), freshness="missing"
+    )
+    assessment = ContextAssessment(
+        "available_minutes", 30, "not_assessed", "Session fit is not currently assessed.", ()
+    )
+    item = ItemOut(
+        impression_id=uid(3),
+        app_id=10,
+        name="Synthetic Example",
+        rank=1,
+        pool="owned",
+        ownership_label=OWNERSHIP_LABELS["owned"],
+        verdict=None,
+        shown_reason="Matches your declared RPG interest.",
+        reasons=["Declared interest"],
+        explanation={"strength": "limited", "evidence_ids": ["preference:jrpg"]},
+        section="owned",
+        context_assessments=(assessment,),
+    )
+    run = RunOut(
+        run_id=uid(2),
+        created_at=now,
+        as_of=now,
+        mode="similar",
+        scope="library",
+        context=RunContext(available_minutes=30),
+        versions=VersionsOut(
+            profile_version="synthetic-profile-v1",
+            builder_version="fixture-builder-v1",
+            policy_version="fixture-policy-v1",
+        ),
+        items=[item],
+        lead=item,
+        alternatives=[],
+        owned=[item],
+        discovery=[],
+        unknown=[],
+        notes=["Limited evidence; session length and energy fit are not assessed."],
+        context_assessments=(assessment,),
+    )
+    quota = QuotaOut(limit=3, used=1, remaining=2, resets_at=datetime(2026, 10, 16, tzinfo=UTC))
+    receipt = EventReceipt(event_id=uid(4), recorded_at=now, expires_at=None)
+    events = []
+    for number, kind in enumerate(get_args(EventKind), 10):
+        request = EventCreate(event_id=uid(number), impression_id=uid(3), kind=kind)
+        source = (
+            "client_interaction"
+            if kind in {"impression_visible", "why_opened", "store_opened", "dismissed"}
+            else "user_report"
+        )
+        events.append(
+            {
+                "request": request.model_dump(mode="json", exclude_unset=True),
+                "source": source,
+                "receipt": dump(receipt.model_copy(update={"event_id": uid(number)})),
+            }
+        )
+    sync_examples = {}
+    for status in get_args(SyncStatus):
+        if status == "never_synced":
+            example = sync
+        else:
+            stage_status = "not_started" if status == "queued" else status
+            changed = StageOut(
+                status=cast(
+                    Literal["not_started", "running", "succeeded", "partial", "blocked", "failed"],
+                    stage_status,
+                ),
+                last_attempt_at=None if status == "queued" else now,
+                last_success_at=now if status == "succeeded" else None,
+                error_code="private_or_unavailable" if status == "blocked" else None,
+            )
+            succeeded = status == "succeeded"
+            example = SyncStatusOut(
+                status=status,
+                job_id=uid(5),
+                requested_at=now,
+                started_at=None if status == "queued" else now,
+                finished_at=now
+                if status in {"succeeded", "partial", "blocked", "failed"}
+                else None,
+                last_success_at=now if succeeded else None,
+                profile_version="synthetic-profile-v1" if succeeded else None,
+                stages={stage: changed for stage in get_args(SyncStage)}
+                if succeeded
+                else {**stages, "library": changed},
+                versions=VersionsOut(
+                    profile_version="synthetic-profile-v1", builder_version="fixture-builder-v1"
+                )
+                if succeeded
+                else VersionsOut(),
+                freshness="fresh" if succeeded else "partial" if status == "partial" else "missing",
+            )
+        sync_examples[status] = dump(example)
+    return {
+        "contract_version": "private-api-v1",
+        "route_status": {
+            "identity": "implemented",
+            "sync": "contract_pending_D1b",
+            "profile": "contract_pending_R1_D1b",
+            "preferences": "contract_pending_D2",
+            "game_state": "contract_pending_D2",
+            "run": "contract_pending_D3",
+            "events": "contract_pending_D4",
+        },
+        "identity": dump(IdentityOut(steam_id="76561198000000001", account_incarnation=uid(1))),
+        "sync_status": dump(sync),
+        "sync_examples": sync_examples,
+        "sync_request": dump(SyncCreate(request_id=uid(6))),
+        "sync_accepted": dump(SyncAccepted(job_id=uid(5), status="queued", coalesced=False)),
+        "profile": {"status": "not_built", "profile_version": None, "evidence": []},
+        "preferences": TypeAdapter(PreferencesOut).dump_python(PreferencesOut(), mode="json"),
+        "game_state": TypeAdapter(UserGameState).dump_python(UserGameState(10), mode="json"),
+        "run_request": dump(RunCreate(request_id=uid(7), mode="similar")),
+        "run": dump(
+            RunEnvelope(
+                run=run,
+                quota=quota,
+                freshness=RunFreshnessOut(matches_current_inputs=True, stale_reasons=[]),
+            )
+        ),
+        "stale_freshness": dump(
+            RunFreshnessOut(matches_current_inputs=False, stale_reasons=["game_state_changed"])
+        ),
+        "ownership_labels": OWNERSHIP_LABELS,
+        "event_receipt": dump(receipt),
+        "event_examples": events,
+        "observation_examples": [
+            dump(
+                ObservationOut(
+                    observation_id=uid(50),
+                    kind="playtime_increased",
+                    app_id=10,
+                    before_value=10,
+                    after_value=40,
+                    observed_at=now,
+                )
+            ),
+            dump(
+                ObservationOut(
+                    observation_id=uid(51),
+                    kind="ownership_first_seen",
+                    app_id=20,
+                    before_value=0,
+                    after_value=1,
+                    observed_at=now,
+                )
+            ),
+        ],
+        "errors": {
+            "revision_conflict": dump(RevisionConflict(current_revision=2)),
+            "quota": dump(
+                QuotaExceeded(
+                    quota=quota.model_copy(update={"used": 3, "remaining": 0}),
+                    retry_after_seconds=43200,
+                )
+            ),
+            "generation_busy": dump(GenerationBusy(retry_after_seconds=2)),
+            "no_saved_run": {"code": "no_saved_run"},
+        },
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(
+        json.dumps(build_fixture(), indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+
+
+if __name__ == "__main__":
+    main()

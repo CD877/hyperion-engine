@@ -11,9 +11,11 @@ import pytest
 from fakeredis.aioredis import FakeRedis
 from httpx import ASGITransport, AsyncClient
 
-from hyperion.auth import session
 from hyperion.config import get_settings
 from hyperion.main import create_app
+from tests.auth_helpers import issue_session
+
+pytestmark = pytest.mark.usefixtures("account_sessions")
 
 
 @pytest.fixture
@@ -85,7 +87,7 @@ async def test_logout_with_valid_session_destroys_it_and_clears_cookie(
     from hyperion.security.csrf import mint_token
 
     settings = get_settings()
-    attrs = await session.create_session(steam_id=76561198000000000)
+    attrs = await issue_session(steam_id=76561198000000000)
     auth_client.cookies.set(settings.session_cookie_name, attrs["value"])
     token = mint_token(attrs["value"])
 
@@ -105,7 +107,7 @@ async def test_logout_with_session_but_no_csrf_is_forbidden(
     auth_client: AsyncClient,
 ) -> None:
     settings = get_settings()
-    attrs = await session.create_session(steam_id=76561198000000001)
+    attrs = await issue_session(steam_id=76561198000000001)
     auth_client.cookies.set(settings.session_cookie_name, attrs["value"])
     response = await auth_client.post("/auth/logout")
     assert response.status_code == 403
@@ -123,12 +125,13 @@ async def test_me_with_session_returns_steam_id(
     auth_client: AsyncClient, fake_redis: FakeRedis
 ) -> None:
     settings = get_settings()
-    attrs = await session.create_session(steam_id=76561198000000042)
+    attrs = await issue_session(steam_id=76561198000000042)
     auth_client.cookies.set(settings.session_cookie_name, attrs["value"])
 
     response = await auth_client.get("/me")
     assert response.status_code == 200
-    assert response.json() == {"steam_id": 76561198000000042}
+    assert response.json()["steam_id"] == "76561198000000042"
+    assert response.json()["account_incarnation"]
 
 
 async def test_me_rejects_tampered_cookie(auth_client: AsyncClient) -> None:

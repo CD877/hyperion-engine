@@ -31,3 +31,5 @@ async def client() -> AsyncIterator[AsyncClient]:
 
 
 pytest_plugins = ("tests.db_fixtures",)
+
+from tests.auth_helpers import account_generations, account_sessions  # noqa: F401,E402

@@ -1,0 +1,869 @@
+{
+  "contract_version": "private-api-v1",
+  "errors": {
+    "generation_busy": {
+      "code": "generation_busy",
+      "retry_after_seconds": 2,
+      "retryable": true
+    },
+    "no_saved_run": {
+      "code": "no_saved_run"
+    },
+    "quota": {
+      "code": "daily_refresh_quota_exceeded",
+      "quota": {
+        "limit": 3,
+        "remaining": 0,
+        "resets_at": "2026-10-16T00:00:00Z",
+        "used": 3
+      },
+      "retry_after_seconds": 43200
+    },
+    "revision_conflict": {
+      "code": "revision_conflict",
+      "current_revision": 2
+    }
+  },
+  "event_examples": [
+    {
+      "receipt": {
+        "event_id": "00000000-0000-0000-0000-00000000000a",
+        "expires_at": null,
+        "recorded_at": "2026-10-15T12:00:00Z"
+      },
+      "request": {
+        "event_id": "00000000-0000-0000-0000-00000000000a",
+        "impression_id": "00000000-0000-0000-0000-000000000003",
+        "kind": "impression_visible"
+      },
+      "source": "client_interaction"
+    },
+    {
+      "receipt": {
+        "event_id": "00000000-0000-0000-0000-00000000000b",
+        "expires_at": null,
+        "recorded_at": "2026-10-15T12:00:00Z"
+      },
+      "request": {
+        "event_id": "00000000-0000-0000-0000-00000000000b",
+        "impression_id": "00000000-0000-0000-0000-000000000003",
+        "kind": "why_opened"
+      },
+      "source": "client_interaction"
+    },
+    {
+      "receipt": {
+        "event_id": "00000000-0000-0000-0000-00000000000c",
+        "expires_at": null,
+        "recorded_at": "2026-10-15T12:00:00Z"
+      },
+      "request": {
+        "event_id": "00000000-0000-0000-0000-00000000000c",
+        "impression_id": "00000000-0000-0000-0000-000000000003",
+        "kind": "store_opened"
+      },
+      "source": "client_interaction"
+    },
+    {
+      "receipt": {
+        "event_id": "00000000-0000-0000-0000-00000000000d",
+        "expires_at": null,
+        "recorded_at": "2026-10-15T12:00:00Z"
+      },
+      "request": {
+        "event_id": "00000000-0000-0000-0000-00000000000d",
+        "impression_id": "00000000-0000-0000-0000-000000000003",
+        "kind": "dismissed",
+        "scope": "this_run"
+      },
+      "source": "client_interaction"
+    },
+    {
+      "receipt": {
+        "event_id": "00000000-0000-0000-0000-00000000000e",
+        "expires_at": null,
+        "recorded_at": "2026-10-15T12:00:00Z"
+      },
+      "request": {
+        "event_id": "00000000-0000-0000-0000-00000000000e",
+        "impression_id": "00000000-0000-0000-0000-000000000003",
+        "kind": "intended_play"
+      },
+      "source": "user_report"
+    },
+    {
+      "receipt": {
+        "event_id": "00000000-0000-0000-0000-00000000000f",
+        "expires_at": null,
+        "recorded_at": "2026-10-15T12:00:00Z"
+      },
+      "request": {
+        "event_id": "00000000-0000-0000-0000-00000000000f",
+        "impression_id": "00000000-0000-0000-0000-000000000003",
+        "kind": "intended_buy"
+      },
+      "source": "user_report"
+    },
+    {
+      "receipt": {
+        "event_id": "00000000-0000-0000-0000-000000000010",
+        "expires_at": null,
+        "recorded_at": "2026-10-15T12:00:00Z"
+      },
+      "request": {
+        "event_id": "00000000-0000-0000-0000-000000000010",
+        "impression_id": "00000000-0000-0000-0000-000000000003",
+        "kind": "intended_wishlist"
+      },
+      "source": "user_report"
+    },
+    {
+      "receipt": {
+        "event_id": "00000000-0000-0000-0000-000000000011",
+        "expires_at": null,
+        "recorded_at": "2026-10-15T12:00:00Z"
+      },
+      "request": {
+        "event_id": "00000000-0000-0000-0000-000000000011",
+        "impression_id": "00000000-0000-0000-0000-000000000003",
+        "kind": "started_reported"
+      },
+      "source": "user_report"
+    },
+    {
+      "receipt": {
+        "event_id": "00000000-0000-0000-0000-000000000012",
+        "expires_at": null,
+        "recorded_at": "2026-10-15T12:00:00Z"
+      },
+      "request": {
+        "event_id": "00000000-0000-0000-0000-000000000012",
+        "impression_id": "00000000-0000-0000-0000-000000000003",
+        "kind": "enjoyed_reported"
+      },
+      "source": "user_report"
+    },
+    {
+      "receipt": {
+        "event_id": "00000000-0000-0000-0000-000000000013",
+        "expires_at": null,
+        "recorded_at": "2026-10-15T12:00:00Z"
+      },
+      "request": {
+        "event_id": "00000000-0000-0000-0000-000000000013",
+        "impression_id": "00000000-0000-0000-0000-000000000003",
+        "kind": "returned_reported"
+      },
+      "source": "user_report"
+    },
+    {
+      "receipt": {
+        "event_id": "00000000-0000-0000-0000-000000000014",
+        "expires_at": null,
+        "recorded_at": "2026-10-15T12:00:00Z"
+      },
+      "request": {
+        "event_id": "00000000-0000-0000-0000-000000000014",
+        "impression_id": "00000000-0000-0000-0000-000000000003",
+        "kind": "bought_reported"
+      },
+      "source": "user_report"
+    },
+    {
+      "receipt": {
+        "event_id": "00000000-0000-0000-0000-000000000015",
+        "expires_at": null,
+        "recorded_at": "2026-10-15T12:00:00Z"
+      },
+      "request": {
+        "event_id": "00000000-0000-0000-0000-000000000015",
+        "impression_id": "00000000-0000-0000-0000-000000000003",
+        "kind": "wishlisted_reported"
+      },
+      "source": "user_report"
+    }
+  ],
+  "event_receipt": {
+    "event_id": "00000000-0000-0000-0000-000000000004",
+    "expires_at": null,
+    "recorded_at": "2026-10-15T12:00:00Z"
+  },
+  "game_state": {
+    "app_id": 10,
+    "enjoyment": null,
+    "excluded": false,
+    "note": null,
+    "platform": null,
+    "revision": 0,
+    "source": "user_report",
+    "status": "unknown"
+  },
+  "identity": {
+    "account_incarnation": "00000000-0000-0000-0000-000000000001",
+    "steam_id": "76561198000000001"
+  },
+  "observation_examples": [
+    {
+      "after_value": 40,
+      "app_id": 10,
+      "before_value": 10,
+      "kind": "playtime_increased",
+      "observation_id": "00000000-0000-0000-0000-000000000032",
+      "observed_at": "2026-10-15T12:00:00Z",
+      "source": "steam_sync"
+    },
+    {
+      "after_value": 1,
+      "app_id": 20,
+      "before_value": 0,
+      "kind": "ownership_first_seen",
+      "observation_id": "00000000-0000-0000-0000-000000000033",
+      "observed_at": "2026-10-15T12:00:00Z",
+      "source": "steam_sync"
+    }
+  ],
+  "ownership_labels": {
+    "owned": "In imported library",
+    "unknown": "Library membership unknown",
+    "unowned": "Not in imported library"
+  },
+  "preferences": {
+    "declared_input_revision": 0,
+    "facet_weights": {},
+    "revision": 0,
+    "timezone": null,
+    "typical_available_minutes": null
+  },
+  "profile": {
+    "evidence": [],
+    "profile_version": null,
+    "status": "not_built"
+  },
+  "route_status": {
+    "events": "contract_pending_D4",
+    "game_state": "contract_pending_D2",
+    "identity": "implemented",
+    "preferences": "contract_pending_D2",
+    "profile": "contract_pending_R1_D1b",
+    "run": "contract_pending_D3",
+    "sync": "contract_pending_D1b"
+  },
+  "run": {
+    "freshness": {
+      "matches_current_inputs": true,
+      "stale_reasons": []
+    },
+    "quota": {
+      "limit": 3,
+      "remaining": 2,
+      "resets_at": "2026-10-16T00:00:00Z",
+      "used": 1
+    },
+    "run": {
+      "alternatives": [],
+      "as_of": "2026-10-15T12:00:00Z",
+      "context": {
+        "available_minutes": 30,
+        "discovery": "balanced",
+        "energy": "any",
+        "social": "any"
+      },
+      "context_assessments": [
+        {
+          "evidence_ids": [],
+          "field": "available_minutes",
+          "reason": "Session fit is not currently assessed.",
+          "requested_value": 30,
+          "status": "not_assessed"
+        }
+      ],
+      "created_at": "2026-10-15T12:00:00Z",
+      "discovery": [],
+      "items": [
+        {
+          "app_id": 10,
+          "context_assessments": [
+            {
+              "evidence_ids": [],
+              "field": "available_minutes",
+              "reason": "Session fit is not currently assessed.",
+              "requested_value": 30,
+              "status": "not_assessed"
+            }
+          ],
+          "explanation": {
+            "evidence_ids": [
+              "preference:jrpg"
+            ],
+            "strength": "limited"
+          },
+          "impression_id": "00000000-0000-0000-0000-000000000003",
+          "name": "Synthetic Example",
+          "ownership_label": "In imported library",
+          "pool": "owned",
+          "rank": 1,
+          "reasons": [
+            "Declared interest"
+          ],
+          "section": "owned",
+          "shown_reason": "Matches your declared RPG interest.",
+          "verdict": null
+        }
+      ],
+      "lead": {
+        "app_id": 10,
+        "context_assessments": [
+          {
+            "evidence_ids": [],
+            "field": "available_minutes",
+            "reason": "Session fit is not currently assessed.",
+            "requested_value": 30,
+            "status": "not_assessed"
+          }
+        ],
+        "explanation": {
+          "evidence_ids": [
+            "preference:jrpg"
+          ],
+          "strength": "limited"
+        },
+        "impression_id": "00000000-0000-0000-0000-000000000003",
+        "name": "Synthetic Example",
+        "ownership_label": "In imported library",
+        "pool": "owned",
+        "rank": 1,
+        "reasons": [
+          "Declared interest"
+        ],
+        "section": "owned",
+        "shown_reason": "Matches your declared RPG interest.",
+        "verdict": null
+      },
+      "mode": "similar",
+      "notes": [
+        "Limited evidence; session length and energy fit are not assessed."
+      ],
+      "owned": [
+        {
+          "app_id": 10,
+          "context_assessments": [
+            {
+              "evidence_ids": [],
+              "field": "available_minutes",
+              "reason": "Session fit is not currently assessed.",
+              "requested_value": 30,
+              "status": "not_assessed"
+            }
+          ],
+          "explanation": {
+            "evidence_ids": [
+              "preference:jrpg"
+            ],
+            "strength": "limited"
+          },
+          "impression_id": "00000000-0000-0000-0000-000000000003",
+          "name": "Synthetic Example",
+          "ownership_label": "In imported library",
+          "pool": "owned",
+          "rank": 1,
+          "reasons": [
+            "Declared interest"
+          ],
+          "section": "owned",
+          "shown_reason": "Matches your declared RPG interest.",
+          "verdict": null
+        }
+      ],
+      "run_id": "00000000-0000-0000-0000-000000000002",
+      "scope": "library",
+      "unknown": [],
+      "versions": {
+        "builder_version": "fixture-builder-v1",
+        "catalog_version": "1",
+        "declared_input_revision": 0,
+        "feedback_revision": 0,
+        "ingestion_revision": 0,
+        "policy_version": "fixture-policy-v1",
+        "preferences_revision": 0,
+        "profile_version": "synthetic-profile-v1",
+        "state_revision": 0
+      }
+    }
+  },
+  "run_request": {
+    "context": {
+      "available_minutes": null,
+      "discovery": "balanced",
+      "energy": "any",
+      "social": "any"
+    },
+    "force_refresh": false,
+    "mode": "similar",
+    "request_id": "00000000-0000-0000-0000-000000000007",
+    "scope": "library"
+  },
+  "stale_freshness": {
+    "matches_current_inputs": false,
+    "stale_reasons": [
+      "game_state_changed"
+    ]
+  },
+  "sync_accepted": {
+    "coalesced": false,
+    "job_id": "00000000-0000-0000-0000-000000000005",
+    "status": "queued"
+  },
+  "sync_examples": {
+    "blocked": {
+      "finished_at": "2026-10-15T12:00:00Z",
+      "freshness": "missing",
+      "job_id": "00000000-0000-0000-0000-000000000005",
+      "last_success_at": null,
+      "next_retry_at": null,
+      "profile_version": null,
+      "requested_at": "2026-10-15T12:00:00Z",
+      "stages": {
+        "achievements": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": null,
+          "last_success_at": null,
+          "status": "not_started",
+          "total_count": 0
+        },
+        "library": {
+          "completed_count": 0,
+          "error_code": "private_or_unavailable",
+          "last_attempt_at": "2026-10-15T12:00:00Z",
+          "last_success_at": null,
+          "status": "blocked",
+          "total_count": 0
+        },
+        "profile": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": null,
+          "last_success_at": null,
+          "status": "not_started",
+          "total_count": 0
+        },
+        "recent": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": null,
+          "last_success_at": null,
+          "status": "not_started",
+          "total_count": 0
+        }
+      },
+      "started_at": "2026-10-15T12:00:00Z",
+      "status": "blocked",
+      "versions": {
+        "builder_version": null,
+        "catalog_version": "1",
+        "declared_input_revision": 0,
+        "feedback_revision": 0,
+        "ingestion_revision": 0,
+        "policy_version": null,
+        "preferences_revision": 0,
+        "profile_version": null,
+        "state_revision": 0
+      }
+    },
+    "failed": {
+      "finished_at": "2026-10-15T12:00:00Z",
+      "freshness": "missing",
+      "job_id": "00000000-0000-0000-0000-000000000005",
+      "last_success_at": null,
+      "next_retry_at": null,
+      "profile_version": null,
+      "requested_at": "2026-10-15T12:00:00Z",
+      "stages": {
+        "achievements": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": null,
+          "last_success_at": null,
+          "status": "not_started",
+          "total_count": 0
+        },
+        "library": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": "2026-10-15T12:00:00Z",
+          "last_success_at": null,
+          "status": "failed",
+          "total_count": 0
+        },
+        "profile": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": null,
+          "last_success_at": null,
+          "status": "not_started",
+          "total_count": 0
+        },
+        "recent": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": null,
+          "last_success_at": null,
+          "status": "not_started",
+          "total_count": 0
+        }
+      },
+      "started_at": "2026-10-15T12:00:00Z",
+      "status": "failed",
+      "versions": {
+        "builder_version": null,
+        "catalog_version": "1",
+        "declared_input_revision": 0,
+        "feedback_revision": 0,
+        "ingestion_revision": 0,
+        "policy_version": null,
+        "preferences_revision": 0,
+        "profile_version": null,
+        "state_revision": 0
+      }
+    },
+    "never_synced": {
+      "finished_at": null,
+      "freshness": "missing",
+      "job_id": null,
+      "last_success_at": null,
+      "next_retry_at": null,
+      "profile_version": null,
+      "requested_at": null,
+      "stages": {
+        "achievements": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": null,
+          "last_success_at": null,
+          "status": "not_started",
+          "total_count": 0
+        },
+        "library": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": null,
+          "last_success_at": null,
+          "status": "not_started",
+          "total_count": 0
+        },
+        "profile": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": null,
+          "last_success_at": null,
+          "status": "not_started",
+          "total_count": 0
+        },
+        "recent": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": null,
+          "last_success_at": null,
+          "status": "not_started",
+          "total_count": 0
+        }
+      },
+      "started_at": null,
+      "status": "never_synced",
+      "versions": {
+        "builder_version": null,
+        "catalog_version": "1",
+        "declared_input_revision": 0,
+        "feedback_revision": 0,
+        "ingestion_revision": 0,
+        "policy_version": null,
+        "preferences_revision": 0,
+        "profile_version": null,
+        "state_revision": 0
+      }
+    },
+    "partial": {
+      "finished_at": "2026-10-15T12:00:00Z",
+      "freshness": "partial",
+      "job_id": "00000000-0000-0000-0000-000000000005",
+      "last_success_at": null,
+      "next_retry_at": null,
+      "profile_version": null,
+      "requested_at": "2026-10-15T12:00:00Z",
+      "stages": {
+        "achievements": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": null,
+          "last_success_at": null,
+          "status": "not_started",
+          "total_count": 0
+        },
+        "library": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": "2026-10-15T12:00:00Z",
+          "last_success_at": null,
+          "status": "partial",
+          "total_count": 0
+        },
+        "profile": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": null,
+          "last_success_at": null,
+          "status": "not_started",
+          "total_count": 0
+        },
+        "recent": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": null,
+          "last_success_at": null,
+          "status": "not_started",
+          "total_count": 0
+        }
+      },
+      "started_at": "2026-10-15T12:00:00Z",
+      "status": "partial",
+      "versions": {
+        "builder_version": null,
+        "catalog_version": "1",
+        "declared_input_revision": 0,
+        "feedback_revision": 0,
+        "ingestion_revision": 0,
+        "policy_version": null,
+        "preferences_revision": 0,
+        "profile_version": null,
+        "state_revision": 0
+      }
+    },
+    "queued": {
+      "finished_at": null,
+      "freshness": "missing",
+      "job_id": "00000000-0000-0000-0000-000000000005",
+      "last_success_at": null,
+      "next_retry_at": null,
+      "profile_version": null,
+      "requested_at": "2026-10-15T12:00:00Z",
+      "stages": {
+        "achievements": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": null,
+          "last_success_at": null,
+          "status": "not_started",
+          "total_count": 0
+        },
+        "library": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": null,
+          "last_success_at": null,
+          "status": "not_started",
+          "total_count": 0
+        },
+        "profile": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": null,
+          "last_success_at": null,
+          "status": "not_started",
+          "total_count": 0
+        },
+        "recent": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": null,
+          "last_success_at": null,
+          "status": "not_started",
+          "total_count": 0
+        }
+      },
+      "started_at": null,
+      "status": "queued",
+      "versions": {
+        "builder_version": null,
+        "catalog_version": "1",
+        "declared_input_revision": 0,
+        "feedback_revision": 0,
+        "ingestion_revision": 0,
+        "policy_version": null,
+        "preferences_revision": 0,
+        "profile_version": null,
+        "state_revision": 0
+      }
+    },
+    "running": {
+      "finished_at": null,
+      "freshness": "missing",
+      "job_id": "00000000-0000-0000-0000-000000000005",
+      "last_success_at": null,
+      "next_retry_at": null,
+      "profile_version": null,
+      "requested_at": "2026-10-15T12:00:00Z",
+      "stages": {
+        "achievements": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": null,
+          "last_success_at": null,
+          "status": "not_started",
+          "total_count": 0
+        },
+        "library": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": "2026-10-15T12:00:00Z",
+          "last_success_at": null,
+          "status": "running",
+          "total_count": 0
+        },
+        "profile": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": null,
+          "last_success_at": null,
+          "status": "not_started",
+          "total_count": 0
+        },
+        "recent": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": null,
+          "last_success_at": null,
+          "status": "not_started",
+          "total_count": 0
+        }
+      },
+      "started_at": "2026-10-15T12:00:00Z",
+      "status": "running",
+      "versions": {
+        "builder_version": null,
+        "catalog_version": "1",
+        "declared_input_revision": 0,
+        "feedback_revision": 0,
+        "ingestion_revision": 0,
+        "policy_version": null,
+        "preferences_revision": 0,
+        "profile_version": null,
+        "state_revision": 0
+      }
+    },
+    "succeeded": {
+      "finished_at": "2026-10-15T12:00:00Z",
+      "freshness": "fresh",
+      "job_id": "00000000-0000-0000-0000-000000000005",
+      "last_success_at": "2026-10-15T12:00:00Z",
+      "next_retry_at": null,
+      "profile_version": "synthetic-profile-v1",
+      "requested_at": "2026-10-15T12:00:00Z",
+      "stages": {
+        "achievements": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": "2026-10-15T12:00:00Z",
+          "last_success_at": "2026-10-15T12:00:00Z",
+          "status": "succeeded",
+          "total_count": 0
+        },
+        "library": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": "2026-10-15T12:00:00Z",
+          "last_success_at": "2026-10-15T12:00:00Z",
+          "status": "succeeded",
+          "total_count": 0
+        },
+        "profile": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": "2026-10-15T12:00:00Z",
+          "last_success_at": "2026-10-15T12:00:00Z",
+          "status": "succeeded",
+          "total_count": 0
+        },
+        "recent": {
+          "completed_count": 0,
+          "error_code": null,
+          "last_attempt_at": "2026-10-15T12:00:00Z",
+          "last_success_at": "2026-10-15T12:00:00Z",
+          "status": "succeeded",
+          "total_count": 0
+        }
+      },
+      "started_at": "2026-10-15T12:00:00Z",
+      "status": "succeeded",
+      "versions": {
+        "builder_version": "fixture-builder-v1",
+        "catalog_version": "1",
+        "declared_input_revision": 0,
+        "feedback_revision": 0,
+        "ingestion_revision": 0,
+        "policy_version": null,
+        "preferences_revision": 0,
+        "profile_version": "synthetic-profile-v1",
+        "state_revision": 0
+      }
+    }
+  },
+  "sync_request": {
+    "request_id": "00000000-0000-0000-0000-000000000006"
+  },
+  "sync_status": {
+    "finished_at": null,
+    "freshness": "missing",
+    "job_id": null,
+    "last_success_at": null,
+    "next_retry_at": null,
+    "profile_version": null,
+    "requested_at": null,
+    "stages": {
+      "achievements": {
+        "completed_count": 0,
+        "error_code": null,
+        "last_attempt_at": null,
+        "last_success_at": null,
+        "status": "not_started",
+        "total_count": 0
+      },
+      "library": {
+        "completed_count": 0,
+        "error_code": null,
+        "last_attempt_at": null,
+        "last_success_at": null,
+        "status": "not_started",
+        "total_count": 0
+      },
+      "profile": {
+        "completed_count": 0,
+        "error_code": null,
+        "last_attempt_at": null,
+        "last_success_at": null,
+        "status": "not_started",
+        "total_count": 0
+      },
+      "recent": {
+        "completed_count": 0,
+        "error_code": null,
+        "last_attempt_at": null,
+        "last_success_at": null,
+        "status": "not_started",
+        "total_count": 0
+      }
+    },
+    "started_at": null,
+    "status": "never_synced",
+    "versions": {
+      "builder_version": null,
+      "catalog_version": "1",
+      "declared_input_revision": 0,
+      "feedback_revision": 0,
+      "ingestion_revision": 0,
+      "policy_version": null,
+      "preferences_revision": 0,
+      "profile_version": null,
+      "state_revision": 0
+    }
+  }
+}

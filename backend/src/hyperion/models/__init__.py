@@ -1,3 +1,4 @@
+from hyperion.auth.models import User
 from hyperion.db import Base
 from hyperion.models.catalog_game import CatalogGame
 from hyperion.models.excluded_game import ExcludedGame
@@ -20,4 +21,49 @@ __all__ = [
     "PlayerSummary",
     "PlaytimeSnapshot",
     "RecommendationFeedback",
+]
+
+from hyperion.models.achievement_sync_coverage import AchievementSyncCoverage
+from hyperion.models.catalog_feature import CatalogFeature
+from hyperion.models.data_version import CatalogVersion, UserDataVersion
+from hyperion.models.library_membership import CurrentLibraryMembership, LibraryMembershipSnapshot
+from hyperion.models.profile_snapshot import ProfileSnapshotRow, ProfileSourceFeature
+from hyperion.models.recommendation_event import (
+    ActivityObservation,
+    RecommendationEvent,
+    RecommendationObservationLink,
+)
+from hyperion.models.recommendation_run import (
+    GenerationClaim,
+    RecommendationCandidateFeature,
+    RecommendationImpression,
+    RecommendationRequest,
+    RecommendationRun,
+)
+from hyperion.models.sync_job import SyncJob, SyncRequest
+from hyperion.models.user_game_state import UserGameStateRow
+from hyperion.models.user_preference import UserPreference
+
+__all__ += [
+    "User",
+    "AchievementSyncCoverage",
+    "CatalogFeature",
+    "UserDataVersion",
+    "CatalogVersion",
+    "SyncJob",
+    "SyncRequest",
+    "ProfileSnapshotRow",
+    "ProfileSourceFeature",
+    "LibraryMembershipSnapshot",
+    "CurrentLibraryMembership",
+    "UserPreference",
+    "UserGameStateRow",
+    "RecommendationRun",
+    "RecommendationRequest",
+    "RecommendationImpression",
+    "RecommendationCandidateFeature",
+    "GenerationClaim",
+    "ActivityObservation",
+    "RecommendationEvent",
+    "RecommendationObservationLink",
 ]

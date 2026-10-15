@@ -27,3 +27,195 @@ R6a baseline: 19,219 catalog / 121 owned; 111/121 supported titles (91.7355%), p
 [Scoped D1a/R2a review](d1a-r2a-review.md) is Needs fixes at f8de51d3dd5ad97926b79080ee6721fcd94578a5 (code 792e41efc281892eb7aef77dd02bb1f914aa75b5 + f8de51d3dd5ad97926b79080ee6721fcd94578a5; report 76249eb52b453b3579b7e2468be84fa9ac03d650; base 101ddd8903e892fef85d93bdd9a4e750118885ca). Original implementer fix round 1/5 is active for four broken 0012 SQL enum literals and caller-aliased shallow mutable producer dictionaries/nested values. No product acceptance/integration has occurred. R1 (implement_r1) and D1b (implement_d1b) read-only preparation is complete; implementations remain held until the reviewed producer base is supplied. R1 owns an immutable profile/build boundary; D1b owns actual encoder provenance and the STEAM_ID=0 baseline expectation. Producer seam-decisions content is not copied by this bookkeeping update; its future reviewed product commit owns that file.
 
 [Secret-scan preflight](secret-scan-preflight.md): official verified Gitleaks 8.30.1, frozen full committed-Git history through 7527a85 scanned exit0/zero findings. Fresh final-head scan still required. [Encoder preflight](encoder-artifact-preflight.md): existing 11-file snapshot c9745ed1d9f207416be6d2e6f8de32d1f16199bf statically verified, canonical manifest 338a97afe513c8ca18351d5c4fdf6e2931f5ad5858fb982d09b5d9a4c4ab9c3d; proposed pin requires D1b adoption, offline runtime proof/license-text packaging remain Q2-owned. No historical vector provenance or runtime compatibility is inferred. Q1 retains anonymous-IP baseline failure and Alembic path_separator warning; Q3 retains two EOF doc warnings. D0/R6a accepted state and M0 producer-contract dependency remain unchanged.
+
+## D1a/R2a frozen producer seam (15 October 2026)
+
+Status: implemented producer prefix, pending parent independent review. Only GET /me
+is implemented among the new fixture routes. `route_status` in the shared fixture
+explicitly identifies the pending D1b/D2/D3/D4 contracts. No worker, profile service,
+retrieval, ranker, generation orchestration, or deletion service is implemented here.
+
+### Pure contracts and public projections
+
+- `backend/src/hyperion/evidence.py`: sole leaf definitions `EvidenceRef`, `Strength`,
+  `Ownership = Literal["owned","unowned","unknown"]`. Reexported by
+  `recommender/contracts.py`; profile/recommender must not define competing evidence types.
+- `profile/contracts.py`: `ProfileSnapshot(snapshot_id, profile_version, profile,
+  builder_version, ingestion_revision, catalog_version, source_contributions=())`;
+  `ProfileSourceContribution(app_id, base_weight, tag_contributions,
+  facet_contributions, feature_hash)`. Tag/facet contributions are immutable tuples
+  of `(name, float)` pairs. Per-user weights are private; feature references point
+  to immutable public metadata. R1 owns the actual builder-version constant and
+  PlayerProfile semantics. No new builder-version constant is fabricated here.
+- `preferences/contracts.py`: frozen `PreferencesOut` and `UserGameState` with
+  neutral revision-zero defaults, `GameStatus`, `Enjoyment`, `AvailableMinutes`.
+- `recommender/contracts.py`: frozen `PilotFlags`, `RunContext`, `RunRequest`,
+  `ContextAssessment`, `Candidate`, `RankingInputs`, `CandidateTrace`,
+  `GeneratedItem`, `GeneratedRun`, `GenerationKey`, `GenerationClaim`; aliases
+  `Mode`, `Scope`, `Channel`, `Ownership`, `Strength`, and `EvidenceRef` reexport.
+- `RunRequest.scope` defaults `library`. `RankingInputs.current_owned_app_ids` is
+  `frozenset[int] | None`: None is no complete authoritative import, while an empty
+  frozenset is a known complete empty imported library. `Candidate.ownership`,
+  `CandidateTrace.pool` and `GeneratedItem.pool` retain all three ownership values.
+  `GeneratedRun.unknown_app_ids` complements `owned_app_ids`/`discovery_app_ids`.
+  Public `RunOut` groups are `owned`, `discovery`, `unknown`, with identical
+  impression IDs wherever the same item appears in items/lead/alternatives/groups.
+- Labels: owned = “In imported library”; unowned = “Not in imported library”;
+  unknown = “Library membership unknown”. Unowned means absence from the latest
+  complete **unfiltered imported library**, not proof of absent Steam access/license.
+  Complete membership provenance requires `request_app_ids IS NULL` and
+  `include_played_free_games=true`. D1b still validates provider completeness and
+  reconciles atomically; a partial/private/filtered response cannot establish absence.
+- `Candidate` may carry a transient vector. `CandidateTrace` carries scalar private
+  `features` and `feature_hash`, replacing the old vector-bearing catalog_snapshot.
+  Store public blobs only when referenced by a profile/run, never a full-catalog
+  copy per metadata write. The canonical content hash must cover schema version,
+  app ID, every stored public feature, canonical/embedding input hashes, encoder
+  version, vector, and encoder input. Personal weights/scores/state never enter it.
+- GenerationKey hashes canonical sorted JSON of incarnation, profile/catalog/builder/
+  policy versions, preference/state revisions, dismissal digest, UTC day, mode,
+  scope, context and optional forced_request_id. Feedback revision is audit-only.
+  D3 claims before expensive work; renew/finalize by token and captured incarnation
+  in short transactions, with expiry/recovery. GenerationBusy is retryable and free.
+
+### Schema ownership and lifecycle
+
+Linear revisions are `0009 -> 0010_sync_profile_versions ->
+0011_preferences_game_states -> 0012_recommendation_runs_events`. Migration head
+is `0012`. Migration SQL and compatibility weights are frozen in migration files,
+with no imports of mutable ORM/policy/preferences definitions. Each pre-existing
+user receives a separately generated UUID through parameterized updates.
+
+`users.auth_generation` is a nonnull UUID generated by uuid4 for ORM insertion,
+unique on its own and as `(steam_id,auth_generation)` for foreign keys.
+`users.last_active_at` is nullable and records actual use only when D1b supplies
+that behavior. Legacy session records lacking a generation now fail closed.
+`CurrentUser` and `create_session(..., *, auth_generation: UUID)` carry the captured
+value; `_upsert_user` returns the existing/new generation atomically using RETURNING.
+GET /me uses `IdentityOut` and emits string steam_id and account_incarnation.
+
+Every new private table has a generation-scoped account FK with cascade. Run,
+profile, impression, observation and claim relationships additionally constrain
+owner+generation, and observation links constrain the same app. The active sync
+partial unique index is `uq_sync_active_user` (queued/running); coverage due index
+is `ix_coverage_due`; claim uniqueness is `uq_claim_generation_key`; claim expiry
+index is `ix_claim_expiry`. `ix_run_current` supports current successful aliases.
+
+`catalog_features` is public. Profile and candidate reference tables have RESTRICT
+feature FKs and feature-hash indexes `ix_source_feature`/`ix_candidate_feature`, so
+referenced blobs cannot be removed by retention. SQL UPDATE triggers prevent
+rewriting feature/profile/source/library-snapshot/observation/run/impression/trace/
+event/link evidence; DELETE remains available for account erasure/retention.
+Mutable user state, preferences, jobs, claims and request-current pointers remain
+mutable. Final run linkage on claims includes owner+generation.
+
+Catalog provenance names are `canonical_input_hash`, `embedding_input_hash`,
+`embedding_encoder_version`, `metadata_status` (minimal|ready). Legacy vectors keep
+NULL provenance; never silently mark them verified. Existing imported owned app IDs
+are admitted as minimal catalog identities when absent. D1b/catalog integration
+owns subsequent input hashing, tag-preserving updates and bounded enrichment.
+
+0011 preserves legacy exclusions and feedback exactly. It copies known users'
+excluded titles into explicit state with status unknown and excluded=true; no
+feedback becomes observed activity or state. Overlength legacy notes/platforms
+remain exact in the old table and only their bounded prefixes enter the new state.
+The known user's frozen facet seed is inserted only if that User exists; timezone
+and time declaration stay null. D2 owns subsequent validation and revision updates.
+
+Required service handoff signatures retain mandatory keyword-only
+`expected_auth_generation: UUID`: D1b enqueue_sync/get_sync_status/get_profile_snapshot
+and all user version writes; D2 preference/state reads and writes; D3 saved-run
+creation/read/current services; D4 event writes/reads. D3 passes the captured UUID
+in RankingInputs to the pure R adapter. Each final write locks User and compares
+the captured expected value; do not reload a replacement generation and attach it
+to an old request. These service implementations remain pending in their lanes.
+
+### Producer fixture and verification
+
+Canonical fixture: `docs/contracts/fixtures/private-api-v1.json`, generated by
+`backend/src/hyperion/private_api_contract.py` (module CLI --output PATH).
+Pydantic DTOs are provisional owning transport definitions for later service
+owners to import/extend, not duplicate. Fixture roots remain `.identity`,
+`.sync_status`, `.preferences`, `.game_state`, `.run`, `.event_receipt`, `.errors`,
+`.event_examples`; additions include `.sync_examples`, `.observation_examples`,
+`.ownership_labels`, `.stale_freshness`, `.run_request` and `.route_status`.
+The `.profile` stub explicitly says not_built until R1/D1b supplies its public
+projection. U must consume this one fixture. D3 later extends its serializers.
+Quota/freshness remain outside immutable RunOut. All twelve client event kinds,
+two server observation kinds, revision conflict, quota error and retryable busy
+responses are represented. Requests forbid client identity/source/shown facts.
+
+Producer checks: `tests/data/test_producer_contracts.py`, `test_schema_contract.py`,
+`test_migrations.py`, `test_identity_contract.py`, `test_private_api_fixture.py`.
+Real SQL uses adopted D0 `db_factory`/`db_session`; reusable account fixtures are
+`tests/auth_helpers.py` (`account_generations`, `account_sessions`, `issue_session`).
+They persist real accounts and keep actual session-generation validation enabled.
+
+
+### Final pure feature/build seam (coordinator clarification)
+
+`catalog/feature_contracts.py` is the sole leaf owner of:
+
+- `FEATURE_SCHEMA_VERSION = "catalog-feature-v1"` and
+  `ENCODER_INPUT_VERSION = "name-tags-v1"`; neither is a model/builder semantic version.
+- `canonical_json(value: object) -> str`: sorted keys, compact separators,
+  ensure_ascii=false, allow_nan=false, encoded as UTF-8 for hashing.
+- `embedding_input_hash(encoded_text: str) -> str`: SHA256 of the exact UTF-8
+  text actually submitted to the encoder. Encoder identity is separate.
+- `make_encoder_input(name: str, tag_names: Iterable[str]) -> EncoderInput`:
+  trim outer name whitespace; sort unique exact tag names by Unicode order;
+  concatenate with one space and strip the final text. Do not casefold or sort by
+  vote count. Callers must encode its `.text`, then store the `.input_hash`.
+- Frozen `EncoderInput(text, format_version="name-tags-v1")` with `.input_hash`.
+- Frozen `CatalogFeatureData(app_id,name,tags,facets,reviews,positive_ratio,
+  hltb_main_hours,embedding=None,canonical_input_hash=None,embedding_input_hash=None,
+  embedding_encoder_version=None,encoder_input=None,schema_version="catalog-feature-v1")`.
+  Tags are tuples of `(str,int)` public vote counts; facets are a sorted unique tuple;
+  embedding is a finite 384-value tuple or None. `.to_payload()` returns a fresh
+  public-only mapping matching CatalogFeature columns except feature_hash/created_at;
+  `.canonical_json` and `.feature_hash` cover every public payload field. Store
+  `feature_hash=feature.feature_hash, **feature.to_payload()` without copying weights.
+- `is_embedding_verified(feature: CatalogFeatureData, *, expected_encoder_version: str)
+  -> bool`: requires a vector, exact current EncoderInput, matching canonical and
+  embedding input hashes, and matching nonempty encoder identity. Missing legacy
+  provenance, changed tags/name, or stale encoder identity return false.
+- `profile/contracts.py: ProfileBuildResult(profile: PlayerProfile,
+  source_contributions: tuple[ProfileSourceContribution,...],
+  public_features: tuple[CatalogFeatureData,...])` validates that every private
+  contribution references a supplied feature for the same app. R1's primary
+  build_evidence_profile returns this value; the legacy build_profile remains a
+  PlayerProfile wrapper. R1 owns BUILDER_VERSION. D1b persists only features needed
+  by source/run references. No model loading, SQL or provider access occurs here.
+
+`StageOut.completed_count` means successful or successful-no-data app coverage;
+`total_count` means distinct eligible apps. Attempt/failure/retry counters stay in
+internal job checkpoints. The full clarification is preserved in
+[coordinator-seam-decisions.md](coordinator-seam-decisions.md).
+Focused pure tests: `tests/data/test_feature_contracts.py`.
+
+### Exact ORM table/field index
+
+Stored SQL types; `?` marks nullable.
+
+| Producer class / table | Fields |
+|---|---|
+| `AchievementSyncCoverage` / `achievement_sync_coverage` | `steam_id:BIGINT`, `auth_generation:CHAR(32)`, `app_id:INTEGER`, `last_attempt_at:DATETIME?`, `last_success_at:DATETIME?`, `next_due_at:DATETIME?`, `last_outcome:TEXT?`, `attempt_count:INTEGER` |
+| `ActivityObservation` / `activity_observations` | `id:CHAR(32)`, `source_job_id:CHAR(32)`, `app_id:INTEGER`, `kind:TEXT`, `source:TEXT`, `before_value:BIGINT`, `after_value:BIGINT`, `observed_at:DATETIME`, `steam_id:BIGINT`, `auth_generation:CHAR(32)` |
+| `CatalogFeature` / `catalog_features` | `feature_hash:TEXT`, `app_id:INTEGER`, `schema_version:TEXT`, `name:TEXT`, `tags:JSONB`, `facets:ARRAY`, `reviews:INTEGER`, `positive_ratio:FLOAT?`, `hltb_main_hours:FLOAT?`, `embedding:ARRAY?`, `canonical_input_hash:TEXT?`, `embedding_input_hash:TEXT?`, `embedding_encoder_version:TEXT?`, `encoder_input:JSONB?`, `created_at:DATETIME` |
+| `CatalogVersion` / `catalog_versions` | `id:INTEGER`, `generation:BIGINT`, `updated_at:DATETIME` |
+| `CurrentLibraryMembership` / `current_library_memberships` | `steam_id:BIGINT`, `app_id:INTEGER`, `present:BOOLEAN`, `revision:INTEGER`, `last_seen_snapshot_id:CHAR(32)`, `reconciled_snapshot_id:CHAR(32)`, `auth_generation:CHAR(32)` |
+| `GenerationClaim` / `generation_claims` | `id:CHAR(32)`, `normalized_key:TEXT`, `lease_token:CHAR(32)`, `lease_until:DATETIME`, `attempt_count:INTEGER`, `status:TEXT`, `run_id:CHAR(32)?`, `created_at:DATETIME`, `steam_id:BIGINT`, `auth_generation:CHAR(32)` |
+| `LibraryMembershipSnapshot` / `library_membership_snapshots` | `id:CHAR(32)`, `revision:INTEGER`, `complete:BOOLEAN`, `request_app_ids:ARRAY?`, `include_played_free_games:BOOLEAN`, `game_count:INTEGER`, `source_job_id:CHAR(32)`, `observed_at:DATETIME`, `steam_id:BIGINT`, `auth_generation:CHAR(32)` |
+| `ProfileSnapshotRow` / `profile_snapshots` | `id:CHAR(32)`, `profile_version:TEXT`, `builder_version:TEXT`, `ingestion_revision:INTEGER`, `catalog_version:TEXT`, `declared_input_revision:INTEGER`, `confirmed_timezone:TEXT?`, `as_of:DATETIME`, `profile:JSONB`, `provenance:JSONB`, `created_at:DATETIME`, `steam_id:BIGINT`, `auth_generation:CHAR(32)` |
+| `ProfileSourceFeature` / `profile_source_features` | `snapshot_id:CHAR(32)`, `app_id:INTEGER`, `feature_hash:TEXT`, `base_weight:FLOAT`, `tag_contributions:JSONB`, `facet_contributions:JSONB`, `steam_id:BIGINT`, `auth_generation:CHAR(32)` |
+| `RecommendationCandidateFeature` / `recommendation_candidate_features` | `run_id:CHAR(32)`, `app_id:INTEGER`, `feature_hash:TEXT`, `position:INTEGER`, `trace:JSONB`, `steam_id:BIGINT`, `auth_generation:CHAR(32)` |
+| `RecommendationEvent` / `recommendation_events` | `steam_id:BIGINT`, `event_id:CHAR(32)`, `run_id:CHAR(32)`, `impression_id:CHAR(32)`, `kind:TEXT`, `source:TEXT`, `payload_hash:TEXT`, `note:TEXT?`, `reason:TEXT?`, `scope:TEXT?`, `expires_at:DATETIME?`, `recorded_at:DATETIME`, `auth_generation:CHAR(32)` |
+| `RecommendationImpression` / `recommendation_impressions` | `id:CHAR(32)`, `run_id:CHAR(32)`, `app_id:INTEGER`, `position:INTEGER`, `ownership:TEXT`, `shown_reason:TEXT`, `verdict:TEXT?`, `content:JSONB`, `steam_id:BIGINT`, `auth_generation:CHAR(32)` |
+| `RecommendationObservationLink` / `recommendation_observation_links` | `observation_id:CHAR(32)`, `impression_id:CHAR(32)`, `app_id:INTEGER`, `attribution_kind:TEXT`, `steam_id:BIGINT`, `auth_generation:CHAR(32)` |
+| `RecommendationRequest` / `recommendation_requests` | `steam_id:BIGINT`, `request_id:CHAR(32)`, `run_id:CHAR(32)`, `payload_hash:TEXT`, `last_requested_at:DATETIME`, `auth_generation:CHAR(32)` |
+| `RecommendationRun` / `recommendation_runs` | `id:CHAR(32)`, `profile_snapshot_id:CHAR(32)`, `mode:TEXT`, `scope:TEXT`, `context:JSONB`, `as_of:DATETIME`, `created_at:DATETIME`, `cache_key:TEXT`, `versions:JSONB`, `policy_version:TEXT`, `sampling_seed:TEXT`, `force_refresh:BOOLEAN`, `content:JSONB`, `steam_id:BIGINT`, `auth_generation:CHAR(32)` |
+| `SyncJob` / `sync_jobs` | `id:CHAR(32)`, `status:TEXT`, `requested_at:DATETIME`, `snapshot_at:DATETIME`, `started_at:DATETIME?`, `finished_at:DATETIME?`, `available_at:DATETIME`, `attempt_count:INTEGER`, `lease_until:DATETIME?`, `lease_token:CHAR(32)?`, `stage_checkpoints:JSONB`, `achievement_checkpoint:JSONB`, `error_code:TEXT?`, `steam_id:BIGINT`, `auth_generation:CHAR(32)` |
+| `SyncRequest` / `sync_requests` | `steam_id:BIGINT`, `request_id:CHAR(32)`, `job_id:CHAR(32)`, `requested_at:DATETIME`, `auth_generation:CHAR(32)` |
+| `UserDataVersion` / `user_data_versions` | `steam_id:BIGINT`, `ingestion_revision:INTEGER`, `state_revision:INTEGER`, `feedback_revision:INTEGER`, `ownership_revision:INTEGER`, `auth_generation:CHAR(32)` |
+| `UserGameStateRow` / `user_game_states` | `steam_id:BIGINT`, `app_id:INTEGER`, `revision:INTEGER`, `status:TEXT`, `excluded:BOOLEAN`, `enjoyment:TEXT?`, `platform:TEXT?`, `note:TEXT?`, `source:TEXT`, `updated_at:DATETIME`, `auth_generation:CHAR(32)` |
+| `UserPreference` / `user_preferences` | `steam_id:BIGINT`, `revision:INTEGER`, `declared_input_revision:INTEGER`, `facet_weights:JSONB`, `timezone:TEXT?`, `typical_available_minutes:INTEGER?`, `updated_at:DATETIME`, `auth_generation:CHAR(32)` |

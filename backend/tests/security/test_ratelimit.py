@@ -12,9 +12,11 @@ from httpx import ASGITransport, AsyncClient
 from redis.exceptions import RedisError
 
 from hyperion import redis_client
-from hyperion.auth import session
 from hyperion.config import get_settings
 from hyperion.security.ratelimit import _check_and_increment, rate_limit
+from tests.auth_helpers import issue_session
+
+pytestmark = pytest.mark.usefixtures("account_sessions")
 
 # --- Low-level _check_and_increment ---------------------------------------
 
@@ -88,7 +90,7 @@ async def test_dep_uses_steam_id_when_authenticated(
     async def endpoint() -> dict:
         return {"ok": True}
 
-    attrs = await session.create_session(steam_id=42)
+    attrs = await issue_session(steam_id=42)
     settings = get_settings()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         c.cookies.set(settings.session_cookie_name, attrs["value"])

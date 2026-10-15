@@ -12,12 +12,16 @@ from fastapi import APIRouter, Depends
 
 from hyperion.auth.deps import require_session
 from hyperion.auth.session import CurrentUser
+from hyperion.private_api_contract import IdentityOut
 
 router = APIRouter(tags=["me"])
 
 
-@router.get("/me")
+@router.get("/me", response_model=IdentityOut)
 async def me(
     current_user: Annotated[CurrentUser, Depends(require_session)],
-) -> dict[str, int]:
-    return {"steam_id": current_user.steam_id}
+) -> dict[str, str]:
+    return {
+        "steam_id": str(current_user.steam_id),
+        "account_incarnation": str(current_user.auth_generation),
+    }

@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any
 
 from pgvector.sqlalchemy import Vector  # type: ignore[import-untyped]
-from sqlalchemy import BigInteger, DateTime, Float, Index, Integer, Text, func
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, Float, Index, Integer, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -14,11 +14,18 @@ from hyperion.db import Base
 class CatalogGame(Base):
     __tablename__ = "catalog_games"
     __table_args__ = (
+        CheckConstraint(
+            "metadata_status IN ('minimal','ready')", name="ck_catalog_metadata_status"
+        ),
         Index("idx_catalog_positive", "positive"),
         Index("idx_catalog_igdb_game_id", "igdb_game_id"),
     )
 
     app_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    canonical_input_hash: Mapped[str | None] = mapped_column(Text)
+    embedding_input_hash: Mapped[str | None] = mapped_column(Text)
+    embedding_encoder_version: Mapped[str | None] = mapped_column(Text)
+    metadata_status: Mapped[str] = mapped_column(Text, server_default="minimal")
     name: Mapped[str] = mapped_column(Text, nullable=False)
     tags: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, server_default="{}")
     positive: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")

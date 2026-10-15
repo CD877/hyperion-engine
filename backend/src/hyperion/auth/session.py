@@ -1,6 +1,6 @@
 """Server-side session state (SECURITY.md §4.8).
 
-Redis stores `{steam_id, created_at}` under `session:{random}`. The cookie
+Redis stores `{steam_id, auth_generation, created_at}` under `session:{random}`. The cookie
 is opaque (just the session id). All session lifecycle — creation,
 rotation (future), invalidation, idle and absolute timeouts — lives here.
 `auth/deps.py` and `auth/routes.py` call into this module but never own
@@ -14,15 +14,21 @@ import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal, TypedDict
+from uuid import UUID
+
+from sqlalchemy import select
 
 from hyperion import redis_client
+from hyperion.auth.models import User
 from hyperion.config import get_settings
+from hyperion.db import get_sessionmaker
 
 
 @dataclass(frozen=True)
 class CurrentUser:
     steam_id: int
     session_id: str
+    auth_generation: UUID
 
 
 class SessionCookieAttrs(TypedDict):
@@ -48,7 +54,7 @@ def _cookie_attrs(session_id: str) -> SessionCookieAttrs:
     )
 
 
-async def create_session(steam_id: int) -> SessionCookieAttrs:
+async def create_session(steam_id: int, *, auth_generation: UUID) -> SessionCookieAttrs:
     """Issue a new session. Writes to Redis, returns cookie attrs the caller
     applies to its response. Any pre-existing session cookie is overwritten
     — fixation mitigation by construction (the new random session id has no
@@ -58,6 +64,7 @@ async def create_session(steam_id: int) -> SessionCookieAttrs:
     session_id = secrets.token_urlsafe(32)
     payload = {
         "steam_id": steam_id,
+        "auth_generation": str(auth_generation),
         "created_at": datetime.now(UTC).isoformat(),
     }
     await redis_client.get_redis().set(
@@ -82,6 +89,11 @@ async def refresh_session(session_id: str) -> CurrentUser | None:
         payload = json.loads(raw)
         steam_id = int(payload["steam_id"])
         created_at = datetime.fromisoformat(payload["created_at"])
+        if not isinstance(payload["auth_generation"], str):
+            return None
+        auth_generation = UUID(payload["auth_generation"])
+        if created_at.utcoffset() is None:
+            return None
     except (ValueError, KeyError, TypeError):
         return None
 
@@ -90,9 +102,14 @@ async def refresh_session(session_id: str) -> CurrentUser | None:
         await redis.delete(f"session:{session_id}")
         return None
 
-    # Idle timer reset.
+    async with get_sessionmaker()() as db:
+        generation = await db.scalar(select(User.auth_generation).where(User.steam_id == steam_id))
+    if generation != auth_generation:
+        return None
+
+    # Idle timer resets only for a currently authorized incarnation.
     await redis.expire(f"session:{session_id}", settings.session_ttl_seconds)
-    return CurrentUser(steam_id=steam_id, session_id=session_id)
+    return CurrentUser(steam_id=steam_id, session_id=session_id, auth_generation=auth_generation)
 
 
 async def destroy_session(session_id: str) -> None:

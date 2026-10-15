@@ -14,6 +14,7 @@ blocks naive cross-origin form posts.
 from __future__ import annotations
 
 from typing import Annotated
+from uuid import UUID
 
 import httpx
 import structlog
@@ -78,7 +79,7 @@ async def steam_login() -> RedirectResponse:
     return response
 
 
-async def _upsert_user(db: AsyncSession, steam_id: int) -> None:
+async def _upsert_user(db: AsyncSession, steam_id: int) -> UUID:
     stmt = (
         pg_insert(User)
         .values(steam_id=steam_id)
@@ -87,7 +88,9 @@ async def _upsert_user(db: AsyncSession, steam_id: int) -> None:
             set_={"last_login_at": func.now()},
         )
     )
-    await db.execute(stmt)
+    generation = await db.scalar(stmt.returning(User.auth_generation))
+    assert generation is not None
+    return generation
 
 
 @router.get("/steam/callback")
@@ -126,9 +129,9 @@ async def steam_callback(request: Request) -> RedirectResponse:
         return _auth_failed_response()
 
     async with get_sessionmaker()() as db, db.begin():
-        await _upsert_user(db, steam_id)
+        generation = await _upsert_user(db, steam_id)
 
-    cookie_attrs = await session.create_session(steam_id)
+    cookie_attrs = await session.create_session(steam_id, auth_generation=generation)
     _log.info("auth.login.success", steam_id=steam_id, client=client)
     # Absolute redirect to frontend — relative `/` would land on backend origin
     # (no route, 404). settings.frontend_url is http://localhost:3000 in dev.

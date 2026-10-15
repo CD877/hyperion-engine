@@ -11,9 +11,9 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
 
+import pytest
 from httpx import AsyncClient
 
-from hyperion.auth import session as auth_session
 from hyperion.config import get_settings
 from hyperion.decision.schemas import (
     SECTION_LABELS,
@@ -22,6 +22,9 @@ from hyperion.decision.schemas import (
 )
 from hyperion.decision.verdicts import Confidence, Verdict
 from hyperion.security.csrf import mint_token
+from tests.auth_helpers import issue_session
+
+pytestmark = pytest.mark.usefixtures("account_sessions")
 
 _VALID_REPORT_BODY = {"mode": "playstyle", "limit_per_section": 5}
 _VALID_FEEDBACK_BODY = {
@@ -37,7 +40,7 @@ _VALID_FEEDBACK_BODY = {
 
 async def _login(api_client: AsyncClient, steam_id: int) -> str:
     settings = get_settings()
-    attrs = await auth_session.create_session(steam_id=steam_id)
+    attrs = await issue_session(steam_id=steam_id)
     api_client.cookies.set(settings.session_cookie_name, attrs["value"])
     return mint_token(attrs["value"])
 

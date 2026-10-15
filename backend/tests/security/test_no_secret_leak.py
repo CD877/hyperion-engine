@@ -20,10 +20,12 @@ import pytest
 import structlog
 from httpx import ASGITransport, AsyncClient
 
-from hyperion.auth import session
 from hyperion.config import get_settings
 from hyperion.main import create_app
 from hyperion.security.csrf import mint_token
+from tests.auth_helpers import issue_session
+
+pytestmark = pytest.mark.usefixtures("account_sessions")
 
 # Deliberately-distinctive sentinel values so a grep would find them
 # unambiguously if they leaked.
@@ -74,7 +76,7 @@ async def test_login_success_log_does_not_contain_session_secret(
     _get.cache_clear()
 
     settings = get_settings()
-    attrs = await session.create_session(steam_id=76561198000000042)
+    attrs = await issue_session(steam_id=76561198000000042)
     logged_app.cookies.set(settings.session_cookie_name, attrs["value"])
     token = mint_token(attrs["value"])
 

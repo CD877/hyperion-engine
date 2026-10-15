@@ -14,11 +14,13 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from hyperion.auth import session as auth_session
 from hyperion.config import get_settings
 from hyperion.db import get_session
 from hyperion.main import create_app
 from hyperion.security.csrf import mint_token
+from tests.auth_helpers import issue_session
+
+pytestmark = pytest.mark.usefixtures("account_sessions")
 
 
 @pytest.fixture
@@ -46,7 +48,7 @@ async def api_client(session_mock: MagicMock) -> AsyncIterator[AsyncClient]:
 
 async def _login(api_client: AsyncClient, steam_id: int) -> str:
     settings = get_settings()
-    attrs = await auth_session.create_session(steam_id=steam_id)
+    attrs = await issue_session(steam_id=steam_id)
     api_client.cookies.set(settings.session_cookie_name, attrs["value"])
     return mint_token(attrs["value"])
 

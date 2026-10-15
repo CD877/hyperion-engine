@@ -99,3 +99,6 @@ temp/
 
 # Private frozen evaluation inputs and outputs
 backend/evaluation/local/
+
+# Producer SQL tests are source, not runtime data.
+!backend/tests/data/
