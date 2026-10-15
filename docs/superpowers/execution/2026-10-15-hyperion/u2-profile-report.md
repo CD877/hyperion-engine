@@ -65,3 +65,33 @@ Rechecked the preflight executable SHA256 before reuse: `17157e2ee8b76fc8b1d8bee
 Full U2 acceptance is intentionally incomplete until reviewed D5 supplies real export/erasure endpoints and retention semantics, followed by scoped privacy controls/tests and final journey proof. No `privacy-controls.tsx`, production export/delete helper or destructive button exists in this prefix. Existing exclusions remain the existing separate surface; broader game-state controls belong to U4.
 
 Q1/Q3 still own actual isolated backend/browser journeys, two-page account-switch enforcement and final Steam/real-use proof. This prefix made no provider calls, live database reads/writes, migrations, data cleanup, public release, external publication, dependency/stack change or additional agent dispatch. Fresh independent review and parent integration remain required.
+
+## Review-fix addendum — 16 October 2026
+
+Ready for the same reviewer's bounded closure review; no integration or full-U2 acceptance is claimed. Verified clean reviewed starting head `0e49edcc727665ec4e45b6c663c52851f7e50e33` in the same selected worktree/branch. Review-fix code commit: `55d454adb6e10fee0c8f68c6d3a54777c04bd54e`. This report update is a following documentation-only commit; the final handoff supplies that exact SHA.
+
+Verified and addressed all three findings from the coordinator's `u2-profile-task-review.md`:
+
+- P2 latest-only unsupported facet: reapply now carries unsupported keys from the latest persisted map into the retained draft. Saving stays blocked by the existing unknown-facet safeguard until an updated app or a deliberate Reset facet overrides action. The regression proves the old known-facet draft survives reapply, no replacement can silently drop the unknown key, and a subsequent deliberate reset sends the empty map at the newly read revision.
+- P2 adopting saved preferences: deliberate Reload saved preferences now invokes the existing persisted-state adoption callback under the same captured-scope/current-view guard. DNA updates its confirmed timezone, invalidates older preference reads and reloads evidence through this adoption callback. Successful Save still invokes `onSaved(revision)` for write-specific consumers; reload does not claim a new write. The DNA regression changes the saved timezone and available-time declaration, observes refreshed presentation/evidence and asserts exactly one PATCH (the initial conflict), two profile reads, no Corrections saved announcement and no recommendation request.
+- P3 numeric UTC offsets: named-zone validation now rejects leading signed offset literals before transport, while preserving valid named keys including Europe/London, UTC and Etc/GMT+1. Error copy offers named-zone examples. Regressions reject +01:00/-01:30/+0100/+01, retain the user's offset draft, and prove no invalid PATCH is sent.
+
+Each finding received a failing regression before its production fix. Focused RED confirmed Save incorrectly enabled after unknown-facet reapply; DNA retained Timezone not confirmed after reload; and the old validator accepted numeric offsets (component test showed no validation alert). One initial textual replacement for the first fix did not match LF source, so the same RED was observed again; verified source matching corrected the edit without changing the regression. No test expectation was weakened.
+
+Final fresh verification on the review-fix code:
+
+| Command | Actual result |
+|---|---|
+| `pnpm test -- src/components/profile-evidence.test.tsx src/components/preference-editor.test.tsx src/app/dna/dna-client.test.tsx src/lib/profile-preferences-api.test.ts` | 23passed,4 files, exit0 |
+| `pnpm test` (one final complete frontend run after fixes) | 79passed,9 files, exit0 |
+| `pnpm typecheck` | exit0 |
+| `pnpm lint` | no ESLint warnings/errors, exit0 |
+| `pnpm build` | optimized build/types/lint and7 static pages succeeded, exit0 |
+| `pnpm exec prettier --check` with the six review-fix frontend files explicitly named | all formatted, exit0 |
+| `git diff --check` / `git diff --cached --check` | exit0 |
+
+All frontend commands used this worktree's frontend package or equivalent `pnpm --dir frontend`. Existing Next16 lint deprecation and old Browserslist notices remain; no dependency or lockfile changed. Production changes are confined to preference-editor.tsx, preferences-api.ts and dna-client.tsx, with focused tests in their existing three test files. No API/backend/schema/common-transport changes, privacy placeholders, provider/live DB activity, helpers or unrelated refactor occurred. Existing explicit origin scopes and incarnation/epoch cancellation remain in force.
+
+Reverified Gitleaks8.30.1 executable SHA256 `17157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c`. Direct `protect --staged --redact=100 --no-banner --no-color --report-format=json` scanned approximately5.45KB: exit0, zero findings; the commit hook also ran successfully. Committed-history `detect --source=. --log-opts=55d454adb6e10fee0c8f68c6d3a54777c04bd54e` with the same redaction/report flags scanned130commits/3.35MB: exit0, zero findings. Reports are `u2-profile-fixes-staged.json` and `u2-profile-fixes-55d454a.json` under the existing private preflight temporary directory. Final report-inclusive scan follows in the handoff.
+
+D5 privacy integration, full-U2 acceptance and actual backend/browser/Steam journey proof remain explicitly pending as described above. These regressions simulate HTTP and do not establish persisted SQL or browser acceptance.
