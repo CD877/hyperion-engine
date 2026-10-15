@@ -20,9 +20,9 @@ P0 setup and authorized baseline ran in X:\Projects\Hyperion-worktrees\private-r
 | D1b | Complete; fresh review PASS and integrated | Accepted D1a/R2a; R1 integration | implement_d1b / X:\Projects\Hyperion-worktrees\durable-sync / codex/hyperion-durable-sync | Seven reviewed commits integrated; all 95 source paths match; service/journey gates remain downstream; see d1b-u1-integration.md |
 | R1 | Complete; review PASS and integrated | Accepted R6a/D1a/R2a | implement_r1 / X:\Projects\Hyperion-worktrees\evidence-profile / codex/hyperion-evidence-profile | Exact reviewed path set integrated; see r1-integration.md |
 | D2 | Complete; review PASS and integrated | D1a | preferences-state source | Exact reviewed producer integration recorded in d2-integration.md |
-| R2b | Preparation ready | R1,R2a,D2 contract | Prepared next lane | Await implementation handoff |
+| R2b | Complete; review PASS and integrated | R1,R2a,D2 contract | candidate-retrieval source | Two reviewed commits; all 6 source paths match; targeted mypy passed; see r2b-integration.md |
 | U1 | Complete; fresh review PASS and integrated | D1a contract; D1b integration | account-sync-ui source | Three reviewed commits integrated; all 14 source paths match; see d1b-u1-integration.md |
-| R3 | Planned | R2b,D2 | Unassigned | Not run |
+| R3 | Ready | R2b,D2 | Next retrieval/generator lane | Start from combined accepted head; R2b-through-D3 generator/SQL guard remains a later gate |
 | R4 | Planned | R3 | Unassigned | Not run |
 | D3 | CORE prefix accepted; full integration pending | D1a,D2,R2a; R3/R4 for real generator | saved-runs source | Four reviewed commits integrated; 8/8 source paths match; 57 SQL passes/mypy109/Ruff+format/scoped scan inherited; see d3-core-integration.md |
 | D4 | Preparation ready | D3 CORE; coordinator-cleared producer/worker seams | Prepared next lane | Exact scoped boundaries and RED/GREEN checks in d4-preparation.md; implementation pending |
