@@ -109,6 +109,15 @@ async def test_immutable_legacy_sql_capture_preserves_head_database(db_engine, t
     assert result["identity"]["database"] != head_database
     assert result["identity"]["source_sha"] == "94e5559f1c0a45e275d0f92435c24511aa4da71a"
     assert result["source_sha"] == result["identity"]["source_sha"]
+    generated = Path(result["identity"]["generated_root"])
+    basetemp = Path(result["identity"]["basetemp"])
+    probe = Path(result["identity"]["containment_probe"])
+    captures = [Path(path) for path in result["identity"]["catalog_capture_paths"]]
+    assert basetemp == generated / "pytest"
+    assert probe.is_relative_to(basetemp)
+    assert len(captures) >= 2
+    assert all(path.is_relative_to(basetemp) and not path.exists() for path in captures)
+    assert not generated.exists() and not basetemp.exists() and not probe.exists()
     assert list(tmp_path.iterdir()) == []
     assert sys.modules["hyperion"] is parent_package
     assert sys.modules["hyperion.models.catalog_game"] is parent_model
@@ -121,6 +130,7 @@ async def test_immutable_legacy_sql_capture_preserves_head_database(db_engine, t
                 "databases_distinct": result["identity"]["database"] != head_database,
                 "parent_imports_and_path_unchanged": True,
                 "temporary_root_cleaned": True,
+                "child_captures_contained_and_removed": True,
             }
         )
     )
@@ -137,3 +147,53 @@ def test_missing_baseline_git_object_fails_before_provisioning(tmp_path):
     with pytest.raises(RuntimeError, match="Required baseline Git object"):
         run_legacy_sql_cases(repository, tmp_path / "generated")
     assert not (tmp_path / "generated").exists()
+
+
+def test_failed_worker_capture_is_contained_and_removed(tmp_path, monkeypatch):
+    import subprocess
+
+    from tests.evaluation import legacy_baseline_runner as runner
+
+    real_run = subprocess.run
+    captured = {}
+    generated_env = {
+        "TEST_DATABASE_URL": "postgresql+asyncpg://synthetic:synthetic-secret@127.0.0.1:54321/test",
+        "DATABASE_URL": "postgresql+asyncpg://synthetic:synthetic-secret@127.0.0.1:54321/test",
+        "TEST_REDIS_URL": "redis://:synthetic-redis-secret@127.0.0.1:54322/0",
+        "REDIS_URL": "redis://:synthetic-redis-secret@127.0.0.1:54322/0",
+        "HYPERION_TEST_RUN_ID": "synthetic-run",
+        "HYPERION_TEST_PROJECT": "synthetic-project",
+        "HYPERION_TEST_SENTINEL": "disposable",
+        "HYPERION_TEST_DB_USER": "synthetic",
+        "HYPERION_TEST_DB_PASSWORD": "synthetic-secret",
+        "HYPERION_TEST_REDIS_PASSWORD": "synthetic-redis-secret",
+    }
+
+    def fail_worker(command, **kwargs):
+        if len(command) > 1 and command[1] == "scripts/test-data-up.sh":
+            return subprocess.CompletedProcess(command, 0, "synthetic-state\n", "")
+        if len(command) > 3 and command[3] == "baseline-env":
+            return subprocess.CompletedProcess(command, 0, json.dumps(generated_env), "")
+        if command[:3] == [sys.executable, "-m", "pytest"]:
+            assert "--basetemp" in command
+            base = Path(command[command.index("--basetemp") + 1]).resolve()
+            root = Path(kwargs["env"]["HYPERION_BASELINE_GENERATED_ROOT"]).resolve()
+            assert base.is_relative_to(root) and base != root
+            base.mkdir(parents=True)
+            artifact = base / "synthetic-failed-capture.json"
+            artifact.write_text('{"synthetic":true}')
+            captured.update(root=root, base=base, artifact=artifact)
+            return subprocess.CompletedProcess(
+                command, 1, "synthetic worker FAILED: synthetic-secret", ""
+            )
+        if len(command) > 1 and command[1] == "scripts/test-data-down.sh":
+            return subprocess.CompletedProcess(command, 0, "", "")
+        return real_run(command, **kwargs)
+
+    monkeypatch.setattr(runner.subprocess, "run", fail_worker)
+    result = runner.run_legacy_sql_cases(Path(__file__).parents[3], tmp_path)
+    assert result["returncode"] == 1
+    assert "synthetic worker FAILED" in result["output"]
+    assert "synthetic-secret" not in result["output"]
+    assert all(not path.exists() for path in captured.values())
+    assert list(tmp_path.iterdir()) == []

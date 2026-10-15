@@ -12,7 +12,7 @@ from tests.evaluation.legacy_baseline_runner import load_exporter
 
 
 @pytest.fixture(scope="session", autouse=True)
-async def immutable_legacy_identity(db_engine):
+async def immutable_legacy_identity(db_engine, tmp_path_factory):
     import subprocess
 
     from sqlalchemy import text
@@ -29,9 +29,27 @@ async def immutable_legacy_identity(db_engine):
         revision = await connection.scalar(text("SELECT version_num FROM alembic_version"))
         database = await connection.scalar(text("SELECT current_database()"))
     assert revision == "0009"
-    Path(os.environ["HYPERION_BASELINE_TEST_RESULT"]).write_text(
-        json.dumps({"database": database, "revision": revision, "source_sha": source_sha})
-    )
+    generated = Path(os.environ["HYPERION_BASELINE_GENERATED_ROOT"]).resolve()
+    basetemp = tmp_path_factory.getbasetemp().resolve()
+    assert basetemp == generated / "pytest"
+    probe = tmp_path_factory.mktemp("containment-probe") / "synthetic-artifact.json"
+    probe.write_text('{"synthetic":true}')
+    assert probe.is_relative_to(generated)
+    identity = {
+        "database": database,
+        "revision": revision,
+        "source_sha": source_sha,
+        "generated_root": str(generated),
+        "basetemp": str(basetemp),
+        "containment_probe": str(probe),
+    }
+    identity_file = Path(os.environ["HYPERION_BASELINE_TEST_RESULT"])
+    identity_file.write_text(json.dumps(identity))
+    yield
+    identity["catalog_capture_paths"] = [
+        str(path.resolve()) for path in basetemp.rglob("catalog.jsonl")
+    ]
+    identity_file.write_text(json.dumps(identity))
 
 
 @pytest.fixture(scope="session")

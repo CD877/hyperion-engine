@@ -148,6 +148,7 @@ def run_legacy_sql_cases(repository, temporary_parent):
         worker_env["HYPERION_TEST_MIGRATION_TARGET"] = "0009"
         worker_env["HYPERION_BASELINE_LEGACY_ROOT"] = str(legacy)
         worker_env["HYPERION_BASELINE_TEST_RESULT"] = str(generated / "identity.json")
+        worker_env["HYPERION_BASELINE_GENERATED_ROOT"] = str(generated)
         worker_env["PYTHONPATH"] = os.pathsep.join([str(legacy / "backend/src"), str(BACKEND)])
         # No application conftest/current model imports in this fresh interpreter.
         result = run(
@@ -156,6 +157,8 @@ def run_legacy_sql_cases(repository, temporary_parent):
                 "-m",
                 "pytest",
                 str(BACKEND / "tests/evaluation/_baseline_sql_cases.py"),
+                "--basetemp",
+                str(generated / "pytest"),
                 "--confcutdir=" + str(BACKEND / "tests/evaluation"),
                 "-p",
                 "tests.db_fixtures",
