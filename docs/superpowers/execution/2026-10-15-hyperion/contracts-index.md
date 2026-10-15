@@ -333,7 +333,7 @@ is fail-closed. Account-context assertions still precede token/domain work.
 
 Genuine app activity uses existing `data_versions.record_app_activity`: successful
 auth callback, explicit POST `/sync`, and canonical GET `/profile` view. GET `/me`,
-GET `/sync` status polling, generic auth dependencies and scheduler do not update
+GET `/sync/status` status polling, generic auth dependencies and scheduler do not update
 activity. U1 must not fabricate a heartbeat or make status polling count as use.
 No app-entry endpoint was added. Later genuine mutations/actions use the same
 captured-generation helper as their owning integrations arrive.

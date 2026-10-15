@@ -18,7 +18,7 @@ router = APIRouter(tags=["sync"])
 
 
 @router.get(
-    "/sync",
+    "/sync/status",
     response_model=SyncStatusOut,
     dependencies=[Depends(rate_limit("sync_status", limit=60, window_s=60))],
 )

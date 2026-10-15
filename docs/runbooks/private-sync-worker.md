@@ -56,7 +56,7 @@ stable per-job timestamps and365day retention.
 
 ## Inspection and safe retry
 
-Read GET /sync with the captured X-Account-Incarnation header. Polling has no provider side
+Read GET /sync/status with the captured X-Account-Incarnation header. Polling has no provider side
 effect. Stages expose separate success ages, eligible totals and successful/no-data counts.
 Use a new request_id UUID for an explicit retry; repeating an old request_id replays its
 durable alias. POST /sync also requires the captured assertion and strict CSRF token.

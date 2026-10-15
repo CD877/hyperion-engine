@@ -153,7 +153,7 @@ async def test_actual_profile_http_nested_allowlist_and_zero_history_limited_pat
             headers = {"X-Account-Incarnation": str(account_sessions[user])}
             async with db_factory() as session:
                 before_activity = (await session.get(User, user)).last_active_at
-            polled = await client.get("/sync", headers=headers)
+            polled = await client.get("/sync/status", headers=headers)
             assert polled.status_code == 200
             async with db_factory() as session:
                 assert (await session.get(User, user)).last_active_at == before_activity

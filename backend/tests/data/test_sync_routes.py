@@ -29,7 +29,7 @@ async def test_captured_account_context_wins_before_csrf_and_cannot_write_b(
         response = await client.post("/sync", json=body, headers=headers)
         assert response.status_code == 409
         assert response.json()["detail"]["code"] == "account_context_changed"
-        response = await client.get("/sync")
+        response = await client.get("/sync/status")
         assert response.status_code == 400
         headers = {
             "X-Account-Incarnation": str(account_sessions[202]),
@@ -44,3 +44,14 @@ async def test_captured_account_context_wins_before_csrf_and_cannot_write_b(
     async with db_factory() as s:
         jobs = (await s.scalars(select(SyncJob))).all()
         assert len(jobs) == 1 and jobs[0].steam_id == 202
+
+
+def test_canonical_sync_status_route_matches_frozen_transport():
+    routes = {
+        (method, route.path)
+        for route in create_app().routes
+        for method in getattr(route, "methods", ())
+    }
+    assert ("GET", "/sync/status") in routes
+    assert ("POST", "/sync") in routes
+    assert ("GET", "/sync") not in routes

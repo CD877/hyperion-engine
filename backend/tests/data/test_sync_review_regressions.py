@@ -185,7 +185,7 @@ async def test_sync_limits_are_independent_and_redis_failure_adds_no_alias(
                 )
                 assert response.status_code == 429 and int(response.headers["Retry-After"]) > 0
                 await fake_redis.set("ratelimit:sync_status:101", 60, ex=60)
-                response = await client.get("/sync", headers=headers)
+                response = await client.get("/sync/status", headers=headers)
                 assert response.status_code == 429
             else:
                 response = await client.post(
