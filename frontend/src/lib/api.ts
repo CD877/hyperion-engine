@@ -1,39 +1,197 @@
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
-export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
-  const url = `${API_URL.replace(/\/$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
-  return fetch(url, { cache: "no-store", credentials: "include", ...init });
+export function apiUrl(path: string): string {
+  return `${API_URL.replace(/\/$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
-// --- CSRF ---
-// The token is deterministic per session (HMAC over session_id), so we can
-// fetch once and cache in module scope. If the session rotates, the mutating
-// request will 403 and we'll re-fetch.
-let _csrfToken: string | null = null;
-
-async function fetchCsrfToken(): Promise<string> {
-  const res = await apiFetch("/api/csrf");
-  if (!res.ok) {
-    throw new ApiError(res.status, "Not signed in. Connect your Steam account first.");
-  }
-  const data: { token: string } = await res.json();
-  _csrfToken = data.token;
-  return data.token;
+// Raw public transport remains available for health checks and legacy callers.
+export function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+  return fetch(apiUrl(path), { cache: "no-store", ...init, credentials: "include" });
 }
 
-async function getCsrfToken(): Promise<string> {
-  if (_csrfToken) return _csrfToken;
-  return fetchCsrfToken();
-}
-
-// --- Error type ---
 export class ApiError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
+  constructor(
+    public status: number,
+    message: string,
+    public code?: string,
+  ) {
     super(message);
-    this.status = status;
     this.name = "ApiError";
   }
+}
+
+export interface AccountRequestScope {
+  readonly accountIncarnation: string;
+  readonly epoch: number;
+}
+export interface ClientAccountSession {
+  accountIncarnation: string | null;
+  epoch: number;
+  checking: boolean;
+}
+let session: ClientAccountSession = { accountIncarnation: null, epoch: 0, checking: true };
+let epochCounter = 0;
+export function nextAccountEpoch(): number {
+  return ++epochCounter;
+}
+const listeners = new Set<(reason: "expired" | "changed" | "logout") => void>();
+type TokenEntry = { token?: string; pending?: Promise<string> };
+const tokens = new Map<string, TokenEntry>();
+const scopeKey = (scope: AccountRequestScope) => `${scope.accountIncarnation}:${scope.epoch}`;
+
+export function setAccountSession(next: ClientAccountSession): void {
+  if (next.accountIncarnation !== session.accountIncarnation || next.epoch !== session.epoch)
+    tokens.clear();
+  epochCounter = Math.max(epochCounter, next.epoch);
+  session = { ...next };
+}
+export function subscribeClientSession(
+  listener: (reason: "expired" | "changed" | "logout") => void,
+): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+export function invalidateClientSession(
+  reason: "expired" | "changed" | "logout" = "expired",
+): void {
+  tokens.clear();
+  session = { accountIncarnation: null, epoch: nextAccountEpoch(), checking: false };
+  listeners.forEach((listener) => listener(reason));
+}
+function legacyScope(): AccountRequestScope {
+  if (!session.accountIncarnation) throw new ApiError(401, "Connect Steam to continue.");
+  return { accountIncarnation: session.accountIncarnation, epoch: session.epoch };
+}
+export function assertAccountScope(scope: AccountRequestScope): void {
+  if (
+    !scope ||
+    session.checking ||
+    scope.epoch !== session.epoch ||
+    scope.accountIncarnation !== session.accountIncarnation
+  ) {
+    throw new ApiError(
+      409,
+      "Your account changed. Please try again from the current page.",
+      "account_context_changed",
+    );
+  }
+}
+async function responseError(res: Response): Promise<ApiError> {
+  let code: string | undefined;
+  let message = `Request failed (${res.status}). Please try again.`;
+  try {
+    const body = await res.json();
+    const detail = body.detail ?? body;
+    if (typeof detail === "string") message = detail;
+    else if (detail && typeof detail === "object") {
+      if (typeof detail.code === "string") code = detail.code;
+      if (typeof detail.message === "string") message = detail.message;
+    }
+  } catch {
+    /* Non-JSON errors retain safe fallback copy. */
+  }
+  return new ApiError(res.status, message, code);
+}
+function invalidateForError(error: ApiError, scope: AccountRequestScope): void {
+  assertAccountScope(scope);
+  if (error.status === 401) invalidateClientSession("expired");
+  else if (error.code === "account_context_changed") invalidateClientSession("changed");
+}
+async function csrfToken(scope: AccountRequestScope): Promise<string> {
+  assertAccountScope(scope);
+  const key = scopeKey(scope);
+  const cached = tokens.get(key);
+  if (cached?.token) return cached.token;
+  if (cached?.pending) return cached.pending;
+  const entry: TokenEntry = {};
+  const pending = (async () => {
+    const res = await apiFetch("/api/csrf", {
+      headers: { "X-Account-Incarnation": scope.accountIncarnation },
+    });
+    assertAccountScope(scope);
+    if (!res.ok) {
+      const error = await responseError(res);
+      invalidateForError(error, scope);
+      throw error;
+    }
+    const data: unknown = await res.json();
+    assertAccountScope(scope);
+    if (!data || typeof data !== "object" || !("token" in data) || typeof data.token !== "string")
+      throw new ApiError(502, "Could not verify this session. Please try again.");
+    entry.token = data.token;
+    return data.token;
+  })();
+  entry.pending = pending;
+  tokens.set(key, entry);
+  try {
+    return await pending;
+  } catch (error) {
+    if (tokens.get(key) === entry) tokens.delete(key);
+    throw error;
+  } finally {
+    if (tokens.get(key) === entry) entry.pending = undefined;
+  }
+}
+
+// New private callers MUST pass the immutable originating view/draft scope.
+// Legacy adapters below keep their old signatures until U2/U3 replace their callers.
+export async function accountRequest(
+  path: string,
+  init: RequestInit,
+  scope: AccountRequestScope,
+): Promise<Response> {
+  assertAccountScope(scope);
+  const method = (init.method ?? "GET").toUpperCase();
+  const mutation = !["GET", "HEAD", "OPTIONS"].includes(method);
+  const headers = new Headers(init.headers);
+  headers.set("X-Account-Incarnation", scope.accountIncarnation);
+  if (mutation) headers.set("X-CSRF-Token", await csrfToken(scope));
+  assertAccountScope(scope);
+  const send = () => {
+    assertAccountScope(scope);
+    return apiFetch(path, { ...init, method, headers });
+  };
+  let res = await send();
+  assertAccountScope(scope);
+  if (!res.ok) {
+    let error = await responseError(res);
+    assertAccountScope(scope);
+    // Streams cannot be replayed; all in-app operations use immutable JSON strings.
+    const replayable = init.body == null || typeof init.body === "string";
+    if (mutation && replayable && error.status === 403 && error.code === "csrf_failed") {
+      tokens.delete(scopeKey(scope));
+      headers.set("X-CSRF-Token", await csrfToken(scope));
+      assertAccountScope(scope);
+      res = await send();
+      assertAccountScope(scope);
+      if (res.ok) return res;
+      error = await responseError(res);
+    }
+    invalidateForError(error, scope);
+    throw error;
+  }
+  return res;
+}
+export async function jsonRequest<T>(
+  path: string,
+  init: RequestInit,
+  scope: AccountRequestScope,
+): Promise<T> {
+  const res = await accountRequest(path, init, scope);
+  const data: T = res.status === 204 ? undefined : await res.json();
+  assertAccountScope(scope);
+  if (path === "/auth/logout" || (path === "/me" && init.method?.toUpperCase() === "DELETE"))
+    invalidateClientSession("logout");
+  return data;
+}
+
+// Bootstrap deliberately has no account assertion or automatic CSRF behavior.
+export async function unscopedJsonRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await apiFetch(path, init);
+  if (!res.ok) throw await responseError(res);
+  return (await res.json()) as T;
 }
 
 // --- Recommend ---
@@ -83,7 +241,7 @@ export interface Recommendation {
 }
 
 export interface RecommendResponse {
-  steam_id: number;
+  steam_id: string;
   mode: "similar" | "playstyle" | "mood";
   recommendations: Recommendation[];
 }
@@ -92,36 +250,15 @@ export async function recommend(
   mode: "similar" | "playstyle" | "mood",
   limit = 10,
 ): Promise<RecommendResponse> {
-  let token = await getCsrfToken();
-  let res = await apiFetch("/recommend", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
-    body: JSON.stringify({ mode, limit }),
-  });
-
-  // Retry once with a fresh token if CSRF failed (session may have rotated).
-  if (res.status === 403) {
-    _csrfToken = null;
-    token = await getCsrfToken();
-    res = await apiFetch("/recommend", {
+  return jsonRequest<RecommendResponse>(
+    "/recommend",
+    {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ mode, limit }),
-    });
-  }
-
-  if (!res.ok) {
-    let detail = `Request failed (${res.status})`;
-    try {
-      const body = (await res.json()) as { detail?: string };
-      if (body.detail) detail = body.detail;
-    } catch {
-      // response wasn't JSON; keep default
-    }
-    throw new ApiError(res.status, detail);
-  }
-
-  return (await res.json()) as RecommendResponse;
+    },
+    legacyScope(),
+  );
 }
 
 export interface NarrateResponse {
@@ -130,34 +267,30 @@ export interface NarrateResponse {
   narrative: string;
 }
 
-export async function narrateRecommendation(rec: Recommendation, mode: "similar" | "playstyle" | "mood"): Promise<NarrateResponse> {
-  const res = await csrfRequest("/recommend/narrate", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      mode,
-      game_name: rec.name,
-      score: rec.score,
-      reasons: rec.reasons,
-      explanation: rec.explanation ?? {},
-    }),
-  });
-  if (!res.ok) {
-    let detail = `Request failed (${res.status})`;
-    try {
-      const body = (await res.json()) as { detail?: string };
-      if (body.detail) detail = body.detail;
-    } catch {
-      // non-JSON
-    }
-    throw new ApiError(res.status, detail);
-  }
-  return (await res.json()) as NarrateResponse;
+export async function narrateRecommendation(
+  rec: Recommendation,
+  mode: "similar" | "playstyle" | "mood",
+): Promise<NarrateResponse> {
+  return jsonRequest<NarrateResponse>(
+    "/recommend/narrate",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode,
+        game_name: rec.name,
+        score: rec.score,
+        reasons: rec.reasons,
+        explanation: rec.explanation ?? {},
+      }),
+    },
+    legacyScope(),
+  );
 }
 
 // --- Profile ---
 export interface ProfileResponse {
-  steam_id: number;
+  steam_id: string;
   computed_at: string;
   games_owned: number;
   total_playtime_minutes: number;
@@ -180,18 +313,7 @@ export interface ProfileResponse {
 }
 
 export async function fetchProfile(): Promise<ProfileResponse> {
-  const res = await apiFetch("/profile");
-  if (!res.ok) {
-    let detail = `Request failed (${res.status})`;
-    try {
-      const body = (await res.json()) as { detail?: string };
-      if (body.detail) detail = body.detail;
-    } catch {
-      // non-JSON body
-    }
-    throw new ApiError(res.status, detail);
-  }
-  return (await res.json()) as ProfileResponse;
+  return jsonRequest<ProfileResponse>("/profile", {}, legacyScope());
 }
 
 // --- Exclusions (cross-platform "already played" blocklist) ---
@@ -209,60 +331,26 @@ export interface ExclusionsResponse {
 }
 
 export async function listExclusions(): Promise<ExclusionsResponse> {
-  const res = await apiFetch("/exclusions");
-  if (!res.ok) {
-    throw new ApiError(res.status, `Request failed (${res.status})`);
-  }
-  return (await res.json()) as ExclusionsResponse;
-}
-
-async function csrfRequest(
-  path: string,
-  init: RequestInit,
-): Promise<Response> {
-  let token = await getCsrfToken();
-  let res = await apiFetch(path, {
-    ...init,
-    headers: { ...(init.headers ?? {}), "X-CSRF-Token": token },
-  });
-  if (res.status === 403) {
-    // Session may have rotated; refetch once.
-    _csrfToken = null;
-    token = await getCsrfToken();
-    res = await apiFetch(path, {
-      ...init,
-      headers: { ...(init.headers ?? {}), "X-CSRF-Token": token },
-    });
-  }
-  return res;
+  return jsonRequest<ExclusionsResponse>("/exclusions", {}, legacyScope());
 }
 
 export async function addExclusion(
   app_id: number,
   opts?: { platform?: string; notes?: string },
 ): Promise<void> {
-  const res = await csrfRequest("/exclusions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ app_id, ...opts }),
-  });
-  if (!res.ok) {
-    let detail = `Request failed (${res.status})`;
-    try {
-      const body = (await res.json()) as { detail?: string };
-      if (body.detail) detail = body.detail;
-    } catch {
-      // non-JSON
-    }
-    throw new ApiError(res.status, detail);
-  }
+  return jsonRequest<void>(
+    "/exclusions",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ app_id, ...opts }),
+    },
+    legacyScope(),
+  );
 }
 
 export async function removeExclusion(app_id: number): Promise<void> {
-  const res = await csrfRequest(`/exclusions/${app_id}`, { method: "DELETE" });
-  if (!res.ok) {
-    throw new ApiError(res.status, `Request failed (${res.status})`);
-  }
+  return jsonRequest<void>(`/exclusions/${app_id}`, { method: "DELETE" }, legacyScope());
 }
 
 // --- Decision Report -------------------------------------------------------
@@ -312,7 +400,7 @@ export interface DecisionSection {
 }
 
 export interface DecisionReportResponse {
-  steam_id: number;
+  steam_id: string;
   source_mode: SourceMode;
   sections: DecisionSection[];
   items: DecisionItem[];
@@ -320,36 +408,11 @@ export interface DecisionReportResponse {
 }
 
 async function postWithCsrf<T>(path: string, body: unknown): Promise<T> {
-  let token = await getCsrfToken();
-  let res = await apiFetch(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
-    body: JSON.stringify(body),
-  });
-
-  // Retry once with a fresh token if CSRF failed (session may have rotated).
-  if (res.status === 403) {
-    _csrfToken = null;
-    token = await getCsrfToken();
-    res = await apiFetch(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
-      body: JSON.stringify(body),
-    });
-  }
-
-  if (!res.ok) {
-    let detail = `Request failed (${res.status})`;
-    try {
-      const errBody = (await res.json()) as { detail?: string };
-      if (errBody.detail) detail = errBody.detail;
-    } catch {
-      // non-JSON body
-    }
-    throw new ApiError(res.status, detail);
-  }
-
-  return (await res.json()) as T;
+  return jsonRequest<T>(
+    path,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+    legacyScope(),
+  );
 }
 
 export async function fetchDecisionReport(
@@ -381,8 +444,6 @@ export interface FeedbackResponse {
   created_at: string;
 }
 
-export async function submitFeedback(
-  payload: FeedbackPayload,
-): Promise<FeedbackResponse> {
+export async function submitFeedback(payload: FeedbackPayload): Promise<FeedbackResponse> {
   return postWithCsrf<FeedbackResponse>("/recommend/feedback", payload);
 }

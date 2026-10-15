@@ -1,12 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 
-import type {
-  DecisionItem,
-  DecisionReportResponse,
-  DecisionSection,
-  Verdict,
-} from "@/lib/api";
+import type { DecisionItem, DecisionReportResponse, DecisionSection, Verdict } from "@/lib/api";
 
 // Mock the API helper so the client doesn't hit a real backend.
 const fetchDecisionReportMock = vi.fn();
@@ -39,10 +34,7 @@ function makeItem(overrides: Partial<DecisionItem> = {}): DecisionItem {
   };
 }
 
-function makeSection(
-  verdict: Verdict,
-  items: DecisionItem[] = [],
-): DecisionSection {
+function makeSection(verdict: Verdict, items: DecisionItem[] = []): DecisionSection {
   return {
     verdict,
     label: `${verdict} label`,
@@ -53,7 +45,7 @@ function makeSection(
 
 function makeReport(sections: DecisionSection[], notes: string[] = []): DecisionReportResponse {
   return {
-    steam_id: 1,
+    steam_id: "1",
     source_mode: "playstyle",
     sections,
     items: sections.flatMap((s) => s.items),
@@ -80,9 +72,7 @@ describe("DecisionReportClient — empty section hiding", () => {
     render(<DecisionReportClient />);
 
     // PLAY_NEXT section appears
-    await waitFor(() =>
-      expect(screen.getByTestId("section-PLAY_NEXT")).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByTestId("section-PLAY_NEXT")).toBeInTheDocument());
     // Empty buckets do NOT render at all
     expect(screen.queryByTestId("section-BUY_OR_WISHLIST")).not.toBeInTheDocument();
     expect(screen.queryByTestId("section-WAIT_FOR_SALE")).not.toBeInTheDocument();
@@ -105,9 +95,7 @@ describe("DecisionReportClient — empty section hiding", () => {
 
     render(<DecisionReportClient />);
 
-    await waitFor(() =>
-      expect(screen.getByTestId("all-empty-state")).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByTestId("all-empty-state")).toBeInTheDocument());
     expect(screen.queryByTestId("sections")).not.toBeInTheDocument();
   });
 
@@ -121,9 +109,7 @@ describe("DecisionReportClient — empty section hiding", () => {
 
     render(<DecisionReportClient />);
 
-    await waitFor(() =>
-      expect(screen.getByTestId("notes-banner")).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByTestId("notes-banner")).toBeInTheDocument());
     expect(screen.getByTestId("notes-banner")).toHaveTextContent(/cross-platform/i);
     expect(screen.getByTestId("section-BUY_OR_WISHLIST")).toBeInTheDocument();
   });
@@ -131,19 +117,14 @@ describe("DecisionReportClient — empty section hiding", () => {
   it("keeps the notes banner visible alongside the all-empty state", async () => {
     fetchDecisionReportMock.mockResolvedValue(
       makeReport(
-        [
-          makeSection("PLAY_NEXT", []),
-          makeSection("BUY_OR_WISHLIST", []),
-        ],
+        [makeSection("PLAY_NEXT", []), makeSection("BUY_OR_WISHLIST", [])],
         ["Profile has no taste embedding yet — sync your Steam library."],
       ),
     );
 
     render(<DecisionReportClient />);
 
-    await waitFor(() =>
-      expect(screen.getByTestId("all-empty-state")).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByTestId("all-empty-state")).toBeInTheDocument());
     expect(screen.getByTestId("notes-banner")).toBeInTheDocument();
   });
 });
