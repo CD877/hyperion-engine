@@ -35,7 +35,7 @@ async def _run_compute(steam_id: int) -> None:
         "stickiness": profile.stickiness,
         "recency_drift": profile.recency_drift,
         "difficulty_seeker": profile.difficulty_seeker,
-        "genre_fingerprint": profile.genre_fingerprint,
+        "genre_fingerprint": dict(profile.genre_fingerprint),
         "session_profile": profile.session_profile,
         "taste_embedding_dims": len(profile.taste_embedding),
     }
