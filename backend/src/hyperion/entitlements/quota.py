@@ -10,12 +10,15 @@ namespace — flushed on DELETE /me per SECURITY.md §5.4.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time, timedelta
 
 from fastapi import HTTPException, status
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from hyperion import redis_client
 from hyperion.config import get_settings
+from hyperion.models.recommendation_run import RecommendationRun
 
 
 class QuotaExceeded(HTTPException):
@@ -52,3 +55,26 @@ async def consume_refresh(steam_id: int, limit: int | None = None) -> int:
         ttl = await redis.ttl(key)
         raise QuotaExceeded(retry_after=max(1, ttl))
     return int(count)
+
+
+async def count_successful_forced_runs(session: AsyncSession, steam_id: int, utc_day: date) -> int:
+    """Only committed successful persisted runs count; caller serializes writes on User.
+
+    Kept alongside the legacy Redis API until D3 activates compatibility routes.
+    New saved-run services must never precharge consume_refresh().
+    """
+    start = datetime.combine(utc_day, time.min, tzinfo=UTC)
+    end = start + timedelta(days=1)
+    return int(
+        await session.scalar(
+            select(func.count())
+            .select_from(RecommendationRun)
+            .where(
+                RecommendationRun.steam_id == steam_id,
+                RecommendationRun.force_refresh.is_(True),
+                RecommendationRun.created_at >= start,
+                RecommendationRun.created_at < end,
+            )
+        )
+        or 0
+    )
