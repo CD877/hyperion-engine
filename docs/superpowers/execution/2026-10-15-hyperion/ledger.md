@@ -1,6 +1,6 @@
 # Hyperion private-release execution ledger
 
-Plan: [master](../../plans/2026-10-15-hyperion-delivery-master.md). Authority: [design](../../specs/2026-10-15-trustworthy-hyperion-design.md). Contracts: [index](contracts-index.md). Scratch recovery ledger: [.superpowers/sdd/2026-10-15-hyperion-delivery-master/progress.md](../../../../../.superpowers/sdd/2026-10-15-hyperion-delivery-master/progress.md).
+Plan: [master](../../plans/2026-10-15-hyperion-delivery-master.md). Authority: [design](../../specs/2026-10-15-trustworthy-hyperion-design.md). Contracts: [index](contracts-index.md). Scratch recovery ledger: [.superpowers/sdd/2026-10-15-hyperion-delivery-master/progress.md](../../../../.superpowers/sdd/2026-10-15-hyperion-delivery-master/progress.md).
 
 ## Approval and identity
 
@@ -18,7 +18,7 @@ Dennie approved the full delegated private-release plan on 15 October 2026 and c
 | Field | Value |
 |---|---|
 | task_id / owner | P0 / execute_p0 |
-| state | Setup ready; safe baseline checks running |
+| state | Setup/baseline done with concerns; parent review pending |
 | dependencies | Approved packet; pressure tests pending for subsequent product work |
 | base/head | 94e5559f1c0a45e275d0f92435c24511aa4da71a / aa752608475d0bb7755853ac1d2982cb8e52f636 (then setup records commit) |
 | worktree | X:\Projects\Hyperion-worktrees\private-release |
@@ -84,3 +84,8 @@ Task-text consistency is delegated to the recorded independent review (all six f
 Next: parent pressure-test rulings, early guarded disposable test infrastructure if required, then R6a schema0009 baseline and contract producer work. No P0 product implementation.
 
 Ruling: Record baseline failures and assign their downstream owner without asking routine permission — explicit user approval and P0 brief override skill baseline-stop suggestion — cost if wrong: later implementation starts with a documented existing defect rather than a clean check.
+
+Ruling: The task-brief script only parses numeric Task headings, whereas this approved packet uses D1/R6 task IDs — extract each exact named task section with PowerShell plus shared contract/global constraints into a per-task scratch brief; do not rewrite approved plan headings — cost if wrong: a manual extraction requires parent verification of section boundaries.
+
+
+P0 baseline: 271 backend targeted tests passed; ruff lint/format passed; mypy passed on 80 source files. Frontend 16 tests passed; types/lint/build passed; format check failed on 11 unchanged baseline files (owners in report). Source schema read-only query returned 0009. Full SQL intentionally held for D1a guard. Product source and lockfiles unchanged.

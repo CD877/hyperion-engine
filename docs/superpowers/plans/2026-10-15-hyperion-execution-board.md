@@ -1,6 +1,6 @@
 # Hyperion Execution Board
 
-Status: planning packet complete and independently reviewed; all six plan-review findings closed; owner review pending; no product implementation started.
+Status: owner approved the full delegated private-release packet on 15 October 2026 and continuous execution without routine approval stops. All six prior plan-review findings are closed. P0 setup and authorized baseline are complete with concerns, pending parent task review; independent architecture/product pressure tests are in progress before product implementation. No further plan-approval gate remains.
 
 Selected source: `X:\Projects\Hyperion` at review baseline `94e5559f1c0a45e275d0f92435c24511aa4da71a`.
 
@@ -8,11 +8,11 @@ Primary index: [master plan](2026-10-15-hyperion-delivery-master.md). Binding be
 
 ## Ready queue
 
-After packet review, P0 is ready. Capture R6a from schema 0009 before any live migration, fresh ingestion or ranking change, independently of D5. D1a provisions early safe SQL-test infrastructure and D1a/R2a establish producer contracts, then use the dependency graph below. Preserve completed task entries across context resets; never redispatch a completed task solely because its original agent is no longer loaded.
+P0 setup and authorized baseline ran in X:\Projects\Hyperion-worktrees\private-release on codex/hyperion-private-release. Durable state: [execution ledger](../execution/2026-10-15-hyperion/ledger.md), [contracts index](../execution/2026-10-15-hyperion/contracts-index.md), [P0 report](../execution/2026-10-15-hyperion/p0-report.md). Capture R6a from schema 0009 before any live migration, fresh ingestion or ranking change, independently of D5. D1a provisions early safe SQL-test infrastructure and D1a/R2a establish producer contracts, then use the dependency graph below. Preserve completed task entries across context resets; never redispatch a completed task solely because its original agent is no longer loaded.
 
 | Task | State | Depends on | Implementer / worktree / base SHA | Evidence / review / integrated SHA |
 |---|---|---|---|---|
-| P0 | Planned | Packet review | Unassigned | Not run |
+| P0 | Review; baseline complete with concerns | Owner approval recorded | execute_p0 / X:\Projects\Hyperion-worktrees\private-release / 94e5559f1c0a45e275d0f92435c24511aa4da71a | Packet aa752608475d0bb7755853ac1d2982cb8e52f636; setup d456a59d9746b123395316f94e25a4a736b37e0e; 271 backend/16 frontend tests pass; ruff/mypy/types/lint/build pass; 11 baseline formatting files; parent task review pending |
 | D1a | Planned | P0; R2a contract agreement | Unassigned | Not run |
 | R2a | Planned | P0; D1a contract agreement | Unassigned | Not run |
 | R6a | Planned | P0, untouched baseline | Unassigned | Not run |
