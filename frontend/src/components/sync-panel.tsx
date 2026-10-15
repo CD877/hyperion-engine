@@ -176,11 +176,11 @@ export function SyncPanel({ onReady }: { onReady?: () => void }) {
         {status && (
           <>
             <p>
-              Library: {freshness(status.stages.library)} �{" "}
+              Library: {freshness(status.stages.library)} ·{" "}
               {status.stages.library.status.replaceAll("_", " ")}
             </p>
             <p>
-              Achievements: {freshness(status.stages.achievements)} �{" "}
+              Achievements: {freshness(status.stages.achievements)} ·{" "}
               {status.stages.achievements.status.replaceAll("_", " ")}
             </p>
             <p>Profile: {status.stages.profile.status.replaceAll("_", " ")}</p>
