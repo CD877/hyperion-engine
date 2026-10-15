@@ -14,3 +14,15 @@ Validation used selected durable-sync source (explicit PYTHONPATH, verified hype
 - Self-review: dependency order is session then optional/strict assertion then CSRF; no domain call before these dependencies. Tested overlapping user-preference revision1, malformed/missing context, bad/valid B CSRF with A assertion, CSRF fetch, rotated session, same-Steam new incarnation.
 
 New route owners must use strict dependencies. Legacy headerless callers are not claimed account-intent safe. Full D1b remains in progress, including final R1 adoption and integrated service evidence.
+
+## Scoped review fix
+
+Reviewed prefix HEAD was 01e307275c3aea7804621aa7d6cd92334349b684.
+Independent review identified that non-ASCII CSRF strings raise TypeError in
+hmac.compare_digest. Added a real HTTP raw UTF-8 header regression and observed
+RED TypeError at auth/deps.py before the fix. Strict helper now compares ASCII
+expected-token bytes with UTF-8 provided-token bytes; malformed non-ASCII input
+returns typed 403/csrf_failed before domain execution. No legacy-CSRF refactor.
+Bounded rerun: the same 28 account/producer/session tests pass; targeted mypy2
+files passes; ruff check and format2files pass. Fix commit is this section's
+containing commit and is reported by exact SHA to the coordinator for scoped review.

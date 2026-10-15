@@ -69,6 +69,15 @@ async def test_assertion_precedes_csrf_and_domain_work(db_factory, account_sessi
         )
         assert response.status_code == 403
         assert response.json()["detail"]["code"] == "csrf_failed"
+        response = await client.post(
+            "/private",
+            headers=[
+                (b"X-Account-Incarnation", str(account_sessions[202]).encode("ascii")),
+                (b"X-CSRF-Token", b"\xc3\xa9"),
+            ],
+        )
+        assert response.status_code == 403
+        assert response.json()["detail"]["code"] == "csrf_failed"
         assert executed == []
         async with db_factory() as s:
             assert (await s.get(UserPreference, 202)).revision == 1

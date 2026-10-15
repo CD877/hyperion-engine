@@ -63,7 +63,8 @@ async def require_private_csrf(
     from hyperion.security.csrf import mint_token
 
     if not hmac.compare_digest(
-        mint_token(current_user.session_id), request.headers.get("X-CSRF-Token", "")
+        mint_token(current_user.session_id).encode("ascii"),
+        request.headers.get("X-CSRF-Token", "").encode("utf-8"),
     ):
         raise HTTPException(403, detail={"code": "csrf_failed"})
     return current_user
