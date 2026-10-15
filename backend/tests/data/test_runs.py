@@ -741,3 +741,192 @@ async def test_zero_observation_explicit_either_preserves_unknown_ownership(
     )
     assert result.run.unknown[0].ownership_label == "Library membership unknown"
     assert result.run.owned == result.run.discovery == []
+
+
+@pytest.mark.parametrize("boundary", ["midnight", "dismissal"])
+async def test_new_cached_request_refreshes_time_after_prepare_lock(
+    db_factory, account_generations, run_setup, generated_run, monkeypatch, boundary
+):
+    from hyperion.recommendation_runs import service
+    from hyperion.recommendation_runs.schemas import RunCreate
+
+    elapsed = 0.0
+    monkeypatch.setattr(service, "monotonic", lambda: elapsed)
+    before = AT.replace(
+        hour=23 if boundary == "midnight" else 12, minute=59, second=59, microsecond=500000
+    )
+    after = before + timedelta(seconds=1)
+    entered = asyncio.Event()
+    generated_requests = []
+
+    async def loader(session, steam_id, request, *, expected_auth_generation):
+        captured = await run_setup(
+            session, steam_id, request, expected_auth_generation=expected_auth_generation
+        )
+        if boundary == "dismissal":
+            digest = "active" if request.as_of < after else "expired"
+            captured = replace(
+                captured, ranking=replace(captured.ranking, active_dismissal_digest=digest)
+            )
+        return captured
+
+    async def generate(session, steam_id, request, inputs):
+        generated_requests.append(request)
+        return generated_run
+
+    old_request = RunCreate(request_id=uuid4(), mode="playstyle")
+    old = await save(
+        db_factory,
+        loader,
+        generated_run,
+        account_generations,
+        old_request,
+        now=before,
+        generate=generate,
+    )
+    original_account = service._account
+
+    async def observed_account(*args, **kwargs):
+        entered.set()
+        await original_account(*args, **kwargs)
+
+    monkeypatch.setattr(service, "_account", observed_account)
+    task = None
+    try:
+        async with db_factory.begin() as locker:
+            await locker.execute(select(User).where(User.steam_id == 101).with_for_update())
+            task = asyncio.create_task(
+                save(
+                    db_factory,
+                    loader,
+                    generated_run,
+                    account_generations,
+                    now=before,
+                    generate=generate,
+                )
+            )
+            await asyncio.wait_for(entered.wait(), 2)
+            elapsed = 1.0
+        new = await asyncio.wait_for(task, 3)
+        assert new.created and new.run.run_id != old.run.run_id
+        assert generated_requests[-1].as_of == after == new.run.as_of
+        async with db_factory() as session:
+            live = await service.build_run_response(
+                session,
+                101,
+                new.run,
+                after,
+                expected_auth_generation=account_generations[101],
+                input_loader=loader,
+            )
+        assert live.freshness.matches_current_inputs and live.quota.used == 0
+        # Intentional same-ID historical replay remains unchanged after the boundary.
+        replay = await save(
+            db_factory,
+            loader,
+            generated_run,
+            account_generations,
+            old_request,
+            now=after,
+            generate=generate,
+        )
+        assert not replay.created and replay.run == old.run
+        assert len(generated_requests) == 2
+    finally:
+        if task is not None and not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.parametrize("boundary", ["midnight", "dismissal"])
+async def test_each_claim_poll_refreshes_request_and_preserves_claimed_as_of(
+    db_factory, account_generations, run_setup, generated_run, monkeypatch, boundary
+):
+    from hyperion.recommendation_runs import service
+
+    elapsed = 0.0
+    monkeypatch.setattr(service, "monotonic", lambda: elapsed)
+    before = AT.replace(
+        hour=23 if boundary == "midnight" else 12, minute=59, second=59, microsecond=500000
+    )
+    after = before + timedelta(seconds=1)
+    generating, release, waiting, refreshed_capture = (asyncio.Event() for _ in range(4))
+    later_captures, generated_requests = [], []
+
+    async def loader(session, steam_id, request, *, expected_auth_generation):
+        captured = await run_setup(
+            session, steam_id, request, expected_auth_generation=expected_auth_generation
+        )
+        if elapsed:
+            later_captures.append(request.as_of)
+            refreshed_capture.set()
+        if boundary == "dismissal":
+            captured = replace(
+                captured,
+                ranking=replace(
+                    captured.ranking,
+                    active_dismissal_digest="active" if request.as_of < after else "expired",
+                ),
+            )
+        return captured
+
+    async def generate(session, steam_id, request, inputs):
+        generated_requests.append(request)
+        if len(generated_requests) == 1:
+            generating.set()
+            await release.wait()
+        return generated_run
+
+    original_prepare = service._prepare
+
+    async def observed_prepare(*args, **kwargs):
+        prepared = await original_prepare(*args, **kwargs)
+        if not isinstance(prepared, service.RunResult) and prepared[-1] is None:
+            waiting.set()
+        return prepared
+
+    monkeypatch.setattr(service, "_prepare", observed_prepare)
+    first = asyncio.create_task(
+        save(db_factory, loader, generated_run, account_generations, now=before, generate=generate)
+    )
+    second = None
+    try:
+        await asyncio.wait_for(generating.wait(), 2)
+        second = asyncio.create_task(
+            save(
+                db_factory,
+                loader,
+                generated_run,
+                account_generations,
+                now=before,
+                generate=generate,
+            )
+        )
+        await asyncio.wait_for(waiting.wait(), 2)
+        elapsed = 1.0
+        await asyncio.wait_for(refreshed_capture.wait(), 2)
+        assert later_captures[0] == after
+        new = await asyncio.wait_for(second, 3)
+        assert new.created and new.run.as_of == after
+        assert generated_requests[-1].as_of == after
+        async with db_factory() as session:
+            live = await service.build_run_response(
+                session,
+                101,
+                new.run,
+                after,
+                expected_auth_generation=account_generations[101],
+                input_loader=loader,
+            )
+        assert live.freshness.matches_current_inputs and live.quota.used == 0
+        release.set()
+        recovered = await asyncio.wait_for(first, 3)
+        assert recovered.run == new.run and not recovered.created
+        assert len(generated_requests) == 2
+    finally:
+        release.set()
+        tasks = [task for task in (first, second) if task is not None]
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)

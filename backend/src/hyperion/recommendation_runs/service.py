@@ -192,16 +192,19 @@ async def _prepare(
     factory: async_sessionmaker[AsyncSession],
     steam_id: int,
     request: RunCreate,
-    internal: RunRequest,
     generation: UUID,
     loader: InputLoader | None,
-    now: datetime,
-) -> tuple[CapturedInputs, GenerationClaim | None] | RunResult:
+    clock: Callable[[], datetime],
+) -> tuple[RunRequest, CapturedInputs, GenerationClaim | None] | RunResult:
     async with factory.begin() as session:
         await _account(session, steam_id, generation, write=True)
+        now = clock()
         replay = await _replay(session, steam_id, generation, request)
         if replay is not None:
             return await _success(session, steam_id, generation, request, replay, now)
+        # A new request uses post-lock time on every poll. Historical same-ID
+        # replay above intentionally retains the original immutable run.
+        internal = _request(request, now)
         captured = await _capture(loader, session, steam_id, internal, generation)
         key = _key(captured, internal)
         if not request.force_refresh:
@@ -222,7 +225,7 @@ async def _prepare(
                 raise repo.ContractError("claim without run")
             return await _success(session, steam_id, generation, request, completed, now)
         if row is not None and row.status == "running" and row.lease_until > now:
-            return captured, None
+            return internal, captured, None
         token, until = uuid4(), now + timedelta(seconds=LEASE_SECONDS)
         if row is None:
             row = ClaimRow(
@@ -242,8 +245,10 @@ async def _prepare(
             row.attempt_count += 1
             row.status = "running"
         await session.flush()
-        return captured, GenerationClaim(
-            row.id, generation, claim_key, token, until, row.attempt_count
+        return (
+            internal,
+            captured,
+            GenerationClaim(row.id, generation, claim_key, token, until, row.attempt_count),
         )
 
 
@@ -445,14 +450,13 @@ async def create_or_reuse_run(
     expected_auth_generation: UUID,
     input_loader: InputLoader | None = None,
 ) -> RunResult:
-    internal = _request(request, now)
+    _request(request, now)  # Reject non-UTC server timestamps before starting work.
     started = monotonic()
 
     def clock() -> datetime:
         return now + timedelta(seconds=monotonic() - started)
 
     for _conflict_attempt in range(2):
-        internal = _request(request, clock())
         wait_until = monotonic() + WAIT_SECONDS
         claim = None
         try:
@@ -461,14 +465,13 @@ async def create_or_reuse_run(
                     session_factory,
                     steam_id,
                     request,
-                    internal,
                     expected_auth_generation,
                     input_loader,
-                    clock(),
+                    clock,
                 )
                 if isinstance(prepared, RunResult):
                     return prepared
-                captured, claim = prepared
+                internal, captured, claim = prepared
                 if claim is not None:
                     break
                 if monotonic() >= wait_until:
