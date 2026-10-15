@@ -82,3 +82,7 @@ Next ready task:
 ```
 
 Record a ruling as `Ruling: decision — evidence/reason — cost if wrong`. A failed test, unresolved security boundary or missing human outcome cannot be converted into complete by a ruling. The board starts empty by design; it does not imply work has been performed.
+
+## Current execution update — 2026-10-15
+
+The initial planning table above is historical. P0, D0, R6a, D1a/R2a are independently accepted and integrated; see the execution ledger for exact identities. A10 is complete/PASS through reviewed source40d98b714bdc46b2f6586250b95807e8b2758509, integrated as1a7d4de then c49dc13; eight prefix paths match exactly. R1 is in independent review (reported299passes +1Windows setup error; focused1pass). D1b remains ongoing in durable-sync. Two minor baseline compatibility fixes are pending. D2 is dispatched for isolated preferences/state work from the finalized A10 bookkeeping head; writer scheduling currently permits read-only preparation. Main.py remains D1b-owned. No release gate is complete by this update. See ../execution/2026-10-15-hyperion/a10-integration.md.

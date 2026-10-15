@@ -150,3 +150,9 @@ Ruling: The task-brief script only parses numeric Task headings, whereas this ap
 
 
 P0 baseline: 271 backend targeted tests passed; ruff lint/format passed; mypy passed on 80 source files. Frontend 16 tests passed; types/lint/build passed; format check failed on 11 unchanged baseline files (owners in report). Source schema read-only query returned 0009. Full SQL intentionally held for D1a guard. Product source and lockfiles unchanged.
+
+## A10 integration and D2 dispatch — 2026-10-15
+
+A10 COMPLETE/PASS for the exact reviewed producer prefix and bounded fix: source 01e307275c3aea7804621aa7d6cd92334349b684 -> integration 1a7d4de; source 40d98b714bdc46b2f6586250b95807e8b2758509 -> integration c49dc13. All eight prefix paths match reviewed fix head exactly; no worker work was included. See account-context-task-review.md and a10-integration.md. Latest coordinator A10/tzdata rulings are copied from C staging.
+
+R1: independent review in progress; final reported299passes +1Windows setup error, focused1pass. D1b: ongoing in durable-sync; owns main.py registration and durable worker/catalog changes. Baseline test compatibility: two minor fixes pending. D2: dispatched preferences/state worker, isolated checkout to be created from this finalized bookkeeping commit; product edits briefly held for writer scheduling while read-only preparation proceeds. No private-release or full-suite PASS claim.
