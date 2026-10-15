@@ -27,13 +27,29 @@ Dennie approved the full delegated private-release plan on 15 October 2026 and c
 | review verdict | [Independent P0 review](p0-review.md): spec PASS; quality PASS with recorded baseline concerns; no important blocker. Prior independent plan review remains closed; seven packet blob identities match. |
 | concerns | gitleaks absent: pre-commit warned secret scan skipped; only reviewed docs committed. Required full SQL/ingestion tests held until D1 guard replacement. |
 
+## D0 integration and active handoffs
+
+D0 is complete after one fix/review round. [Independent review](d0-review.md) closure: spec PASS, task quality Approved, no remaining fix finding. The original fail-open enumeration finding is retained in the review for history and superseded by its closure addendum. [Implementer evidence](d0-report.md) records the six helper regressions and 33 passing focused tests after the fix; initial SQL/ingestion evidence includes 63 passes plus the unchanged zero-Steam-ID baseline failure. The latter remains D1b-owned; a fully green application suite is not claimed. gitleaks remains unavailable and its release scan is Q3-owned.
+
+| Exact reviewed D0 commit | Integrated commit |
+|---|---|
+| d2cf3b494a4090236cb322aceb331282c743ef2c | 3abcecb6ab39f2f47cf4a684eb83f69bf7c5a90d |
+| b092486a45aab1139ed0b3c0903e497e2116f696 | 227fd0c9df93df7c7ac2d3fc1a037ecff0a2e557 |
+| 06bdffbfbcf98ac50daaafbe8cf14198febc464f | 74cfa3eae43b8522ef33e7c5c6117666be976f78 |
+
+The cherry-picks applied without conflicts. A fresh diff comparison confirms all D0 helper/test/runbook/report content exactly matches reviewed 06bdffbf; committed whitespace checks pass. No concrete merge risk justified rerunning the already passing same-content tests. Integration performed no source database operation and changed no product module or migration.
+
+R6a is ready to adopt reviewed D0 tooling for guarded schema0009 SQL tests and the subsequent read-only source capture after those checks pass. [Runbook](../../../runbooks/disposable-test-data.md) defines generated environment handling, schema target selection and checked teardown. Downstream writers may independently adopt the exact three reviewed D0 commits above, in that order, in their own worktrees; they must preserve their local work and must not invent a second guard. No R6a test/capture completion is claimed here.
+
+One combined D1a/R2a agent is active in X:\Projects\Hyperion-worktrees\contracts-schema, branch codex/hyperion-contracts-schema, from 3c0a0609d8b35bb5a65ec270d3f60a6c2c138433. It owns the coordinated contracts/schema prefix and must carry binding A1–A9 into the producer contract/fixture. No live migration, sync or profile/ranking behavior change precedes verified R6a completion.
+
 ## Preflight ownership and interface table
 
-These rows reuse the master ownership map and independent plan review; they do not redo the design review. All contract files below are planned, not asserted present.
+These rows reuse the master ownership map and independent plan review; they do not redo the design review. Product contract files remain planned until their producer lands. The shared D0 DB guard/fixtures are now implemented and accepted as recorded above.
 
 | Producer / consumer task(s) | Shared file/interface and sole writer | Preflight result |
 |---|---|---|
-| D1a / all DB tasks, Q1, R6a harness | Alembic revisions/ORM schema; D1 schema lane | One linear schema lane; no live migration before R6a baseline. Existing destructive ingestion fixture must be replaced first (review H2). |
+| D1a / all DB tasks, Q1, R6a harness | Alembic revisions/ORM schema; D1 schema lane | One linear schema lane; no live migration before R6a baseline. D0 has replaced the destructive ingestion fixture with the accepted shared guard/fixtures (review H2); D1a reuses that boundary. |
 | D1 / R1, D1b, D3, U2 | profile/contracts.py; D1 | Immutable ProfileSnapshot and versions; R1 builder only wired at final integration. |
 | D2 / R2b, R3, D3, U2, U4 | preferences/contracts.py; D2 | Explicit revision/state precedence; freeze before dependent consumers. |
 | R2a / D1a, D3, R2b/R3/R4, U3 | recommender/contracts.py; R2a | Shared pure DTOs; agreement and review before dependent implementation. |
@@ -41,7 +57,7 @@ These rows reuse the master ownership map and independent plan review; they do n
 | R3/R4 / D3, U3 | recommender/run_adapter.py generator; R lane; run routes / legacy HTTP adapters; D3 | Frozen generate_ranked_run seam; D3 uses stub until final integration. |
 | Data tasks / integration | main.py registrations; data/integration serial writer | Small patches handed over; no concurrent shared-file edits. |
 | D1a/D2/D3/D4/D5 / U1-U4 | private-api-v1.json producer D; frontend/src/lib/api.ts writer U1 then serial handoff | Consumer clones shared fixture; no competing wire schema. |
-| D1a / Q1 and task owners | shared DB guard first D1a; CI/shared fixtures later Q1 | Exact hyperion_test_<12 lowercase hex> plus matching Compose project/sentinel; no live/fallback config. |
+| D0 (D1a prefix) / Q1 and task owners | accepted backend/tests/db_guard.py and db_fixtures.py; CI orchestration later Q1 | Exact hyperion_test_<12 lowercase hex> plus matching Compose project/sentinel; no live/fallback config. Reuse reviewed tooling. |
 | U3 / U4 | decision-card.tsx serial U3 then U4 | U3 display completes before U4 event controls. |
 | All tasks / Q3 | SECURITY.md/release notes Q3; PM/old master/CLAUDE handoff release docs agent | Factual task amendments handed over; old claims not completion evidence. |
 | R6a / R1/R2, D1 real sync/migration | schema0009 exporter and old engine baseline; R6a | Standalone read-only snapshot before behavior/data changes; no future D5 dependency (review M1). |
@@ -54,10 +70,10 @@ Task-text consistency reuses the recorded independent review (all six findings c
 | Task | Consistency / readiness record |
 |---|---|
 | P0 | Accepted by independent spec/quality review through 0d104309; setup-only boundaries met, baseline concerns retained. |
-| D0 | Running in test-db-boundary from d456a59d; infrastructure prefix of D1a; isolated guard/schema0009 fixture only, independent review pending. |
-| D1a | H1/H2 and contracts freeze prerequisites recorded; early isolated harness may precede full fixture work under parent ruling. |
-| R2a | Contract collaboration before either D1a/R2a contract commit. |
-| R6a | Running in baseline-export from 0d104309; preserved old engine/read-only schema0009 export; D0 target required before SQL proof/capture. No baseline completion claimed. |
+| D0 | Complete; one fix round, independent spec PASS/quality Approved through 06bdffbf; integrated through 74cfa3e; helper/test contents match reviewed source. |
+| D1a | Active combined D1a/R2a agent in contracts-schema from 3c0a060; reuses accepted D0 guard; H1/H2 and A1–A9 contracts/schema prerequisites apply. |
+| R2a | Active with D1a in one contracts-schema agent from 3c0a060; one agreed producer contract/fixture before dependent implementation. |
+| R6a | Running in baseline-export from 0d104309; reviewed D0 tooling ready for adoption and schema0009 SQL tests, then guarded read-only capture. No baseline completion claimed. |
 | D1b | R1 final builder integration and M4 continuation proof required. |
 | R1 | R6a baseline and immutable contracts precede behavior changes. |
 | D2 | Sole preferences/state producer; revision contract precedes consumers. |
@@ -82,7 +98,7 @@ Task-text consistency reuses the recorded independent review (all six findings c
 
 ## Queue and rulings
 
-Running: D0 guarded disposable test infrastructure and R6a standalone baseline preparation in their isolated worktrees. Integrate only after their independent reviews; R6a captures/tests against reviewed D0 tooling. Verified baseline completion must precede live migrations, sync or profile/ranking behavior changes. Next contract producers D1a/R2a must incorporate A1–A9 in one agreed schema/fixture; no competing definitions.
+Complete: reviewed D0 infrastructure integrated through 74cfa3e. Running: R6a baseline preparation, ready for reviewed schema0009 SQL tooling and subsequent read-only capture; combined D1a/R2a contracts/schema agent in contracts-schema from 3c0a060. Verified R6a completion must precede live migrations, sync or profile/ranking behavior changes. Producer contracts/fixtures must incorporate A1–A9; no competing definitions. Downstream writers may adopt the exact reviewed three-commit D0 sequence recorded above.
 
 Ruling: Record baseline failures and assign their downstream owner without asking routine permission — explicit user approval and P0 brief override skill baseline-stop suggestion — cost if wrong: later implementation starts with a documented existing defect rather than a clean check.
 

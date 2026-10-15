@@ -1,6 +1,6 @@
 # Hyperion Execution Board
 
-Status: owner approved the full delegated private-release packet on 15 October 2026 and continuous execution without routine approval stops. All six prior plan-review findings are closed. P0 setup and authorized baseline are independently reviewed and accepted with recorded baseline concerns; architecture/product pressure tests are complete and coordinator rulings are binding. D0 and R6a are running in isolated worktrees; product changes remain behind the R6a baseline barrier. No further plan-approval gate remains.
+Status: owner approved the full delegated private-release packet on 15 October 2026 and continuous execution without routine approval stops. All six prior plan-review findings are closed. P0 setup and authorized baseline are independently reviewed and accepted with recorded baseline concerns; architecture/product pressure tests are complete and coordinator rulings are binding. D0 is complete and independently approved after one fix round. R6a is ready for guarded SQL tests/read-only capture; combined D1a/R2a contracts/schema work is active in its isolated worktree. Product changes remain behind the R6a baseline barrier. No further plan-approval gate remains.
 
 Selected source: `X:\Projects\Hyperion` at review baseline `94e5559f1c0a45e275d0f92435c24511aa4da71a`.
 
@@ -8,16 +8,16 @@ Primary index: [master plan](2026-10-15-hyperion-delivery-master.md). Binding be
 
 ## Ready queue
 
-P0 setup and authorized baseline ran in X:\Projects\Hyperion-worktrees\private-release on codex/hyperion-private-release. Durable state: [execution ledger](../execution/2026-10-15-hyperion/ledger.md), [contracts index](../execution/2026-10-15-hyperion/contracts-index.md), [P0 report](../execution/2026-10-15-hyperion/p0-report.md). Capture R6a from schema 0009 before any live migration, fresh ingestion or ranking change, independently of D5. D1a provisions early safe SQL-test infrastructure and D1a/R2a establish producer contracts, then use the dependency graph below. Preserve completed task entries across context resets; never redispatch a completed task solely because its original agent is no longer loaded.
+P0 setup and authorized baseline ran in X:\Projects\Hyperion-worktrees\private-release on codex/hyperion-private-release. Durable state: [execution ledger](../execution/2026-10-15-hyperion/ledger.md), [contracts index](../execution/2026-10-15-hyperion/contracts-index.md), [P0 report](../execution/2026-10-15-hyperion/p0-report.md). Capture R6a from schema 0009 before any live migration, fresh ingestion or ranking change, independently of D5. Accepted D0 provisions the early safe SQL-test infrastructure; active combined D1a/R2a work establishes producer contracts/schema, then use the dependency graph below. [D0 review closure](../execution/2026-10-15-hyperion/d0-review.md) is PASS; the [ledger](../execution/2026-10-15-hyperion/ledger.md) records exact reviewed/adoptable commits and integrated identities. Preserve completed task entries across context resets; never redispatch a completed task solely because its original agent is no longer loaded.
 
 | Task | State | Depends on | Implementer / worktree / base SHA | Evidence / review / integrated SHA |
 |---|---|---|---|---|
 | P0 | Accepted with baseline concerns | Owner approval recorded | execute_p0 / X:\Projects\Hyperion-worktrees\private-release / 94e5559f1c0a45e275d0f92435c24511aa4da71a | Reviewed through 0d104309; [independent verdict](../execution/2026-10-15-hyperion/p0-review.md): spec PASS, quality PASS with baseline concerns; original check evidence retained in P0 report |
-| D0 | Running | P0; infrastructure prefix of D1a | Infrastructure agent / X:\Projects\Hyperion-worktrees\test-db-boundary / d456a59d9746b123395316f94e25a4a736b37e0e | Guarded disposable schema0009 target; review/integration pending; no live data change |
-| D1a | Planned | P0; R2a contract agreement | Unassigned | Not run |
-| R2a | Planned | P0; D1a contract agreement | Unassigned | Not run |
-| R6a | Running | P0; D0 reviewed target before SQL tests/capture | Evaluation agent / X:\Projects\Hyperion-worktrees\baseline-export / 0d10430934803a3e598af1ad914444228ad190dc | Untouched schema0009 exporter/baseline; A4/A6 coverage evidence; completion not yet claimed |
-| D1b | Planned | D1a; R1 final integration | Unassigned | Not run |
+| D0 | Complete; review PASS after one fix round | P0; infrastructure prefix of D1a | Infrastructure agent / X:\Projects\Hyperion-worktrees\test-db-boundary / d456a59d9746b123395316f94e25a4a736b37e0e | Reviewed through 06bdffbf, integrated through 74cfa3e; [closure](../execution/2026-10-15-hyperion/d0-review.md); no source DB change |
+| D1a | Running with R2a | P0; accepted D0; R2a agreement; R6a before live changes | Combined contracts/schema agent / X:\Projects\Hyperion-worktrees\contracts-schema / 3c0a0609d8b35bb5a65ec270d3f60a6c2c138433 | Producer contract/schema prefix; review pending |
+| R2a | Running with D1a | P0; D1a contract agreement | Combined contracts/schema agent / X:\Projects\Hyperion-worktrees\contracts-schema / 3c0a0609d8b35bb5a65ec270d3f60a6c2c138433 | One agreed ranking/data fixture; review pending |
+| R6a | Running; SQL/capture handoff ready | P0; accepted D0 tooling before SQL tests/capture | Evaluation agent / X:\Projects\Hyperion-worktrees\baseline-export / 0d10430934803a3e598af1ad914444228ad190dc | Adopt exact reviewed D0 sequence; guarded schema0009 tests then read-only capture; completion not yet claimed |
+| D1b | Planned | D1a; R1 final integration | Unassigned | Owns unchanged zero-Steam-ID ingestion baseline failure; D0 does not alter validation behavior |
 | R1 | Planned | R6a,D1a,R2a | Unassigned | Not run |
 | D2 | Planned | D1a | Unassigned | Not run |
 | R2b | Planned | R1,R2a,D2 contract | Unassigned | Not run |
@@ -33,7 +33,7 @@ P0 setup and authorized baseline ran in X:\Projects\Hyperion-worktrees\private-r
 | R6b | Planned | R1–R4,D3,D4 | Unassigned | Not run |
 | Q1 | Planned | CoreD/R/U integration | Unassigned | Not run |
 | Q2 | Planned | D1b,D3,D5; Q1 final smoke | Unassigned | Not run |
-| Q3 | Planned | Q1,Q2,R6b | Unassigned | Not run |
+| Q3 | Planned | Q1,Q2,R6b | Unassigned | gitleaks unavailable during P0/D0; required release secret scan remains outstanding |
 | U5 | Optional after core | U2,M2,Q1 | Unassigned | Not run |
 | R5a | Conditional pilot | M2,R6 harness,pilot schema | Unassigned | Not run |
 | R5b | Conditional pilot | M2,R6 harness,pilot schema/provider capability | Unassigned | Not run |
