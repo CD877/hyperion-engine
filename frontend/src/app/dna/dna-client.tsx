@@ -4,6 +4,7 @@ import { useAccountScope } from "@/components/account-shell";
 import { ActionableError } from "@/components/actionable-error";
 import { GamerDNACard } from "@/components/dna-card";
 import { PreferenceEditor } from "@/components/preference-editor";
+import { PrivacyControls } from "@/components/privacy-controls";
 import { assertAccountScope } from "@/lib/api";
 import { fetchEvidenceProfile, type EvidenceProfile } from "@/lib/profile-api";
 import { fetchPreferences, type Preferences } from "@/lib/preferences-api";
@@ -110,6 +111,7 @@ export function DnaClient() {
       ) : (
         !preferencesError && <p role="status">Loading your preferences…</p>
       )}
+      <PrivacyControls />
     </div>
   );
 }

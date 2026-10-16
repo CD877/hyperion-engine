@@ -4,6 +4,7 @@ import { AccountShell } from "@/components/account-shell";
 import { DnaClient } from "./dna-client";
 import { preferencesFixture, profileFixture, richProfileFixture } from "@/test-fixtures/profile";
 import wire from "../../../../docs/contracts/fixtures/private-api-v1.json";
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 const fetchMock = vi.fn();
 let me = structuredClone(wire.identity);
 const reply = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
@@ -171,4 +172,29 @@ it("adopts reloaded persisted timezone and declarations in DNA without another P
   expect(patches).toBe(1);
   expect(screen.queryByText(/Corrections saved/)).toBeNull();
   expect(fetchMock.mock.calls.some(([url]) => url.includes("/recommend"))).toBe(false);
+});
+it("offers real privacy controls alongside a zero-history preferences/skip route", async () => {
+  fetchMock.mockImplementation(async (url: string) =>
+    reply(
+      url.endsWith("/me") ? me : url.endsWith("/profile") ? profileFixture() : preferencesFixture(),
+    ),
+  );
+  render(
+    <AccountShell>
+      <DnaClient />
+    </AccountShell>,
+  );
+  expect(await screen.findByText(/No observations are available yet/)).toBeVisible();
+  expect(screen.getByLabelText("Traditional 2D fighters")).toHaveValue("");
+  expect(screen.getByRole("link", { name: /Skip corrections/ })).toHaveAttribute(
+    "href",
+    "/decision-report",
+  );
+  expect(screen.getByRole("link", { name: /Explore with limited data/ })).toHaveAttribute(
+    "href",
+    "/decision-report",
+  );
+  expect(screen.getByRole("button", { name: "Download my data" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Delete my Hyperion data" })).toBeVisible();
+  expect(fetchMock.mock.calls.some(([url]) => url.includes("/export"))).toBe(false);
 });
