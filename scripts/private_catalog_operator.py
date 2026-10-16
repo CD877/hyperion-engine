@@ -2,12 +2,12 @@
 
 import argparse
 import os
-from pathlib import Path
 import re
 import secrets
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 from private_catalog_bootstrap import validate_input
 
@@ -35,8 +35,9 @@ def main():
     parser.add_argument("--catalog", required=True)
     parser.add_argument("--manifest-sha256", required=True)
     args = parser.parse_args()
-    accepted = validate_input(args.manifest, args.catalog, args.manifest_sha256)
     env_file = Path(os.environ["PRIVATE_ENV_FILE"])
+    run([sys.executable, ROOT / "scripts/private-config-check.py", env_file])
+    accepted = validate_input(args.manifest, args.catalog, args.manifest_sha256)
     values = dict(
         line.split("=", 1)
         for line in env_file.read_text().splitlines()

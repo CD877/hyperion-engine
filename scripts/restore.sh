@@ -8,6 +8,7 @@ identify_archive_target
 if (( latest )); then
   [[ -z "$filename" ]] || archive_error "--latest cannot be combined with a filename"
   filename="$(docker exec "$container" bash -euo pipefail -c 'find /backups -maxdepth 1 -type f -name "hyperion-*.sql.gz" -printf "%f\n" | sort -r | head -n 1')"
+  [[ -n "$filename" ]] || archive_error "no matching archive for --latest"
 fi
 if [[ -z "$filename" ]]; then
   docker exec "$container" find /backups -maxdepth 1 -type f -name '*.sql.gz' -printf '%f\n'

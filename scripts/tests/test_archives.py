@@ -1,11 +1,11 @@
 """Exercise archive boundaries against a controlled Docker CLI (no real targets)."""
 
-import os
 import gzip
-from pathlib import Path
+import os
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 BASH = r"C:/Program Files/Git/bin/bash.exe" if os.name == "nt" else "bash"
@@ -163,6 +163,17 @@ pg_dump() { sleep .15; printf 'CREATE TABLE synthetic_archive(id int);\n'; }
             gzip.decompress((self.folder / "concurrent.sql.gz").read_bytes()),
         )
         self.assertEqual(list(self.folder.glob("concurrent.sql.gz.partial*")), [])
+
+    def test_empty_latest_fails_but_unselected_listing_succeeds(self):
+        result = self.run_script("restore.sh", ["--latest"])
+        self.assertNotEqual(
+            result.returncode, 0, "explicit latest silently became a listing"
+        )
+        self.assertNotIn("gunzip -c", self.log.read_text())
+        self.log.unlink()
+        listed = self.run_script("restore.sh")
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        self.assertNotIn("gunzip -c", self.log.read_text())
 
     def test_dry_run_never_dumps_or_restores(self):
         for script in ("backup.sh", "restore.sh"):
