@@ -1,0 +1,11 @@
+# U4 frontend-prefix integration
+
+Integrated the reviewed U4 feedback/state frontend prefix into `codex/hyperion-private-release`, starting from clean exact head `b6f074850784293dddf10be3a4211da05307185f`. The source checkout `feedback-state-ui` was clean at reviewed head `e2204412aa472327bfeea0aefd74a235be2798d2`, based on `6c2f4819a562c282d552ea80a521296dfadc37bc`. The fresh scoped review in `u4-task-review.md` passes and closes U4-R1.
+
+Adopted only these five source commits in order: `64fd831b2fe38235c3c1c716a1c53980db799656` → `79f9aab`; `4377f2887e132c10ce20291c4067c49ab4610e35` → `224c93b`; `d7b95599ea5ea3369f7314a1cfc0f263277166ce` → `f6505a5`; `bb171f698f0798676d075c8290492daab84404c2` → `d762e54`; `e2204412aa472327bfeea0aefd74a235be2798d2` → `0ee94cc`. The 18 owned frontend paths, committed U4 report and blank A3 worksheet match source exactly. The only blob difference is `CLAUDE.md`: the integration retains the accepted D3 activation note and the U4 note; its final sentence now records the completed scoped review/integration and keeps actual backend HTTP/browser acceptance open. No product conflict or dependency change occurred.
+
+Focused integration verification passed: 116 tests across 13 files, followed by `pnpm typecheck`. The selection covered feedback and game-state transports, impression events, feedback/state editors, decision-report client/recovery, the existing eight U3 recovery cases, NoEligible/API client cases, privacy controls and DNA. No full 169-test suite, build, SQL, real browser or provider run was repeated. The source report retains its inherited full-suite/lint/format/build evidence; it is not represented as a fresh integration rerun.
+
+This accepts only the reviewed U4 frontend prefix. Backend HTTP, real browser/account-switching, Q1/Q2 gates and private-release acceptance remain open; no M1/M2 claim is made. The latest approved U4 review, coordinator checkpoint/seams, F1 dependency brief, R6b readiness/handoff, Q2 journal-mount report/activation handoff and private-config readiness are mirrored here. No raw cache, private audit JSON or participant payload was copied. The original `main` and 22 ignored private-baseline artifacts remain untouched.
+
+The direct Gitleaks range scan will be recorded below after the documentation commit.
