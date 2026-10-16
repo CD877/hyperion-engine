@@ -1,6 +1,6 @@
 # U3 saved-decision frontend report — 16 October 2026
 
-Ready for the parent's fresh scoped review and exact integration. This is the frontend implementation prefix authorized against accepted RunEnvelope and frozen routes. Actual D3 HTTP/producer-error-fixture parity and integrated browser acceptance remain mandatory; full U3/M1/M2/private-release acceptance is not claimed.
+The first independent review found two P2 issues. The original-author fixes below are ready for the same reviewer's scoped closure before exact integration. This is the frontend implementation prefix authorized against accepted RunEnvelope and frozen routes. Actual D3 HTTP/producer-error-fixture parity and integrated browser acceptance remain mandatory; full U3/M1/M2/private-release acceptance is not claimed.
 
 ## Selected checkout and ownership
 
@@ -79,3 +79,47 @@ Official Gitleaks8.30.1 executable reverified at the C preflight path, SHA256 `1
 D3 must publish/activate the actual frozen run routes and NoEligibleCandidates409 producer fixture after D5, then U3 must verify real producer parity and the actual authenticated browser journey. Final checks include two-tab/reload account/selection races, actual free corrections/current pointer behavior, retained historical content with live quota, source-age/no-loop behavior, UTC reset, real429 and deliberately chosen empty/unknown scope correction. Unit synthetic fetch tests and a successful Next build do not prove those HTTP/browser gates or visual acceptance.
 
 U4 feedback and U2 post-D5 privacy work remain separate. No full U3/M1/M2 or private-release completion claim follows from this report. No raw frozen corpus/private profile data is needed for this frontend review.
+
+
+## Original-author review fix — U3-R1 / U3-R2
+
+Supersedes the pre-review completion/check figures above. Exact unchanged accepted base remains `e700e588ff0b734db88627f80a1fa26e9797587e`. Fix work started from the requested clean reviewed HEAD `661e644f5a6fae9504af1e93796d9e26e0990336`, without adopting any other branch/dependency. Exact fix commit: `b23078b40277bc2274d7e3d571014268abfd872f`. This report update is a separate documentation commit; its exact final HEAD and final committed scan are supplied in the handoff. Original source checkout remains unchanged.
+
+Read the full C u3-task-review.md and retained ignored sanitized real-shell reproductions before changing code. Applied receiving-code-review and the existing test-first/debugging/verification process. Both findings were verified. The original fixed-hook tests omitted AccountShell's checking transition, which is why they did not catch these behaviors. No helper or new broad reviewer was spawned; the parent will request scoped closure from the same reviewer.
+
+U3-R1 fixed: a current GET accepts its latest run/quota/freshness but cannot adopt saved controls over an unresolved applied local operation. Scope, social context and mode remain the applied values, the retained-report warning stays accurate, and Retry retains its original exact JSON body/ID. With no unresolved operation, a genuine returned server current selection still adopts normally.
+
+U3-R2 fixed: effect cleanup records the actual interrupted operation while retaining sequence/abort fences and hiding during checking. On confirmed identical incarnation and epoch, that same operation becomes reachable through Retry, even if its old catch or success was intentionally discarded by the checking fence. Its original body/ID/scope is replayed; no action is rebound to ambient identity. Refresh cannot create another paid ID while an operation is unresolved, and other selection controls cannot replace an uncertain paid operation before it is resolved. Different scope clears/discards old recovery state; old responses remain fenced. A definitive quota429 stays distinct from an interrupted/uncertain request, so free corrections remain available after a subsequent account check. Successful exact retry clears the recovery state and unlocks normal actions. Pending operations also prevent a new initial create if a revalidation GET reports404.
+
+No transport seam or U1 auth change was needed. Production edits are limited to DecisionReportClient; the only new source file is its owned real-shell recovery test. No backend, provider, framework, package/lockfile, U4/privacy or other product scope changed. The ignored reviewer artifact/config were run as evidence and not committed.
+
+Owned test `decision-report-account-recovery.test.tsx` uses the actual AccountShell, actual U1 transport and sole producer run/quota fixtures with synthetic fetch responses. Initial RED: five failing assertions out of seven cases, reproducing scope/context/mode reset and missing Retry for failed or successful-but-fenced POST during checking. Two already-correct boundary cases passed: replaced-account response fencing and genuine current selection adoption. An additional meaningful quota429/free-edit test then failed against an overbroad recovery lock, and the final fix tracks actual interruption separately. Final owned eight cases all pass. Tests assert exact request JSON and incarnation across retry, no extra paid send while unresolved, live quota refresh, new operation ID/assertion only for a deliberately new account action, and no late old-account replacement.
+
+Final verification from the same selected frontend cwd:
+
+```text
+pnpm test -- src/app/decision-report/decision-report-account-recovery.test.tsx
+  src/app/decision-report/decision-report-client.test.tsx
+  32 passed /2files /4.45s.
+pnpm test
+  112 passed /14files /7.61s; no failures, skips or test warnings.
+pnpm typecheck
+  exit0.
+pnpm lint
+  No ESLint warnings or errors.
+pnpm exec prettier --check src/app/decision-report/decision-report-client.tsx
+  src/app/decision-report/decision-report-account-recovery.test.tsx
+  All matched files use Prettier code style.
+pnpm build
+  exit0; optimized build, types/lint, page generation and traces passed.
+pnpm exec vitest run --config .cache/u3-review/vitest.review.config.ts --reporter=dot
+  2 passed /1file /2.82s: both original independent reviewer reproductions.
+git diff --check; git diff --cached --check
+  clean.
+```
+
+The full suite includes the preserved history/source-age/StrictMode/free/forced/quota/stale-U4-callback invariants. The two reviewer tests were additionally confirmed after the final production fix, not substituted for owned regression tests. Existing Next lint-deprecation and caniuse-lite-age notices remain informational; no dependency update was made. No broad suite was repeated after passing absent a new change/concern.
+
+Gitleaks executable SHA256 was reverified as `17157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c`. Actual fix staged protect plus normal pre-commit each scanned12473B with0findings; committed-code detect atb23078b scanned262commits/~6.47MB with0findings. Process GITLEAKS overrides were cleared and PATH modification was process-local. Redacted scan results stay ignored in .cache/u3/review-fix-*.json. This report commit receives staged/pre-commit and final committed scans as well.
+
+Pending: same reviewer's scoped R1/R2 closure, then exact integration; actual D3 typed error-fixture/routes parity and authenticated HTTP/browser/two-tab acceptance remain the existing required gates. This fix does not claim full U3/M1/M2/private-release acceptance.
