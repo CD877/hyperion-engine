@@ -296,6 +296,8 @@ def main():
                 "-m",
                 "pytest",
                 "-q",
+                "--basetemp",
+                str(scratch / "checks"),
                 "-p",
                 "pytest_asyncio.plugin",
                 "-p",

@@ -5,6 +5,12 @@ import os
 import pytest
 
 
+@pytest.fixture(scope="session", autouse=True)
+def private_erasure_journals():
+    """Guard-only tests must not initialize the shared application journal fixture."""
+    yield
+
+
 @pytest.mark.parametrize(
     "updates",
     [
