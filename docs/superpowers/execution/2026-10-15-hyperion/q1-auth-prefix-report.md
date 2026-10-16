@@ -81,3 +81,29 @@ Rechecked Gitleaks8.30.1 binary SHA256 `17157e2ee8b76fc8b1d8bee607a250e34b8a8023
 Independent cleanup checks after final run: no containers, networks, volumes or generated env files for any of the four exact run IDs; no listener on13000/18000; no selected-checkout/runner/factory process markers; known initial/final temporary log directories absent. Original `hyperion-postgres` `2f716a7d059f` and `hyperion-redis` `2d8d1f0c902c` remain healthy and untouched. Existing task browser cache and ignored selected frontend build artifacts remain available.
 
 Remaining gates: accepted D5 race fix and rerun; actual human Steam login; missing future decision/export/erase endpoints; ingestion, complete browser journey/CI, full backend/frontend suites, timezone/DST, erasure/restore and final account/journey release gates. No future production feature is represented by a fake test endpoint.
+
+
+## P2 UI-entry review correction — 16 October 2026
+
+Independent scoped review (`q1-auth-prefix-task-review.md`) identified one P2: the shared helper's negative checking-text assertion contained U+FFFD while AccountShell renders U+2026. Its `isVisible()` branch could therefore take direct login navigation before anonymous bootstrap settled. The historical initial-entry claim above was not guaranteed by that helper; callback/session/CSRF evidence remains as originally reported.
+
+- Fix start/report head: `ec4812a7ecdebf6e927a63956f578bfd15fd92af`; underlying product base remains `550a5cf6bf411b0d4656d94d3091762bb7ba96c5`.
+- Fix code head: `37d94320009510717c42c53e18ee50d53a4979a5`.
+- Fix report head: resolved in final handoff/C staging after this report-only commit.
+- Scope: only `frontend/tests/e2e/account-auth.spec.ts` and this additive report. No production, provider factory, guard, package/lock, cookie, shared fixture or other report edit.
+
+`loginFromAnonymousUi` now waits for the actual visible Connect Steam link, checks its real href and clicks it; there is no negative checking-text wait, visibility branch or direct-navigation fallback. `switchAccountThroughLoginRoute` is a separately named intentional account-switch operation, explicitly called for B in the two sharing-cookie cases, including while A's revoked session cookie awaits delayed logout headers. Both paths finish through the same actual synthetic provider/callback checks. A source comparison asserted that the entire delayed-logout test body is unchanged except these explicit helper caller names; its shared context, ASGI response/header hold/release and post-response assertions remain intact.
+
+Fresh focused run from the selected root used the same prior explicit Python/Git Bash/browser-cache settings and:
+
+```powershell
+& 'C:/Program Files/Git/bin/bash.exe' scripts/e2e.sh --grep 'ordinary logout|A assertion'
+```
+
+**Actual result: 2 passed in2.3s, exit0**, D0 run `53b17e3c10ee`. This freshly establishes anonymous login through the required visible UI link, actual provider/callback/session, missing-CSRF logout rejection and ordinary UI logout. The second test also verifies explicit B account switching, stale-A409/missing-or-malformed400 responses, B retention, A draft invalidation and unchanged B SQL preferences. The runner's production frontend build passed. No full matrix/suite, browser install or live provider/credential/private-data operation was performed. The known delayed-cookie regression was not rerun; its prior old-base2pass/1fail evidence is unchanged and D5 owns its fix.
+
+Fresh selected module proof resolved `hyperion`, `tests`, `tests.e2e_runner` and `tests.e2e_provider_app` beneath this backend using the shared existing Python executable, without install/sync. Scoped explicit harness `tsc` (same command above), ESLint, touched-file Prettier write/check and working/staged whitespace checks passed. Guard code is unchanged and guard tests were not repeated in this narrow correction. Author self-review checked the no-fallback anonymous path, explicit switch callers and unchanged delayed-response regression; independent closure remains with the same reviewer.
+
+Rechecked Gitleaks8.30.1 binary hash matches the earlier exact SHA256. Explicit redacted staged scan of the single-file fix: exit0, zero findings, 868bytes; the commit's actual staged hook also ran and passed with process-only PATH. Final committed-delta scan results are resolved in final handoff/C staging.
+
+Cleanup: the runner stopped/waited its exact owned app processes before guarded D0 teardown. Independent checks found no containers/networks/volumes/generated state for `53b17e3c10ee`, no13000/18000 listener and no selected runner/factory/checkout process marker. Selected worktree was clean after the fix commit. No Q1/M1/M2 or D5 race acceptance is claimed.
