@@ -11,7 +11,6 @@ from hyperion.auth.routes import _upsert_user
 from hyperion.db import get_sessionmaker
 from hyperion.ingestion.errors import IngestionError
 from hyperion.sync.service import enqueue_sync, get_sync_status
-from hyperion.sync.worker import run_claimed_job
 
 
 @dataclass
@@ -37,6 +36,9 @@ class AchievementReport:
 
 
 async def ingest_once(steam_id: int) -> IngestionReport:
+    # The legacy adapter must not import the worker while its provider package loads.
+    from hyperion.sync.worker import run_claimed_job
+
     start = time.monotonic()
     now = datetime.now(UTC)
     factory = get_sessionmaker()
