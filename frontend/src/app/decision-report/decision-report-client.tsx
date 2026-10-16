@@ -80,6 +80,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
   const controller = useRef<AbortController | null>(null);
   const pending = useRef<RunOperation | null>(null);
   const interrupted = useRef<RunOperation | null>(null);
+  const recovered = useRef(new WeakSet<RunOperation>());
   const generating = useRef(false);
   const attempted = useRef(new Set<string>());
   const readRef = useRef<() => Promise<void>>(async () => {});
@@ -93,7 +94,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
     setSelection(s);
   }, []);
   const generate = useCallback(async (op: RunOperation, scope: AccountRequestScope) => {
-    if (!active(scope)) return;
+    if (!active(scope)) return false;
     const own = ++sequence.current;
     controller.current?.abort();
     pending.current = op;
@@ -104,18 +105,20 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
     setError(null);
     try {
       const envelope = await executeRunOperation(op, scope);
-      if (own !== sequence.current || !active(scope)) return;
+      if (own !== sequence.current || !active(scope)) return false;
       setData(envelope);
       setQuota(envelope.quota);
       pending.current = null;
       interrupted.current = null;
       setNeedsRecovery(false);
+      return true;
     } catch (failure) {
-      if (own !== sequence.current || !active(scope)) return;
+      if (own !== sequence.current || !active(scope)) return false;
       const e = failure instanceof Error ? failure : new Error("Could not load suggestions.");
       setError(e);
       setNeedsRecovery(!(e instanceof ApiError) || e.status >= 500);
       if (e instanceof ApiError && e.quota) setQuota(e.quota);
+      return false;
     } finally {
       if (own === sequence.current && active(scope)) {
         generating.current = false;
@@ -124,7 +127,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
     }
   }, []);
   const read = useCallback(
-    async (scope: AccountRequestScope) => {
+    async (scope: AccountRequestScope, preserveSelection = false) => {
       if (!active(scope) || generating.current) return;
       const own = ++sequence.current;
       const revision = selectionRevision.current;
@@ -141,7 +144,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
         if (own !== sequence.current || !active(scope)) return;
         setData(envelope);
         setQuota(envelope.quota);
-        if (selectionRevision.current === revision && !pending.current) {
+        if (!preserveSelection && selectionRevision.current === revision && !pending.current) {
           const saved = {
             mode: envelope.run.mode,
             scope: envelope.run.scope,
@@ -187,6 +190,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
     if (view.checking || !view.accountIncarnation) return;
     const scope = Object.freeze({ accountIncarnation: view.accountIncarnation, epoch: view.epoch });
     setInvalidated(false);
+    let recovery: RunOperation | null = null;
     const unresolved = pending.current;
     if (unresolved) {
       if (
@@ -194,8 +198,17 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
         unresolved.scope.epoch === scope.epoch
       ) {
         if (interrupted.current === unresolved) {
-          // Checking fenced the old response. Only the confirmed originating
-          // scope can recover it; a definitive 429 still permits free edits.
+          // Checking fenced the old response. Resolve free work once under its
+          // confirmed originating scope before considering a new current update.
+          // Paid or failed recovery remains an explicit exact-operation Retry.
+          if (
+            !historicalRef.current &&
+            !unresolved.request.force_refresh &&
+            !recovered.current.has(unresolved)
+          ) {
+            recovered.current.add(unresolved);
+            recovery = unresolved;
+          }
           interrupted.current = null;
           setNeedsRecovery(true);
           setError((previous) => previous ?? new Error("Retry the interrupted operation."));
@@ -211,7 +224,11 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
       if (document.visibilityState !== "hidden") await read(scope);
     };
     readRef.current = () => read(scope);
-    void revalidate();
+    if (recovery) {
+      void generate(recovery, scope).then((resolved) => {
+        if (resolved) void read(scope, true);
+      });
+    } else void revalidate();
     const listener = () => {
       void revalidate();
     };
@@ -246,7 +263,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
       window.removeEventListener("pageshow", listener);
       document.removeEventListener("visibilitychange", listener);
     };
-  }, [view.accountIncarnation, view.epoch, view.checking, read]);
+  }, [view.accountIncarnation, view.epoch, view.checking, read, generate]);
   useEffect(() => {
     if (view.checking || !view.accountIncarnation) return;
     const scope = Object.freeze({ accountIncarnation: view.accountIncarnation, epoch: view.epoch });

@@ -35,10 +35,10 @@ function deferred<T>() {
   });
   return { promise, resolve, reject };
 }
-function mount() {
+function mount(runId?: string) {
   return render(
     <AccountShell>
-      <DecisionReportClient />
+      <DecisionReportClient runId={runId} />
     </AccountShell>,
   );
 }
@@ -57,7 +57,7 @@ beforeEach(() => {
     if (path === "/me") return me();
     if (path === "/api/csrf") return response({ token: "synthetic-token" });
     if (path.endsWith("/events")) return response(wire.event_summary);
-    if (path === "/recommend/runs/current") {
+    if (path === "/recommend/runs/current" || path === `/recommend/runs/${nextId}`) {
       gets++;
       return current();
     }
@@ -246,4 +246,284 @@ it("keeps free scope correction available after a definitive quota429 and same-a
   await userEvent.selectOptions(screen.getByLabelText("Choose from"), "either");
   await waitFor(() => expect(posts).toHaveLength(2));
   expect(posts[1].body.force_refresh).toBe(false);
+});
+
+it.each(["settled", "uncertain"] as const)(
+  "automatically resolves an interrupted free operation (%s) then updates changed current inputs",
+  async (outcome) => {
+    const post = deferred<Response>();
+    const stale = saved();
+    stale.freshness = {
+      ...stale.freshness,
+      matches_current_inputs: false,
+      stale_reasons: ["dismissal_changed"],
+    };
+    current = async () => response(stale);
+    generate = () => post.promise;
+    mount();
+    await waitFor(() => expect(posts).toHaveLength(1));
+    const original = posts[0];
+    expect(original.body.force_refresh).toBe(false);
+    const bootstrap = deferred<Response>();
+    me = () => bootstrap.promise;
+    fireEvent.focus(window);
+    await screen.findByText("Checking Steam connection…");
+    const changed = saved(original.body);
+    changed.freshness = {
+      ...changed.freshness,
+      matches_current_inputs: false,
+      stale_reasons: ["profile_changed", "as_of_day_changed", "dismissal_changed"],
+    };
+    current = async () => response(changed);
+    await act(async () => {
+      if (outcome === "settled") post.resolve(response(changed, 201));
+      else post.reject(new TypeError("offline"));
+    });
+    expect(posts).toHaveLength(1);
+    generate = async (body) => {
+      if (body.request_id === original.body.request_id) return response(changed);
+      const fresh = saved(body);
+      current = async () => response(fresh);
+      return response(fresh, 201);
+    };
+    await act(async () => bootstrap.resolve(response(identityFixture())));
+    await waitFor(() => expect(posts).toHaveLength(3));
+    expect(posts[1]).toEqual(original);
+    expect(posts[2].body.request_id).not.toBe(original.body.request_id);
+    expect(posts.every((p) => p.body.force_refresh === false)).toBe(true);
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument(),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText(/This report uses earlier inputs/)).not.toBeInTheDocument(),
+    );
+    me = async () => response(identityFixture());
+    fireEvent.focus(window);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Refresh suggestions" })).toBeEnabled(),
+    );
+    expect(posts).toHaveLength(3);
+  },
+);
+
+async function interruptFree() {
+  const post = deferred<Response>();
+  generate = () => post.promise;
+  mount();
+  await screen.findByRole("heading", { name: "Synthetic Example" });
+  await userEvent.selectOptions(screen.getByLabelText("Choose from"), "discovery");
+  await waitFor(() => expect(posts).toHaveLength(1));
+  const bootstrap = deferred<Response>();
+  me = () => bootstrap.promise;
+  fireEvent.focus(window);
+  await screen.findByText("Checking Steam connection…");
+  return { post, bootstrap, original: posts[0] };
+}
+
+it("preserves the applied selection when resolving free work before a different stale server current", async () => {
+  const { post, bootstrap, original } = await interruptFree();
+  await act(async () => post.resolve(response(saved(original.body), 201)));
+  const old = saved();
+  old.freshness = {
+    ...old.freshness,
+    matches_current_inputs: false,
+    stale_reasons: ["as_of_day_changed"],
+  };
+  current = async () => response(old);
+  generate = async (body) => response(saved(body));
+  await act(async () => bootstrap.resolve(response(identityFixture())));
+  await waitFor(() => expect(posts).toHaveLength(3));
+  expect(posts[1]).toEqual(original);
+  expect(posts[2].body.scope).toBe("discovery");
+  expect(posts[2].body.context).toEqual(original.body.context);
+  expect(posts[2].body.mode).toBe(original.body.mode);
+  expect(screen.getByLabelText("Choose from")).toHaveValue("discovery");
+  old.run.scope = "discovery";
+  me = async () => response(identityFixture());
+  for (let i = 0; i < 3; i++) {
+    const before = gets;
+    fireEvent.focus(window);
+    await waitFor(() => expect(gets).toBeGreaterThan(before));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Refresh suggestions" })).toBeEnabled(),
+    );
+  }
+  // The unchanged stale snapshot cannot launch another update on every focus.
+  expect(posts).toHaveLength(3);
+});
+
+it("bounds failed automatic replay across repeated checks and retains exact deliberate Retry", async () => {
+  const { post, bootstrap, original } = await interruptFree();
+  await act(async () => post.reject(new TypeError("offline")));
+  generate = async () => {
+    throw new TypeError("still offline");
+  };
+  await act(async () => bootstrap.resolve(response(identityFixture())));
+  await waitFor(() => expect(posts).toHaveLength(2));
+  expect(posts[1]).toEqual(original);
+  await screen.findByRole("button", { name: "Retry" });
+  me = async () => response(identityFixture());
+  for (let i = 0; i < 3; i++) {
+    const before = gets;
+    fireEvent.focus(window);
+    await waitFor(() => expect(gets).toBeGreaterThan(before));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled());
+  }
+  expect(posts).toHaveLength(2);
+  expect(screen.getByRole("heading", { name: "Synthetic Example" })).toBeVisible();
+  expect(screen.getByLabelText("Choose from")).toHaveValue("discovery");
+  generate = async (body) => response(saved(body));
+  await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(posts).toHaveLength(3));
+  expect(posts[2]).toEqual(original);
+});
+
+it("bounds a second checking interruption during automatic replay", async () => {
+  const { post, bootstrap, original } = await interruptFree();
+  await act(async () => post.resolve(response(saved(original.body))));
+  const replay = deferred<Response>();
+  generate = () => replay.promise;
+  await act(async () => bootstrap.resolve(response(identityFixture())));
+  await waitFor(() => expect(posts).toHaveLength(2));
+  const second = deferred<Response>();
+  me = () => second.promise;
+  fireEvent.focus(window);
+  await screen.findByText("Checking Steam connection…");
+  await act(async () => replay.resolve(response(saved(original.body))));
+  await act(async () => second.resolve(response(identityFixture())));
+  await screen.findByRole("button", { name: "Retry" });
+  expect(posts).toHaveLength(2);
+  expect(posts[1]).toEqual(original);
+});
+
+it("keeps a later deliberate selection when the old automatic replay finishes", async () => {
+  const { post, bootstrap, original } = await interruptFree();
+  await act(async () => post.resolve(response(saved(original.body))));
+  const replay = deferred<Response>();
+  generate = () => replay.promise;
+  await act(async () => bootstrap.resolve(response(identityFixture())));
+  await waitFor(() => expect(posts).toHaveLength(2));
+  generate = async (body) => response(saved(body));
+  await userEvent.selectOptions(screen.getByLabelText("Choose from"), "either");
+  await waitFor(() => expect(posts).toHaveLength(3));
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Refresh suggestions" })).toBeEnabled(),
+  );
+  const before = gets;
+  await act(async () => replay.resolve(response(saved(original.body))));
+  expect(screen.getByLabelText("Choose from")).toHaveValue("either");
+  expect(screen.queryByText(/Showing your previous report/)).not.toBeInTheDocument();
+  expect(gets).toBe(before);
+  expect(posts).toHaveLength(3);
+});
+
+it.each([false, true])(
+  "never replays free A work into replacement B (same Steam: %s)",
+  async (sameSteam) => {
+    const { post, bootstrap } = await interruptFree();
+    const replacement = identityFixture({
+      account_incarnation: "00000000-0000-0000-0000-000000000099",
+      ...(sameSteam ? {} : { steam_id: "76561198000000002" }),
+    });
+    await act(async () => bootstrap.resolve(response(replacement)));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Refresh suggestions" })).toBeEnabled(),
+    );
+    await act(async () => post.resolve(response(saved(posts[0].body))));
+    expect(posts).toHaveLength(1);
+    expect(screen.getByLabelText("Choose from")).toHaveValue("library");
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+  },
+);
+
+it("does not regenerate stale history on real account checking", async () => {
+  const old = saved();
+  old.freshness = {
+    ...old.freshness,
+    matches_current_inputs: false,
+    stale_reasons: ["as_of_day_changed"],
+  };
+  current = async () => response(old);
+  mount(nextId);
+  await screen.findByRole("heading", { name: "Synthetic Example" });
+  const before = gets;
+  fireEvent.focus(window);
+  await waitFor(() => expect(gets).toBeGreaterThan(before));
+  await screen.findByRole("button", { name: "Use current profile" });
+  expect(posts).toHaveLength(0);
+});
+
+it("joins a still-running original free request after revalidation without another POST", async () => {
+  const { post, bootstrap, original } = await interruptFree();
+  const changed = saved(original.body);
+  changed.freshness = {
+    ...changed.freshness,
+    matches_current_inputs: false,
+    stale_reasons: ["as_of_day_changed"],
+  };
+  current = async () => response(changed);
+  await act(async () => bootstrap.resolve(response(identityFixture())));
+  await screen.findByText(/Updating suggestions/);
+  expect(posts).toHaveLength(1);
+  generate = async (body) => response(saved(body));
+  await act(async () => post.resolve(response(changed, 201)));
+  await waitFor(() => expect(posts).toHaveLength(2));
+  expect(posts[1].body.request_id).not.toBe(original.body.request_id);
+  expect(posts.every((p) => !p.body.force_refresh)).toBe(true);
+});
+
+it.each(["source age", "unavailable", "update failure"] as const)(
+  "does not turn recovered free work into an automatic loop on %s",
+  async (outcome) => {
+    const { post, bootstrap, original } = await interruptFree();
+    await act(async () => post.resolve(response(saved(original.body))));
+    const live = saved(original.body);
+    if (outcome === "update failure")
+      live.freshness = {
+        ...live.freshness,
+        matches_current_inputs: false,
+        stale_reasons: ["as_of_day_changed"],
+      };
+    else live.run.notes = ["Imported source observations are old."];
+    current = async () =>
+      outcome === "unavailable" ? response({ detail: "unavailable" }, 503) : response(live);
+    generate = async (body) => {
+      if (body.request_id === original.body.request_id) return response(live);
+      throw new TypeError("update offline");
+    };
+    await act(async () => bootstrap.resolve(response(identityFixture())));
+    const count = outcome === "update failure" ? 3 : 2;
+    await waitFor(() => expect(posts).toHaveLength(count));
+    if (outcome !== "source age") await screen.findByRole("button", { name: "Retry" });
+    else
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Refresh suggestions" })).toBeEnabled(),
+      );
+    me = async () => response(identityFixture());
+    for (let i = 0; i < 3; i++) {
+      const before = gets;
+      fireEvent.focus(window);
+      await waitFor(() => expect(gets).toBeGreaterThan(before));
+      await waitFor(() =>
+        expect(screen.queryByText(/Updating suggestions/)).not.toBeInTheDocument(),
+      );
+    }
+    expect(posts).toHaveLength(count);
+    expect(screen.getByRole("heading", { name: "Synthetic Example" })).toBeVisible();
+    expect(posts.every((p) => !p.body.force_refresh)).toBe(true);
+    if (outcome !== "source age")
+      expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
+  },
+);
+
+it("discards interrupted free work after logout even if its old account check completes", async () => {
+  const { post, bootstrap, original } = await interruptFree();
+  act(() => invalidateClientSession("logout"));
+  await screen.findByText("Connect Steam to get started.");
+  await act(async () => {
+    bootstrap.resolve(response(identityFixture()));
+    post.resolve(response(saved(original.body)));
+  });
+  expect(posts).toHaveLength(1);
+  expect(screen.queryByRole("heading", { name: "Synthetic Example" })).not.toBeInTheDocument();
 });
