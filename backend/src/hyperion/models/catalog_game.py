@@ -4,7 +4,17 @@ from datetime import datetime
 from typing import Any
 
 from pgvector.sqlalchemy import Vector  # type: ignore[import-untyped]
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, Float, Index, Integer, Text, func
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    Float,
+    Index,
+    Integer,
+    Text,
+    column,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -16,6 +26,11 @@ class CatalogGame(Base):
     __table_args__ = (
         CheckConstraint(
             "metadata_status IN ('minimal','ready')", name="ck_catalog_metadata_status"
+        ),
+        Index(
+            "ix_catalog_tag_keys_gin",
+            func.public.hyperion_catalog_tag_keys(column("tags")),
+            postgresql_using="gin",
         ),
         Index("idx_catalog_positive", "positive"),
         Index("idx_catalog_igdb_game_id", "igdb_game_id"),

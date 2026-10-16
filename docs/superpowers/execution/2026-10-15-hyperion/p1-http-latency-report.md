@@ -1,6 +1,6 @@
 # P1 HTTP latency investigation
 
-Status: causal diagnosis established; fixed schema reuse passes affected tests. Discovery SQL optimization and final uninstrumented acceptance remain open. Readiness is false.
+Status: causal diagnosis established; approved compiled-adapter and indexed tag-key changes pass affected checks. Full-history uninstrumented acceptance and fresh combined review are pending. Readiness is false.
 
 ## Source, runtime and original evidence
 
@@ -76,10 +76,80 @@ The duplicate probe resulted from PowerShell newline-sensitive substring generat
 
 Task receipts live under `.cache/p1-latency/`: `targets.tsv`, per-run `provision*.log`, `process*.log`, `teardown*.log`, `test-red.log`, `test-green.log`; `results-v1`, `results-sql-v1` (duplicate HTTP), `results-sql-v2`, `results-sql-v3` contain complete source/timing/profile/plan/control receipts. C tooling stage contains code and this sanitized report only, never protected captured data or outputs.
 
-## Acceptance fixture decision still required
+## Historical acceptance options before coordinator decision
 
 Option1: retain the original900 physical result at its exact source; qualify fresh uninstrumented100GET+100genuine ordinary POST on the full catalog with a new minimal authentic profile/run fixture, clearly limiting the new latency claim to that smaller history. This avoids a blind refill but cannot claim exact900-history equivalence. Query plans and unchanged history-query definitions can support the rationale; coordinator must accept the narrower scope explicitly.
 
 Option2: after the proven optimization, reconstruct90actual daily profiles and900ordinary canonical service successes through the original fixture pipeline, then run unchanged HTTP gates. This is the only available faithful exact900-history reconstruction; there is no dump/archive to restore. Its cost is real generation time for900runs plus105HTTP generations. It should happen only after bounded before/after evidence demonstrates the optimization, with exact counters and no discarded failures.
 
 Synthetic cloned finished profiles/runs and the separate45offline outputs cannot stand in for the missing900fixture. No final benchmark is started without the coordinator's fixture decision.
+
+## Frozen adapter checkpoint and further diagnostic controls
+
+Approved adapter code/tests/report are committed as clean `87ad2e30f064e64baf7588a50e3b0debc1e8b706`. Pinned Gitleaks8.30.1 executable SHA256 `17157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c` was reverified. Staged, normal hook and exact `93c8bc2..87ad2e3` committed scans each reported zero leaks (15.44KB); the explicit committed scan covered one commit. No scanner baseline, allowlist or dependency change.
+
+The coordinator authorized diagnostic-only index/function alternatives, one candidate index per new exact D0 fixture. No product query or migration is yet changed. First text-cast GIN target `adfe00d57612`, env `/tmp/hyperion-test-adfe00d57612.FHlCY8.env`, measured2,310,144shared index bytes; no index used in selected complex templates. The original empty-tags `EXISTS(...IN(NULL) AND1!=1)` remained an OR subplan and prevented bitmap planning. On target `d23749a78844`, env `/tmp/hyperion-test-d23749a78844.o0EJVm.env`, folding only that always-false branch enabled bitmap use and changed selective query224.90ms to6.16ms,205.52ms to12.70ms. But a broad tag worsened61.35ms to184.79ms. All30raw ordered pagination cases matched. Text-cast candidate remains rejected because SQLNULL and malformed JSONnull/array behavior differ from the original.
+
+The next diagnostic used an immutable SQL normalizer built from the original `jsonb_object_keys` and `lower(key)` operations, coalescing a JSON key array. Target `37dd79fc6b01`, env `/tmp/hyperion-test-37dd79fc6b01.e2Qn0k.env`, retained exact SQLNULL/empty and malformed non-object error behavior; JSON GIN index size1,024,000shared bytes. Selective query217.55ms became8.29ms;207.53ms became18.85ms; complex735.58ms became456.88ms. A broad tag matching19,096rows worsened104.91ms to374.91ms despite Bitmap Index Scan, exposing expensive JSONB heap rechecks. This is not an overall speedup claim. A coordinator-authorized TEXT[]/array_ops alternative is being tested against full canonical outputs and cumulative generation calls.
+
+**Invalid prior Unicode coverage:** an ANSI PowerShell read/write roundtrip corrupted non-ASCII fixture literals into mojibake. Those earlier tests do not prove the intended Unicode cases, despite their true equality flags. Corrected fixtures use ASCII Python `\u` escapes and distinct individual cases. All original receipts remain. A first array-probe builder had a truncated Unicode escape syntax error; missing-script target `56519d7d345e`, env `/tmp/hyperion-test-56519d7d345e.qd0VgZ.env`, exited before Python fixture work and was strictly torn down. The runner's staging now fails on missing files before launching. Current corrected array diagnostic is `9e601782be7e`, env `/tmp/hyperion-test-9e601782be7e.DfCKKK.env`, with receipts `provision-array-v2.log`, `process-array-v2.log` and `results-array-v1`. It has no HTTP app. All prior listed index/function targets completed exact teardown.
+
+### Coherent array normalizer result
+
+The `9e601782be7e` array probe failed because PostgreSQL does not implicitly provide `text[] && character varying[]`. That ProgrammingError and all partial receipts remain; its exact target was torn down. The corrected probe explicitly casts the bound key array to TEXT[]. At the clean boundary, coordinator-authorized accepted evaluator head `e8b0eb12b3f36f1d25f540efbe62706601adf9b1` was merged, preserving the adapter checkpoint, producing clean `fc9a7f87b2ac8118e782d9cf9e3acc94a13f5502`. That refresh adds evaluator code/tests/docs, not endpoint/retrieval/profile/auth producer changes. Diagnostic helpers now select this checkout's accepted evaluator module path explicitly.
+
+Successful final diagnostic target: `8fcf8fb4406f`, env `/tmp/hyperion-test-8fcf8fb4406f.53Vxl2.env`, receipts `results-array-v2`, `provision-array-v3.log`, `process-array-v3.log`, `teardown-array-v3.log`. Normal process exit0 and strict target teardown completed; no HTTP app ran in this SQL/canonical comparison.
+
+The disposable-only function returns `COALESCE(array_agg(lower(k)), '{}'::text[]) FROM jsonb_object_keys(value) AS k`, declared immutable/parallel-safe; GIN uses its returned TEXT[] with overlap `&&`. The matching empty-name branch is constant FALSE. Regex facet logic, ownership, exclusions, order, limit, offset, provenance, scoring and channel orchestration remain unchanged. Index build387.89ms; shared index size1,032,192bytes (0.984375MiB). No private storage or saved-content format changes.
+
+All30raw ordered-ID/pagination comparisons passed (six actual query templates, five limit/offset combinations each). All17corrected semantic cases passed: mixed-case keys; individual accented/Greek/dotted-I/sharp-S Unicode cases; escaped keys; empty object; null-valued keys; values-only/nested-values rejection; SQLNULL; JSONnull and array errors; and the exact original empty-IN false/error boundary on SQLNULL, JSONnull, arrays and objects. Prior mojibake results are not used for this claim.
+
+Selective actual SQL queries improved206.46→2.78ms and241.06→3.59ms with Bitmap Index Scan; the most complex query improved724.84→335.40ms. The broad common-tag query still worsened99.77→138.26ms (original-repeat65.70ms), so that limitation is retained. The **cumulative actual generator experiment**, including every fetch at its real frequency, demonstrates the net effect:
+
+| Scope | Original retrieval ms | Indexed retrieval ms | Original fetch sum ms | Indexed fetch sum ms | Fetch count unchanged |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Library | 1418.44 | 1198.42 | 761.08 | 547.11 | 47 |
+| Discovery | 7543.91 | 2383.83 | 6852.45 | 1646.99 | 44 |
+
+Complete indexed canonical generator wall time was1283.87ms library and2513.23ms discovery. These are instrumented component timings, not HTTP acceptance. Original and indexed complete `GeneratedRun` values match byte-for-byte after removing **only** `retrieval_metadata.diagnostics.elapsed_ms` and each coverage elapsed_ms. Scores, ordering, reasons, seed, candidate facts/provenance and all non-time diagnostics remain equal. Library retains102candidates/12items, discovery178candidates/12items in this day-specific fixture. Normalized canonical hashes: library `f8d4560607fe57fa722ef391c8e6080d1eaf0a0d9a3c8ab827ceb838a77b7b29`; discovery `d7cb5be74045efd9c66aee3f7ac5da67680106b4dc1f54f7a232d2337c7c2f42`.
+
+Proposed smallest production exception is one Alembic migration owning the SQL normalizer and functional public GIN index, plus `_tag_filter` using that expression and exact empty-name FALSE. No runtime DDL, new cache/framework, table/column, private-format, dependency or policy change is proposed. Production query/migration remain untouched pending the coordinator's exception ruling; final full HTTP acceptance and fixture decision remain open.
+
+## Approved production implementation and regression proof
+
+The coordinator granted the one explicit migration exception after the complete array normalizer experiment: P1 owns Alembic0013. Implementation adds `public.hyperion_catalog_tag_keys(jsonb)` returning coalesced TEXT[] using the same `jsonb_object_keys` and `lower` operations, marked IMMUTABLE/PARALLEL SAFE and deliberately non-STRICT. One shared-public GIN array_ops expression index is represented in both the migration and CatalogGame index metadata. `_tag_filter` uses overlap with an explicitly TEXT[]-cast bound array and exact empty-names FALSE. No runtime DDL, private format, schema table/column, dependency, regex, provenance, cap, rank, policy or authentication change.
+
+The normalizer preserves original malformed-query errors (SQLSTATE22023), rather than interpreting arbitrary JSON. An expression index necessarily evaluates on existing rows during creation and on future writes: malformed non-object catalog tags therefore fail migration/index maintenance instead of being silently accepted until a later tag read. Full authorized catalog ingestion succeeds. No error suppression or data repair is included.
+
+RED: target585341a4d6b6, env `/tmp/hyperion-test-585341a4d6b6.WngCc2.env`, `test-index-red-v2.log`: the real selective tag read returns exact expected IDs/pages but has correlated SubPlan/catalog primary-key scanning and no tag index, so the index-use assertion fails. The prior target8ed1f38a5dfe (`/tmp/hyperion-test-8ed1f38a5dfe.dvpCZg.env`) failed earlier because SQLAlchemy interpreted a JSON-literal colon as a bind parameter; corrected fixture whitespace, retained original log. Both strictly cleaned.
+
+First affected run c47823a2d9b1 (`/tmp/hyperion-test-c47823a2d9b1.EW93kE.env`) was182passed/5failed in80.15s. Four new malformed-error tests caught expected SQL errors inside a nested transaction then attempted RELEASE on an aborted savepoint; moving the exception assertion outside the nested context enables rollback first. The migration test received PostgreSQL internal `char` flags as bytes; explicit `::text` casts fix decoding without weakening IMMUTABLE/PARALLEL SAFE/non-STRICT assertions. All failures are retained in `test-index-green.log`.
+
+GREEN: f8cc8398a006 (`/tmp/hyperion-test-f8cc8398a006.H0cbqC.env`),187passed in81.60s. Exact invocation from backend with selected PYTHONPATH/F1 Python:
+
+`python -m pytest tests/recommender/test_tag_index.py tests/data/test_schema_contract.py tests/data/test_migrations.py tests/recommender/test_channels_sql.py tests/evaluation/test_repository_sql.py tests/recommender/test_pipeline_parity.py tests/data/test_run_schema_reuse.py tests/data/test_runs.py tests/data/test_run_trace_references.py tests/data/test_run_routes.py -q --tb=short`
+
+This includes real0012→0013 upgrade, downgrade0012 and reupgrade0013 with unchanged catalog row; actual SQL function flags; ORM/migrated index DDL parity and array_ops; structural index use without timing assertion; exact literal IDs/pagination; mixed case/Unicode/key-only/NULL/malformed behavior; existing full canonical/repository and run-route compatibility. Both affected targets completed exact teardown. Scoped Ruff check/format passes. Mypy passes query/model files after an explicit type-only cast for SQLAlchemy's untyped comparator result. No suppression added.
+
+## After-change bounded HTTP diagnostic (not acceptance)
+
+Target91fa6e95d59e, env `/tmp/hyperion-test-91fa6e95d59e.0YnV0p.env`, normal exit0, app awaited/pools disposed/exact D0 teardown complete. Launcher/app PIDs27652/63168 were recorded in `production-processes.json`; both belong only to this runner. `results-production-v1/source.json` records actual per-file hashes, selected origin and fixed model. This probe uses the same initial one-profile/two-run diagnostic and6POST/6GET stage wrappers, so its larger current discovery payload differs from original900 final-current GET; it is not a substitute for that acceptance fixture.
+
+| Non-profiled request | HTTP ms | SQL ms | SQL count | read_content inclusive ms | response bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| POST library0 | 1844.89 | 368.18 | 227 | 109.49 | 54597 |
+| GET library0 | 186.36 | 31.01 | 20 | 72.35 | 54597 |
+| POST discovery1 | 3508.25 | 1822.59 | 301 | 297.31 | 54917 |
+| GET discovery1 | 418.33 | 39.46 | 20 | 277.44 | 54917 |
+| POST library2 | 1793.25 | 338.30 | 227 | 241.01 | 54684 |
+| GET library2 | 205.07 | 33.24 | 20 | 84.36 | 54684 |
+| POST discovery3 | 3319.22 | 1748.30 | 301 | 182.88 | 55004 |
+| GET discovery3 | 440.59 | 43.32 | 20 | 285.67 | 55004 |
+
+Library GET improves from original diagnostic279.45/296.37ms to186.36/205.07ms, but discovery GET does not improve consistently (original314.36/418.76ms versus418.33/440.59ms). Do not claim universal GET improvement from this bounded noisy diagnostic. Remaining complete-content validation is retained. Discovery POST SQL drops from6842.56/7102.02ms to1822.59/1748.30ms. The profiled final pair remains separate: GET library302.33ms/discovery609.59ms, POST2677.95/4894.58ms. These include profiler overhead and are not gate samples. No samples discarded or thresholds adjusted.
+
+## Authorized final acceptance reconstruction
+
+Coordinator approved genuine90×10 serial service reconstruction after the clean P1 code checkpoint and accepted Q2 merge. Original per-day profile/ingestion revision, as_of, request identity, canonical seed, trace and events stay genuine; there is no identity rebinding or synthetic finished-output cloning. Ten mode/scope/context variants per day use the same canonical generator and service pipeline as the original retained harness, full19,219-row public catalog plus same admitted minimal identities. Expected untimed fill cost35–50minutes. Bounded output reuse is not justified because daily profile/version/as_of/seed identity changes.
+
+Final acceptance retains real loopback TCP/Uvicorn/full create_app/httpx paths,100GET+100genuine POST after5warmups each, unchanged500/5000ms p95 thresholds, all samples, no instrumentation or concurrent workload during measured requests. Historical storage pass stays at original source; new fixture inventory verifies shape only. Protected target-local pg_dump after900 will preserve future debugging only if exact D0/connected identity and ACL checks succeed; no private data enters Git, build context or review output. Heavy app-image build must complete before the explicit HTTP release marker. Final readiness remains false pending receipts and fresh combined review.

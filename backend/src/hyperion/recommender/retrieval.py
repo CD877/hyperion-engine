@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import cast as typing_cast
 
 from sqlalchemy import Text, and_, case, cast, false, func, literal, or_, select, true
+from sqlalchemy.dialects.postgresql import ARRAY, array
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -22,12 +24,13 @@ from hyperion.recommender.contracts import RankingInputs, RunRequest
 
 
 def _tag_filter(*names: str) -> ColumnElement[bool]:
-    keys = func.jsonb_object_keys(CatalogGame.tags).table_valued("tag").render_derived()
-    return (
-        select(literal(1))
-        .select_from(keys)
-        .where(func.lower(keys.c.tag).in_(tuple(n.lower() for n in names)))
-        .exists()
+    if not names:
+        return false()
+    return typing_cast(
+        ColumnElement[bool],
+        func.public.hyperion_catalog_tag_keys(CatalogGame.tags, type_=ARRAY(Text)).overlap(
+            array([name.lower() for name in names], type_=Text).cast(ARRAY(Text))
+        ),
     )
 
 
