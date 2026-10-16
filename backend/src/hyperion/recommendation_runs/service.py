@@ -198,6 +198,14 @@ async def _replay(
     row = await repo.find_run(session, steam_id, generation, alias.run_id)
     if row is None:
         raise repo.ContractError("request without run")
+    log.info(
+        "run.request_replay",
+        extra={
+            "operation_id": str(request.request_id),
+            "run_id": str(row.id),
+            "request_replay": True,
+        },
+    )
     return row
 
 
@@ -494,7 +502,7 @@ async def _finalize(
         return await _success(session, steam_id, generation, request, saved, now, created=True)
 
 
-async def create_or_reuse_run(
+async def _create_or_reuse_run(
     session_factory: async_sessionmaker[AsyncSession],
     steam_id: int,
     request: RunCreate,
@@ -578,6 +586,63 @@ async def create_or_reuse_run(
                 raise _error(502, "run_contract_error") from None
             raise
     raise _error(409, "inputs_changed")
+
+
+async def create_or_reuse_run(
+    session_factory: async_sessionmaker[AsyncSession],
+    steam_id: int,
+    request: RunCreate,
+    generate: Generator,
+    now: datetime,
+    *,
+    expected_auth_generation: UUID,
+    input_loader: InputLoader | None = None,
+    input_preparer: InputPreparer | None = None,
+) -> RunResult:
+    """Emit only committed outcome metadata around the existing canonical operation."""
+    from hyperion.observability.logging import operation_fields
+
+    started = monotonic()
+    try:
+        result = await _create_or_reuse_run(
+            session_factory,
+            steam_id,
+            request,
+            generate,
+            now,
+            expected_auth_generation=expected_auth_generation,
+            input_loader=input_loader,
+            input_preparer=input_preparer,
+        )
+    except BaseException as exc:
+        log.warning(
+            "run.complete",
+            extra=operation_fields(
+                steam_id=steam_id,
+                operation_id=str(request.request_id),
+                duration_ms=int((monotonic() - started) * 1000),
+                terminal_status="failed",
+                error_category=type(exc).__name__[:64],
+                quota_spent=0,
+                failure_without_spend=1,
+            ),
+        )
+        raise
+    log.info(
+        "run.complete",
+        extra=operation_fields(
+            steam_id=steam_id,
+            operation_id=str(request.request_id),
+            run_id=str(result.run.run_id),
+            version_key=result.run.versions.profile_version,
+            duration_ms=int((monotonic() - started) * 1000),
+            terminal_status="succeeded",
+            cache_hit=not result.created,
+            quota_spent=int(result.created and request.force_refresh),
+            failure_without_spend=0,
+        ),
+    )
+    return result
 
 
 async def get_run(

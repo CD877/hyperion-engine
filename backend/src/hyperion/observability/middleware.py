@@ -1,13 +1,10 @@
-"""HTTP access-log middleware. Emits one structured log event per
-request with method, path (no query string), client IP, duration, and
-status. Never logs headers, cookies, or request bodies — that's the
-body-logging-is-banned posture from the brief.
-"""
+"""Bounded access events: no request headers, query, body or exception text."""
 
 from __future__ import annotations
 
 import time
 from collections.abc import Awaitable, Callable
+from uuid import uuid4
 
 import structlog
 from fastapi import Request, Response
@@ -18,38 +15,31 @@ _log = structlog.get_logger("hyperion.access")
 
 class AccessLogMiddleware(BaseHTTPMiddleware):
     async def dispatch(
-        self,
-        request: Request,
-        call_next: Callable[[Request], Awaitable[Response]],
+        self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         start = time.monotonic()
-        method = request.method
-        path = request.url.path  # no query string, to avoid leaking nonces
-        client = request.client.host if request.client else None
-
+        context = structlog.contextvars.bind_contextvars(operation_id=str(uuid4()))
         try:
             response = await call_next(request)
+            status = response.status_code
+            getattr(_log, "warning" if status >= 400 else "info")(
+                "request.complete",
+                method=request.method,
+                path=request.url.path,
+                duration_ms=int((time.monotonic() - start) * 1000),
+                status_code=status,
+                terminal_status="succeeded" if status < 400 else "rejected",
+            )
+            return response
         except Exception as exc:
-            duration_ms = int((time.monotonic() - start) * 1000)
-            _log.exception(
+            _log.error(
                 "request.error",
-                method=method,
-                path=path,
-                client=client,
-                duration_ms=duration_ms,
-                error_type=type(exc).__name__,
+                method=request.method,
+                path=request.url.path,
+                duration_ms=int((time.monotonic() - start) * 1000),
+                terminal_status="failed",
+                error_category=type(exc).__name__[:64],
             )
             raise
-
-        duration_ms = int((time.monotonic() - start) * 1000)
-        status = response.status_code
-        level = "warning" if status >= 400 else "info"
-        getattr(_log, level)(
-            "request.complete",
-            method=method,
-            path=path,
-            client=client,
-            duration_ms=duration_ms,
-            status_code=status,
-        )
-        return response
+        finally:
+            structlog.contextvars.reset_contextvars(**context)

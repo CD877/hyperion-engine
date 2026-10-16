@@ -7,6 +7,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, suppress
 from datetime import UTC, datetime, timedelta
+from time import monotonic
 from typing import Any, Protocol, cast
 from uuid import NAMESPACE_URL, uuid5
 
@@ -38,6 +39,7 @@ from hyperion.models.achievement_sync_coverage import AchievementSyncCoverage
 from hyperion.models.catalog_game import CatalogGame
 from hyperion.models.playtime_snapshot import PlaytimeSnapshot
 from hyperion.models.sync_job import SyncJob
+from hyperion.observability.logging import operation_fields
 from hyperion.private_api_contract import StageOut, SyncError
 from hyperion.profile.service import Builder, current_membership, get_profile_snapshot
 from hyperion.recommendation_events.service import record_sync_observations
@@ -107,6 +109,7 @@ async def run_claimed_job(
     def clock() -> datetime:
         return now if now is not None else datetime.now(UTC)
 
+    started = monotonic()
     pulse = asyncio.create_task(_pulse(job, factory, clock))
     try:
         if client_factory is SteamApiClient and not get_settings().steam_api_key.get_secret_value():
@@ -164,6 +167,22 @@ async def run_claimed_job(
         pulse.cancel()
         with suppress(asyncio.CancelledError):
             await pulse
+        # Outcome read happens after work transactions finish; telemetry cannot change the result.
+        with suppress(Exception):
+            async with factory() as outcome_session:
+                outcome = await outcome_session.get(SyncJob, job.job_id)
+                log.info(
+                    "sync.slice",
+                    extra=operation_fields(
+                        steam_id=job.steam_id,
+                        operation_id=str(job.job_id),
+                        job_id=str(job.job_id),
+                        duration_ms=int((monotonic() - started) * 1000),
+                        terminal_status=outcome.status if outcome else "account_changed",
+                        error_category=outcome.error_code if outcome else "account_changed",
+                        retry_count=max(0, outcome.attempt_count - 1) if outcome else 0,
+                    ),
+                )
 
 
 async def _import_stages(

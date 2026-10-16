@@ -1,0 +1,95 @@
+# Always select explicitly together with docker-compose.yml; never load dev overrides.
+x-app: &app
+  image: ${PRIVATE_BACKEND_IMAGE:?fixed backend image required}
+  build:
+    context: ../backend
+    args:
+      REVISION: ${PRIVATE_REVISION:?exact revision required}
+    additional_contexts:
+      encoder: ${PRIVATE_MODEL_CONTEXT:?verified model context required}
+  user: "10001:10001"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs:
+    - /tmp:rw,nosuid,nodev,size=256m,uid=10001,gid=10001,mode=0700
+  volumes:
+    - type: bind
+      source: ${PRIVATE_RUNTIME_ENV:?protected runtime env required}
+      target: /opt/hyperion/backend/.env
+      read_only: true
+      bind: {create_host_path: false}
+    - type: bind
+      source: ${PRIVATE_JOURNAL_PRIMARY:?qualified existing primary root required}
+      target: /var/lib/hyperion-erasure
+      bind: {create_host_path: false}
+    - type: bind
+      source: ${PRIVATE_JOURNAL_RECOVERY:?qualified existing recovery root required}
+      target: /var/lib/hyperion-erasure-recovery
+      bind: {create_host_path: false}
+  depends_on:
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+  networks: [hyperion]
+  labels:
+    org.opencontainers.image.revision: ${PRIVATE_REVISION}
+    io.hyperion.purpose: private-release
+  stop_grace_period: 150s
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+services:
+  postgres:
+    container_name: ${PRIVATE_PROJECT:?explicit private project required}-postgres
+  redis:
+    container_name: ${PRIVATE_PROJECT}-redis
+  api:
+    <<: *app
+    restart: unless-stopped
+    ports: ["127.0.0.1:${PRIVATE_API_PORT:-8000}:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=4).read()"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+  worker:
+    <<: *app
+    restart: unless-stopped
+    command: ["python", "-m", "hyperion.sync", "worker"]
+  migrate:
+    <<: *app
+    profiles: [ops]
+    entrypoint: ["python", "-m", "alembic"]
+    command: ["upgrade", "head"]
+    restart: "no"
+  web:
+    image: ${PRIVATE_WEB_IMAGE:?fixed web image required}
+    build:
+      context: ../frontend
+      args:
+        REVISION: ${PRIVATE_REVISION}
+        NEXT_PUBLIC_API_URL: ${PRIVATE_API_URL:-http://127.0.0.1:8000}
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=64m,uid=10001,gid=10001,mode=0700
+    networks: [hyperion]
+    depends_on:
+      api: {condition: service_healthy}
+    ports: ["127.0.0.1:${PRIVATE_WEB_PORT:-3000}:3000"]
+    labels:
+      org.opencontainers.image.revision: ${PRIVATE_REVISION}
+      io.hyperion.purpose: private-release
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}

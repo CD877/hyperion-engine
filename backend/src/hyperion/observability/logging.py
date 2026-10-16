@@ -1,14 +1,10 @@
-"""structlog + stdlib logging config with sensitive-query-param masking.
-
-SECURITY.md §4.3 cites `mask_query_string` by name. It's registered in
-the default processor chain here so it's active for every log record,
-not defined-but-unregistered. The unit test in
-`tests/security/test_no_secret_leak.py` asserts the API key string
-never appears in captured log output across happy + failure paths.
-"""
+"""One recursive redaction boundary for structured and standard-library logs."""
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
 import logging
 import re
 import sys
@@ -16,25 +12,71 @@ from typing import Any
 
 import structlog
 
-# Query params whose values we mask. Matches the `STEAM_API_KEY` pattern
-# the ingestion client uses (`?key=<hex>&steamid=...`), plus the obvious
-# generic names. Case-insensitive.
 SENSITIVE_QUERY_PARAM = re.compile(
-    r"([?&](?:key|password|token|secret|sig|code|api[_-]?key)=)[^&\s\"']+",
+    r"""([?&](?:key|password|token|secret|sig|code|api[_-]?key|nonce|openid\.[^=&]+|csrf[^=&]*|access_token)=)[^&\s"']+""",
     re.IGNORECASE,
 )
+_SENSITIVE_KEYS = re.compile(
+    r"(?:cookie|authorization|csrf|password|secret|api.?key|token|nonce|callback|return.?to|note|feedback.?text|payload|settings|exc_info|exception)",
+    re.IGNORECASE,
+)
+_CREDENTIAL_URL = re.compile(r"(://[^:/\s]+:)[^@/\s]+(@)")
+_STANDARD = set(logging.makeLogRecord({}).__dict__) | {"message", "asctime"}
+
+
+def _redact(value: Any, *, depth: int = 0) -> Any:
+    if depth > 12:
+        return "[bounded]"
+    if isinstance(value, dict):
+        return {
+            str(key): "***"
+            if _SENSITIVE_KEYS.search(str(key))
+            and not (
+                str(key) in {"token_url", "secret_url"}
+                and isinstance(item, str)
+                and item.startswith("https://")
+            )
+            else _redact(item, depth=depth + 1)
+            for key, item in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        return [_redact(item, depth=depth + 1) for item in value[:100]]
+    if isinstance(value, str):
+        return _CREDENTIAL_URL.sub(r"\1***\2", SENSITIVE_QUERY_PARAM.sub(r"\1***", value))
+    if value is None or isinstance(value, (int, float, bool)):
+        return value
+    return "[redacted-object]"
 
 
 def mask_query_string(
     _logger: Any, _method_name: str, event_dict: dict[str, Any]
 ) -> dict[str, Any]:
-    """structlog processor. Replaces sensitive query-string values in any
-    string field of the log event with `***`. Non-string fields are
-    passed through untouched."""
-    for key, value in list(event_dict.items()):
-        if isinstance(value, str) and "=" in value:
-            event_dict[key] = SENSITIVE_QUERY_PARAM.sub(r"\1***", value)
-    return event_dict
+    return dict(_redact(event_dict))
+
+
+def operation_fields(*, steam_id: int | None = None, **fields: Any) -> dict[str, Any]:
+    allowed = {
+        "operation_id",
+        "run_id",
+        "job_id",
+        "version_key",
+        "duration_ms",
+        "terminal_status",
+        "error_category",
+        "cache_hit",
+        "request_replay",
+        "event_replay",
+        "quota_spent",
+        "failure_without_spend",
+        "retry_count",
+    }
+    result = {key: value for key, value in fields.items() if key in allowed}
+    if steam_id is not None:
+        from hyperion.config import get_settings
+
+        key = get_settings().session_secret.get_secret_value().encode()
+        result["user_ref"] = hmac.new(key, str(steam_id).encode(), hashlib.sha256).hexdigest()[:16]
+    return result
 
 
 _SHARED_PROCESSORS: list[Any] = [
@@ -45,25 +87,37 @@ _SHARED_PROCESSORS: list[Any] = [
 ]
 
 
-def configure_logging(level: str = "INFO") -> None:
-    """Configure structlog for JSON output on stderr. Safe to call
-    repeatedly — structlog.configure is idempotent."""
+class _SafeJSONFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        event = {
+            "event": record.getMessage(),
+            "level": record.levelname.lower(),
+            **{key: value for key, value in record.__dict__.items() if key not in _STANDARD},
+        }
+        if record.exc_info and record.exc_info[0]:
+            event["error_category"] = record.exc_info[0].__name__[:64]
+        for processor in _SHARED_PROCESSORS:
+            event = processor(None, record.levelname.lower(), event)
+        return json.dumps(event, ensure_ascii=False)
 
+
+def configure_logging(level: str = "INFO") -> None:
+    numeric = getattr(logging, level.upper(), logging.INFO)
+    # Own only Hyperion's standard logger; third-party raw HTTP debug logs are disabled.
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(_SafeJSONFormatter())
+    logger = logging.getLogger("hyperion")
+    logger.handlers = [handler]
+    logger.setLevel(numeric)
+    logger.propagate = False
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
     structlog.configure(
-        processors=_SHARED_PROCESSORS
-        + [
-            structlog.processors.format_exc_info,
-            structlog.processors.JSONRenderer(),
-        ],
-        wrapper_class=structlog.make_filtering_bound_logger(
-            getattr(logging, level.upper(), logging.INFO),
-        ),
+        processors=_SHARED_PROCESSORS + [structlog.processors.JSONRenderer()],
+        wrapper_class=structlog.make_filtering_bound_logger(numeric),
         logger_factory=structlog.PrintLoggerFactory(file=sys.stderr),
-        cache_logger_on_first_use=True,
+        cache_logger_on_first_use=False,
     )
 
 
-# Configure at import time so anyone importing a logger (`structlog.get_logger(...)`)
-# gets the masked chain without an explicit configure call. Tests can override
-# via `structlog.testing.capture_logs()` or by re-calling configure_logging.
 configure_logging()

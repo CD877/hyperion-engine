@@ -4,11 +4,12 @@ import argparse
 import asyncio
 import logging
 from datetime import UTC, datetime
+from time import monotonic
 from uuid import uuid4
 
 from hyperion.db import dispose_engine, get_sessionmaker
 from hyperion.redis_client import close_redis
-from hyperion.sync.service import claim_job
+from hyperion.sync.service import claim_job, operational_summary
 from hyperion.sync.worker import run_claimed_job, scheduler_tick
 
 log = logging.getLogger(__name__)
@@ -24,8 +25,13 @@ async def run_worker(*, once: bool = False) -> None:
 
     try:
         await reconcile_erasure(factory, get_redis())
+        last_summary = 0.0
         while True:
             now = datetime.now(UTC)
+            if monotonic() - last_summary >= 30:
+                async with factory() as summary_session:
+                    log.info("sync.queue", extra=await operational_summary(summary_session, now))
+                last_summary = monotonic()
             await reconcile_erasure(factory, get_redis())
             await prune_stale_sessions()
             async with factory.begin() as session:

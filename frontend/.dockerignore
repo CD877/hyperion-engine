@@ -1,0 +1,13 @@
+**
+!Dockerfile
+!package.json
+!pnpm-lock.yaml
+!next.config.*
+!next-env.d.ts
+!tsconfig.json
+!tailwind.config.*
+!postcss.config.*
+!public/
+!public/**
+!src/
+!src/**

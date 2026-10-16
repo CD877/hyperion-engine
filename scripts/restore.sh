@@ -1,75 +1,25 @@
 #!/usr/bin/env bash
-#
-# Restore a Hyperion Postgres backup from the `pgbackups` named volume.
-#
-# Usage:
-#   scripts/restore.sh                 # list available backups
-#   scripts/restore.sh <filename>      # restore that backup
-#   scripts/restore.sh --latest        # restore the most recent
-#
-# Refuses to run when the database appears to contain data (safety
-# check — override with FORCE=1 if you really mean it). Intended for
-# disaster-recovery and restore-drills, not routine use.
-
+# Never use FORCE=1. A nonempty target needs its full explicit identity.
 set -euo pipefail
-
-container="hyperion-postgres"
-volume_path="/backups"
-
-log() { printf "restore: %s\n" "$*"; }
-err() { printf "restore error: %s\n" "$*" >&2; exit 1; }
-
-if ! command -v docker >/dev/null 2>&1; then
-    err "docker not installed or not on PATH."
+source "$(dirname -- "${BASH_SOURCE[0]}")/archive-common.sh"
+parse_archive_args "$@"
+identify_archive_target
+(( dry_run == 0 )) || exit 0
+if (( latest )); then
+  [[ -z "$filename" ]] || archive_error "--latest cannot be combined with a filename"
+  filename="$(docker exec "$container" bash -euo pipefail -c 'find /backups -maxdepth 1 -type f -name "hyperion-*.sql.gz" -printf "%f\n" | sort -r | head -n 1')"
 fi
-
-if ! docker inspect --format='{{.State.Running}}' "$container" 2>/dev/null | grep -q '^true$'; then
-    err "$container is not running. Run 'just dev' first."
+if [[ -z "$filename" ]]; then
+  docker exec "$container" find /backups -maxdepth 1 -type f -name '*.sql.gz' -printf '%f\n'
+  exit 0
 fi
-
-# --- List mode ---
-if [[ $# -eq 0 ]]; then
-    log "available backups in pgbackups volume:"
-    docker exec "$container" bash -c "ls -lh ${volume_path} | grep hyperion- || echo '(none)'"
-    echo ""
-    echo "  scripts/restore.sh --latest          # restore most recent"
-    echo "  scripts/restore.sh <filename>        # restore specific backup"
-    exit 0
+validate_filename "$filename"
+# Validate full gzip before touching SQL; the restore pipeline is also fail-closed.
+docker exec -e BACKUP_FILE="/backups/$filename" "$container" bash -euo pipefail -c 'test -d /backups && test ! -L /backups && test -f "$BACKUP_FILE" && test ! -L "$BACKUP_FILE" && gzip -t "$BACKUP_FILE"'
+tables="$(docker exec -e TARGET_DB="$database" -e TARGET_USER="$dbuser" "$container" bash -euo pipefail -c 'psql -X -U "$TARGET_USER" -d "$TARGET_DB" -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM pg_tables WHERE schemaname = '\''public'\''"')"
+[[ "$tables" =~ ^[0-9]+$ ]] || archive_error "table check failed"
+if (( tables > 0 )); then
+  [[ "$confirmation" == "$project/$container/$database" ]] || archive_error "nonempty target requires --confirm-nonempty $project/$container/$database"
 fi
-
-# --- Pick target ---
-if [[ "${1:-}" == "--latest" ]]; then
-    target="$(docker exec "$container" bash -c "ls -1t ${volume_path}/hyperion-*.sql.gz 2>/dev/null | head -n1")"
-    if [[ -z "$target" ]]; then
-        err "no backups found in $volume_path"
-    fi
-    log "latest: $target"
-else
-    candidate="$1"
-    if [[ "$candidate" != /* ]]; then
-        candidate="${volume_path}/${candidate}"
-    fi
-    if ! docker exec "$container" test -f "$candidate"; then
-        err "backup file not found in volume: $candidate"
-    fi
-    target="$candidate"
-fi
-
-# --- Safety: refuse if DB has data, unless FORCE=1 ---
-if [[ "${FORCE:-0}" != "1" ]]; then
-    row_count="$(docker exec "$container" bash -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT COUNT(*) FROM pg_tables WHERE schemaname='"'"'public'"'"';"' 2>/dev/null || echo 0)"
-    if [[ "${row_count:-0}" -gt 0 ]]; then
-        echo "restore error: database has ${row_count} tables in the public schema." >&2
-        echo "restore error: this script refuses to overwrite a non-empty database." >&2
-        echo "restore error: to override, re-run with: FORCE=1 scripts/restore.sh $*" >&2
-        exit 1
-    fi
-fi
-
-log "restoring from $target..."
-docker exec \
-    -e BACKUP_FILE="$target" \
-    "$container" \
-    bash -c 'gunzip -c "$BACKUP_FILE" | psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1'
-
-log "done."
+docker exec -e BACKUP_FILE="/backups/$filename" -e TARGET_DB="$database" -e TARGET_USER="$dbuser" "$container" bash -euo pipefail -c 'gunzip -c "$BACKUP_FILE" | psql -X -U "$TARGET_USER" -d "$TARGET_DB" --single-transaction -v ON_ERROR_STOP=1'
+printf 'restore: PASS database=%s archive=%s (journal reconciliation still required before admission)\n' "$database" "$filename"

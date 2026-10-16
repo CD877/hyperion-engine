@@ -312,3 +312,38 @@ async def claim_specific_job(
     job.lease_until = now + timedelta(seconds=LEASE_SECONDS)
     job.attempt_count += 1
     return ClaimedJob(job.id, job.steam_id, job.auth_generation, job.lease_token, job.snapshot_at)
+
+
+async def operational_summary(
+    session: AsyncSession, now: datetime
+) -> dict[str, int | float | None]:
+    """Global bounded operational counts. A stalled job has an expired D1 lease."""
+    from sqlalchemy import DateTime
+
+    row = (
+        await session.execute(
+            select(
+                *(
+                    func.count().filter(SyncJob.status == status)
+                    for status in ("queued", "running", "failed")
+                ),
+                func.count().filter(SyncJob.status == "running", SyncJob.lease_until < now),
+                func.min(SyncJob.requested_at).filter(SyncJob.status == "queued"),
+                func.max(
+                    SyncJob.stage_checkpoints["library"]["last_success_at"].astext.cast(
+                        DateTime(timezone=True)
+                    )
+                ),
+                func.coalesce(func.sum(func.greatest(SyncJob.attempt_count - 1, 0)), 0),
+            )
+        )
+    ).one()
+    return {
+        "queued": row[0],
+        "running": row[1],
+        "failed": row[2],
+        "stalled": row[3],
+        "oldest_queued_seconds": max(0, (now - row[4]).total_seconds()) if row[4] else None,
+        "last_success_age_seconds": max(0, (now - row[5]).total_seconds()) if row[5] else None,
+        "retry_count": row[6],
+    }
