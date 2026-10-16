@@ -658,6 +658,30 @@
               "type": "string",
               "pattern": "^(?:(?:docs|artifacts|private-evidence)/[A-Za-z0-9_./#:-]+|https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+(?:/artifacts/[0-9]+)?)$"
             }
+          },
+          "shown_at_utc": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "awareness_at_utc": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "action_at_utc": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "visible_exposure": {
+            "type": "boolean"
           }
         },
         "required": [

@@ -149,6 +149,10 @@ def action(app_id=1, **changes):
         "user_reported": True,
         "useful": True,
         "new_to_user": True,
+        "shown_at_utc": "2026-10-16T00:00:00Z",
+        "awareness_at_utc": "2026-10-16T00:01:00Z",
+        "action_at_utc": "2026-10-16T00:02:00Z",
+        "visible_exposure": True,
         "evidence": ["docs/evidence/synthetic-test-only.md"],
     }
     result.update(changes)
@@ -434,3 +438,87 @@ def test_invalid_counters_fail_closed(value):
     result = evaluator()(report)
     assert result["validation_errors"]
     assert result["private_release_ready"] is False
+
+
+@pytest.mark.parametrize("same_group", [False, True])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_earlier_known_testimony_without_action_blocks_later_novelty(same_group, reverse):
+    report = complete_private_report_fixture()
+    earlier = action(1, kind="intended_play", new_to_user=False, action_at_utc=None)
+    later = action(
+        2 if same_group else 1,
+        title_group="title-1",
+        shown_at_utc="2026-10-16T00:30:00Z",
+        awareness_at_utc="2026-10-16T00:31:00Z",
+        action_at_utc="2026-10-16T00:32:00Z",
+    )
+    earlier.pop("date")
+    report["product_outcomes"] = [later, earlier] if reverse else [earlier, later]
+    result = evaluator()(report)
+    assert result["validation_errors"] == []
+    assert result["acted_on_count"] == 1
+    assert result["unexpected_acted_on_count"] == 0
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_future_known_testimony_cannot_erase_earlier_unexpected_action(reverse):
+    report = complete_private_report_fixture()
+    earlier = action()
+    later = action(
+        kind="intended_play",
+        new_to_user=False,
+        action_at_utc=None,
+        shown_at_utc="2026-10-16T00:30:00Z",
+        awareness_at_utc="2026-10-16T00:31:00Z",
+    )
+    report["product_outcomes"] = [later, earlier] if reverse else [earlier, later]
+    result = evaluator()(report)
+    assert result["validation_errors"] == []
+    assert result["unexpected_acted_on_count"] == 1
+
+
+def test_introduction_followup_preserves_original_awareness_without_recounting_later_exposure():
+    report = complete_private_report_fixture()
+    introduction = action(kind="intended_play", action_at_utc=None)
+    followup = action()
+    later = action(
+        2,
+        title_group="title-1",
+        shown_at_utc="2026-10-16T00:30:00Z",
+        awareness_at_utc="2026-10-16T00:31:00Z",
+        action_at_utc="2026-10-16T00:32:00Z",
+    )
+    report["product_outcomes"] = [later, followup, introduction]
+    result = evaluator()(report)
+    assert result["acted_on_count"] == 2
+    assert result["unexpected_acted_on_count"] == 1
+    report["product_outcomes"] = [introduction, later]
+    assert evaluator()(report)["unexpected_acted_on_count"] == 0
+
+
+@pytest.mark.parametrize(
+    "change",
+    ["missing", "after_action", "before_shown", "future_action", "wrong_date", "invisible"],
+)
+def test_unknown_or_invalid_prospective_chronology_preserves_basic_count_but_not_discovery(change):
+    report = complete_private_report_fixture()
+    outcome = action()
+    if change == "missing":
+        for name in ("shown_at_utc", "awareness_at_utc", "action_at_utc"):
+            outcome.pop(name)
+    elif change == "after_action":
+        outcome["awareness_at_utc"] = "2026-10-16T00:03:00Z"
+    elif change == "before_shown":
+        outcome["awareness_at_utc"] = "2026-10-15T23:59:00Z"
+    elif change == "future_action":
+        outcome["action_at_utc"] = "2026-10-16T03:00:00Z"
+    elif change == "wrong_date":
+        outcome["date"] = "2026-10-15"
+    else:
+        outcome["visible_exposure"] = False
+    report["product_outcomes"] = [outcome]
+    result = evaluator()(report)
+    assert result["validation_errors"] == []
+    assert result["acted_on_count"] == 1
+    assert result["unexpected_acted_on_count"] is None
+    assert result["public_release_ready"] is False

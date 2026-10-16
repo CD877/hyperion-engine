@@ -286,18 +286,68 @@ def evaluate_release(report: dict) -> dict:
         ):
             eligible.append(outcome)
     acted_ids = {item["app_id"] for item in eligible}
+
+    def awareness_keys(item):
+        keys = (("app", item["app_id"]),)
+        return (
+            keys + (("title_group", item["title_group"]),)
+            if item.get("title_group")
+            else keys
+        )
+
+    def has_awareness(item):
+        return (
+            item.get("user_reported") is True
+            and item.get("visible_exposure") is True
+            and all(
+                item.get(key)
+                for key in (
+                    "app_id",
+                    "run_id",
+                    "impression_id",
+                    "evidence",
+                    "shown_at_utc",
+                    "awareness_at_utc",
+                )
+            )
+            and utc(item["shown_at_utc"]) <= utc(item["awareness_at_utc"]) <= generated
+        )
+
+    # Awareness does not require a later attributed action. An introduction or
+    # known testimony can fence a later exposure even when no action followed it.
+    history = [item for item in report["product_outcomes"] if has_awareness(item)]
+    first_awareness, first_known = {}, {}
+    for item in history:
+        awareness = utc(item["awareness_at_utc"])
+        for key in awareness_keys(item):
+            first_awareness[key] = min(first_awareness.get(key, awareness), awareness)
+            if item.get("new_to_user") is False:
+                first_known[key] = min(first_known.get(key, awareness), awareness)
+
+    def prospective_action(item):
+        return (
+            has_awareness(item)
+            and item.get("action_at_utc") is not None
+            and utc(item["awareness_at_utc"]) < utc(item["action_at_utc"]) <= generated
+            and utc(item["action_at_utc"]).date() == date.fromisoformat(item["date"])
+        )
+
+    chronology_complete = all(prospective_action(item) for item in eligible)
     unexpected = [
         item
         for item in eligible
-        if item["new_to_user"] is True and item["useful"] is True
+        if prospective_action(item)
+        and item["new_to_user"] is True
+        and item["useful"] is True
+        and all(
+            first_awareness[key] == utc(item["awareness_at_utc"])
+            and (
+                key not in first_known
+                or first_known[key] > utc(item["awareness_at_utc"])
+            )
+            for key in awareness_keys(item)
+        )
     ]
-    # Never promote a later contradictory "new" report over a pre-action known record.
-    known_ids = {
-        item["app_id"]
-        for item in report["product_outcomes"]
-        if item.get("app_id") and item.get("new_to_user") is False
-    }
-    unexpected = [item for item in unexpected if item["app_id"] not in known_ids]
     annotated = {item["app_id"] for item in eligible if item.get("title_group")}
     groups_by_app = {}
     for item in eligible:
@@ -306,7 +356,9 @@ def evaluate_release(report: dict) -> dict:
         len(groups) == 1 and None not in groups for groups in groups_by_app.values()
     )
     discovery_count = (
-        len({item["title_group"] for item in unexpected}) if complete_groups else None
+        len({item["title_group"] for item in unexpected})
+        if complete_groups and chronology_complete
+        else None
     )
     result.update(
         {

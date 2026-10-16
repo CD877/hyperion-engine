@@ -126,6 +126,21 @@ unexpected_acted_on_count with annotation coverage; they never claim exact seman
 zero or satisfy the public discovery gate. App-ID count is still reported separately.
 Empty observed outcomes can truthfully remain zero while study is unassessed.
 
+Prospective discovery additionally requires visible_exposure=true, shown_at_utc,
+awareness_at_utc and action_at_utc with shown≤awareness<action≤report generation,
+and action's UTC date equal to the separately supplied action date. These UTC
+fields refer to retained run/impression evidence; missing chronology remains
+unassessed, never fabricated from ordering or file time. Basic acted app-ID counts
+remain unchanged when prospective evidence is incomplete, but the semantic discovery
+count is null and cannot pass public readiness. Earliest visible user-reported
+awareness is keyed by app and explicitly annotated title group before action
+filtering. An earlier known testimony or introduction without action still fences
+a later exposure. Future-known testimony cannot erase a valid earlier unexpected
+action, independently of input order. A genuine follow-up may preserve its original
+exposure/awareness. These semantics align with accepted R6 E2; they do not collect
+human outcomes or validate the authenticity of supplied evidence.
+
+
 Public requires M2/M3/M4, three attributable unexpected semantic titles, and every
 public_checks proof. It remains separate from overall M3 utility. A valid positive
 informational assessment never authorizes deploy/bill/invite. All unknown later
