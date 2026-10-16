@@ -11,3 +11,7 @@ Inherited verification: author final 60 focused tests and 7 runtime/retention HT
 D5 acceptance remains bounded to its reviewed implementation. Q2 still owns qualified filesystem/ACL/fsync behavior, independent journal storage provenance, and physical backup/restore. D3 real loader/HTTP activation is still pending. Q1's browser harness must be adapted to create and validate its own startup journals by its original author; the unchanged delayed-cookie regression still must be rerun after D5. U2 privacy implementation is cleared to resume but is not integrated/accepted. The A7 measurement remains a failure at 600 runs / 299.53125 MiB; bounded trace deduplication is assigned to D3. No storage pass, M1 or M2 claim is made.
 
 D5 report and fresh review: `d5-report.md`, `d5-task-review.md`. Latest decisions and downstream preparation are recorded in the copied coordinator seams/checkpoint, D3 activation handoff/preparation, Q2 and R6b briefs, and A7 pooled measurement report.
+
+## Integration-range secret scan
+
+Verified Gitleaks 8.30.1 executable SHA256 `17157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c`. Direct redacted `detect` scan of `4c1e6b47bef1acfc3b3e0635dd4b30d596861785..53ce053eb9ded814d882757058e8c73401fbfeb5` exited 0: 5 commits, approximately 183.24 KB, zero findings. The range includes the prior `1569c2b` Q1 scan-result note. The exact scan log and JSON report remain in the protected task-temp directory. The later scan-result bookkeeping commit is documentation-only and is outside this scanned range.
