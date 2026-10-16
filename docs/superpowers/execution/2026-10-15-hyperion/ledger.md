@@ -241,3 +241,8 @@ Integration checks passed 116 tests across 13 selected frontend files plus `pnpm
 U4 frontend-prefix integration scan: verified Gitleaks 8.30.1 hash; redacted range `d718b6ca0da835bc9fa4467b75b2f6bf4a606de1..80726edf2376802108b5a17439c66d56edcee56c` scanned 7 commits / 190.65 KB, exit0, zero findings. The protected JSON report hash is in `u4-integration.md`; the next scan-result commit is documentation-only and outside the range.
 
 R3 final integration (16 October 2026): source de3d6bd0447a7782e608d3733bc1169a616b27c integrated at 835bb3028ee3980837ee9db964d18d8d43f6018 via reviewed source commits 48abbb583657c45b965712f80e29f18948b4aa51 -> 561afce and de3d6bd0447a7782e608d3733bc1169a616b27c -> 835bb3. All 28 non-CLAUDE source paths, including deletions, match exact reviewed blobs. CLAUDE.md preserves prior D3/U4 notes and adds R3 boundary documentation. The focused test module was blocked at setup by the explicit D0 disposable-target guard (15 errors, no DB access/resources); selected import check and diff check passed. R3 remains unactivated; downstream HTTP, full R4/legacy-client, security runtime, storage/performance, browser/Steam, and release gates remain open. See 3-final-integration.md.
+
+
+## F1 security dependency integration — 16 October
+
+State: complete, fresh Astra review/scoped closure PASS b3a183ac; mechanically adopted at6be342f from exactc0fc. All5 reviewed blobs match; no new product edit or repeated broad validation. See f1-integration.md and f1-security-task-review.md. Required Q1/Q2/R6b/Q3/final gates remain open. Final scoped secret scan follows this documentation commit.
