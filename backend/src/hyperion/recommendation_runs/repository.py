@@ -27,14 +27,18 @@ from hyperion.models.recommendation_run import (
 from hyperion.private_api_contract import OWNERSHIP_LABELS, ItemOut, RunCreate, RunOut, VersionsOut
 from hyperion.recommender.contracts import (
     CandidateTrace,
+    GeneratedItem,
     GeneratedRun,
     GenerationKey,
     RankingInputs,
+    RunContext,
     RunRequest,
 )
 
 MAX_SNAPSHOT_BYTES = 4 * 1024 * 1024
 _GENERATED = TypeAdapter(GeneratedRun)
+_ITEM = TypeAdapter(GeneratedItem)
+_CONTEXT = TypeAdapter(RunContext)
 
 
 class ContractError(ValueError):
@@ -135,7 +139,7 @@ def read_content(row: RecommendationRun) -> StoredContent:
             private.pool,
         ):
             raise ContractError("impression content")
-        private_json = TypeAdapter(type(private)).dump_python(private, mode="json")
+        private_json = _ITEM.dump_python(private, mode="json")
         if (
             public.reasons != list(private.reasons)
             or public.explanation != private_json["explanation"]
@@ -370,7 +374,7 @@ async def prepare(
     ):
         raise ContractError("missing immutable catalog feature")
     by_trace = {trace.app_id: trace for trace in traces}
-    item_adapter = TypeAdapter(type(generated.items[0]))
+    item_adapter = _ITEM
     items = [
         ItemOut(
             impression_id=uuid4(),
@@ -466,7 +470,7 @@ async def prepare(
         profile_snapshot_id=snapshot.snapshot_id,
         mode=request.mode,
         scope=request.scope,
-        context=TypeAdapter(type(request.context)).dump_python(request.context, mode="json"),
+        context=_CONTEXT.dump_python(request.context, mode="json"),
         as_of=request.as_of,
         created_at=now,
         cache_key=key.normalized_key,
