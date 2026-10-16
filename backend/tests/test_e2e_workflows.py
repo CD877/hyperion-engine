@@ -64,3 +64,30 @@ async def test_unexpected_worker_import_failure_is_visible_without_exception_con
     assert state.worker_error == "ImportError"
     assert not state.enabled
     assert "sensitive" not in state.worker_error
+
+
+def test_failure_summary_retains_driver_class_without_exception_credentials():
+    import json
+
+    from tests.e2e_runner import summarize_request_errors
+
+    record = {
+        "event": "request.error",
+        "path": "/__test/workflow/reset",
+        "error_type": "DBAPIError",
+        "exception": (
+            "asyncpg.exceptions.DeadlockDetectedError WinError 10055 Cookie=synthetic-private-value"
+        ),
+        "headers": {"Cookie": "synthetic-private-value"},
+        "body": "synthetic-private-value",
+    }
+    summary = summarize_request_errors("not JSON\n" + json.dumps(record))
+    assert summary == [
+        {
+            "route": "/__test/workflow/reset",
+            "type": "DBAPIError",
+            "driver_classes": ["DeadlockDetectedError"],
+            "win_errors": ["10055"],
+        }
+    ]
+    assert "synthetic-private-value" not in json.dumps(summary)

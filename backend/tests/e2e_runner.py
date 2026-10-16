@@ -43,6 +43,38 @@ def bash_path():
     return shutil.which("bash") or "bash"
 
 
+def summarize_request_errors(contents):
+    """Keep exception classes/codes for diagnosis, never arbitrary exception content."""
+    summaries = []
+    for line in contents.splitlines():
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(record, dict) or record.get("event") != "request.error":
+            continue
+        trace = record.get("exception")
+        trace = trace if isinstance(trace, str) else ""
+        path = record.get("path")
+        kind = record.get("error_type")
+        summaries.append(
+            {
+                "route": path
+                if isinstance(path, str)
+                and path in {"/__test/workflow/reset", "/me/export", "/profile", "/recommend/runs"}
+                else "other",
+                "type": kind
+                if isinstance(kind, str) and re.fullmatch(r"[A-Za-z]{1,80}", kind)
+                else "other",
+                "driver_classes": sorted(
+                    set(re.findall(r"asyncpg\.exceptions\.([A-Za-z]+)", trace))
+                ),
+                "win_errors": sorted(set(re.findall(r"\bWinError ([0-9]+)", trace))),
+            }
+        )
+    return summaries[-10:]
+
+
 def wait_ready(url, process):
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
@@ -384,7 +416,10 @@ def main():
                     )
                 except BaseException:
                     for filename in ("api.log", "frontend.log"):
-                        details = (Path(logs) / filename).read_text()[-5000:]
+                        contents = (Path(logs) / filename).read_text()
+                        if summaries := summarize_request_errors(contents):
+                            print("Sanitized request errors:", json.dumps(summaries), flush=True)
+                        details = contents[-5000:]
                         for key, value in env.items():
                             if value and any(
                                 word in key for word in ("SECRET", "TOKEN", "PASSWORD", "URL")

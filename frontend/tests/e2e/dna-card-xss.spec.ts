@@ -118,6 +118,10 @@ test("until-tomorrow expiry uses confirmed zone and restores eligible choices wi
   await expect(page.getByText(/corrections saved/i)).toBeVisible();
   await page.goto("/decision-report");
   await expect(page.getByTestId("run-provenance")).toBeVisible();
+  await expect.poll(async () => (await current(page)).freshness.matches_current_inputs).toBe(true);
+  await expect(
+    page.getByRole("button", { name: "Refresh suggestions", exact: true }),
+  ).toBeEnabled();
   const before = await current(page);
   const card = page.getByTestId("decision-card").first();
   await card.getByText("Skip this suggestion", { exact: true }).click();
@@ -136,8 +140,18 @@ test("until-tomorrow expiry uses confirmed zone and restores eligible choices wi
     hourCycle: "h23",
   }).format(new Date(expiry!));
   expect(localHour).toBe("00");
+  // Settle the real dismissal-triggered free update before isolating its later expiry.
+  await expect.poll(async () => (await current(page)).freshness.matches_current_inputs).toBe(true);
+  await expect(
+    page.getByRole("button", { name: "Refresh suggestions", exact: true }),
+  ).toBeEnabled();
+  const dismissed = await current(page);
+  expect(dismissed.run.run_id).not.toBe(before.run.run_id);
+  expect(dismissed.run.items.some((item) => item.app_id === before.run.lead!.app_id)).toBe(false);
   await control(request, "clock", { seconds: 86400 });
   await focus(page);
   await expect.poll(async () => (await current(page)).freshness.matches_current_inputs).toBe(true);
-  expect((await current(page)).quota.used).toBe(0);
+  const expired = await current(page);
+  expect(expired.quota.used).toBe(0);
+  expect(expired.run.items.some((item) => item.app_id === before.run.lead!.app_id)).toBe(true);
 });
