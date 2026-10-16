@@ -400,3 +400,89 @@ it("retains the server expiry notice and deadline when free invalidation replace
   );
   expect(requests.every((c) => JSON.parse(String(c[1]?.body)).force_refresh === false)).toBe(true);
 });
+
+it.each([
+  "surviving report",
+  "report navigation",
+  "replacement account",
+  "unresolved paid operation",
+] as const)(
+  "propagates a late correction after its card was dismissed only to the valid %s owner",
+  async (scenario) => {
+    const fetcher = vi.mocked(globalThis.fetch);
+    const original = fetcher.getMockImplementation()!;
+    const patch = deferred<Response>();
+    const paid = deferred<Response>();
+    let patchBody: Record<string, unknown> | undefined;
+    const generated: { json: string; body: Record<string, unknown> }[] = [];
+    fetcher.mockImplementation(async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      if (path === "/library/games/10/state") {
+        if (init?.method !== "PATCH") return response(wire.game_state);
+        patchBody = JSON.parse(String(init.body));
+        return patch.promise;
+      }
+      if (path === "/recommend/runs" && init?.method === "POST") {
+        generated.push({ json: String(init.body), body: JSON.parse(String(init.body)) });
+        if (scenario === "unresolved paid operation" && generated.length === 1) return paid.promise;
+        return response(saved());
+      }
+      return original(input, init);
+    });
+    const mounted = mount();
+    await screen.findByRole("heading", { name: "Synthetic Example" });
+    const card = within(screen.getAllByTestId("decision-card")[0]);
+    await userEvent.click(card.getByText("Correct game state or exclude permanently"));
+    await card.findByLabelText("Enjoyment report");
+    await userEvent.selectOptions(card.getByLabelText("Enjoyment report"), "not_for_me");
+    await userEvent.click(card.getByRole("button", { name: "Save game correction" }));
+    await waitFor(() => expect(patchBody).toMatchObject({ enjoyment: "not_for_me" }));
+    await userEvent.click(card.getByText("Skip this suggestion"));
+    await userEvent.click(card.getByRole("button", { name: "Not for me tonight" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "Synthetic Example" })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("heading", { name: "Next saved game" })).toBeVisible();
+    expect(generated).toHaveLength(0);
+    if (scenario === "report navigation") mounted.unmount();
+    if (scenario === "replacement account") {
+      me = async () =>
+        response(identityFixture({ account_incarnation: "00000000-0000-0000-0000-000000000099" }));
+      fireEvent.focus(window);
+      await screen.findByRole("heading", { name: "Synthetic Example" });
+    }
+    if (scenario === "unresolved paid operation") {
+      await userEvent.click(screen.getByRole("button", { name: "Refresh suggestions" }));
+      await waitFor(() => expect(generated).toHaveLength(1));
+      await act(async () => paid.reject(new TypeError("uncertain paid result")));
+      await screen.findByRole("button", { name: "Retry" });
+    }
+    const reads = () =>
+      fetcher.mock.calls.filter((c) => new URL(String(c[0])).pathname === "/recommend/runs/current")
+        .length;
+    const before = reads();
+    current = async () =>
+      response({
+        ...saved(),
+        freshness: { matches_current_inputs: false, stale_reasons: ["game_state_changed"] },
+      });
+    await act(async () =>
+      patch.resolve(response({ ...wire.game_state, ...patchBody, revision: 1 })),
+    );
+    if (scenario === "surviving report") {
+      await waitFor(() => expect(generated).toHaveLength(1));
+      expect(reads()).toBe(before + 1);
+      expect(generated[0].body.force_refresh).toBe(false);
+    } else if (scenario === "unresolved paid operation") {
+      await waitFor(() => expect(reads()).toBe(before + 1));
+      expect(generated).toHaveLength(1);
+      expect(screen.getByRole("button", { name: "Refresh suggestions" })).toBeDisabled();
+      await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+      await waitFor(() => expect(generated).toHaveLength(2));
+      expect(generated[1].json).toBe(generated[0].json);
+    } else {
+      expect(reads()).toBe(before);
+      expect(generated).toHaveLength(0);
+    }
+  },
+);

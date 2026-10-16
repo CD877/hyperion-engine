@@ -118,8 +118,10 @@ export function GameStateEditor({
       if (alive.current) {
         setDraft(next);
         setSaved(true);
-        onSaved?.();
       }
+      // A dismissed card can unmount while its correction is still in flight.
+      // The surviving owner must still invalidate after this scoped success.
+      onSaved?.();
     } catch (e) {
       try {
         assertAccountScope(originating);

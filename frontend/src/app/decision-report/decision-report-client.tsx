@@ -70,6 +70,13 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
   const [invalidated, setInvalidated] = useState(false);
   const sequence = useRef(0);
   const focusPromoted = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const controller = useRef<AbortController | null>(null);
   const pending = useRef<RunOperation | null>(null);
   const interrupted = useRef<RunOperation | null>(null);
@@ -338,7 +345,8 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
     else if (originatingScope) void read(originatingScope);
   }
   function onInputsChanged() {
-    if (originatingScope) void read(originatingScope);
+    // Successful child work may outlive its card, but never this report owner.
+    if (mounted.current && originatingScope) void read(originatingScope);
   }
   function onDismiss(impressionId: string, dismissalScope: DismissalScope, receipt: EventReceipt) {
     if (!originatingScope || !active(originatingScope) || !data) return;
