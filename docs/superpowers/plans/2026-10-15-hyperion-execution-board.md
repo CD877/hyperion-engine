@@ -23,15 +23,15 @@ P0 setup and authorized baseline ran in X:\Projects\Hyperion-worktrees\private-r
 | R2b | Complete; review PASS and integrated | R1,R2a,D2 contract | candidate-retrieval source | Two reviewed commits; all 6 source paths match; targeted mypy passed; see r2b-integration.md |
 | U1 | Complete; fresh review PASS and integrated | D1a contract; D1b integration | account-sync-ui source | Three reviewed commits integrated; all 14 source paths match; see d1b-u1-integration.md |
 | R3 | CORE prefix accepted; unactivated; full R3/R4 pending | R2b,D2 | shared-ranking source | Four reviewed commits; 14 paths exact; 191 relevant tests and six-case invariant checks inherited; see r3-core-integration.md |
-| R4 | Planned | R3 | Unassigned | Not run |
-| D3 | CORE prefix accepted; real loader/HTTP pending | D1a,D2,R2a; R3/R4 for real generator | saved-runs source | D4 and unactivated R3 CORE prefixes integrated; real loader/HTTP/generator/free-regeneration gate remains; see d3-core-integration.md |
+| R4 | Implementation active; review pending | Accepted R3 CORE | implement_r4 / evidence-decisions / exact3df33a3 | Typed evidence/classification and canonical deterministic reasons; preserve ranking; no activation |
+| D3 | CORE prefix accepted; final real loader/HTTP/activation pending | D1a,D2,R2a; R3/R4 integration | saved-runs source | R3/R4 remain unactivated; authenticated saved-item lookup and route replacement required before activation; see d3-activation-handoff.md |
 | D4 | Reviewed prefix complete; full release gates pending | D3 CORE; coordinator-cleared producer/worker seams | recommendation-events source | Four reviewed commits; 17 paths exact; fixture parity 5 passed and frontend typecheck passed; see d4-integration.md |
-| D5 | Preparation ready; implementation pending | D1b,D2,D3,D4 | Prepared lane, pinned at 6503304 | Export/erasure includes retained maximum anchors; keep its assigned base fixed; see d5-preparation.md |
+| D5 | Implementation active; review pending | D1b,D2,D3 CORE,D4 | prepare_d5 / private-data-lifecycle / exact6503304 | Streaming export, mirrored journal, fences, retention and narrow confirmed delayed-logout correction; no acceptance claim |
 | U2 | Profile/preferences prefix accepted; full U2 pending | U1,R1,D2; D5 privacy controls for full acceptance | profile-experience source | Four reviewed commits; all 13 paths match; 23 focused/79 full frontend tests and source checks inherited; see u2-profile-integration.md |
 | U3 | Planned | U1,D3,R4 | Unassigned | Not run |
 | U4 | Planned | U3,D2,D4 | Unassigned | Not run |
 | R6b | Planned | R1–R4,D3,D4 | Unassigned | Not run |
-| Q1 | Preparation ready; implementation/final gate pending | CoreD/R/U integration | Prepared lane | Anonymous-IP baseline failure and Alembic path_separator warning remain; see q1-preparation.md |
+| Q1 | Auth browser harness prefix active; final gate pending | CoreD/R/U integration | complete_browser_harness / browser-harness / exact550a5cf6 | Real local delayed logout bug reproduced; production fix assigned D5. Tooling-only author; current failing prefix is not green. Full suite/browser release gate remains |
 | Q2 | Preparation ready; runtime/package pending | D1b,D3,D5; Q1 final smoke | Prepared lane | [11 encoder files statically verified](../execution/2026-10-15-hyperion/encoder-artifact-preflight.md); offline runtime and license/package proof remain pending |
 | Q3 | Tool preflight complete; release gate pending | Q1,Q2,R6b | Unassigned | Verified Gitleaks 8.30.1; fresh ranges `1d999be..6c1552c` (8/262.43 KB), `8231c99..e91be89` (5/103.39 KB), `e91be89..527eb00` (7/208.68 KB), and `527eb00..cedb961` (6/138.50 KB) scanned exit0/zero findings; final release scan and two EOF doc warnings remain |
 | U5 | Optional after core | U2,M2,Q1 | Unassigned | Not run |

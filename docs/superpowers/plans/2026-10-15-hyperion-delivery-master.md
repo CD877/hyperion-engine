@@ -2,8 +2,6 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Dennie has selected delegated execution. The parent coordinates; implementation and independent reviews are assigned to subagents.
 
-**Binding amendments:** [Coordinator rulings A1–A9](../execution/2026-10-15-hyperion/execution-amendments.md) prevail wherever older packet wording conflicts. Read them before freezing or consuming affected contracts. Challenge evidence and accepted P0 state are linked from the [execution ledger](../execution/2026-10-15-hyperion/ledger.md). No further owner plan-approval gate remains; approval was recorded on 15 October 2026.
-
 **Goal:** Ship a usable private Hyperion that gives defensible recommendations, remembers corrections, and records enough evidence to establish whether it helps people choose games.
 
 **Architecture:** Retain the existing modular application. Add durable per-user sync, versioned evidence profiles, a shared candidate/ranking pipeline, immutable recommendation runs, and distinct intent/outcome events. Deliver one coherent frontend and a reproducible private package before adding small validated semantics/franchise pilots.
@@ -46,11 +44,11 @@
 | [Execution board](2026-10-15-hyperion-execution-board.md) | Task state, dependencies, assignments and results | Resuming after a context reset or handing off |
 | [Independent plan review](../reviews/2026-10-15-delivery-plan-review.md) | Cross-workstream contract and dependency review, with closure evidence | Checking the packet before execution |
 
-Planning agents prepared the three workstream plans in parallel. Product implementation has not started. Review the consolidated packet once, then execute continuously within the approved private-release scope. Do not request approval between ordinary reversible implementation tasks. Credentials, actual human play outcomes and a later public release are external dependencies, not work that an agent can claim complete.
+The user approved continuous delegated implementation through the private technical release. The baseline, sync, profile, preferences, retrieval, events and reviewed ranking/persistence prefixes are integrated; explanations and privacy are in implementation. Follow the current execution board and coordinator checkpoint for exact selected heads and open gates. M1 and M2 remain unproven. Do not request approval between ordinary reversible implementation tasks. Credentials, actual human play outcomes and a later public release are external dependencies, not work that an agent can claim complete.
 
 Planning verification: a separate reviewer raised six concrete contract/dependency gaps (two high, four medium); all six were closed after targeted rereading. The coordinator checked requirement coverage, producer/consumer names, placeholder patterns and local document links. The actual source still matched the recorded baseline when the packet was saved. These are plan checks; the proposed implementation tests have not been run and no product release is claimed.
 
-The binding execution amendments prevail over conflicting older design/plan wording; otherwise the design is authoritative for cross-document conflicts. Within implementation detail, the owning producer's typed contract and its shared fixture are authoritative. A contract discrepancy blocks the dependent change until the parent records one decision and updates both consumers; it does not justify two incompatible implementations.
+The design is authoritative for cross-document conflicts. Within implementation detail, the owning producer's typed contract and its shared fixture are authoritative. A contract discrepancy blocks the dependent change until the parent records one decision and updates both consumers; it does not justify two incompatible implementations.
 
 ## 2. Release slices
 

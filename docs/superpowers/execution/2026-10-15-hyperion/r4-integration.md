@@ -1,0 +1,9 @@
+# R4 evidence-prefix integration — 16 October 2026
+
+R4 source commits `31972cc` and `91930f1` were cherry-picked in that order as `d414399` and `98a4d70` from exact base `3df33a3`. Fresh review `r4-task-review.md` is PASS for the deliberately unactivated R4 prefix with no open findings. All seven changed paths, including the contract index and report, match source exactly. No product or documentation conflict occurred.
+
+The integrated resolver/classifier consumes verified selected-signal citations and typed evidence; it does not alter ranking, retrieval, policy, scores, order, seed or saved immutable content. R4 does not activate the legacy HTTP endpoint. D3 must still wire authenticated saved-item lookup and replace/disable the caller-supplied route before activation.
+
+Reused author evidence: 223 focused SQL tests with no skips, Ruff/format246 and mypy131 passed. The broader 894-pass run retains one known anonymous-IP failure plus the Alembic warning and is not represented as fully green. The private audit recorded120 audited claims over72 actual items with zero failures; this remains scoped to its exact source and does not establish final corpus or release acceptance. The 10055 measurement did not produce storage conclusions; no storage refactor or result is adopted. Reviewer evidence: 22 R4 cases and37 pure pipeline cases passed; five SQL checks were explicitly deselected, not passed. No broad suite or SQL rerun was performed here.
+
+D3 activation/real loader and HTTP, full R3 and U2, D5, M1 and M2 remain pending. R4 prefix acceptance is not route activation or release readiness. D5 remains pinned at `6503304`. Q1 tooling commit `1056b728`/`ec4812` is not reviewed or integrated. A7 measurement is report-only and its failed `10055` run has no storage conclusion. See the copied activation handoff, latest coordinator checkpoint/seams, Q1 auth report, and A7 artifacts.
