@@ -51,6 +51,19 @@ test("saved/history reloads are free, preferences cause one free current update"
     "data-run-id",
     original.run.run_id,
   );
+  // Fixture catalog has deterministic RTS/JRPG/2D Fighter tags; the real worker builds
+  // these candidates. Boosting fighters must change output, not just run versions.
+  const fighterBefore = original.run.items.find((item) => item.app_id % 3 === 0)!;
+  expect(fighterBefore).toBeDefined();
+  expect(original.run.lead!.app_id % 3).toBe(2);
+  expect(fighterBefore.explanation.facts).not.toEqual(
+    expect.arrayContaining([expect.objectContaining({ kind: "explicit_interest" })]),
+  );
+  const correctionPosts: string[] = [];
+  page.on("request", (r) => {
+    if (r.url() === `${API}/recommend/runs` && r.method() === "POST")
+      correctionPosts.push(r.postData()!);
+  });
   const before = (await evidence(request)).workflow.A.runs.length;
   await page.goto("/dna");
   await page.getByRole("combobox", { name: /^Traditional 2D fighters/ }).selectOption("1.5");
@@ -63,6 +76,23 @@ test("saved/history reloads are free, preferences cause one free current update"
   );
   const changed = await current(page);
   expect(changed.run.versions).not.toEqual(original.run.versions);
+  const fighterAfter = changed.run.items.find((item) => item.app_id === fighterBefore.app_id)!;
+  expect(fighterAfter).toBeDefined();
+  expect(fighterAfter.rank).toBeLessThan(fighterBefore.rank);
+  expect(changed.run.lead!.app_id % 3).toBe(0);
+  expect(fighterAfter.explanation.facts).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        kind: "explicit_interest",
+        source: "explicit",
+        detail: expect.objectContaining({
+          facet_id: "traditional_2d_fighter",
+          revision: changed.run.versions.preferences_revision,
+        }),
+      }),
+    ]),
+  );
+  expect(fighterAfter.shown_reason).not.toBe(fighterBefore.shown_reason);
   expect(changed.quota.used).toBe(0);
   expect((await evidence(request)).workflow.A.runs).toHaveLength(before + 1);
   await page.reload();
@@ -80,6 +110,15 @@ test("saved/history reloads are free, preferences cause one free current update"
     original.run.run_id,
   );
   expect((await evidence(request)).workflow.A.runs).toHaveLength(before + 1);
+  const historical = await privateApi<import("../../src/lib/decision-api").RunEnvelope>(
+    page,
+    `/recommend/runs/${original.run.run_id}`,
+  );
+  expect(historical.status).toBe(200);
+  expect(historical.body!.run).toEqual(original.run);
+  expect(historical.body!.quota.used).toBe(0);
+  expect(correctionPosts).toHaveLength(1);
+  expect(JSON.parse(correctionPosts[0]).force_refresh).toBe(false);
 });
 
 test("explicit library/discovery/either scopes and unsupported context remain truthful", async ({
