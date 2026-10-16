@@ -68,6 +68,7 @@ beforeEach(() => {
       posts.push(b);
       return generate(b);
     }
+    if (path.endsWith("/events")) return response(wire.event_summary);
     if (path.startsWith("/recommend/runs/")) return history();
     throw new Error(`Unexpected route ${path}`);
   });
@@ -188,7 +189,15 @@ it("keeps history immutable through focus and only Use current profile creates a
   await screen.findByRole("heading", { name: "Synthetic Example" });
   await waitFor(() => expect(screen.getByLabelText("Social preference")).toHaveValue("solo"));
   fireEvent.focus(window);
-  await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(2));
+  await waitFor(() =>
+    expect(
+      vi
+        .mocked(globalThis.fetch)
+        .mock.calls.filter(
+          (c) => new URL(String(c[0])).pathname === `/recommend/runs/${wire.run.run.run_id}`,
+        ),
+    ).toHaveLength(2),
+  );
   expect(posts).toHaveLength(0);
   await userEvent.click(screen.getByRole("button", { name: "Use current profile" }));
   await waitFor(() => expect(posts).toHaveLength(1));

@@ -19,6 +19,14 @@ import {
   type RunSelection,
   type QuotaOut,
 } from "@/lib/decision-api";
+import {
+  fetchRunEvents,
+  projectRun,
+  expiryLabel,
+  type RunEvent,
+  type DismissalScope,
+  type EventReceipt,
+} from "@/lib/feedback-api";
 const scopeLabels = { library: "My library", discovery: "Discover", either: "Either" };
 const freshnessLabels = {
   account_changed: "Account changed",
@@ -41,6 +49,15 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
   const selected = useRef(selection);
   const selectionRevision = useRef(0);
   const [data, setData] = useState<RunEnvelope | null>(null);
+  const [eventHistory, setEventHistory] = useState<{ runId: string; events: RunEvent[] } | null>(
+    null,
+  );
+  const [temporaryDismissals, setTemporaryDismissals] = useState<
+    { eventId: string; expiresAt: string }[]
+  >([]);
+  const [eventError, setEventError] = useState(false);
+  const [eventRevision, reloadEvents] = useState(0);
+  const [clock, setClock] = useState(Date.now());
   const [quota, setQuota] = useState<QuotaOut | null>(null);
   const [error, setError] = useState<ApiError | Error | null>(null);
   const [busy, setBusy] = useState(false);
@@ -50,6 +67,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
   historicalRef.current = historical;
   const [invalidated, setInvalidated] = useState(false);
   const sequence = useRef(0);
+  const focusPromoted = useRef(false);
   const controller = useRef<AbortController | null>(null);
   const pending = useRef<RunOperation | null>(null);
   const interrupted = useRef<RunOperation | null>(null);
@@ -196,6 +214,8 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
       setNeedsRecovery(false);
       generating.current = false;
       setData(null);
+      setEventHistory(null);
+      setTemporaryDismissals([]);
       setQuota(null);
       setError(null);
       setInvalidated(true);
@@ -217,6 +237,57 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
       document.removeEventListener("visibilitychange", listener);
     };
   }, [view.accountIncarnation, view.epoch, view.checking, read]);
+  const savedRunId = data?.run.run_id;
+  useEffect(() => {
+    if (!savedRunId || view.checking || !view.accountIncarnation) return;
+    const scope = Object.freeze({ accountIncarnation: view.accountIncarnation, epoch: view.epoch });
+    const abort = new AbortController();
+    setEventError(false);
+    void fetchRunEvents(savedRunId, scope, abort.signal)
+      .then((events) => {
+        if (abort.signal.aborted || !active(scope)) return;
+        setEventHistory((previous) => {
+          const merged = new Map(
+            previous?.runId === savedRunId ? previous.events.map((e) => [e.event_id, e]) : [],
+          );
+          for (const e of events) merged.set(e.event_id, e);
+          return { runId: savedRunId, events: [...merged.values()] };
+        });
+        setTemporaryDismissals((previous) => {
+          const deadlines = new Map(
+            previous.filter((e) => Date.parse(e.expiresAt) > Date.now()).map((e) => [e.eventId, e]),
+          );
+          for (const e of events)
+            if (
+              e.scope === "until_tomorrow" &&
+              e.expires_at &&
+              Date.parse(e.expires_at) > Date.now()
+            )
+              deadlines.set(e.event_id, { eventId: e.event_id, expiresAt: e.expires_at });
+          return [...deadlines.values()];
+        });
+        setClock(Date.now());
+      })
+      .catch(() => {
+        if (!abort.signal.aborted && active(scope)) setEventError(true);
+      });
+    return () => abort.abort();
+  }, [savedRunId, view.accountIncarnation, view.epoch, view.checking, eventRevision]);
+  useEffect(() => {
+    const expiry = temporaryDismissals
+      .filter((e) => Date.parse(e.expiresAt) > clock)
+      .map((e) => Date.parse(e.expiresAt))
+      .sort((a, b) => a - b)[0];
+    if (!expiry) return;
+    const timer = setTimeout(
+      () => {
+        setClock(Date.now());
+        void readRef.current();
+      },
+      Math.min(Math.max(0, expiry - Date.now() + 25), 2147483647),
+    );
+    return () => clearTimeout(timer);
+  }, [temporaryDismissals, clock]);
   // Entitlement follows the server UTC boundary, including when the page stays open.
   useEffect(() => {
     if (!quota) return;
@@ -253,6 +324,56 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
   function onInputsChanged() {
     if (originatingScope) void read(originatingScope);
   }
+  function onDismiss(impressionId: string, dismissalScope: DismissalScope, receipt: EventReceipt) {
+    if (!originatingScope || !active(originatingScope) || !data) return;
+    const item = data.run.items.find((i) => i.impression_id === impressionId);
+    if (!item) return;
+    const event: RunEvent = {
+      ...receipt,
+      run_id: data.run.run_id,
+      impression_id: impressionId,
+      app_id: item.app_id,
+      kind: "dismissed",
+      source: "client_interaction",
+      scope: dismissalScope,
+      reason: null,
+      note: null,
+    };
+    focusPromoted.current = true;
+    setEventHistory((previous) => ({
+      runId: data.run.run_id,
+      events: [
+        ...(previous?.runId === data.run.run_id ? previous.events : []).filter(
+          (e) => e.event_id !== event.event_id,
+        ),
+        event,
+      ],
+    }));
+    setClock(Date.now());
+    if (dismissalScope === "until_tomorrow" && receipt.expires_at) {
+      const expiresAt = receipt.expires_at;
+      setTemporaryDismissals((previous) => [
+        ...previous.filter(
+          (e) => e.eventId !== receipt.event_id && Date.parse(e.expiresAt) > Date.now(),
+        ),
+        { eventId: receipt.event_id, expiresAt },
+      ]);
+      onInputsChanged();
+    }
+  }
+  const events = eventHistory?.runId === data?.run.run_id ? (eventHistory?.events ?? []) : [];
+  const visibleRun = data ? projectRun(data.run, events, clock) : null;
+  const promotedId = visibleRun?.lead?.impression_id;
+  useEffect(() => {
+    if (!focusPromoted.current || view.checking || !view.accountIncarnation) return;
+    const heading = promotedId
+      ? document.querySelector<HTMLElement>(`[data-impression-id="${promotedId}"] h3`)
+      : document.getElementById("suggested-next-heading");
+    if (heading) {
+      heading.focus();
+      focusPromoted.current = false;
+    }
+  }, [promotedId, events.length, view.checking, view.accountIncarnation]);
   const disabled = view.checking || !view.accountIncarnation || invalidated;
   if (disabled)
     return <p role="status">Checking your current account before showing saved suggestions…</p>;
@@ -273,7 +394,10 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
       </header>
       {historical && (
         <div className="rounded-xl border border-indigo-500/30 p-4">
-          <p>You are viewing a saved report. Its choices, context and evidence stay as issued.</p>
+          <p>
+            You are viewing a saved report. Its original choices, context and evidence stay as
+            issued. Dismissals hide items in this view.
+          </p>
           <button
             type="button"
             onClick={useCurrentProfile}
@@ -403,7 +527,23 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
         </p>
       )}
       {!data && error instanceof ApiError && error.noEligible && <p>No supported lead yet.</p>}
-      {data && (
+      {eventError && (
+        <p className="text-sm text-amber-200">
+          Could not restore feedback history. Saved suggestions may include a dismissed game.{" "}
+          <button type="button" onClick={() => reloadEvents((v) => v + 1)}>
+            Retry feedback history
+          </button>
+        </p>
+      )}
+      {temporaryDismissals
+        .filter((e) => Date.parse(e.expiresAt) > clock)
+        .map((e) => (
+          <p className="text-xs text-slate-400" key={e.eventId}>
+            Temporary dismissal expires at {expiryLabel(e.expiresAt, null)}. The server uses
+            midnight in your saved timezone, or UTC when it is unknown.
+          </p>
+        ))}
+      {data && visibleRun && (
         <>
           {data.run.notes.length > 0 && (
             <div className="space-y-2 rounded-xl border border-amber-500/20 p-4 text-sm text-amber-200">
@@ -423,12 +563,21 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
             onChangeContext={() => document.getElementById("decision-social")?.focus()}
           />
           <section className="space-y-4" aria-label="Suggested next">
-            <h2 className="text-xl font-semibold text-white">Suggested next</h2>
-            {data.run.lead ? (
+            <h2
+              id="suggested-next-heading"
+              tabIndex={-1}
+              className="text-xl font-semibold text-white"
+            >
+              Suggested next
+            </h2>
+            {visibleRun.lead ? (
               <DecisionCard
-                key={data.run.lead.impression_id}
-                item={data.run.lead}
+                key={visibleRun.lead.impression_id}
+                item={visibleRun.lead}
                 runId={data.run.run_id}
+                scope={originatingScope!}
+                events={events}
+                onDismiss={onDismiss}
                 onInputsChanged={onInputsChanged}
               />
             ) : (
@@ -438,15 +587,18 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
               </p>
             )}
           </section>
-          {data.run.alternatives.length > 0 && (
+          {visibleRun.alternatives.length > 0 && (
             <section className="space-y-4" aria-label="Alternatives">
               <h2 className="text-xl font-semibold text-white">Alternatives</h2>
               <div className="grid gap-4 sm:grid-cols-2">
-                {data.run.alternatives.slice(0, 2).map((item) => (
+                {visibleRun.alternatives.slice(0, 2).map((item) => (
                   <DecisionCard
                     key={item.impression_id}
                     item={item}
                     runId={data.run.run_id}
+                    scope={originatingScope!}
+                    events={events}
+                    onDismiss={onDismiss}
                     onInputsChanged={onInputsChanged}
                   />
                 ))}
@@ -454,12 +606,15 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
             </section>
           )}
           <CandidateDetails
-            run={data.run}
+            run={visibleRun}
             renderItem={(item) => (
               <DecisionCard
                 key={item.impression_id}
                 item={item}
                 runId={data.run.run_id}
+                scope={originatingScope!}
+                events={events}
+                onDismiss={onDismiss}
                 onInputsChanged={onInputsChanged}
               />
             )}

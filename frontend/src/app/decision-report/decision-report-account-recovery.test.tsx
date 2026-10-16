@@ -56,6 +56,7 @@ beforeEach(() => {
     const path = new URL(String(input)).pathname;
     if (path === "/me") return me();
     if (path === "/api/csrf") return response({ token: "synthetic-token" });
+    if (path.endsWith("/events")) return response(wire.event_summary);
     if (path === "/recommend/runs/current") {
       gets++;
       return current();

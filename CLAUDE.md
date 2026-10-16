@@ -191,3 +191,8 @@ Deliberately parked: realtime presence polling (unlock clustering already gives 
 - State tradeoffs plainly with a recommendation; skip pre-plans in Stage A shipping mode; push per-deliverable.
 - Subagent-driven development works well here: haiku for mechanical work, sonnet for judgment/integration.
 - After any ranking change: run against the real library and read the output. Routine, not optional.
+
+
+## U4 private frontend prefix (16 October 2026)
+
+The isolated feedback-state-ui branch implements attributable intent versus reported outcomes, restored dismissal projection and revisioned game corrections on accepted base `6c2f4819a562c282d552ea80a521296dfadc37bc`. It consumes existing D2/D4 contracts through the captured account transport; it does not activate backend routes or change ranking. See `docs/superpowers/execution/2026-10-15-hyperion/u4-report.md` for exact commits, evidence and remaining actual HTTP/browser gates. The blank A3 private protocol template is adjacent; completed participant records stay outside Git. Independent review and integration remain coordinator-owned.
