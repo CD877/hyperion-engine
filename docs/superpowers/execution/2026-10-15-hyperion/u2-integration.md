@@ -14,3 +14,7 @@ No broad frontend suite or build was repeated. The source's inherited author evi
 This accepts only the reviewed U2 privacy frontend prefix. Full U2 backend/browser parity and private-release acceptance remain pending. Q1's journal-aware fixture and unchanged delayed-cookie browser regression remain pending; D3's HTTP/producer parity is owned on its selected branch. No Q1/D3 source or unreviewed frontend change was adopted.
 
 Copied the approved U2 review and current Q1/U4/Q2/R6b/R3 handoffs, coordinator seams/checkpoint, and relevant activation/runtime preparation. No raw cache or private data was copied.
+
+## Integration-range secret scan
+
+Verified Gitleaks 8.30.1 executable SHA256 `17157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c`. Direct redacted `detect` scan of `14b65c6a7447507da199e119a639e7c185d00866..f6fef58437199e7fdf741732855201946b42f12d` exited 0: 7 commits, approximately 110.46 KB, zero findings. The range begins at the U3 scan-note and covers the reviewed U2 adoption plus copied review/handoff bookkeeping. The final scan-result note is documentation-only and outside this range; the exact log and JSON report remain in the protected task-temp directory.
