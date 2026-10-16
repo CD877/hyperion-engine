@@ -11,3 +11,7 @@ The previous full browser attempt remains **2 passed, 1 failed** because delayed
 D5 remains active on its own pinned branch/base; U3 remains active from its selected base. Q2 packaging/runtime gates remain pending. Original main and the existing ignored private baseline artifacts were not modified.
 
 Integration code head before this bookkeeping: `620c2b8bdadd1b9db5b1b921c425432dd3535f63`.
+
+## Integration-range secret scan
+
+Verified Gitleaks 8.30.1 executable SHA256 `17157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c`. Direct redacted `detect` scan of `3f109030c42db11ae7f7e564eeac47e84c5c6711..4c1e6b47bef1acfc3b3e0635dd4b30d596861785` exited 0: 6 commits, approximately 205.80 KB, zero findings. This includes the existing `e700e588` scan-note commit. The exact integration scan log and JSON report remain in the protected task-temp scan directory. This scan does not claim to cover the subsequent documentation-only scan-result commit.
