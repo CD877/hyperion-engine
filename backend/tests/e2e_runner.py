@@ -215,7 +215,18 @@ def cleanup_journal_scratch(root, env, target):
 
 
 def main():
-    backend_only = sys.argv[1:] == ["--backend-only"]
+    arguments = sys.argv[1:]
+    backend_only = arguments[:1] == ["--backend-only"]
+    if backend_only:
+        for argument in arguments[1:]:
+            selected = (BACKEND / argument.partition("::")[0]).resolve()
+            if (
+                argument.startswith("-")
+                or selected.suffix != ".py"
+                or not selected.is_relative_to(BACKEND / "tests")
+                or not selected.is_file()
+            ):
+                raise RuntimeError("Backend selectors require explicit test files or node IDs")
     check_ports([13000, 18000])
     if any(
         path.name != ".env.example"
@@ -284,13 +295,14 @@ def main():
             FRONTEND_URL="http://127.0.0.1:13000",
             STEAM_OPENID_REALM="http://127.0.0.1:18000",
             STEAM_OPENID_RETURN_TO="http://127.0.0.1:18000/auth/steam/callback",
-            STEAM_OPENID_OP_ENDPOINT="http://127.0.0.1:18000/__test/provider",
             SESSION_COOKIE_SECURE="false",
             STEAM_API_KEY="",
             ANTHROPIC_API_KEY="",
             NEXT_PUBLIC_API_URL="http://127.0.0.1:18000",
             NEXT_TELEMETRY_DISABLED="1",
         )
+        if not backend_only:
+            env["STEAM_OPENID_OP_ENDPOINT"] = "http://127.0.0.1:18000/__test/provider"
         os.environ.clear()
         os.environ.update(env)
         from tests.db_fixtures import migrate_test_database, open_test_engine
@@ -336,7 +348,7 @@ def main():
                 "-p",
                 "no:cacheprovider",
                 *(
-                    []
+                    arguments[1:]
                     if backend_only
                     else [
                         "tests/test_e2e_isolation.py",

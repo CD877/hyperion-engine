@@ -62,6 +62,8 @@ def test_missing_url_fails_fixture_setup_instead_of_skipping():
             sys.executable,
             "-m",
             "pytest",
+            "-p",
+            "pytest_asyncio.plugin",
             "tests/test_db_fixtures.py::test_existing_migrations_applied",
             "-q",
             "--tb=short",
@@ -89,3 +91,16 @@ async def test_factory_uses_independent_transactions(db_factory):
             assert first_pid != second_pid
             assert await second.scalar(text("SELECT count(*) FROM users")) == 0
         assert await second.scalar(text("SELECT count(*) FROM users")) == 1
+
+
+def test_backend_only_rejects_pytest_options_before_provisioning(monkeypatch):
+    from tests import e2e_runner
+
+    def unexpected_docker(*args, **kwargs):
+        raise AssertionError("pytest option reached resource provisioning")
+
+    monkeypatch.setattr(e2e_runner.sys, "argv", ["e2e_runner", "--backend-only", "-o"])
+    monkeypatch.setattr(e2e_runner, "check_ports", lambda _ports: None)
+    monkeypatch.setattr(e2e_runner.subprocess, "run", unexpected_docker)
+    with pytest.raises(RuntimeError, match="explicit test files or node IDs"):
+        e2e_runner.main()

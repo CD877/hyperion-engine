@@ -156,6 +156,8 @@ def run_legacy_sql_cases(repository, temporary_parent):
                 sys.executable,
                 "-m",
                 "pytest",
+                "-p",
+                "pytest_asyncio.plugin",
                 str(BACKEND / "tests/evaluation/_baseline_sql_cases.py"),
                 "--basetemp",
                 str(generated / "pytest"),
