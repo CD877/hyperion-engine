@@ -1,3 +1,41 @@
+# P1 implementation and final HTTP acceptance — complete
+
+The same Astra reviewer closed the actual gate after inspecting every sample,
+the genuine 900-run/90-day fixture, all 141 product hashes, 11 model files,
+real TCP protocol, original guarded pool of two connections, response/status/
+quota assertions, protected snapshot and exact cleanup. The unchanged protocol
+passed: 100 measured GETs plus five warmups gave p95 **401.2685 ms ≤ 500 ms**;
+100 measured POSTs plus five warmups gave p95 **3569.2181 ms ≤ 5000 ms**. GETs
+built no profiles; all 105 POSTs returned 201 with paid quota zero. No P1 issue
+or evidence request remains.
+
+Measured source remains `9063018057ba087803636f4c4149f874f79028d3`. The report-only
+commit `c479247c624a6f2244c9a2f401ba2d7095e7a9dc` was mechanically adopted as
+`8559048a201b2dcc92111d586f671df2e7247e04` onto clean d1e717e. Its report blob
+matches SHA256 `b6ef2fdf90e19f56669f3b75dd70171845245f2006ca601f7931cedc56e73103`.
+No product code changed. See [same-reviewer closure](p1-http-latency-task-review.md).
+
+Actual final receipts have these SHA256 identities:
+
+| Receipt | SHA256 |
+| --- | --- |
+| http.json | 70656daf1d2146b647c9823ca30f40430a68f287ce592472161eaddedf7801a8 |
+| result.json | b28625bae70298e250d2675a02070d6eb58a8a303dda20d7e4e9f5976b251f58 |
+| cleanup.json | 698aae6a0c126ad264a105b200d3842028a88dc351e5f714b3522e977066fc0f |
+
+The exact 2bbd61e42cd2 target resources, PID and generated environment file are
+absent after awaited app shutdown, socket close, pool disposal and guarded D0
+teardown. The retained snapshot is 111,486,279 bytes, SHA256
+`e80884b1b4f3f5ba07d9c39f676a353d2faba70ec7dbe9bd6261c0ce70f52b36`.
+Its parent DACL is protected; the file inherits only the current account and
+SYSTEM, exactly two principals. The shared GIN is 5,054,464 bytes, separate from
+the 1,032,192-byte postload diagnostic index. Historical source 1d1ff40 retains
+its 224.0546875 MiB storage pass and failed HTTP measurements; this fixture does
+not recertify storage. Final common-source Q1, refreshed image/input mapping,
+genuine Steam, Q3 artifacts and overall M2 remain separate gates.
+
+## Historical integration checkpoint
+
 # P1 performance implementation integration; final gate pending
 
 Reviewed selected source `X:/Projects/Hyperion-worktrees/http-latency`, base `82b82fb5444f1b77bb789650b38c867bd32d0c95`. The single fresh combined Astra review approved initial clean `0bbd9f4416be94cb24bf6481eb031e1890567148`, then the same reviewer approved the bounded `0bbd9f4..9063018057ba087803636f4c4149f874f79028d3` read-validation fix. No implementation defects remain; minor P1-R1 unsupported payload-size wording is corrected. See [review](p1-http-latency-task-review.md) and [causal/tests/failures](p1-http-latency-report.md). Implementation acceptance does not pass the pending final HTTP gate or M2.

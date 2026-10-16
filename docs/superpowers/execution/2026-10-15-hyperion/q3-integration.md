@@ -41,3 +41,5 @@ sanitized release report and source bundle are pending. The actual browser has
 reached Steam's visible username/password form. No credentials, authenticated
 session, sync, current-data qualitative result or human study outcome has been
 fabricated. M2 is not complete. M3, M4 and public release remain unassessed.
+
+The coordinator documentation commit is d1e717e7834514fdc3de8758ab1205dbf115f948. Actual checksum-verified Gitleaks8.30.1 scan of literal committed range adbd17e32ee676b92b4218c04654ebee6e59c42f..d1e717e7834514fdc3de8758ab1205dbf115f948 inspected8commits/333939bytes, exit0/zero findings. C receipts .cache/q3-integration/adbd-to-d1e717e.{log,json}; JSON SHA25637517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570. The staged hook scanned38849bytes/zero findings. This result note is a later document revision outside that range; source e8 and runtime adbd identities are unchanged.

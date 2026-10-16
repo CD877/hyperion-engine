@@ -1,6 +1,6 @@
 # P1 combined specification and quality review
 
-Implementation approved initially at `0bbd9f4416be94cb24bf6481eb031e1890567148` and through scoped closure at `9063018057ba087803636f4c4149f874f79028d3`, with performance acceptance still pending for task completion. No actionable implementation defect found. This is permission to integrate the reviewed implementation under the coordinator's ruling, not a P1, latency, release or M2 pass. P1-R1 wording correction is closed by the scoped addendum below.
+P1 implementation and final latency evidence APPROVED. Measured implementation is `9063018057ba087803636f4c4149f874f79028d3`; clean report-only evidence head is `c479247c624a6f2244c9a2f401ba2d7095e7a9dc`. Actual retained900-history GET p95 is401.2685000052443ms≤500 and POST p95 is3569.218099990394ms≤5000. No actionable implementation finding or P1 evidence issue remains; P1-R1 is closed. This closes P1's implementation/latency task, not overall private-release or M2 readiness. Earlier pending verdicts below are retained as review history and superseded by the final gate-only closure.
 
 Reviewed once against accepted integration base `82b82fb5444f1b77bb789650b38c867bd32d0c95` in `X:/Projects/Hyperion-worktrees/http-latency`. Independently confirmed the exact head, clean worktree and eight changed paths. The extended-context patch SHA256 is `1ad64ee35d3f0b9a49bc55d4c940c068f25431c18644dd91affb6c1754a31cd0`; the frozen author report SHA256 is `fa188a965c594d6c32d9e48a9251101d56d22126b85cd5c9d7b3e46d6ec6dacb`. Scope is the adapter, migration, ORM index metadata, SQL predicate, three test files and report. Accepted Q2/R6 integration was not reviewed again.
 
@@ -43,3 +43,37 @@ The handoff records literal Gitleaks fix range `0bbd9f4416be94cb24bf6481eb031e18
 P1-R1 is closed: the author report now explicitly says original900 GET body size/scope was not established, removes the unsupported larger-payload comparison and distinguishes the alternating bounded diagnostic from the required fixture.
 
 Independently confirmed acceptance-v2.py SHA256 `49799d8c9b76ad10dd045888b9ada5f21c3417b124a7d3b36eac07b56bb8fecd`. The author documents explicit restoration/identity guarding of the original pool2/max_overflow0 engine after preliminary app shutdown; the considered default-pool variant was not run. New target `2bbd61e42cd2` and its precheck/fill/final timing are still pending evidence, not a pass. The same later gate-only review must check actual engine/pool binding receipts alongside the required complete samples/source/fixture/cleanup evidence. P1, latency, release and M2 readiness remain false pending the actual final gate and other owners' release gates.
+
+## Final gate-only evidence closure
+
+PASS. This same reviewer inspected only immutable final receipts, the acceptance harness protocol and report-only closure. No broad code review, test suite, model audit, fixture fill, benchmark or operational drill was repeated. Independently confirmed clean evidence head `c479247c624a6f2244c9a2f401ba2d7095e7a9dc` changes only the author report above approved/measured9063018. Source and C reports match SHA256 `b6ef2fdf90e19f56669f3b75dd70171845245f2006ca601f7931cedc56e73103`.
+
+Source receipt binds target `2bbd61e42cd2`, PID64328, selected http-latency module origin, F1 Windows Python3.12.13, schema0013, dependency lock `b43b4d8706ab6311e2257b738ef52d8d0344dcf131ce2d7663ad596b0bec84cf`, fixed verified all-MiniLM-L6-v2 identity and acceptance-v2 runner `49799d8c9b76ad10dd045888b9ada5f21c3417b124a7d3b36eac07b56bb8fecd`. Independently compared all141 recorded backend product-file hashes with the final checkout: zero differences. The harness also asserts frozen HEAD/product hashes before timing. The supplementary model receipt records all11relative paths; this corrects the original basename-map collision without rewriting the original receipt or changing model bytes. Fixture proof records all11unchanged. No model rerun or freshly verified historical vectors are claimed.
+
+The inspected fixture code uses genuine daily reconcile/revision/profile work and create_or_reuse_run with the canonical generator, asserts every run is newly created, and records normal events. Guarded SQL proof before HTTP contains900runs,900requests,90profiles,126941candidates,10800impressions,7200events and19229catalog rows (19219fullcatalog+10admittedminimal identities). Ten declared mode/scope/context variants each have90runs on90dates; profile dates span19July–16October2026. Current saved run is playstyle/discovery/familiar with177candidates and12items. This is the authorized faithful retained-history reconstruction, not cloned output or reassigned lineage.
+
+Inspected the actual timing loop: real127.0.0.1socket, Uvicorn.Server/create_app, normal httpx.AsyncClient, session and CSRF bootstrap, captured incarnation/CSRF headers,105GET then105POST, and normal response assertions. perf_counter surrounds request through the buffered body; bootstrap, body construction, later JSON decoding/assertions and1.05-second pacing are outside. The final loop has no profiler, timing wrapper, retry, replacement or trimming path. The coordinator's heavy-work release marker precedes final sampling at06:44:08.742052Z. Both phase-binding and final-runtime receipts assert the same original guarded pool2/max_overflow0 and actual engine/factory identity. No production-default-pool fallback or tuning was used.
+
+Independently recomputed nearest-rank statistics from all retained100samples per route and verified all105POST attribution rows exactly match the five warmups plus100measured durations in order, with zero mismatches. Both routes retain five warmups separately. All105GETs satisfied200/envelope assertions with before/after profile counts equal. All105POSTs are201 with paid quota0; the measured split is50library/50discovery. No acceptance threshold or protected request boundary was waived.
+
+| Actual route | Measured n | p50 ms | p95 ms | Maximum ms | Unchanged limit | Verdict |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| current GET | 100 | 254.9641000077827 | 401.2685000052443 | 465.4848999925889 | 500ms | PASS |
+| generation POST | 100 | 2146.7558999866014 | 3569.218099990394 | 3632.882099991548 | 5000ms | PASS |
+
+The successful result contains fixture_shape_passed=true/http_passed=true and900fixture successes; post-HTTP inventory has1005runs/requests and90profiles, consistent with105additional genuine requests. Historical source1d1ff40 retains its224.0546875MiB storage PASS and failed HTTP values. Initial0bb preliminary568.4768ms failure, corrected preliminary389.1944ms and final401.2685ms remain separate observations. The new fixture does not re-certify storage. Its shared GIN index is5,054,464bytes, distinct from the1,032,192-byte post-load diagnostic index; no explanation for that difference is inferred and no private-budget exemption is introduced.
+
+Read the successful process tail, exact-target teardown log and cleanup receipt. The HTTP finally awaits the server and closes its socket; enclosing finally disposes the owned pool before wrapper D0down. Cleanup records exit0, absent PID/env and no remaining exact-label containers/networks/volumes. The teardown log names only target2bbd61e42cd2. Protected pre-HTTP snapshot is111,486,279bytes, SHA256 `e80884b1b4f3f5ba07d9c39f676a353d2faba70ec7dbe9bd6261c0ce70f52b36`; receipts verify its directory DACL is protected and the file inherits only current account+SYSTEM. The dump/private captured contents were not opened or copied. Retaining this snapshot is for a later explicitly guarded disposable restore only.
+
+Key receipts under the protected ignored acceptance-v2 directory were read and hashed:
+
+| Receipt | SHA256 |
+| --- | --- |
+| source.json | 7dfdf0cdaf4af930a464f86696f08e083c52c34c0c7a98051c3559537fcc95af |
+| fixture-shape-proof.json | 855b5f499098eac615e4ad08ae1c65741aef080f9469cd7b9efdd96f3fc162e6 |
+| http.json | 70656daf1d2146b647c9823ca30f40430a68f287ce592472161eaddedf7801a8 |
+| result.json | b28625bae70298e250d2675a02070d6eb58a8a303dda20d7e4e9f5976b251f58 |
+| model-files.json | 7b9911a248a2c410ec1c7263e3b396a271791c93c5b768e9fa820ba6de691352 |
+| cleanup.json | 698aae6a0c126ad264a105b200d3842028a88dc351e5f714b3522e977066fc0f |
+
+Final handoff records pinned Gitleaks literal `9063018057ba087803636f4c4149f874f79028d3..c479247c624a6f2244c9a2f401ba2d7095e7a9dc` (1commit/11,096bytes/0findings) and `93c8bc2d29a98d53e585d2f65a60f637e0f50b64..c479247c624a6f2244c9a2f401ba2d7095e7a9dc` (25commits/489,082bytes/0findings), plus normal hook0findings. Independently read both final scanner JSON receipts as `[]`; executable pin remains `17157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c`. P1-R1 remains closed. No further P1 correction or evidence is requested; common aggregate, operator validation and final branch/release review remain their existing owners' gates.
