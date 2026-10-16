@@ -9,3 +9,7 @@ Fresh scoped Sol review PASS at `3a8d921` reports no findings. The integration r
 Inherited author evidence from the exact D5-based source includes two owned D0 runs. Each passed 21 targeted guard/compatibility tests, the frontend build and all three unchanged auth browser cases; the final run's browser cases passed in 3.6 seconds. Those runs exercised journal setup/verification/cleanup and the unchanged delayed-logout race with B's session preserved. The review verified the source's results; the integration did not launch D0, apps, a browser or SQL services. Synthetic local journal paths are not independently recoverable storage.
 
 Copied the approved scoped review, current checkpoint, Q1 final handoff, and changed U4 handoff only if different. No raw cache or private payload was copied. Q1's full integrated journey/CI, actual Steam, Q2 physical storage/restore, M1 and M2 remain pending.
+
+## Integration-range secret scan
+
+Verified Gitleaks 8.30.1 executable SHA256 `17157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c`. Direct redacted `detect` scan of `f6fef58437199e7fdf741732855201946b42f12d..ed748ea7ea5aa9a9a7aa39f812a355d25550d52b` exited 0: 5 commits, approximately 43.75 KB, zero findings. The final scan-result bookkeeping is documentation-only and outside this range. Exact scan log and JSON report remain in the protected task-temp directory.
