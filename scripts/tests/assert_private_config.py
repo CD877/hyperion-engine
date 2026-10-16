@@ -21,14 +21,9 @@ def validate(config, root):
         "required_services",
     )
     for name in ("postgres", "redis"):
-        pattern = (
-            r"pgvector/pgvector:pg16@sha256:[a-f0-9]{64}"
-            if name == "postgres"
-            else r"redis:7\.4\.[0-9]+-alpine@sha256:[a-f0-9]{64}"
-        )
         require(
-            re.fullmatch(pattern, services[name].get("image", "")),
-            "same_major_pinned_datastore",
+            re.fullmatch(r"sha256:[a-f0-9]{64}", services[name].get("image", "")),
+            "immutable_private_datastore",
         )
         require(not services[name].get("ports"), "no_datastore_ports")
         require(

@@ -24,12 +24,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--backend-image", required=True)
     parser.add_argument("--web-image", required=True)
+    parser.add_argument("--postgres-image", required=True)
+    parser.add_argument("--redis-image", required=True)
     parser.add_argument("--revision", required=True)
     parser.add_argument("--model-context", required=True)
     args = parser.parse_args()
     if not re.fullmatch("[a-f0-9]{40}", args.revision) or any(
         not re.fullmatch("sha256:[a-f0-9]{64}", v)
-        for v in (args.backend_image, args.web_image)
+        for v in (
+            args.backend_image,
+            args.web_image,
+            args.postgres_image,
+            args.redis_image,
+        )
     ):
         parser.error("exact image IDs/revision required")
     for image in (args.backend_image, args.web_image):
@@ -45,6 +52,24 @@ def main():
         ).strip()
         if actual != args.revision:
             raise ValueError("image_revision_mismatch")
+    for image, family in (
+        (args.postgres_image, "postgres16"),
+        (args.redis_image, "redis7.4"),
+    ):
+        if (
+            run(
+                [
+                    "docker",
+                    "image",
+                    "inspect",
+                    "--format",
+                    '{{index .Config.Labels "io.hyperion.datastore.family"}}',
+                    image,
+                ]
+            ).strip()
+            != family
+        ):
+            raise ValueError("patched_datastore_image_family_mismatch")
     task = secrets.token_hex(6)
     project = "hyperion-private-" + task
     for resource in (
@@ -113,6 +138,8 @@ def main():
     values = {
         "PRIVATE_PROJECT": project,
         "PRIVATE_REVISION": args.revision,
+        "PRIVATE_POSTGRES_IMAGE": args.postgres_image,
+        "PRIVATE_REDIS_IMAGE": args.redis_image,
         "PRIVATE_BACKEND_IMAGE": args.backend_image,
         "PRIVATE_WEB_IMAGE": args.web_image,
         "PRIVATE_MODEL_CONTEXT": str(Path(args.model_context).resolve()).replace(

@@ -47,6 +47,9 @@ def main():
         raise ValueError("local_cookie_origin")
     if not re.fullmatch(r"sha256:[a-f0-9]{64}", values.get("PRIVATE_BACKEND_IMAGE", "")) or not re.fullmatch(r"sha256:[a-f0-9]{64}", values.get("PRIVATE_WEB_IMAGE", "")):
         raise ValueError("immutable_image_required")
+    for key in ("PRIVATE_POSTGRES_IMAGE", "PRIVATE_REDIS_IMAGE"):
+        if not re.fullmatch(r"sha256:[a-f0-9]{64}", values.get(key, "")):
+            raise ValueError("immutable_patched_datastore_required")
     print("private_prerequisites: PASS")
 
 if __name__ == "__main__":

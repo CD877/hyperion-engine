@@ -60,13 +60,7 @@ def fixture():
         services[name] = {
             "ports": [],
             "container_name": "private-" + name,
-            "image": (
-                "pgvector/pgvector:pg16"
-                if name == "postgres"
-                else "redis:7.4.11-alpine"
-            )
-            + "@sha256:"
-            + "a" * 64,
+            "image": "sha256:" + ("a" if name == "postgres" else "b") * 64,
         }
     services["api"]["ports"] = [
         {"host_ip": "127.0.0.1", "published": "8000", "target": 8000}

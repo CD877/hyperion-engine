@@ -8,13 +8,15 @@ Use the selected reviewed checkout, its exact Git revision, frozen backend/front
 
 Backend Python3.12.15 and uv0.11.7 are digest pinned. Web retains Node22 and pnpm9.15.9, using published Node22.23.3 and an immutable amd64 digest. The [October21 Node security announcement](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases), updated October14, announces HIGH fixes across22/24/26 without released details. Reachability remains unassessed. Recheck the actual released patch and revalidate before a freeze on/after October21. This package does not claim a vulnerability-free Node runtime or remote/public deployment security. OS findings and application dependency audits are separate evidence.
 
-The private overlay pins same-major PostgreSQL16.15 with pgvector0.8.2 and Redis7.4.11 by immutable amd64 digest; the baseline/D0 pins are unchanged. The [PostgreSQL16.15 security fixes](https://www.postgresql.org/docs/16/release-16-15.html) include server and backup-client fixes; [Redis7.4 release notes](https://redis.io/docs/latest/operate/oss_and_stack/stack-with-enterprise/release-notes/redisce/redisce-7.4-release-notes/) identify security updates after the former7.4.8 image. Before changing an existing private datastore image, stop/wait apps, make and checksum a backup, confirm the same major and measured server/client versions, and prove a separate controlled restore. No automatic database major upgrade or migration downgrade is provided.
+The private overlay pins same-major PostgreSQL16.15 with pgvector0.8.2 and Redis7.4.11 by immutable amd64 digest, using minimal derived OS security patch layers; the baseline/D0 pins are unchanged. The [PostgreSQL16.15 security fixes](https://www.postgresql.org/docs/16/release-16-15.html) include server and backup-client fixes; [Redis7.4 release notes](https://redis.io/docs/latest/operate/oss_and_stack/stack-with-enterprise/release-notes/redisce/redisce-7.4-release-notes/) identify security updates after the former7.4.8 image. Before changing an existing private datastore image, stop/wait apps, make and checksum a backup, confirm the same major and measured server/client versions, and prove a separate controlled restore. No automatic database major upgrade or migration downgrade is provided.
 
 Prepare only the existing public11-file MiniLM snapshot at upstreamc9745ed1d9f207416be6d2e6f8de32d1f16199bf, canonical manifest338a97afe513c8ca18351d5c4fdf6e2931f5ad5858fb982d09b5d9a4c4ab9c3d. Recheck each size/hash and canonical manifest before building. A model context contains only model/ and licenses/; Apache2.0 license text and upstream attribution sit outside the fixed model directory. Use the verified preparation context from the Q2 report or make an equivalent checked copy, never a whole user cache. No first-request model download occurs; the package fails explicitly if its artifact is missing or changed. HF_HUB_OFFLINE/TRANSFORMERS_OFFLINE and pinned tzdata2026.5/PYTHONTZPATH ensure controlled runtime inputs.
 
 Example explicit build (replace REVISION/MODEL_CONTEXT with the recorded exact inputs):
 
 ```bash
+docker build --platform linux/amd64 --build-arg REVISION="$DATASTORE_REVISION" --iidfile postgres-image.id infra/private-postgres
+docker build --platform linux/amd64 --build-arg REVISION="$DATASTORE_REVISION" --iidfile redis-image.id infra/private-redis
 docker build --platform linux/amd64 --build-context encoder="$MODEL_CONTEXT" --build-arg REVISION="$REVISION" --iidfile backend-image.id -f backend/Dockerfile backend
 docker build --platform linux/amd64 --build-arg REVISION="$REVISION" --build-arg NEXT_PUBLIC_API_URL=http://127.0.0.1:8000 --iidfile web-image.id -f frontend/Dockerfile frontend
 ```
@@ -27,7 +29,7 @@ PowerShell7 (`pwsh.exe`) is required for the qualified Windows ACL/topology help
 
 ```powershell
 $env:HYPERION_PYTHON='X:/Projects/Hyperion-worktrees/dependency-security/backend/.venv/Scripts/python.exe'
-& $env:HYPERION_PYTHON scripts/private_init.py --backend-image sha256:EXACT --web-image sha256:EXACT --revision EXACT40HEX --model-context C:/EXACT/model-context
+& $env:HYPERION_PYTHON scripts/private_init.py --backend-image sha256:EXACT --web-image sha256:EXACT --postgres-image sha256:EXACT --redis-image sha256:EXACT --revision EXACT40HEX --model-context C:/EXACT/model-context
 $env:PRIVATE_ENV_FILE='C:/Hyperion-Private-Config-EXACT12HEX/compose.env'
 just private-migrate
 just private-up
