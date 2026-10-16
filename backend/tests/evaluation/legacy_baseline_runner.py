@@ -144,6 +144,7 @@ def run_legacy_sql_cases(repository, temporary_parent):
             )
         ]
         worker_env = dict(os.environ)
+        worker_env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
         worker_env.update(generated_env)
         worker_env["HYPERION_TEST_MIGRATION_TARGET"] = "0009"
         worker_env["HYPERION_BASELINE_LEGACY_ROOT"] = str(legacy)
