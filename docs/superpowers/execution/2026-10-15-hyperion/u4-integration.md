@@ -8,4 +8,7 @@ Focused integration verification passed: 116 tests across 13 files, followed by 
 
 This accepts only the reviewed U4 frontend prefix. Backend HTTP, real browser/account-switching, Q1/Q2 gates and private-release acceptance remain open; no M1/M2 claim is made. The latest approved U4 review, coordinator checkpoint/seams, F1 dependency brief, R6b readiness/handoff, Q2 journal-mount report/activation handoff and private-config readiness are mirrored here. No raw cache, private audit JSON or participant payload was copied. The original `main` and 22 ignored private-baseline artifacts remain untouched.
 
-The direct Gitleaks range scan will be recorded below after the documentation commit.
+## Integration-range secret scan
+
+Verified Gitleaks 8.30.1 executable SHA256 17157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c. The redacted committed-history range d718b6ca0da835bc9fa4467b75b2f6bf4a606de1..80726edf2376802108b5a17439c66d56edcee56c scanned 7 commits / 190,648 bytes (190.65 KB), exited 0, and produced zero findings; the log reports 
+o leaks found. The protected JSON report SHA256 is 37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570; raw report/log remain in protected task-temp. The commit hook warned Gitleaks was not installed on PATH; this direct scan is the recorded evidence. The following documentation-only scan-result commit is outside the scanned range.
