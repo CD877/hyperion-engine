@@ -251,3 +251,7 @@ State: complete, fresh Astra review/scoped closure PASS b3a183ac; mechanically a
 ## E1 export concurrency accepted integration —16 October
 
 Fresh Astra reviewPASS exact47453e70/no findings; code216b56f adopted d2f19c2/report44b57c7 from clean accepted e8f. All4blobs exact/diffcheckpass. See e1-integration.md; qualified39selectedtests coveredgreen acrossfocusedruns. RealQ1browserregression/full29 rerun stillrequired. R6one900/HTTP andQ2runtime/recoveryinprogress; M2false. No original/live/privatecapture mutation.
+
+## E2 current-run free recovery accepted integration —16 October
+
+Task E2 complete within implementation scope: fresh Astra combined review PASS exact08e13f8/no findings; three owned commits adopted cd1b64d/e941558/4475f25 fromclean860a023; all3blobs exact/diffcheckpass. See e2-integration.md/review. Two automatic recovery attempts preserve unchanged U1 bounded typedCSRF retry; paid manual recovery/history/selection/accountlifetimes remain fenced. Actual-shell25 final, earlier189broad scope qualified, finaltypeslintformatbuild andauthoractualscan0 retained. Existing build notices nonblocking maintenance; no security/audit waiver. Q1 retained actualbrowser overlap/full30 and finalcommonaggregate, R6one900/HTTP,Q2package/restore,Q3realSteam/finalM2 still required. Root copied only coordinator docs/review/brief and made no productfix. Final literal scoped integration scan follows doccommit. Initial bulkcopy rejected before execution by automaticreview; verified explicit one-to-one copies subsequently accepted, no remaining block.
