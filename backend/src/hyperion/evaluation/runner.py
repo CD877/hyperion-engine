@@ -224,6 +224,29 @@ def audit_run(
                 if app in inputs.game_states and inputs.game_states[app].enjoyment == "not_for_me":
                     claim += 1
         for fact in cast(Any, item.explanation).get("facts", ()):
+            if (fact["kind"], fact["source"]) not in {
+                ("explicit_interest", "explicit"),
+                ("played_tag_overlap", "observed_play"),
+                ("aggregate_similarity", "observed_play"),
+            }:
+                claim += 1
+                continue
+            if fact["kind"] == "explicit_interest":
+                detail = fact["detail"]
+                facet = detail.get("facet_id")
+                if not (
+                    isinstance(facet, str)
+                    and inputs.preferences.facet_weights.get(facet, 1.0) > 1.0
+                    and type(detail.get("revision")) is int
+                    and detail["revision"] == inputs.prefs_revision == inputs.preferences.revision
+                    and candidate.app_id == item.app_id == trace.app_id
+                    and candidate.feature_hash == trace.feature_hash
+                    and detail.get("candidate_feature_hash") == trace.feature_hash
+                    and facet in candidate.facets
+                    and detail.get("facet") == facet.replace("_", " ")
+                    and not fact["app_ids"]
+                ):
+                    claim += 1
             if fact["source"] == "observed_play":
                 for app in fact["app_ids"]:
                     if app not in source or (

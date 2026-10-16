@@ -59,13 +59,37 @@ def study_outcomes(
     visible_exposures: Mapping[tuple[str, int], datetime] | None = None,
 ) -> dict[str, object]:
     exposure = visible_exposures or {}
-    eligible = [
+    history = [
         r
         for r in rows
-        if r.visible
-        and r.attributed
-        and not r.already_known
-        and exposure.get((r.outcome.run_id, r.outcome.app_id)) == r.shown_at
+        if r.visible and exposure.get((r.outcome.run_id, r.outcome.app_id)) == r.shown_at
+    ]
+
+    def awareness_keys(row: StudyOutcome) -> tuple[tuple[str, str], ...]:
+        app = row.outcome.app_id
+        keys = (("app", str(app)),)
+        return keys + (("title_group", title_groups[app]),) if app in title_groups else keys
+
+    first_awareness: dict[tuple[str, str], datetime] = {}
+    first_known: dict[tuple[str, str], datetime] = {}
+    for row in history:
+        for key in awareness_keys(row):
+            first_awareness[key] = min(first_awareness.get(key, row.awareness_at), row.awareness_at)
+            if row.already_known:
+                first_known[key] = min(first_known.get(key, row.awareness_at), row.awareness_at)
+    # Knowledge is chronological, not list-order dependent. A later known report
+    # cannot rewrite an earlier unexpected response; follow-ups retain their
+    # original awareness timestamp. Attribution is unnecessary to establish awareness.
+    eligible = [
+        row
+        for row in history
+        if row.attributed
+        and not row.already_known
+        and all(
+            first_awareness[key] == row.awareness_at
+            and (key not in first_known or first_known[key] > row.awareness_at)
+            for key in awareness_keys(row)
+        )
     ]
 
     acted = {
