@@ -1,0 +1,1901 @@
+{
+  "schema_version": 1,
+  "purpose": "Explicit source/application Docker COPY parity, not runtime execution or acceptance",
+  "reference_revision": "adbd17e32ee676b92b4218c04654ebee6e59c42f",
+  "q3_source_merge_checkpoint": "3f81b210f804d13c4f9f388ea4a1cc8c8e91405d",
+  "reference_worktree_observed_head": "adbd17e32ee676b92b4218c04654ebee6e59c42f",
+  "actual_copy_and_controls_identical": true,
+  "selection": "Actual accepted Dockerfile COPY roots plus build controls, restricted by inspected .dockerignore allowlists/exclusions; every entry checks Git mode/blob and both worktree byte arrays",
+  "counts": {
+    "backend": 163,
+    "frontend": 46
+  },
+  "excluded_tracked_changes": [
+    "backend/evaluation/README.md",
+    "backend/tests/test_release_report.py"
+  ],
+  "external_inputs": "Verified Q2 model/licenses context and pinned FROM/build arguments are separate runtime inputs. No model scan/build performed here; image REVISION label stays adbd17e and is not relabeled as the Q3 candidate.",
+  "entries": [
+    {
+      "path": "backend/.dockerignore",
+      "git_mode": "100644",
+      "git_blob": "d702205715dcb0b403cc2e9577e2dcbef9b03804",
+      "committed_sha256": "eaec3d2d352711beaec4628f013ae3bf89dbadd349edd255a384c105ac3a4dd1",
+      "build_bytes_sha256": "eaec3d2d352711beaec4628f013ae3bf89dbadd349edd255a384c105ac3a4dd1",
+      "build_bytes": 274,
+      "kind": "build_control"
+    },
+    {
+      "path": "backend/Dockerfile",
+      "git_mode": "100644",
+      "git_blob": "8c5219c81cc67ca9990725bb57911e6f8bb4bd2a",
+      "committed_sha256": "91f6e37304417270f7790d20bc9b9675ce29dc69e513331f249bc01df0f445bd",
+      "build_bytes_sha256": "91f6e37304417270f7790d20bc9b9675ce29dc69e513331f249bc01df0f445bd",
+      "build_bytes": 1777,
+      "kind": "build_control"
+    },
+    {
+      "path": "backend/README.md",
+      "git_mode": "100644",
+      "git_blob": "330cd1365871a0099ba4ba7c04942c3042422530",
+      "committed_sha256": "5f07401a8ceb30ef288c7cc0b865f9a05cc5af4109b052f1e674e1b9b69ff2d9",
+      "build_bytes_sha256": "5f07401a8ceb30ef288c7cc0b865f9a05cc5af4109b052f1e674e1b9b69ff2d9",
+      "build_bytes": 1644,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/alembic.ini",
+      "git_mode": "100644",
+      "git_blob": "9eecf799447cec16391afc30e8bf37c2be70c0ba",
+      "committed_sha256": "3fbafd1611f6f6c47be15d712477c47bdc0296599aab6907e103ac7305f90284",
+      "build_bytes_sha256": "3fbafd1611f6f6c47be15d712477c47bdc0296599aab6907e103ac7305f90284",
+      "build_bytes": 633,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/migrations/env.py",
+      "git_mode": "100644",
+      "git_blob": "caa28cf7e32065250251f7a6912adf1ca12270fc",
+      "committed_sha256": "8dce46221c1f816164b9d7ba85deca44268d5d8e1f1ab0cee74346a2a40bc872",
+      "build_bytes_sha256": "8dce46221c1f816164b9d7ba85deca44268d5d8e1f1ab0cee74346a2a40bc872",
+      "build_bytes": 2095,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/migrations/script.py.mako",
+      "git_mode": "100644",
+      "git_blob": "c812c15b1f83113f14748717cf61b4cf15b28802",
+      "committed_sha256": "d52c6cba396ebf6536bd07e44a7aec3a2350f2228c5aa7e321ebcad373d902a1",
+      "build_bytes_sha256": "d52c6cba396ebf6536bd07e44a7aec3a2350f2228c5aa7e321ebcad373d902a1",
+      "build_bytes": 580,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/migrations/versions/0001_create_users.py",
+      "git_mode": "100644",
+      "git_blob": "43acab33e2316e031b4251a9b27e66dff8a42bbb",
+      "committed_sha256": "cea0ddd6efde4dc0621b1238df762fcbe2e59f34eceead31fa375552a5bd395a",
+      "build_bytes_sha256": "cea0ddd6efde4dc0621b1238df762fcbe2e59f34eceead31fa375552a5bd395a",
+      "build_bytes": 1076,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/migrations/versions/0002_ingestion_schema.py",
+      "git_mode": "100644",
+      "git_blob": "6df40d1ea9f665abff56ff14768737f945637672",
+      "committed_sha256": "e09f7dca567268860a811b950d46dd1748208692f29ffd541bd44a3e973c22a0",
+      "build_bytes_sha256": "e09f7dca567268860a811b950d46dd1748208692f29ffd541bd44a3e973c22a0",
+      "build_bytes": 3348,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/migrations/versions/0003_catalog_schema.py",
+      "git_mode": "100644",
+      "git_blob": "096ea6ec88aaa1a2536b0c342df2ad5e4f5ceef2",
+      "committed_sha256": "a4aaf5f1f3f07afa7aa472b28af91236caae0186ac6d00468e29299aac59f2f6",
+      "build_bytes_sha256": "a4aaf5f1f3f07afa7aa472b28af91236caae0186ac6d00468e29299aac59f2f6",
+      "build_bytes": 2207,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/migrations/versions/0004_achievement_schema.py",
+      "git_mode": "100644",
+      "git_blob": "8985d022481af9d101d0058f450f508f9416eb9f",
+      "committed_sha256": "74dbdd1da6553806fafc24db49a3567b760c677514b6fd68f4a2a3491a66cff4",
+      "build_bytes_sha256": "74dbdd1da6553806fafc24db49a3567b760c677514b6fd68f4a2a3491a66cff4",
+      "build_bytes": 1888,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/migrations/versions/0005_excluded_games.py",
+      "git_mode": "100644",
+      "git_blob": "28868cfa38838e9b15d842f9a3a800f40d689979",
+      "committed_sha256": "cb3542866eaed914032e1c670202e6ced3f965e6e58aea21c5dc86bf172bb2e8",
+      "build_bytes_sha256": "cb3542866eaed914032e1c670202e6ced3f965e6e58aea21c5dc86bf172bb2e8",
+      "build_bytes": 1142,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/migrations/versions/0006_igdb_canonical_ids.py",
+      "git_mode": "100644",
+      "git_blob": "dfc984a53eb37294609a6f193fae4d873f782d03",
+      "committed_sha256": "0375b3726d8eb742f2432552c91fcc6056f16e7446089e9d74ffd27671e8c6d4",
+      "build_bytes_sha256": "0375b3726d8eb742f2432552c91fcc6056f16e7446089e9d74ffd27671e8c6d4",
+      "build_bytes": 1521,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/migrations/versions/0007_player_unlocks_and_platform_identities.py",
+      "git_mode": "100644",
+      "git_blob": "27a7fda8ad4c66d33e844f1cc593f85f2e73c1ad",
+      "committed_sha256": "b3179b90558f4c2b5663b3167103f0ec56cab20fe3eba8603e54bf40779baab0",
+      "build_bytes_sha256": "b3179b90558f4c2b5663b3167103f0ec56cab20fe3eba8603e54bf40779baab0",
+      "build_bytes": 6699,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/migrations/versions/0008_recommendation_feedback.py",
+      "git_mode": "100644",
+      "git_blob": "e4f06401dc513097aadf3b119bedeefd14a2030b",
+      "committed_sha256": "75e13b052b3b21c1cfc88889fb446fe8449be3138e3346bf71ff98326eb05148",
+      "build_bytes_sha256": "75e13b052b3b21c1cfc88889fb446fe8449be3138e3346bf71ff98326eb05148",
+      "build_bytes": 3150,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/migrations/versions/0009_feedback_reason.py",
+      "git_mode": "100644",
+      "git_blob": "fa08656046e65c5c9fd57c5331c4c224c86d172a",
+      "committed_sha256": "d4db61a21db2af5ae695e8a0a486e46d4f37cf1061240df883acfe3e8bc800b5",
+      "build_bytes_sha256": "d4db61a21db2af5ae695e8a0a486e46d4f37cf1061240df883acfe3e8bc800b5",
+      "build_bytes": 1862,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/migrations/versions/0010_sync_profile_versions.py",
+      "git_mode": "100644",
+      "git_blob": "cfcd0017b91c5e7297e8d4328876f641f165c8e5",
+      "committed_sha256": "3e484672898c186adba72070306e3f283501be200360ec91c29d9bd93480d0c5",
+      "build_bytes_sha256": "3e484672898c186adba72070306e3f283501be200360ec91c29d9bd93480d0c5",
+      "build_bytes": 12755,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/migrations/versions/0011_preferences_game_states.py",
+      "git_mode": "100644",
+      "git_blob": "6cbaee629baa340ee8adea17fffd1d0ca5e1ceea",
+      "committed_sha256": "1d0719b7c006caa56ebaa374952d728188b3cd78e07c5e3f2873730403dedfb0",
+      "build_bytes_sha256": "1d0719b7c006caa56ebaa374952d728188b3cd78e07c5e3f2873730403dedfb0",
+      "build_bytes": 3850,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/migrations/versions/0012_recommendation_runs_events.py",
+      "git_mode": "100644",
+      "git_blob": "f381e18bb1a64a95af794a1ce2186d8bf664b647",
+      "committed_sha256": "3ce36393ddba6eb49138e8c7dacbeb639623b4ebd667119bc63b7b7de0b47d77",
+      "build_bytes_sha256": "3ce36393ddba6eb49138e8c7dacbeb639623b4ebd667119bc63b7b7de0b47d77",
+      "build_bytes": 8966,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/migrations/versions/0013_catalog_tag_keys.py",
+      "git_mode": "100644",
+      "git_blob": "d5091beeff083e32a3805736b00fedfe2f17ba77",
+      "committed_sha256": "80d071468e851c552cab3509ffcf490b646f1eef90ffd33322edc86537a77bca",
+      "build_bytes_sha256": "80d071468e851c552cab3509ffcf490b646f1eef90ffd33322edc86537a77bca",
+      "build_bytes": 945,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/private_preflight.py",
+      "git_mode": "100644",
+      "git_blob": "8b0dafc0de1e3313f66ea4052cd3c91715fc61e5",
+      "committed_sha256": "ee6cf782a2eaf41beaf4600f471ba85d1048d1a2c671772c5a8472353877a870",
+      "build_bytes_sha256": "ee6cf782a2eaf41beaf4600f471ba85d1048d1a2c671772c5a8472353877a870",
+      "build_bytes": 1908,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/pyproject.toml",
+      "git_mode": "100644",
+      "git_blob": "14a564e357be464f738675a33193189f6c06279c",
+      "committed_sha256": "71726c8d2a1bfcd11c152a88c154daefe453486f9a251eb52588b6fec4714557",
+      "build_bytes_sha256": "71726c8d2a1bfcd11c152a88c154daefe453486f9a251eb52588b6fec4714557",
+      "build_bytes": 1418,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/__init__.py",
+      "git_mode": "100644",
+      "git_blob": "67d77c6b30df3ed9f422ae46c972d0b085d4a257",
+      "committed_sha256": "f6db1d64979878908f0103a524a758db0a9640715769971b17b84fb9cfe3166f",
+      "build_bytes_sha256": "f6db1d64979878908f0103a524a758db0a9640715769971b17b84fb9cfe3166f",
+      "build_bytes": 55,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/auth/__init__.py",
+      "git_mode": "100644",
+      "git_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "committed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "build_bytes_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "build_bytes": 0,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/auth/deps.py",
+      "git_mode": "100644",
+      "git_blob": "cedf3b7cf52a4fded5456426a75ce11e90566590",
+      "committed_sha256": "a77c026640b5677aad1475972cb886fc8dd9716036dec8ebb9b807c938a6596c",
+      "build_bytes_sha256": "a77c026640b5677aad1475972cb886fc8dd9716036dec8ebb9b807c938a6596c",
+      "build_bytes": 2397,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/auth/models.py",
+      "git_mode": "100644",
+      "git_blob": "2ac8dcf335858842ac436fc6274e0349f705a0d4",
+      "committed_sha256": "de57f30e24baee39d376c7cd6d482663bcafbb4a42e48808f1a0e954af8ace0e",
+      "build_bytes_sha256": "de57f30e24baee39d376c7cd6d482663bcafbb4a42e48808f1a0e954af8ace0e",
+      "build_bytes": 1307,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/auth/nonce.py",
+      "git_mode": "100644",
+      "git_blob": "e7f3ec006d7cc1b57df9816f46e33972d1f7c19f",
+      "committed_sha256": "e80a6252ec33e8abeaa4614423a047ae0c97077d0c35af4608e10d678fa13880",
+      "build_bytes_sha256": "e80a6252ec33e8abeaa4614423a047ae0c97077d0c35af4608e10d678fa13880",
+      "build_bytes": 2400,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/auth/routes.py",
+      "git_mode": "100644",
+      "git_blob": "b1a3f51eae02511cdacf30b62473176010616c80",
+      "committed_sha256": "23363a8c3469558550d1ccc3a6bba813aad43b57fd4be68e00b0a7a56ae02296",
+      "build_bytes_sha256": "23363a8c3469558550d1ccc3a6bba813aad43b57fd4be68e00b0a7a56ae02296",
+      "build_bytes": 6476,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/auth/session.py",
+      "git_mode": "100644",
+      "git_blob": "2f117ecb6482303919953fc8621255c3d5c69f9f",
+      "committed_sha256": "f2fba522953329143504f37451081eac30b2facd7d922f438a331e3ab7ffed02",
+      "build_bytes_sha256": "f2fba522953329143504f37451081eac30b2facd7d922f438a331e3ab7ffed02",
+      "build_bytes": 7538,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/auth/steam.py",
+      "git_mode": "100644",
+      "git_blob": "99ba0fba88218618cff3c15557eb9e32480b4391",
+      "committed_sha256": "1d5bce8473b10dcbfa4c75cd2a6a358c0d267b7bdd3d8437ae6f0c49a162b921",
+      "build_bytes_sha256": "1d5bce8473b10dcbfa4c75cd2a6a358c0d267b7bdd3d8437ae6f0c49a162b921",
+      "build_bytes": 7029,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/catalog/__init__.py",
+      "git_mode": "100644",
+      "git_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "committed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "build_bytes_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "build_bytes": 0,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/catalog/__main__.py",
+      "git_mode": "100644",
+      "git_blob": "aeb8786d1f9575e519219ae7cb4d463306e1f52b",
+      "committed_sha256": "c8e072a0e641323ea886cb3fd44623cf26873e994371f519d4242c9aa1f20da7",
+      "build_bytes_sha256": "c8e072a0e641323ea886cb3fd44623cf26873e994371f519d4242c9aa1f20da7",
+      "build_bytes": 6812,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/catalog/canonical_ids.py",
+      "git_mode": "100644",
+      "git_blob": "423ccd7757935898bb664809e5e1741c81f47d40",
+      "committed_sha256": "3320ae0c75543b0c94e7a921173d3d8663c8c9b768c4ca2401ca5cc14ef42e02",
+      "build_bytes_sha256": "3320ae0c75543b0c94e7a921173d3d8663c8c9b768c4ca2401ca5cc14ef42e02",
+      "build_bytes": 4503,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/catalog/client.py",
+      "git_mode": "100644",
+      "git_blob": "9a78933efa8351ca69d96ac936c18bfa84160321",
+      "committed_sha256": "060b713d4d23145f6d9b1aa12f0b126a35b1210064086b26a98c7f3a94f0d822",
+      "build_bytes_sha256": "060b713d4d23145f6d9b1aa12f0b126a35b1210064086b26a98c7f3a94f0d822",
+      "build_bytes": 3005,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/catalog/embedder.py",
+      "git_mode": "100644",
+      "git_blob": "1c30640c80cf2f296571218d9761724b08914480",
+      "committed_sha256": "3790c3c1ba6591f5e8c7905c30f2c6eca849f370621796fd5677eca229cdee87",
+      "build_bytes_sha256": "3790c3c1ba6591f5e8c7905c30f2c6eca849f370621796fd5677eca229cdee87",
+      "build_bytes": 2483,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/catalog/encoder.py",
+      "git_mode": "100644",
+      "git_blob": "4baadc69b7215086c40c1fd218ba675f6bdaf384",
+      "committed_sha256": "4385db8d512973fd914c0da4285f299b4013fb8b01d7c5a0698226327f7ee448",
+      "build_bytes_sha256": "4385db8d512973fd914c0da4285f299b4013fb8b01d7c5a0698226327f7ee448",
+      "build_bytes": 2946,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/catalog/enrich.py",
+      "git_mode": "100644",
+      "git_blob": "f69652fea6046f90d3894c5bd8bce5fe78e0b3a6",
+      "committed_sha256": "8e3d81ebf5af1a7bf6b1c38a4112debac0b554832c9106007c9de419fa255fad",
+      "build_bytes_sha256": "8e3d81ebf5af1a7bf6b1c38a4112debac0b554832c9106007c9de419fa255fad",
+      "build_bytes": 3962,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/catalog/feature_contracts.py",
+      "git_mode": "100644",
+      "git_blob": "02f2ae61aec958a4910c73963f9e3d031026783c",
+      "committed_sha256": "ddfed2a4d558f02323cafc89d905ae2f539978f4851e1daa81611b2d9b02ac01",
+      "build_bytes_sha256": "ddfed2a4d558f02323cafc89d905ae2f539978f4851e1daa81611b2d9b02ac01",
+      "build_bytes": 4476,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/catalog/igdb.py",
+      "git_mode": "100644",
+      "git_blob": "39bd6040142d37ee1ae1652e9d5dc88e8d0de464",
+      "committed_sha256": "c8569d024ba059fc2446cdf6ae0b43eaf5c6b15d5f5252c9e699be34f59e6035",
+      "build_bytes_sha256": "c8569d024ba059fc2446cdf6ae0b43eaf5c6b15d5f5252c9e699be34f59e6035",
+      "build_bytes": 8529,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/catalog/schemas.py",
+      "git_mode": "100644",
+      "git_blob": "51cd1b99e29699357eeb89e7bd1d263550d1858a",
+      "committed_sha256": "474ffd051bcc0549ac9bd166c2a40932a395253fd4e8505e0e1071f2bcc4c2fd",
+      "build_bytes_sha256": "474ffd051bcc0549ac9bd166c2a40932a395253fd4e8505e0e1071f2bcc4c2fd",
+      "build_bytes": 2416,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/catalog/seeder.py",
+      "git_mode": "100644",
+      "git_blob": "546fe600d4b33ea2caab328f911f103e78eca60a",
+      "committed_sha256": "dda5b572d6279d89ebcfed4c4fe28d122f777874293a597850ac68b26515fff7",
+      "build_bytes_sha256": "dda5b572d6279d89ebcfed4c4fe28d122f777874293a597850ac68b26515fff7",
+      "build_bytes": 2191,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/catalog/store.py",
+      "git_mode": "100644",
+      "git_blob": "07edb242553e4d9e505b86d51cbfb1c872344ce7",
+      "committed_sha256": "bf676d1e3c8094878cff08d09fe2fae4179f0d7b776ca237f536ef345576735e",
+      "build_bytes_sha256": "bf676d1e3c8094878cff08d09fe2fae4179f0d7b776ca237f536ef345576735e",
+      "build_bytes": 5686,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/catalog/tag_details.py",
+      "git_mode": "100644",
+      "git_blob": "60ed9aba4b2d7c14e3f4318af2d45f267ee16ccb",
+      "committed_sha256": "cd56ea761b7b2bcec86f4d2fca96289fba34ffc514dc3dba1080978bb9dffa46",
+      "build_bytes_sha256": "cd56ea761b7b2bcec86f4d2fca96289fba34ffc514dc3dba1080978bb9dffa46",
+      "build_bytes": 5467,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/config.py",
+      "git_mode": "100644",
+      "git_blob": "a9a3e4dbff615317a6b4a8fcfcf4a220972a0c7d",
+      "committed_sha256": "0f07e6a554326022bb77a55cf463f0e117c3000c5bbf0371fb53607c33938546",
+      "build_bytes_sha256": "0f07e6a554326022bb77a55cf463f0e117c3000c5bbf0371fb53607c33938546",
+      "build_bytes": 4022,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/data_versions.py",
+      "git_mode": "100644",
+      "git_blob": "5435b9386137e7fcf8c5acde9a743b085aa41202",
+      "committed_sha256": "75e1fdab81bddb0be4684d3467ce67affef7c06fbf8999d9905d827970dbacb7",
+      "build_bytes_sha256": "75e1fdab81bddb0be4684d3467ce67affef7c06fbf8999d9905d827970dbacb7",
+      "build_bytes": 3206,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/db.py",
+      "git_mode": "100644",
+      "git_blob": "49d0b06800b83f8685461b0f9dbd0cccd9f6d871",
+      "committed_sha256": "9300885fb99aca019cfb9696dc4f2c6c742f997d2df85ce4c3fe668ebda89886",
+      "build_bytes_sha256": "9300885fb99aca019cfb9696dc4f2c6c742f997d2df85ce4c3fe668ebda89886",
+      "build_bytes": 1161,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/decision/__init__.py",
+      "git_mode": "100644",
+      "git_blob": "c043895d8d2bbd1be0d0c41194203698911275a5",
+      "committed_sha256": "1052b506a54e1865aebccb5babf36142b2ad2bfd5f2296fd4856fca5931a1305",
+      "build_bytes_sha256": "1052b506a54e1865aebccb5babf36142b2ad2bfd5f2296fd4856fca5931a1305",
+      "build_bytes": 306,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/decision/evidence_rules.py",
+      "git_mode": "100644",
+      "git_blob": "2bbab0220eea0014e18506fa722ad314b3bec846",
+      "committed_sha256": "fa8e56cff7a40f89ed86fb7aaa42437671a738a7823fa4c2a22fd7c414d77af7",
+      "build_bytes_sha256": "fa8e56cff7a40f89ed86fb7aaa42437671a738a7823fa4c2a22fd7c414d77af7",
+      "build_bytes": 10521,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/decision/facets.py",
+      "git_mode": "100644",
+      "git_blob": "5edeca3a22714925c77c4a58760418a08bd934a4",
+      "committed_sha256": "a0298e4ab848c02050241cb29f3c361be7d82539ecc47130e927df2a79ef270d",
+      "build_bytes_sha256": "a0298e4ab848c02050241cb29f3c361be7d82539ecc47130e927df2a79ef270d",
+      "build_bytes": 9674,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/decision/schemas.py",
+      "git_mode": "100644",
+      "git_blob": "aaceb059b696090d9dbb0f74dd92c1ffb279c758",
+      "committed_sha256": "3c8bfed326a219ae24d41269b405ca500d2adea7272df9aad67ccb9a11e6c128",
+      "build_bytes_sha256": "3c8bfed326a219ae24d41269b405ca500d2adea7272df9aad67ccb9a11e6c128",
+      "build_bytes": 5510,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/decision/service.py",
+      "git_mode": "100644",
+      "git_blob": "4aa5d08c2b18e0f8b31b1e3d1e3bed77e602a77d",
+      "committed_sha256": "92f069f391d3b880870bf98b3dfc84fa9b99787c9e7e5478e3cc38a1f426e2c1",
+      "build_bytes_sha256": "92f069f391d3b880870bf98b3dfc84fa9b99787c9e7e5478e3cc38a1f426e2c1",
+      "build_bytes": 1547,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/decision/verdicts.py",
+      "git_mode": "100644",
+      "git_blob": "ef0843f5a66ce8ab69cf5d578d84a0637c081797",
+      "committed_sha256": "6871587eb016d5284711d3eccacd94759e49e6fef9842b9b42ae000b5b44887e",
+      "build_bytes_sha256": "6871587eb016d5284711d3eccacd94759e49e6fef9842b9b42ae000b5b44887e",
+      "build_bytes": 533,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/entitlements/__init__.py",
+      "git_mode": "100644",
+      "git_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "committed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "build_bytes_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "build_bytes": 0,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/entitlements/quota.py",
+      "git_mode": "100644",
+      "git_blob": "678a245be14d8731e563b99b490a1d95cfba2f35",
+      "committed_sha256": "568b1ec690e752f3113f7473a5fbae391a8137d3e0bfec1a31f10d853e0df47d",
+      "build_bytes_sha256": "568b1ec690e752f3113f7473a5fbae391a8137d3e0bfec1a31f10d853e0df47d",
+      "build_bytes": 3060,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/evaluation/__init__.py",
+      "git_mode": "100644",
+      "git_blob": "c1302051e13878ed2e6f170af371687fe9d7423d",
+      "committed_sha256": "c80f0548ab8c6a943176cebd136c0c90ce51c89998cca76667d39f2a6a9a76aa",
+      "build_bytes_sha256": "c80f0548ab8c6a943176cebd136c0c90ce51c89998cca76667d39f2a6a9a76aa",
+      "build_bytes": 80,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/evaluation/__main__.py",
+      "git_mode": "100644",
+      "git_blob": "25bee19717fd6a721aff22002bd6da87db5b43b0",
+      "committed_sha256": "61e854f1698a8044a1d23476e6aee44a5fd1a6f035dfb4033f5fdbd7103ff969",
+      "build_bytes_sha256": "61e854f1698a8044a1d23476e6aee44a5fd1a6f035dfb4033f5fdbd7103ff969",
+      "build_bytes": 1767,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/evaluation/adapters.py",
+      "git_mode": "100644",
+      "git_blob": "483d7c9eba40b6c071d7469b28361a04489bbf24",
+      "committed_sha256": "a702043e0ddfe077fb44d77f9ebd0ab0d7ff98561484a4665f4b96fe8e399b63",
+      "build_bytes_sha256": "a702043e0ddfe077fb44d77f9ebd0ab0d7ff98561484a4665f4b96fe8e399b63",
+      "build_bytes": 11210,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/evaluation/dataset.py",
+      "git_mode": "100644",
+      "git_blob": "bfc02c1ab92e701424dac9205f439af469def44a",
+      "committed_sha256": "490d3956f9722d8592ba7387748ff0800df6da3f4628e18951de604496e515e9",
+      "build_bytes_sha256": "490d3956f9722d8592ba7387748ff0800df6da3f4628e18951de604496e515e9",
+      "build_bytes": 5485,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/evaluation/metrics.py",
+      "git_mode": "100644",
+      "git_blob": "acf2b80fd07ead535e82c219efa06b1a7ace0ff0",
+      "committed_sha256": "dd17cb088ab056049bd9853a8f2d130b5664c579e387876e23f92cf09eaae2c7",
+      "build_bytes_sha256": "dd17cb088ab056049bd9853a8f2d130b5664c579e387876e23f92cf09eaae2c7",
+      "build_bytes": 6438,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/evaluation/runner.py",
+      "git_mode": "100644",
+      "git_blob": "093882c6370963df35eba6af52207fbcf29d8f4a",
+      "committed_sha256": "64694e983ee1c56e575b995c5c0dfac314c28bb4e2586bb0ec3b3695be2c2d48",
+      "build_bytes_sha256": "64694e983ee1c56e575b995c5c0dfac314c28bb4e2586bb0ec3b3695be2c2d48",
+      "build_bytes": 18936,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/evidence.py",
+      "git_mode": "100644",
+      "git_blob": "db72b9aff7945e80f4bbb6dc0416e20db7560b6d",
+      "committed_sha256": "1c224f1a0bf047059be61b2f7f3223a956c4add6b7fb11d5b3b7529faf71f535",
+      "build_bytes_sha256": "1c224f1a0bf047059be61b2f7f3223a956c4add6b7fb11d5b3b7529faf71f535",
+      "build_bytes": 723,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/immutable.py",
+      "git_mode": "100644",
+      "git_blob": "acf4c17b50702a143bda744ba45c9eabe9c61604",
+      "committed_sha256": "1ec084c74d81a198d443bad8946bdc0ba6ecd1209f09b480372176b338159e36",
+      "build_bytes_sha256": "1ec084c74d81a198d443bad8946bdc0ba6ecd1209f09b480372176b338159e36",
+      "build_bytes": 1415,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/ingestion/__init__.py",
+      "git_mode": "100644",
+      "git_blob": "281bc1101f5900f731688a6f4f37739116968104",
+      "committed_sha256": "2033e7e340ebe0ff971eea6453dc6d8b631d8b6b13813837f9dd2914571865ea",
+      "build_bytes_sha256": "2033e7e340ebe0ff971eea6453dc6d8b631d8b6b13813837f9dd2914571865ea",
+      "build_bytes": 113,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/ingestion/__main__.py",
+      "git_mode": "100644",
+      "git_blob": "c66d3c4639de4ded376adc483261254653915fbd",
+      "committed_sha256": "6afb53ec7f931ee6bc7da702be4d3d0eee88be78cab01372bbbb7c3642eedcf8",
+      "build_bytes_sha256": "6afb53ec7f931ee6bc7da702be4d3d0eee88be78cab01372bbbb7c3642eedcf8",
+      "build_bytes": 2265,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/ingestion/client.py",
+      "git_mode": "100644",
+      "git_blob": "990389f5363adca7972f96e507be7985972546cb",
+      "committed_sha256": "5d610109b94ed0741d8d335dcb61615540a217af9733dd7a30b2449eb32c336a",
+      "build_bytes_sha256": "5d610109b94ed0741d8d335dcb61615540a217af9733dd7a30b2449eb32c336a",
+      "build_bytes": 8451,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/ingestion/errors.py",
+      "git_mode": "100644",
+      "git_blob": "4c2c6b8aac0bb66e3abb21ccc9e16b3c95a2d6ea",
+      "committed_sha256": "418b096cfc457a85311691274276e5d33e04f79c86d0231b87f096176598a1d7",
+      "build_bytes_sha256": "418b096cfc457a85311691274276e5d33e04f79c86d0231b87f096176598a1d7",
+      "build_bytes": 600,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/ingestion/parsers.py",
+      "git_mode": "100644",
+      "git_blob": "6e9e5682d543da2bc81f9a9aa2d8f999153de225",
+      "committed_sha256": "997e5af022137243b1ebe8bdae54f8cf3362df19be4b2be1ae96d3b17048f6f5",
+      "build_bytes_sha256": "997e5af022137243b1ebe8bdae54f8cf3362df19be4b2be1ae96d3b17048f6f5",
+      "build_bytes": 7515,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/ingestion/runner.py",
+      "git_mode": "100644",
+      "git_blob": "fe19977ea1a4794c96af1db46f9a1a704e1d5ccd",
+      "committed_sha256": "7ee970fc3ec5063b2c686e8b7b870b2a53d650ffab25187bfc407af9d4131c04",
+      "build_bytes_sha256": "7ee970fc3ec5063b2c686e8b7b870b2a53d650ffab25187bfc407af9d4131c04",
+      "build_bytes": 3214,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/ingestion/store.py",
+      "git_mode": "100644",
+      "git_blob": "1912e6383e48ece613a042c8ed0aa4478929dd9b",
+      "committed_sha256": "4be04838ff361310e251879f4031cdb316e10ebcac8f5cff3395445abd182a7b",
+      "build_bytes_sha256": "4be04838ff361310e251879f4031cdb316e10ebcac8f5cff3395445abd182a7b",
+      "build_bytes": 14971,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/main.py",
+      "git_mode": "100644",
+      "git_blob": "d53e779b18066fbb97f42c7a29160380529fd8ab",
+      "committed_sha256": "a7ac2914656e5e957d89a3e348ce358b3cdf9e4931f13f85eeea0b17b5362b2d",
+      "build_bytes_sha256": "a7ac2914656e5e957d89a3e348ce358b3cdf9e4931f13f85eeea0b17b5362b2d",
+      "build_bytes": 2645,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/models/__init__.py",
+      "git_mode": "100644",
+      "git_blob": "41b7bb7af483b6dac2fea19707482e52e527af0b",
+      "committed_sha256": "25389eab4db914549733a643eceb00c04b4c714251f699ddd6ada07ab774d7c8",
+      "build_bytes_sha256": "25389eab4db914549733a643eceb00c04b4c714251f699ddd6ada07ab774d7c8",
+      "build_bytes": 2296,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/models/_private.py",
+      "git_mode": "100644",
+      "git_blob": "289dbc95349fe4938686d0ff5e9d68eb58f33319",
+      "committed_sha256": "61d0232879f9dd5997ddf8a804d7dd6baf814e1027f4af2901be868b7f107668",
+      "build_bytes_sha256": "61d0232879f9dd5997ddf8a804d7dd6baf814e1027f4af2901be868b7f107668",
+      "build_bytes": 584,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/models/achievement_sync_coverage.py",
+      "git_mode": "100644",
+      "git_blob": "e7176f296a6c147fc8a2d41fa258d515a914dc79",
+      "committed_sha256": "5d072964b706fc70e1b8520a49482761ec42829ff34b38c04c6c15d18037c6e0",
+      "build_bytes_sha256": "5d072964b706fc70e1b8520a49482761ec42829ff34b38c04c6c15d18037c6e0",
+      "build_bytes": 1461,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/models/catalog_feature.py",
+      "git_mode": "100644",
+      "git_blob": "93efdbb1d89340f311b522a14050baa025df8adb",
+      "committed_sha256": "305ab17fc7d76f289a3df09211d24b86e9285bc907a221de1201ffe2c80ec2b1",
+      "build_bytes_sha256": "305ab17fc7d76f289a3df09211d24b86e9285bc907a221de1201ffe2c80ec2b1",
+      "build_bytes": 1740,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/models/catalog_game.py",
+      "git_mode": "100644",
+      "git_blob": "ad1d1833f0542c2f7d1c0c6201798aa6b7d90fd6",
+      "committed_sha256": "858b4a730e503e19fa1dbb60302628dd35a686617e47b8eca784388f93dad840",
+      "build_bytes_sha256": "858b4a730e503e19fa1dbb60302628dd35a686617e47b8eca784388f93dad840",
+      "build_bytes": 2977,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/models/data_version.py",
+      "git_mode": "100644",
+      "git_blob": "c22568da51966f328e23ca2bf9c12b92b5031d75",
+      "committed_sha256": "fe3cbf27b2168a41f3db756ccec77977c4d96c178422784fc6adfcc1defd4410",
+      "build_bytes_sha256": "fe3cbf27b2168a41f3db756ccec77977c4d96c178422784fc6adfcc1defd4410",
+      "build_bytes": 1535,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/models/excluded_game.py",
+      "git_mode": "100644",
+      "git_blob": "e90fa0ecd1ee41416b3c113f6da6e3289970600c",
+      "committed_sha256": "16df403d80bf2fa4f6ca77605ede2dd1e403739f315aef32fc126421c2f20a20",
+      "build_bytes_sha256": "16df403d80bf2fa4f6ca77605ede2dd1e403739f315aef32fc126421c2f20a20",
+      "build_bytes": 1670,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/models/game_achievement_pct.py",
+      "git_mode": "100644",
+      "git_blob": "9259f2798ae262d119e7c4759d49e91f38fb3cb1",
+      "committed_sha256": "57ed34633e849a0fc21d27837a0c756686516aca1be9265614ba6a88f7a4bdd8",
+      "build_bytes_sha256": "57ed34633e849a0fc21d27837a0c756686516aca1be9265614ba6a88f7a4bdd8",
+      "build_bytes": 680,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/models/library_membership.py",
+      "git_mode": "100644",
+      "git_blob": "709b195683792a71236952f5640215649a4d9066",
+      "committed_sha256": "3b21daf706580ff87d444a413305b47accbb94e6d2ad5a17c7ed9cddc366df2a",
+      "build_bytes_sha256": "3b21daf706580ff87d444a413305b47accbb94e6d2ad5a17c7ed9cddc366df2a",
+      "build_bytes": 3300,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/models/owned_game.py",
+      "git_mode": "100644",
+      "git_blob": "cf5911462ed2ed0f4984747bf3314af9ee700e3e",
+      "committed_sha256": "610781deff1b95f96a48e05602eab1cb41e7f4fe7880ad3efd51c8d1da28f05a",
+      "build_bytes_sha256": "610781deff1b95f96a48e05602eab1cb41e7f4fe7880ad3efd51c8d1da28f05a",
+      "build_bytes": 1226,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/models/platform_identity.py",
+      "git_mode": "100644",
+      "git_blob": "fde3abecb3bebb6ce0ae2ac75393ae8997173c89",
+      "committed_sha256": "573966b04e0d03e15e62d3bc7cec155cf57d4c828e02eab0e0afc5234b804dce",
+      "build_bytes_sha256": "573966b04e0d03e15e62d3bc7cec155cf57d4c828e02eab0e0afc5234b804dce",
+      "build_bytes": 2009,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/models/player_summary.py",
+      "git_mode": "100644",
+      "git_blob": "1387062e1e5119ca9468ceea7a16fb9e83031df1",
+      "committed_sha256": "4813a2bb4a16882f847203a9acd4f20969936595d72b3ef622391e1f0e646b33",
+      "build_bytes_sha256": "4813a2bb4a16882f847203a9acd4f20969936595d72b3ef622391e1f0e646b33",
+      "build_bytes": 734,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/models/player_unlock.py",
+      "git_mode": "100644",
+      "git_blob": "6950526723eca1b38729ff641672ec2dc40159d7",
+      "committed_sha256": "29cc851f45952c60ec5271592397b43556d1c8f0ca441d4bc3e4bbaa6c29d1f8",
+      "build_bytes_sha256": "29cc851f45952c60ec5271592397b43556d1c8f0ca441d4bc3e4bbaa6c29d1f8",
+      "build_bytes": 2025,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/models/playtime_snapshot.py",
+      "git_mode": "100644",
+      "git_blob": "7774a9f9855c0d79ca003dd96de6c1ea6da97c52",
+      "committed_sha256": "d246157b03ebb9514e5eec08654b99510fb32bba9bc80a114d4efbacce8501c6",
+      "build_bytes_sha256": "d246157b03ebb9514e5eec08654b99510fb32bba9bc80a114d4efbacce8501c6",
+      "build_bytes": 1019,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/models/profile_snapshot.py",
+      "git_mode": "100644",
+      "git_blob": "882e0e353acc0256e9ee01eaa6b6eb8502e69dad",
+      "committed_sha256": "f067e152dc7562c3683566edadde85ce43e175f87b3ec34d30561abd17b7d314",
+      "build_bytes_sha256": "f067e152dc7562c3683566edadde85ce43e175f87b3ec34d30561abd17b7d314",
+      "build_bytes": 3009,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/models/recommendation_event.py",
+      "git_mode": "100644",
+      "git_blob": "c5c17db324d964e0e5b852f83769d3dcba0b8f41",
+      "committed_sha256": "7a45a95b8a8939e17c60d0f1a284a3173c562a844cab37267944779b2560f95c",
+      "build_bytes_sha256": "7a45a95b8a8939e17c60d0f1a284a3173c562a844cab37267944779b2560f95c",
+      "build_bytes": 5714,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/models/recommendation_feedback.py",
+      "git_mode": "100644",
+      "git_blob": "e1d91980c60ba2afc5bc07d00b14bdf8b41b5222",
+      "committed_sha256": "320a52c31f772f419ba7ab3d890c25f689536c7cff19ccbec54789f5d58d2d24",
+      "build_bytes_sha256": "320a52c31f772f419ba7ab3d890c25f689536c7cff19ccbec54789f5d58d2d24",
+      "build_bytes": 4249,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/models/recommendation_run.py",
+      "git_mode": "100644",
+      "git_blob": "d0f4e72f21bc9fc14783ceed1425911e3e194594",
+      "committed_sha256": "f4e5dbf35d7dbae88b3f5deb117647edea665ba9ed905b16a9b93411285b1f1d",
+      "build_bytes_sha256": "f4e5dbf35d7dbae88b3f5deb117647edea665ba9ed905b16a9b93411285b1f1d",
+      "build_bytes": 7653,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/models/sync_job.py",
+      "git_mode": "100644",
+      "git_blob": "adba24d99d32d6776c3484a40f67b869ddff0e04",
+      "committed_sha256": "086f2e42cc9afe9e8a656c245fb849a67d6ed4d2bb14c5beb867edf9f71caa1c",
+      "build_bytes_sha256": "086f2e42cc9afe9e8a656c245fb849a67d6ed4d2bb14c5beb867edf9f71caa1c",
+      "build_bytes": 2957,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/models/user_game_state.py",
+      "git_mode": "100644",
+      "git_blob": "39eb0d9f83c95106cb4648cef4a58577e3d6472a",
+      "committed_sha256": "1f2fc2e205bf40209d472d615219fd9f752dbe184b1454c018aa339a8e116344",
+      "build_bytes_sha256": "1f2fc2e205bf40209d472d615219fd9f752dbe184b1454c018aa339a8e116344",
+      "build_bytes": 1891,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/models/user_preference.py",
+      "git_mode": "100644",
+      "git_blob": "9de5db6944facb5db3d2dc389eab480d96a2413b",
+      "committed_sha256": "05ab49feda894c9d9544cd4c266711ab1652992e7fb183499e02647c26f0cf49",
+      "build_bytes_sha256": "05ab49feda894c9d9544cd4c266711ab1652992e7fb183499e02647c26f0cf49",
+      "build_bytes": 1378,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/narrator/__init__.py",
+      "git_mode": "100644",
+      "git_blob": "4a50b82ff94467e77d7e4e17ad2dcfdbf593a01c",
+      "committed_sha256": "487f01e18ab2a5b760af4de1f557468a914c3a10b3c7e6a32551220f35e23433",
+      "build_bytes_sha256": "487f01e18ab2a5b760af4de1f557468a914c3a10b3c7e6a32551220f35e23433",
+      "build_bytes": 436,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/narrator/caller.py",
+      "git_mode": "100644",
+      "git_blob": "98aa11ba45f70ceba53cf22a7bac609a19ad1af9",
+      "committed_sha256": "98f881b06d0a4ca27df4871fa0e4a378ca25d807dc39f5d59eab411b10bc883c",
+      "build_bytes_sha256": "98f881b06d0a4ca27df4871fa0e4a378ca25d807dc39f5d59eab411b10bc883c",
+      "build_bytes": 7915,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/narrator/evidence.py",
+      "git_mode": "100644",
+      "git_blob": "fa4953a4e463bf68ed32401a5c8b23b7cad675c8",
+      "committed_sha256": "36f007942f085739366706dc373ac14e209bb00ed5637d12ca07a0ae9523cd56",
+      "build_bytes_sha256": "36f007942f085739366706dc373ac14e209bb00ed5637d12ca07a0ae9523cd56",
+      "build_bytes": 2134,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/observability/__init__.py",
+      "git_mode": "100644",
+      "git_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "committed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "build_bytes_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "build_bytes": 0,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/observability/logging.py",
+      "git_mode": "100644",
+      "git_blob": "28eaaa159016587cf7a44c009250fe31fbfa8e31",
+      "committed_sha256": "9e56d6aecf54bd2493f40d5214dcbbcfcd269c41779025b816eef64d3c78e6e9",
+      "build_bytes_sha256": "9e56d6aecf54bd2493f40d5214dcbbcfcd269c41779025b816eef64d3c78e6e9",
+      "build_bytes": 4487,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/observability/middleware.py",
+      "git_mode": "100644",
+      "git_blob": "c99398d3b17c858f7ce1cc70d5f943933e4acfac",
+      "committed_sha256": "c7103216a48bca0f02412aadbe55651fe9a6181a24309a0de71b3435208586b9",
+      "build_bytes_sha256": "c7103216a48bca0f02412aadbe55651fe9a6181a24309a0de71b3435208586b9",
+      "build_bytes": 1607,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/preferences/__init__.py",
+      "git_mode": "100644",
+      "git_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "committed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "build_bytes_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "build_bytes": 0,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/preferences/contracts.py",
+      "git_mode": "100644",
+      "git_blob": "497764c5031afc708b7fe6b4807ea2ba37b1dc8a",
+      "committed_sha256": "1249018cdba5015df518e5785b6b3dd00339f6e064fc34832b1542a132493d77",
+      "build_bytes_sha256": "1249018cdba5015df518e5785b6b3dd00339f6e064fc34832b1542a132493d77",
+      "build_bytes": 1113,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/preferences/schemas.py",
+      "git_mode": "100644",
+      "git_blob": "eaf408e1b5ff4b537a5556482acccb2605ab6fd4",
+      "committed_sha256": "234ad6203432605ca035f90a69411a90a8665b8f3ff2e78c49c8743ccf00f9c9",
+      "build_bytes_sha256": "234ad6203432605ca035f90a69411a90a8665b8f3ff2e78c49c8743ccf00f9c9",
+      "build_bytes": 1688,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/preferences/service.py",
+      "git_mode": "100644",
+      "git_blob": "b3018a823ec4c94369d38900607534c0e6ff1901",
+      "committed_sha256": "8298bda7c02b9322538291864fd096600c5dea084aed6dd9c56481b56347e71d",
+      "build_bytes_sha256": "8298bda7c02b9322538291864fd096600c5dea084aed6dd9c56481b56347e71d",
+      "build_bytes": 11192,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/privacy/__init__.py",
+      "git_mode": "100644",
+      "git_blob": "28acdacec4e47edea1fdac7e03cd4d894bf0170b",
+      "committed_sha256": "2adfac9230cab8946d15454ba0094f400f84bd119a558b74c7f729c3b4522c27",
+      "build_bytes_sha256": "2adfac9230cab8946d15454ba0094f400f84bd119a558b74c7f729c3b4522c27",
+      "build_bytes": 51,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/privacy/__main__.py",
+      "git_mode": "100644",
+      "git_blob": "bf1bf8ea8d5ab3f63808b3a4aa4e7883b19ec5a8",
+      "committed_sha256": "75041fee91678b73dd4c923d397f50939ee8b36bf3d425dabed2f12898eaf103",
+      "build_bytes_sha256": "75041fee91678b73dd4c923d397f50939ee8b36bf3d425dabed2f12898eaf103",
+      "build_bytes": 1638,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/privacy/journal.py",
+      "git_mode": "100644",
+      "git_blob": "294c7985d05e6d8be86f4cf50080b5514c83b41c",
+      "committed_sha256": "a39ace127c3db58ae74ee1913ec83f248a085f9dbbc817880846aff46a198180",
+      "build_bytes_sha256": "a39ace127c3db58ae74ee1913ec83f248a085f9dbbc817880846aff46a198180",
+      "build_bytes": 12049,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/privacy/retention.py",
+      "git_mode": "100644",
+      "git_blob": "dff1f7cb33f719a05162e70716667bcdef6a3505",
+      "committed_sha256": "582c3aec6cdcd18399e61e9157b5a131c3b67f8c62165de379060c4d2e50c87e",
+      "build_bytes_sha256": "582c3aec6cdcd18399e61e9157b5a131c3b67f8c62165de379060c4d2e50c87e",
+      "build_bytes": 3977,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/privacy/service.py",
+      "git_mode": "100644",
+      "git_blob": "a46a1a7850f4dca56b5a643a84b041f799b0247a",
+      "committed_sha256": "acd99255f243de55c0c06e7ade4d73e428d3ce26f8e440f1841becfbc306bd6f",
+      "build_bytes_sha256": "acd99255f243de55c0c06e7ade4d73e428d3ce26f8e440f1841becfbc306bd6f",
+      "build_bytes": 15245,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/privacy/tables.py",
+      "git_mode": "100644",
+      "git_blob": "129ebe3a0d8cd4160a76d398a7a1851227122cfd",
+      "committed_sha256": "05fd6e1ae5e683f7745afbfa8d565a85087f547909b868f55053a2f2cdeb1b45",
+      "build_bytes_sha256": "05fd6e1ae5e683f7745afbfa8d565a85087f547909b868f55053a2f2cdeb1b45",
+      "build_bytes": 8026,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/private_api_contract.py",
+      "git_mode": "100644",
+      "git_blob": "994ebdcbc8d59271fdcf9476a77e61f0e99d258b",
+      "committed_sha256": "90496ef29f87aa1b380dd45fd5090fe85d646d2898390ca6958ee02d875db5d4",
+      "build_bytes_sha256": "90496ef29f87aa1b380dd45fd5090fe85d646d2898390ca6958ee02d875db5d4",
+      "build_bytes": 17843,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/profile/__init__.py",
+      "git_mode": "100644",
+      "git_blob": "18324f326df95df4fb87dc114f96ffb6879f0191",
+      "committed_sha256": "a96a82a2267892426792fe57545e1f7b30fec9af1bec129a8696c604f596d177",
+      "build_bytes_sha256": "a96a82a2267892426792fe57545e1f7b30fec9af1bec129a8696c604f596d177",
+      "build_bytes": 79,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/profile/__main__.py",
+      "git_mode": "100644",
+      "git_blob": "bb9cafd68f64e3efd90355ade53566f9cf9e59b8",
+      "committed_sha256": "29613b44f4a666be3b4095c7d638e1c88202e7a3e4751dd2cc5e78633cecfc83",
+      "build_bytes_sha256": "29613b44f4a666be3b4095c7d638e1c88202e7a3e4751dd2cc5e78633cecfc83",
+      "build_bytes": 1840,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/profile/affinity.py",
+      "git_mode": "100644",
+      "git_blob": "8afeae743f31cfd0eb7572c131b2f25fe604e2b6",
+      "committed_sha256": "e25e73fcdaa4cf79f8d6710edfa90eb9a5d9da522a721aaae884848c71354e55",
+      "build_bytes_sha256": "e25e73fcdaa4cf79f8d6710edfa90eb9a5d9da522a721aaae884848c71354e55",
+      "build_bytes": 6041,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/profile/builder.py",
+      "git_mode": "100644",
+      "git_blob": "c8e1231598ec084adeaef7962064b71644c5506e",
+      "committed_sha256": "9dba5e1102ddf447a769aa6d2db5f27922a19ad0b0ca95621e4b5bd0f7eb642c",
+      "build_bytes_sha256": "9dba5e1102ddf447a769aa6d2db5f27922a19ad0b0ca95621e4b5bd0f7eb642c",
+      "build_bytes": 13852,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/profile/contracts.py",
+      "git_mode": "100644",
+      "git_blob": "f52294f2b374acdd338557d59254d5c29f49a9e1",
+      "committed_sha256": "b04d810d5db40cfe03951999719664839d4a88174e8d532fec95a9532832a584",
+      "build_bytes_sha256": "b04d810d5db40cfe03951999719664839d4a88174e8d532fec95a9532832a584",
+      "build_bytes": 1710,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/profile/embedding.py",
+      "git_mode": "100644",
+      "git_blob": "d146bb66687a1d3a26eed45cea9f458cefe84847",
+      "committed_sha256": "baebd4f9df01231614489735dccaa8b7a4832e6e954c843f3d1653ac557d98e3",
+      "build_bytes_sha256": "baebd4f9df01231614489735dccaa8b7a4832e6e954c843f3d1653ac557d98e3",
+      "build_bytes": 1151,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/profile/evidence.py",
+      "git_mode": "100644",
+      "git_blob": "a27c036b129c0df36b08ca2045ba8fa56e5405c9",
+      "committed_sha256": "efadb8706a6351819a56100817e35f7b17408c5c809de180ff53c823ec14949e",
+      "build_bytes_sha256": "efadb8706a6351819a56100817e35f7b17408c5c809de180ff53c823ec14949e",
+      "build_bytes": 8195,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/profile/models.py",
+      "git_mode": "100644",
+      "git_blob": "6c3ae95112ca1549577c025e62709c3aedcae1b5",
+      "committed_sha256": "e609a7dd55c834c37b92e595fa7a0216b8679d3dd81bec7f90f146f64467021f",
+      "build_bytes_sha256": "e609a7dd55c834c37b92e595fa7a0216b8679d3dd81bec7f90f146f64467021f",
+      "build_bytes": 2098,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/profile/service.py",
+      "git_mode": "100644",
+      "git_blob": "53ce97b1cc312a13394ba51efcd970431014e2fe",
+      "committed_sha256": "1181ded3c841ab3bf5c907c4f39358b65bc929c18290418bb183367eb72a376d",
+      "build_bytes_sha256": "1181ded3c841ab3bf5c907c4f39358b65bc929c18290418bb183367eb72a376d",
+      "build_bytes": 14241,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/profile/session_analysis.py",
+      "git_mode": "100644",
+      "git_blob": "ea213b7c39884ab12fc29945a103c1d730cfa727",
+      "committed_sha256": "799a34558f21f9c2d2aaa9e92914d09230727643355d7be668047998bf8e2490",
+      "build_bytes_sha256": "799a34558f21f9c2d2aaa9e92914d09230727643355d7be668047998bf8e2490",
+      "build_bytes": 3423,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/profile/snapshots.py",
+      "git_mode": "100644",
+      "git_blob": "ef8ca2ec5255e910477870ba7042113964610f9d",
+      "committed_sha256": "33116c83f02d433db62c61de9fc089dc1253a41b469d5d051d2464fba5b452d8",
+      "build_bytes_sha256": "33116c83f02d433db62c61de9fc089dc1253a41b469d5d051d2464fba5b452d8",
+      "build_bytes": 9080,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/profile/traits.py",
+      "git_mode": "100644",
+      "git_blob": "5a83757a801646de55af8164aa578f6febab97ff",
+      "committed_sha256": "d6dae6ba13d99593372e4fd34ebb5887a63c10b81f2c0451c13c129c067e57f0",
+      "build_bytes_sha256": "d6dae6ba13d99593372e4fd34ebb5887a63c10b81f2c0451c13c129c067e57f0",
+      "build_bytes": 3391,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/recommendation_events/__init__.py",
+      "git_mode": "100644",
+      "git_blob": "1d6b7ab2c6e159241f122b715e9310f257786c67",
+      "committed_sha256": "a47f6a1a0e87904616d38358b8b1ae10d4021a223dce3d7de42aeb318f6740c3",
+      "build_bytes_sha256": "a47f6a1a0e87904616d38358b8b1ae10d4021a223dce3d7de42aeb318f6740c3",
+      "build_bytes": 73,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/recommendation_events/read_model.py",
+      "git_mode": "100644",
+      "git_blob": "023bab9d6a84ac45c29eb07f2d6cb897e2333a72",
+      "committed_sha256": "70a6e2bc3b0767fbde385c5e83c30c3f8738699fac2122e75f9d38915f844183",
+      "build_bytes_sha256": "70a6e2bc3b0767fbde385c5e83c30c3f8738699fac2122e75f9d38915f844183",
+      "build_bytes": 3755,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/recommendation_events/schemas.py",
+      "git_mode": "100644",
+      "git_blob": "45a3fc74d43d2827471885c0ce0fd9f1fbd66c21",
+      "committed_sha256": "14e40408a55980a3c09094dca71ec451f8260ccf23c7c76ca34aaea088b40dfe",
+      "build_bytes_sha256": "14e40408a55980a3c09094dca71ec451f8260ccf23c7c76ca34aaea088b40dfe",
+      "build_bytes": 695,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/recommendation_events/service.py",
+      "git_mode": "100644",
+      "git_blob": "43c1974a147efa40dc9ac392d8fcdb9d15e62f53",
+      "committed_sha256": "487f7c360f8eec46d51e854da69607afd370bad5340c08c686b1cf8af1f31e3b",
+      "build_bytes_sha256": "487f7c360f8eec46d51e854da69607afd370bad5340c08c686b1cf8af1f31e3b",
+      "build_bytes": 10534,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/recommendation_runs/__init__.py",
+      "git_mode": "100644",
+      "git_blob": "5092bcee6266cb6a24e032e32fd453de00285c63",
+      "committed_sha256": "905a71b3f05a797a460355fa83f56411c019a3f2b98bcfd41271837234fbac2a",
+      "build_bytes_sha256": "905a71b3f05a797a460355fa83f56411c019a3f2b98bcfd41271837234fbac2a",
+      "build_bytes": 88,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/recommendation_runs/application.py",
+      "git_mode": "100644",
+      "git_blob": "fd6c4bdab422a1ca4eec1bdf6ee4afab4b1a7a94",
+      "committed_sha256": "d561aa2a8503e214d0a367f581bb786bc3459fbbcf637400ee1e022929c976c4",
+      "build_bytes_sha256": "d561aa2a8503e214d0a367f581bb786bc3459fbbcf637400ee1e022929c976c4",
+      "build_bytes": 2358,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/recommendation_runs/compatibility.py",
+      "git_mode": "100644",
+      "git_blob": "314014f479f2f4bbc2ef8bf4b41f8dcf9f374c2f",
+      "committed_sha256": "9eaa5a0bdba9767ab5c29c368e3efdd5030889e8b51d0905dfb16c8e37a35a75",
+      "build_bytes_sha256": "9eaa5a0bdba9767ab5c29c368e3efdd5030889e8b51d0905dfb16c8e37a35a75",
+      "build_bytes": 4585,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/recommendation_runs/inputs.py",
+      "git_mode": "100644",
+      "git_blob": "15a1eacf1c8e6705be8167aa28a21f240041d535",
+      "committed_sha256": "90e4677c82160811968a8de4de1113f9dec8fae196406f76abb4d6060ce28429",
+      "build_bytes_sha256": "90e4677c82160811968a8de4de1113f9dec8fae196406f76abb4d6060ce28429",
+      "build_bytes": 3444,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/recommendation_runs/repository.py",
+      "git_mode": "100644",
+      "git_blob": "66ecd687c3972772cb6d9badcb2e9d70e7507513",
+      "committed_sha256": "c35f3ac8e6d320e9dd207fd41e3b753ab0e4f9fa2ca00d41c285dff306078abd",
+      "build_bytes_sha256": "c35f3ac8e6d320e9dd207fd41e3b753ab0e4f9fa2ca00d41c285dff306078abd",
+      "build_bytes": 20088,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/recommendation_runs/schemas.py",
+      "git_mode": "100644",
+      "git_blob": "dc995b19f622b3e655778a6d5ddf90d57e4a2209",
+      "committed_sha256": "38e8eeea82514e1cb08245345e6060c99f575547c7cb2866c4730d5683b5b4ea",
+      "build_bytes_sha256": "38e8eeea82514e1cb08245345e6060c99f575547c7cb2866c4730d5683b5b4ea",
+      "build_bytes": 461,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/recommendation_runs/service.py",
+      "git_mode": "100644",
+      "git_blob": "cfa95bcef9aff592ed0d153d730a5b8b2d6000d0",
+      "committed_sha256": "859dfbba9115b4fc340d8447e4f4d1aee77047f2796a49c7f455104ebb398ec0",
+      "build_bytes_sha256": "859dfbba9115b4fc340d8447e4f4d1aee77047f2796a49c7f455104ebb398ec0",
+      "build_bytes": 27896,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/recommender/__init__.py",
+      "git_mode": "100644",
+      "git_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "committed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "build_bytes_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "build_bytes": 0,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/recommender/channels.py",
+      "git_mode": "100644",
+      "git_blob": "f84f5059028b318258c6ac39e4b34bb69720183a",
+      "committed_sha256": "168e045702ee8c9b17ca07bf0ce9269f06f29b48107993d814f775e0c53d5fac",
+      "build_bytes_sha256": "168e045702ee8c9b17ca07bf0ce9269f06f29b48107993d814f775e0c53d5fac",
+      "build_bytes": 22486,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/recommender/contracts.py",
+      "git_mode": "100644",
+      "git_blob": "59a7bf5353a361822d5e2c3673d8ee0e988faba6",
+      "committed_sha256": "8d34c2c6977e9355c18bf7abaee3fb85b72ab31d6105900dc53148dc1447a73a",
+      "build_bytes_sha256": "8d34c2c6977e9355c18bf7abaee3fb85b72ab31d6105900dc53148dc1447a73a",
+      "build_bytes": 7380,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/recommender/engine.py",
+      "git_mode": "100644",
+      "git_blob": "01bc4e29d24f5cddd66199ecb4d11f85dcb1fd17",
+      "committed_sha256": "08ca125ef254d79dfdc4f7838cf9af076a0e0376a3da84bf66e53233ff7eb6d3",
+      "build_bytes_sha256": "08ca125ef254d79dfdc4f7838cf9af076a0e0376a3da84bf66e53233ff7eb6d3",
+      "build_bytes": 1147,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/recommender/pipeline.py",
+      "git_mode": "100644",
+      "git_blob": "12595780f6999f61e72bec8e4fd64f087c796db9",
+      "committed_sha256": "3274162e5e2118c2cac48a35f05973c84c913b36a2ce85bb7c5c3c10629151fd",
+      "build_bytes_sha256": "3274162e5e2118c2cac48a35f05973c84c913b36a2ce85bb7c5c3c10629151fd",
+      "build_bytes": 14421,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/recommender/policy.py",
+      "git_mode": "100644",
+      "git_blob": "3b43c0f7d37f468cab50dff85e7b35373be4b93b",
+      "committed_sha256": "6d4227c13e9f0de770d19f977448551ec73000bd7a4146897fabc6b6383c84a4",
+      "build_bytes_sha256": "6d4227c13e9f0de770d19f977448551ec73000bd7a4146897fabc6b6383c84a4",
+      "build_bytes": 2154,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/recommender/retrieval.py",
+      "git_mode": "100644",
+      "git_blob": "d5d66773d5b0176e0b8f168a397c6ed2664c23f4",
+      "committed_sha256": "062e5f1d226f2f6cea32dc0ca6744ab0f6991d6895f4debba430adf709f3bc26",
+      "build_bytes_sha256": "062e5f1d226f2f6cea32dc0ca6744ab0f6991d6895f4debba430adf709f3bc26",
+      "build_bytes": 7546,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/recommender/run_adapter.py",
+      "git_mode": "100644",
+      "git_blob": "f73e30027b23787712bafbec4b93bea4d0e926a7",
+      "committed_sha256": "2564e7d71ed27c006f5945227a43d5bf390982a10fadeb0d2dcc7d1a566d112f",
+      "build_bytes_sha256": "2564e7d71ed27c006f5945227a43d5bf390982a10fadeb0d2dcc7d1a566d112f",
+      "build_bytes": 11003,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/recommender/tag_idf.py",
+      "git_mode": "100644",
+      "git_blob": "c35332ca6583c1715092cb9b45b5a7f66f510b6c",
+      "committed_sha256": "da89eb49fdaf05aee6dce1fe7185b1e051189d7bb24ce52d4400e576a38385bb",
+      "build_bytes_sha256": "da89eb49fdaf05aee6dce1fe7185b1e051189d7bb24ce52d4400e576a38385bb",
+      "build_bytes": 1771,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/recommender/version.py",
+      "git_mode": "100644",
+      "git_blob": "093926f7c3a6d87b903879b35f3d1d947d3373a2",
+      "committed_sha256": "743e774671b7ddf8d001699976243f15b488e74d0c50debad9db7e202703c9ad",
+      "build_bytes_sha256": "743e774671b7ddf8d001699976243f15b488e74d0c50debad9db7e202703c9ad",
+      "build_bytes": 125,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/redis_client.py",
+      "git_mode": "100644",
+      "git_blob": "2a1f976e8ece8af11c52fc65674c76f88de70dbe",
+      "committed_sha256": "99c4503b431939d619bf55b3ba9d9e7e28f1c9812bdffc300e16813db6b5e711",
+      "build_bytes_sha256": "99c4503b431939d619bf55b3ba9d9e7e28f1c9812bdffc300e16813db6b5e711",
+      "build_bytes": 434,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/routes/__init__.py",
+      "git_mode": "100644",
+      "git_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "committed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "build_bytes_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "build_bytes": 0,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/routes/decision.py",
+      "git_mode": "100644",
+      "git_blob": "a0046d8f54864c6cb84db1a4ba8a268fd98e952f",
+      "committed_sha256": "9b219e93596308dc83b7732928fd0f01e96184e657847ff2ae59fdd58917915f",
+      "build_bytes_sha256": "9b219e93596308dc83b7732928fd0f01e96184e657847ff2ae59fdd58917915f",
+      "build_bytes": 5722,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/routes/exclusions.py",
+      "git_mode": "100644",
+      "git_blob": "db6b1af089e7e306c3dfc8b192eae0dc292279ba",
+      "committed_sha256": "5c3f0c5068945ea191c0bd09a757c983ce2cbdd421eccd7bd7e830159c5f4e22",
+      "build_bytes_sha256": "5c3f0c5068945ea191c0bd09a757c983ce2cbdd421eccd7bd7e830159c5f4e22",
+      "build_bytes": 4804,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/routes/health.py",
+      "git_mode": "100644",
+      "git_blob": "4ad183f5229292f1c83c181cd558929b98acc27f",
+      "committed_sha256": "7dd482ba58aa87f8ed36acf0644189b63ac5450fff5b1b334aef155be92d4164",
+      "build_bytes_sha256": "7dd482ba58aa87f8ed36acf0644189b63ac5450fff5b1b334aef155be92d4164",
+      "build_bytes": 1457,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/routes/library.py",
+      "git_mode": "100644",
+      "git_blob": "8fedd8074867e82d966db0313f458fdd5c77b9f5",
+      "committed_sha256": "6c6af86b74a4a0135a20eb4fadeed382ce3952a51ff5fa42ddef05d879d1e314",
+      "build_bytes_sha256": "6c6af86b74a4a0135a20eb4fadeed382ce3952a51ff5fa42ddef05d879d1e314",
+      "build_bytes": 2205,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/routes/me.py",
+      "git_mode": "100644",
+      "git_blob": "58553c803a560a85aec68ba3b54cc9573481ee30",
+      "committed_sha256": "162166527ba30248633a1a9231b987d20ac24c278f41ff6ea1ae786eecb500ce",
+      "build_bytes_sha256": "162166527ba30248633a1a9231b987d20ac24c278f41ff6ea1ae786eecb500ce",
+      "build_bytes": 2634,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/routes/preferences.py",
+      "git_mode": "100644",
+      "git_blob": "26bcc01dd8c4c83d8d18e20da563d9c797812c88",
+      "committed_sha256": "46978a77c759b7e27218fdd6ef33e572b606d2aaa14f11f877e773dd0a95baf1",
+      "build_bytes_sha256": "46978a77c759b7e27218fdd6ef33e572b606d2aaa14f11f877e773dd0a95baf1",
+      "build_bytes": 3485,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/routes/profile.py",
+      "git_mode": "100644",
+      "git_blob": "ea7e166b42206f9f80fb43a473cf9922729e616e",
+      "committed_sha256": "154cac82e54ed772ffdb906bde549febc5913b2726c4771dad5cee32a152f661",
+      "build_bytes_sha256": "154cac82e54ed772ffdb906bde549febc5913b2726c4771dad5cee32a152f661",
+      "build_bytes": 4291,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/routes/recommend.py",
+      "git_mode": "100644",
+      "git_blob": "d19fbee99e01f6b86a535439a54b1833ec6492ba",
+      "committed_sha256": "ce5777e6f2d610183d1eb0e52fac44c189284bdc8ff237b3e239ceb2801d44fd",
+      "build_bytes_sha256": "ce5777e6f2d610183d1eb0e52fac44c189284bdc8ff237b3e239ceb2801d44fd",
+      "build_bytes": 2769,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/routes/recommendation_events.py",
+      "git_mode": "100644",
+      "git_blob": "35d5597bfab732bb8cd1ea13060eb016ab8a7fb5",
+      "committed_sha256": "f691ff0fafb4143758d5cff3438743fb4ef03476823dd663ddf758091aee2306",
+      "build_bytes_sha256": "f691ff0fafb4143758d5cff3438743fb4ef03476823dd663ddf758091aee2306",
+      "build_bytes": 2775,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/routes/recommendation_runs.py",
+      "git_mode": "100644",
+      "git_blob": "e806e8f9da733b9a21fbd10bda60167ef79c7e4a",
+      "committed_sha256": "df3e876a1a46ac23848d68d0a0575bf38dee6d45cf2345bf3c2c7d55c9fd7433",
+      "build_bytes_sha256": "df3e876a1a46ac23848d68d0a0575bf38dee6d45cf2345bf3c2c7d55c9fd7433",
+      "build_bytes": 2468,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/routes/sync.py",
+      "git_mode": "100644",
+      "git_blob": "183e1143f07bac4971313fd242a9e1774827d482",
+      "committed_sha256": "61048b8474bc70ed9a506bfc2301fcd8ab1b3ad8547405f3bae11998caeb455e",
+      "build_bytes_sha256": "61048b8474bc70ed9a506bfc2301fcd8ab1b3ad8547405f3bae11998caeb455e",
+      "build_bytes": 2352,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/security/__init__.py",
+      "git_mode": "100644",
+      "git_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "committed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "build_bytes_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "build_bytes": 0,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/security/csrf.py",
+      "git_mode": "100644",
+      "git_blob": "7e368579168db2540f6d6120c90f2ac4adc06a7d",
+      "committed_sha256": "25e8a6286d3663c1786778fe588bfa7a136ed49ca2c4e62761c62ac68e1189be",
+      "build_bytes_sha256": "25e8a6286d3663c1786778fe588bfa7a136ed49ca2c4e62761c62ac68e1189be",
+      "build_bytes": 2646,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/security/ratelimit.py",
+      "git_mode": "100644",
+      "git_blob": "e9c0661b1f64fb3db74dbed11366bd86d502591a",
+      "committed_sha256": "c81b72a28d4291571387e2c1029195addc39fbc86e66abaefdb6e4cd43e93f1f",
+      "build_bytes_sha256": "c81b72a28d4291571387e2c1029195addc39fbc86e66abaefdb6e4cd43e93f1f",
+      "build_bytes": 3241,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/sync/__init__.py",
+      "git_mode": "100644",
+      "git_blob": "07176d20d30eddcb763de18a1a0ab8a13a3050ce",
+      "committed_sha256": "8c69370fa367eecae92d6df3257779a501f3cc827fddefce2160a33c50d8ed20",
+      "build_bytes_sha256": "8c69370fa367eecae92d6df3257779a501f3cc827fddefce2160a33c50d8ed20",
+      "build_bytes": 69,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/sync/__main__.py",
+      "git_mode": "100644",
+      "git_blob": "e7240cd83e147d375905417307958577df36bc20",
+      "committed_sha256": "8ac7f629e7a1d831ab8312c502c653fc730e7528c6755e884bf95985abe36601",
+      "build_bytes_sha256": "8ac7f629e7a1d831ab8312c502c653fc730e7528c6755e884bf95985abe36601",
+      "build_bytes": 3179,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/sync/budget.py",
+      "git_mode": "100644",
+      "git_blob": "babc33df935df05aa3828efafee4a78e2408c299",
+      "committed_sha256": "1e12966ccc16aeb2da33728e3ec4b5284b085e02ee19957fa21ebcfc7e0eacc6",
+      "build_bytes_sha256": "1e12966ccc16aeb2da33728e3ec4b5284b085e02ee19957fa21ebcfc7e0eacc6",
+      "build_bytes": 1564,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/sync/schemas.py",
+      "git_mode": "100644",
+      "git_blob": "ac981ae9d0a572c2707560deb71c9d9b6eed0cea",
+      "committed_sha256": "a9710bcfb23a432845c01687781d033ad7a0171e0eb1b05c051ccc684c97001c",
+      "build_bytes_sha256": "a9710bcfb23a432845c01687781d033ad7a0171e0eb1b05c051ccc684c97001c",
+      "build_bytes": 239,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/sync/service.py",
+      "git_mode": "100644",
+      "git_blob": "c5acacefe243cf7dd2bba39641ee914c726f8c0f",
+      "committed_sha256": "fbe5f41ef00153eb4bca6023e5faf5d347e8ded2a5c3564d75a95cf83f22decf",
+      "build_bytes_sha256": "fbe5f41ef00153eb4bca6023e5faf5d347e8ded2a5c3564d75a95cf83f22decf",
+      "build_bytes": 13597,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/src/hyperion/sync/worker.py",
+      "git_mode": "100644",
+      "git_blob": "67acaa010b3ddc86f808d5fa3f0b457d3fbb72a5",
+      "committed_sha256": "595a2bfb4fd084a2be6b68f218f5e2b3ea64bd22561d305d2b299f3a5efe2f4f",
+      "build_bytes_sha256": "595a2bfb4fd084a2be6b68f218f5e2b3ea64bd22561d305d2b299f3a5efe2f4f",
+      "build_bytes": 31633,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "backend/uv.lock",
+      "git_mode": "100644",
+      "git_blob": "8e6df1551796da88f6499c90a3d30abbd3c6a279",
+      "committed_sha256": "b43b4d8706ab6311e2257b738ef52d8d0344dcf131ce2d7663ad596b0bec84cf",
+      "build_bytes_sha256": "b43b4d8706ab6311e2257b738ef52d8d0344dcf131ce2d7663ad596b0bec84cf",
+      "build_bytes": 553148,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/.dockerignore",
+      "git_mode": "100644",
+      "git_blob": "ef2d4f8eb14bbd571de69985e6fa0a5193093f23",
+      "committed_sha256": "05ec564537b7f5e63d43630e0ea06f4521698d66947676646eb4c0c3772afce5",
+      "build_bytes_sha256": "05ec564537b7f5e63d43630e0ea06f4521698d66947676646eb4c0c3772afce5",
+      "build_bytes": 377,
+      "kind": "build_control"
+    },
+    {
+      "path": "frontend/.eslintrc.json",
+      "git_mode": "100644",
+      "git_blob": "bffb357a7122523ec94045523758c4b825b448ef",
+      "committed_sha256": "1589a15e55fbebc6519c95d91d8f0a090618f20dc78e479858b9c27552484961",
+      "build_bytes_sha256": "1589a15e55fbebc6519c95d91d8f0a090618f20dc78e479858b9c27552484961",
+      "build_bytes": 40,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/Dockerfile",
+      "git_mode": "100644",
+      "git_blob": "7db2c7e3d753b6277e780b52473267538c5e1af5",
+      "committed_sha256": "9d05b43871d396384e0a4c4f9ebd3823495cd2211f5287d72996d5688ab3d65c",
+      "build_bytes_sha256": "9d05b43871d396384e0a4c4f9ebd3823495cd2211f5287d72996d5688ab3d65c",
+      "build_bytes": 1393,
+      "kind": "build_control"
+    },
+    {
+      "path": "frontend/next-env.d.ts",
+      "git_mode": "100644",
+      "git_blob": "830fb594ca2970a827555c28a253b097367e08d8",
+      "committed_sha256": "85ae5aee75f011967cf2d25cbc342f62d69314e9d925f7f4aa3456fc2cffcca6",
+      "build_bytes_sha256": "85ae5aee75f011967cf2d25cbc342f62d69314e9d925f7f4aa3456fc2cffcca6",
+      "build_bytes": 262,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/next.config.mjs",
+      "git_mode": "100644",
+      "git_blob": "d5456a15d4ad2df165faab41c8ec8348e5d031f6",
+      "committed_sha256": "73f18ea67787ab9d40bedbf6600bc6f822dfc31347374a54677d67a36567b20b",
+      "build_bytes_sha256": "73f18ea67787ab9d40bedbf6600bc6f822dfc31347374a54677d67a36567b20b",
+      "build_bytes": 118,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/package.json",
+      "git_mode": "100644",
+      "git_blob": "f9cd2723054b7bd9d8e935f86ea09b148884376b",
+      "committed_sha256": "0901bf5ef614373e997f85eddd47fdb7f6ed686012c9ee37b96030009a4a26eb",
+      "build_bytes_sha256": "0901bf5ef614373e997f85eddd47fdb7f6ed686012c9ee37b96030009a4a26eb",
+      "build_bytes": 1540,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/pnpm-lock.yaml",
+      "git_mode": "100644",
+      "git_blob": "420587092838790610dceaa8148023244cf671ec",
+      "committed_sha256": "09358dedc4f6f3c80395fcc836d7d108cb1618722c4d28b3cef609931269c705",
+      "build_bytes_sha256": "09358dedc4f6f3c80395fcc836d7d108cb1618722c4d28b3cef609931269c705",
+      "build_bytes": 170577,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/postcss.config.mjs",
+      "git_mode": "100644",
+      "git_blob": "a982c6414e3e58a4171f4698f72577613b605af2",
+      "committed_sha256": "8c4071497479b4bb346d0ebb53b1bdeb555beb659512aaa0d6988d0d83ddeed5",
+      "build_bytes_sha256": "8c4071497479b4bb346d0ebb53b1bdeb555beb659512aaa0d6988d0d83ddeed5",
+      "build_bytes": 105,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/app/decision-report/decision-report-client.tsx",
+      "git_mode": "100644",
+      "git_blob": "3a5ebc23f45fed7796108e621a10d2255327179a",
+      "committed_sha256": "a274ad8996c448c23a2d2249e99c2016cc0e5fe1087751dddc6b30e097d77f7f",
+      "build_bytes_sha256": "a274ad8996c448c23a2d2249e99c2016cc0e5fe1087751dddc6b30e097d77f7f",
+      "build_bytes": 26944,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/app/decision-report/page.tsx",
+      "git_mode": "100644",
+      "git_blob": "6e7bbcd8acbd74edea69d4dfa97e571bf0fcd090",
+      "committed_sha256": "542deb330dbe99b8fe3726f400cff24c0fbba8e56bc25768c866d781ec5325b2",
+      "build_bytes_sha256": "542deb330dbe99b8fe3726f400cff24c0fbba8e56bc25768c866d781ec5325b2",
+      "build_bytes": 797,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/app/dna/dna-client.tsx",
+      "git_mode": "100644",
+      "git_blob": "7f5f6b22fc2f5c63c44559485a96442c4cab0a63",
+      "committed_sha256": "45a3b1674bcedcfff8476d8a8e2c7cad953e0403de1b96e5d91a51764a5db3cb",
+      "build_bytes_sha256": "45a3b1674bcedcfff8476d8a8e2c7cad953e0403de1b96e5d91a51764a5db3cb",
+      "build_bytes": 4408,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/app/dna/page.tsx",
+      "git_mode": "100644",
+      "git_blob": "ab11130b6e9c832516ac8b1bd61ef93a8ed0954a",
+      "committed_sha256": "c8c72ddc6b72fb1424898483ccbf8806c19564c686c47e4ab16cb52df4e1a81c",
+      "build_bytes_sha256": "c8c72ddc6b72fb1424898483ccbf8806c19564c686c47e4ab16cb52df4e1a81c",
+      "build_bytes": 515,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/app/globals.css",
+      "git_mode": "100644",
+      "git_blob": "bb51cb81b2da4f134dbf9908e0c38ca19bb16ede",
+      "committed_sha256": "608be3c4e4753073e38141c6a866d656013e1ded124624f78ba8f04ca5c8eaac",
+      "build_bytes_sha256": "608be3c4e4753073e38141c6a866d656013e1ded124624f78ba8f04ca5c8eaac",
+      "build_bytes": 1190,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/app/layout.tsx",
+      "git_mode": "100644",
+      "git_blob": "787384d5783ffe588f3ac4aa43fa767b8b3d9b1b",
+      "committed_sha256": "edca5ec8eed295b719d691e8bac93c6d2c93b5055db20a2ea6f5528f39169907",
+      "build_bytes_sha256": "edca5ec8eed295b719d691e8bac93c6d2c93b5055db20a2ea6f5528f39169907",
+      "build_bytes": 539,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/app/page.tsx",
+      "git_mode": "100644",
+      "git_blob": "151672e8686200d414beb18b0129edd8ef260603",
+      "committed_sha256": "115b8035c12e368f78ce2def5bcbc1d03c34ec7e5b1f52122ab65939fa796799",
+      "build_bytes_sha256": "115b8035c12e368f78ce2def5bcbc1d03c34ec7e5b1f52122ab65939fa796799",
+      "build_bytes": 407,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/app/recommend/page.tsx",
+      "git_mode": "100644",
+      "git_blob": "441420a7a4f93c0d9957293db384cfce43a59158",
+      "committed_sha256": "df782c9308733fc30c7e1fe7ee13d5c9f3c5f4a6fcd1be199bd46d7ac4e48c0a",
+      "build_bytes_sha256": "df782c9308733fc30c7e1fe7ee13d5c9f3c5f4a6fcd1be199bd46d7ac4e48c0a",
+      "build_bytes": 369,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/components/account-shell.tsx",
+      "git_mode": "100644",
+      "git_blob": "7a0854468e24110968e74b3511a1c080fb44187b",
+      "committed_sha256": "1c1cec48ad0adbeeda5d4d640b03bbe4844ae0c1e60abe1a15c44e516d8ec9c5",
+      "build_bytes_sha256": "1c1cec48ad0adbeeda5d4d640b03bbe4844ae0c1e60abe1a15c44e516d8ec9c5",
+      "build_bytes": 6310,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/components/actionable-error.tsx",
+      "git_mode": "100644",
+      "git_blob": "cea3c227f159e28fdd4cae39cfbcfac81b0d97ea",
+      "committed_sha256": "9fbce2af63e7c9f66a0047ec6ee8b6295ef5dd967d2ae8e492006a98cfb3db2e",
+      "build_bytes_sha256": "9fbce2af63e7c9f66a0047ec6ee8b6295ef5dd967d2ae8e492006a98cfb3db2e",
+      "build_bytes": 684,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/components/api-status.tsx",
+      "git_mode": "100644",
+      "git_blob": "540f3fd89b866da77cd1552a0ea0b1efe02fa11f",
+      "committed_sha256": "2bf8bf06b50493820c107f1c0e10ae5faaba0d04fa17579011c109a6fa45dae4",
+      "build_bytes_sha256": "2bf8bf06b50493820c107f1c0e10ae5faaba0d04fa17579011c109a6fa45dae4",
+      "build_bytes": 924,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/components/decision-card.tsx",
+      "git_mode": "100644",
+      "git_blob": "525649460c0d4a715bb7e1e50502aece9eab91df",
+      "committed_sha256": "fe3aee42be7bdb31d4380f2f600def722d6216b69038a20628c2a83e215bf357",
+      "build_bytes_sha256": "fe3aee42be7bdb31d4380f2f600def722d6216b69038a20628c2a83e215bf357",
+      "build_bytes": 5706,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/components/decision-context.tsx",
+      "git_mode": "100644",
+      "git_blob": "d099fb9cf1bad5ae2235cbda43ba8c77ae8bc48a",
+      "committed_sha256": "9178c23cc435d1a0da7c0ce006355621052d1ad17e2fce084a8affd7b8920650",
+      "build_bytes_sha256": "9178c23cc435d1a0da7c0ce006355621052d1ad17e2fce084a8affd7b8920650",
+      "build_bytes": 4304,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/components/decision-feedback.tsx",
+      "git_mode": "100644",
+      "git_blob": "927d55f0e9b0567e9341f1e85af752c70ceb58a5",
+      "committed_sha256": "3ac982c991037710b291eb3e89cae31181b93dbe3162dcb461a9796f43054355",
+      "build_bytes_sha256": "3ac982c991037710b291eb3e89cae31181b93dbe3162dcb461a9796f43054355",
+      "build_bytes": 6805,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/components/decision-options.tsx",
+      "git_mode": "100644",
+      "git_blob": "f81be8fcc2c14598aee94c9e0af79b29b4c53af1",
+      "committed_sha256": "f996aa16322fa81c5b5536fec9d6f623e52f9302a8cf4d38352e69e2e04c04ac",
+      "build_bytes_sha256": "f996aa16322fa81c5b5536fec9d6f623e52f9302a8cf4d38352e69e2e04c04ac",
+      "build_bytes": 2432,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/components/dna-card.tsx",
+      "git_mode": "100644",
+      "git_blob": "0feb0eaa9b1c68868f9e67cf92fe6ba377e3083e",
+      "committed_sha256": "960eba28f93e88db07c5ed5935e05005f552df5736abd8472fde0e73008fcf3a",
+      "build_bytes_sha256": "960eba28f93e88db07c5ed5935e05005f552df5736abd8472fde0e73008fcf3a",
+      "build_bytes": 725,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/components/exclusions-list.tsx",
+      "git_mode": "100644",
+      "git_blob": "afb3cae207369f308254410267b3660db684ed65",
+      "committed_sha256": "8877ea7032047c5ab48efccdc337615121ab6762da33e64b9f33101dd6cf9dce",
+      "build_bytes_sha256": "8877ea7032047c5ab48efccdc337615121ab6762da33e64b9f33101dd6cf9dce",
+      "build_bytes": 2782,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/components/game-state-editor.tsx",
+      "git_mode": "100644",
+      "git_blob": "ced566ae2aa3caba47c64fa429c10126a2cc66f9",
+      "committed_sha256": "f1641bdebacd213551e19aa4674904b3eba39998623bd9590d53de9ca5f45b2b",
+      "build_bytes_sha256": "f1641bdebacd213551e19aa4674904b3eba39998623bd9590d53de9ca5f45b2b",
+      "build_bytes": 7489,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/components/preference-editor.tsx",
+      "git_mode": "100644",
+      "git_blob": "4891f34534602faf232a8c714813876c7b2a8b9e",
+      "committed_sha256": "33d67844a00442dc4ac1a2109d4a3b2816269b9b6bfe5dbad6be5749e56eca8c",
+      "build_bytes_sha256": "33d67844a00442dc4ac1a2109d4a3b2816269b9b6bfe5dbad6be5749e56eca8c",
+      "build_bytes": 13455,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/components/privacy-controls.tsx",
+      "git_mode": "100644",
+      "git_blob": "2df7f7d76bc04df217c1975a3b56687afe7b6850",
+      "committed_sha256": "00f14cdc51d98d7d8313ff15258491a82387d5f82b20ca5f9363b5f3145f0839",
+      "build_bytes_sha256": "00f14cdc51d98d7d8313ff15258491a82387d5f82b20ca5f9363b5f3145f0839",
+      "build_bytes": 8846,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/components/profile-evidence.tsx",
+      "git_mode": "100644",
+      "git_blob": "f5e6c9c907f61c014f84c2fe73f1e40e56b93b6b",
+      "committed_sha256": "93f0ac47d88da8dfec6a019db0d81d8fe87056a3a2b1a1512fcce63e23dd5847",
+      "build_bytes_sha256": "93f0ac47d88da8dfec6a019db0d81d8fe87056a3a2b1a1512fcce63e23dd5847",
+      "build_bytes": 6134,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/components/recommendation-card.tsx",
+      "git_mode": "100644",
+      "git_blob": "acdb0965e041555332013bfa14b0f54a5e31e545",
+      "committed_sha256": "4135f0dd63d418ae26898a7f2540b93a3d14c46f98af14137038607fe516182d",
+      "build_bytes_sha256": "4135f0dd63d418ae26898a7f2540b93a3d14c46f98af14137038607fe516182d",
+      "build_bytes": 9392,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/components/reported-outcome.tsx",
+      "git_mode": "100644",
+      "git_blob": "b9d9cc533bdcaf357409e7c10752be8b3452ac53",
+      "committed_sha256": "49335a87ecca07ca3d8005a28bf4486c343fd2883c35954fc2210c352a24cb1f",
+      "build_bytes_sha256": "49335a87ecca07ca3d8005a28bf4486c343fd2883c35954fc2210c352a24cb1f",
+      "build_bytes": 1290,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/components/run-provenance.tsx",
+      "git_mode": "100644",
+      "git_blob": "8d32d9b9602d23ab0c8ea7c7f1ad84a6ea706720",
+      "committed_sha256": "34e42f656c193eb1f5b2563eda1302737cd7b14095fb6b5d483dd5915d06aace",
+      "build_bytes_sha256": "34e42f656c193eb1f5b2563eda1302737cd7b14095fb6b5d483dd5915d06aace",
+      "build_bytes": 1331,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/components/sync-panel.tsx",
+      "git_mode": "100644",
+      "git_blob": "96c5ffe71787a2aa1c8d2c9dc4034a27e045ee5b",
+      "committed_sha256": "8594fc11133df8b99f4c986ac67f20cbc5692c269080abfa3c904a9939451d8c",
+      "build_bytes_sha256": "8594fc11133df8b99f4c986ac67f20cbc5692c269080abfa3c904a9939451d8c",
+      "build_bytes": 10220,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/components/use-impression-events.ts",
+      "git_mode": "100644",
+      "git_blob": "ce426c44e7fa378c3a603fa2b0c3aa3a3570c5b4",
+      "committed_sha256": "5c94b2c879ba349b6d5f3dcdd47fd61b65faf247282a81e55bf4e52acde40b5a",
+      "build_bytes_sha256": "5c94b2c879ba349b6d5f3dcdd47fd61b65faf247282a81e55bf4e52acde40b5a",
+      "build_bytes": 3315,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/lib/account-api.ts",
+      "git_mode": "100644",
+      "git_blob": "c688d2e2a2e9266d11e4930e6f639f762ac0188a",
+      "committed_sha256": "ddfdd6b56253ec0d486872230a171aca33a4acbc4425faadb4f8f889690d864e",
+      "build_bytes_sha256": "ddfdd6b56253ec0d486872230a171aca33a4acbc4425faadb4f8f889690d864e",
+      "build_bytes": 1171,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/lib/api.ts",
+      "git_mode": "100644",
+      "git_blob": "acbb2220030691999cba06ac2be8ef1fd1d91ce2",
+      "committed_sha256": "dc4380b6698910c99060e51de5d8075e830ff16eb937e802e444715f00ded187",
+      "build_bytes_sha256": "dc4380b6698910c99060e51de5d8075e830ff16eb937e802e444715f00ded187",
+      "build_bytes": 14841,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/lib/decision-api.ts",
+      "git_mode": "100644",
+      "git_blob": "d903644940aa6ce840a100b295590cd0c63f1fe0",
+      "committed_sha256": "5d15aee3b676e4982786b516bf8e542f11111b23e17f4e8a82e0ead5053c1aa9",
+      "build_bytes_sha256": "5d15aee3b676e4982786b516bf8e542f11111b23e17f4e8a82e0ead5053c1aa9",
+      "build_bytes": 10180,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/lib/feedback-api.ts",
+      "git_mode": "100644",
+      "git_blob": "4d8951dccf01686e6d9515cb00c12a6d026578ff",
+      "committed_sha256": "fe1cff79824c28e8795a4449d345d2da31c72ff7edc1f1c2857ca1e9af1be9ba",
+      "build_bytes_sha256": "fe1cff79824c28e8795a4449d345d2da31c72ff7edc1f1c2857ca1e9af1be9ba",
+      "build_bytes": 9199,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/lib/game-state-api.ts",
+      "git_mode": "100644",
+      "git_blob": "2395980c710a96f2b3c349386c5e304be9682bf1",
+      "committed_sha256": "b83c3ef54ccf14913ab53102344e6afa704c98248d3d096838e2ab9508821d33",
+      "build_bytes_sha256": "b83c3ef54ccf14913ab53102344e6afa704c98248d3d096838e2ab9508821d33",
+      "build_bytes": 3428,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/lib/preferences-api.ts",
+      "git_mode": "100644",
+      "git_blob": "9e64b3947be4d8b8e8ecc26346402d2dd2eb9229",
+      "committed_sha256": "48355124d23b2e2779694b97d5c7149883102e1d97f007f4d00aed20aebce7de",
+      "build_bytes_sha256": "48355124d23b2e2779694b97d5c7149883102e1d97f007f4d00aed20aebce7de",
+      "build_bytes": 3728,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/lib/privacy-api.ts",
+      "git_mode": "100644",
+      "git_blob": "0c20415b3c75da93f501ec539d2a1df59a85ad4a",
+      "committed_sha256": "0eff75e08ee7d01f3cd4ab7223edb618bd85cf9f7456aa57ccd9dac777f0c528",
+      "build_bytes_sha256": "0eff75e08ee7d01f3cd4ab7223edb618bd85cf9f7456aa57ccd9dac777f0c528",
+      "build_bytes": 1507,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/lib/profile-api.ts",
+      "git_mode": "100644",
+      "git_blob": "120e0a0f27f4eac4f19c86a97fc9370ea8c0f7c5",
+      "committed_sha256": "98e945c8f2aa9c4ac423b5db10488a48da6073f318fe2c65b6724d94e559b18a",
+      "build_bytes_sha256": "98e945c8f2aa9c4ac423b5db10488a48da6073f318fe2c65b6724d94e559b18a",
+      "build_bytes": 3710,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/lib/sync-api.ts",
+      "git_mode": "100644",
+      "git_blob": "7a07fa0e8bd9552e0c5f979ea0daf93a8a36ef24",
+      "committed_sha256": "bb2896a2d33e9d57a665b9957bdb70a91ec35cb7f589433d8b3100ecd57a9be3",
+      "build_bytes_sha256": "bb2896a2d33e9d57a665b9957bdb70a91ec35cb7f589433d8b3100ecd57a9be3",
+      "build_bytes": 2029,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/src/lib/utils.ts",
+      "git_mode": "100644",
+      "git_blob": "a5ef193506d07d0459fec4f187af08283094d7c8",
+      "committed_sha256": "d1f1e0d62cb8d8d1e04c26e14de842d8a151f75812d81b046c65b5d1fe8e4b27",
+      "build_bytes_sha256": "d1f1e0d62cb8d8d1e04c26e14de842d8a151f75812d81b046c65b5d1fe8e4b27",
+      "build_bytes": 169,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/tailwind.config.ts",
+      "git_mode": "100644",
+      "git_blob": "fe40f551799fff4ca2a0493f0da9f9137312c57f",
+      "committed_sha256": "a78f8403daff5d03b3276d84edab3d2c5e8891a227dc58c9ae9a0053d36c5530",
+      "build_bytes_sha256": "a78f8403daff5d03b3276d84edab3d2c5e8891a227dc58c9ae9a0053d36c5530",
+      "build_bytes": 1318,
+      "kind": "COPY_input"
+    },
+    {
+      "path": "frontend/tsconfig.json",
+      "git_mode": "100644",
+      "git_blob": "4de60afec7b08ddbcd46d3278386f45ea3f1900f",
+      "committed_sha256": "86bdd9d4d49b6a53e37e6342a2f01a191e57634b4814fcf1c78ee127a30391d8",
+      "build_bytes_sha256": "86bdd9d4d49b6a53e37e6342a2f01a191e57634b4814fcf1c78ee127a30391d8",
+      "build_bytes": 672,
+      "kind": "COPY_input"
+    }
+  ]
+}

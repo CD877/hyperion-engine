@@ -52,6 +52,8 @@ Run `python scripts/release-report.py --input <sanitized-evidence.json> --output
 the reports directory deliberately after accepted prerequisites. The CLI creates
 output exclusively, refuses overwrite and exits2 for malformed evidence/output.
 Exit0 means a valid report was written, **not** that gates passed; inspect statuses.
+UTC date-time strings must use extended RFC3339 with T, seconds and trailing Z;
+date-only/basic/space-separated parser alternatives are rejected before evaluation.
 Input and evaluated output conform to [report-schema.json](report-schema.json).
 No service, SQL, provider, model load or git discovery runs in this script.
 
@@ -149,6 +151,25 @@ Public requires M2/M3/M4, three attributable unexpected semantic titles, and eve
 public_checks proof. It remains separate from overall M3 utility. A valid positive
 informational assessment never authorizes deploy/bill/invite. All unknown later
 stages remain not_assessed. No finance/business approvals are invented.
+
+## Proposed common source and application-image correspondence
+
+[application-build-inputs.json](application-build-inputs.json) enumerates every
+application COPY/build-control input from the inspected accepted Dockerfiles and
+allowlists: 163 backend and 46 frontend paths, each with Git mode/blob, committed hash
+and actual worktree byte hash. Q3 and accepted adbd17e have identical selected input
+sets and bytes. Q3's only changed tracked backend/frontend paths are excluded
+backend/evaluation/README.md and backend/tests/test_release_report.py; root scripts,
+release schema and docs are outside those app build contexts. This proves component
+input parity, not whole-tree equivalence or an actual image test. Fixed model/
+licenses/base/build arguments and actual image IDs still require Q2's tuple.
+
+The exact clean proposed candidate includes all accepted P1/Q2/R6 plus Q3's complete
+validator/schema/tests/docs, and is supplied for the one later common-source Q1
+run. Parent serializes that run after P1 timings. An adbd-labeled image stays
+adbd-labeled; the final report's assessed product/runtime revision and the tested
+candidate/report-document revisions remain explicitly distinct in evidence. Never
+claim a later documentation commit was loaded or tested as a runtime change.
 
 ## Handoff and rollback
 

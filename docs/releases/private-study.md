@@ -39,6 +39,7 @@ Use separate rows per shown title; an unknown or uncertain answer stays so.
 | Saved run ID / shown order / impression ID per title / public app ID | |
 | Frozen title_group / annotation provenance, or explicitly unannotated | |
 | Per title already known / unknown / uncertain, timestamped before action | |
+| Visible exposure and exact shown_at_utc / awareness_at_utc, retained for later follow-up | |
 | Already planned independent of Hyperion? yes/no/unknown | |
 
 | At choice | Blank entry |
@@ -52,7 +53,7 @@ Use separate rows per shown title; an unknown or uncertain answer stays so.
 | Later voluntary follow-up | Blank entry |
 | --- | --- |
 | Follow-up date / source self-report versus observed counter versus unknown | |
-| Tried yes/not tried/unknown and actual tried date | |
+| Tried yes/not tried/unknown and actual tried date/action_at_utc | |
 | Bought yes/no/unknown and actual bought date; wishlist separately | |
 | Enjoyed / not for me / unsure / unknown | |
 | Returned yes/no/unknown and actual return date | |

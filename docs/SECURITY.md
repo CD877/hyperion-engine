@@ -4,6 +4,8 @@ Reconciled 16 October 2026 against selected source
 `93c8bc2d29a98d53e585d2f65a60f637e0f50b64` for the Q3 deterministic prefix.
 Accepted Q2 source was subsequently merged from 82b82fb5444f1b77bb789650b38c867bd32d0c95;
 its historical image tuple remains distinct from a final common-source runtime.
+Accepted P1 implementation is included through adbd17e32ee676b92b4218c04654ebee6e59c42f;
+its final measured HTTP acceptance and final common-source/runtime proof are pending.
 An implemented defense with a test path is not a final passing-suite/deployment
 claim. Accepted producer/runtime/operator evidence remains required. Historical
 reports retain their exact source, failures and limits.
@@ -216,6 +218,22 @@ loopback port, sentinel and connected identity; setup errors fail. Tests:
 `backend/tests/test_e2e_isolation.py`, `test_e2e_workflows.py`. No original/live DB
 fallback or production synthetic auth bypass. Q1 final common checks and genuine
 Q3 operator proof remain separate.
+
+### 4.11 Explicit tag-index migration and retained read validation
+
+**Implemented + accepted source tests:** P1 migration 0013 creates the immutable,
+parallel-safe public tag-key normalizer and shared GIN array_ops index. Bound
+TEXT[] key overlap preserves exact-key/case/Unicode/NULL/empty/error behavior;
+no runtime DDL, private format, ranking/policy/seed or cache boundary changes.
+Malformed non-object JSON remains an error and can now reject at index creation
+or maintenance. Tests: backend/tests/recommender/test_tag_index.py and
+backend/tests/data/test_schema_contract.py, including 0012→0013 downgrade/reupgrade.
+backend/tests/data/test_run_schema_reuse.py proves fixed-schema lifetime reuse
+and exactly two complete owner/candidate/digest validation boundaries. Only the
+redundant immediate third parse is removed, with no cross-request/session data
+cache. This is accepted implementation evidence, not final performance acceptance.
+Historical failed HTTP and failed first precheck remain disclosed; the corrected
+preliminary 30-sample GET pass is not a 100+100 retained-history endpoint certificate.
 
 ## 5. Explicit deferred surfaces
 

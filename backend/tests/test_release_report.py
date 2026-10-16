@@ -522,3 +522,12 @@ def test_unknown_or_invalid_prospective_chronology_preserves_basic_count_but_not
     assert result["acted_on_count"] == 1
     assert result["unexpected_acted_on_count"] is None
     assert result["public_release_ready"] is False
+
+
+@pytest.mark.parametrize("timestamp", ["2026-10-16Z", "20261016T020000Z", "2026-10-16 02:00:00Z"])
+def test_non_rfc3339_timestamps_are_invalid_evidence_not_readiness_or_exceptions(timestamp):
+    report = complete_private_report_fixture()
+    report["generated_at_utc"] = timestamp
+    result = evaluator()(report)
+    assert result["validation_errors"]
+    assert result["private_release_ready"] is False

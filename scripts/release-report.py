@@ -51,8 +51,10 @@ PRIVATE_VALUE = re.compile(
 
 
 def utc(value):
-    if not isinstance(value, str) or not value.endswith("Z"):
-        raise ValueError("UTC timestamp with Z required")
+    if not isinstance(value, str) or not re.fullmatch(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?Z", value
+    ):
+        raise ValueError("UTC RFC3339 timestamp with Z required")
     return datetime.fromisoformat(value[:-1] + "+00:00")
 
 

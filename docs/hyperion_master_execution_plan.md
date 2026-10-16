@@ -17,7 +17,7 @@ inactivity is not dislike; half-HLTB is not completion; score is not confidence.
 Social suitability lacks a verified candidate producer. Cross-platform behavior,
 achievement-semantic and franchise-direction claims remain future hypotheses.
 
-Schema through 0012, locks, local encoder and installed runtime are distinct
+Schema through 0013, locks, local encoder and installed runtime are distinct
 identities. Original main `94e5559f1c0a45e275d0f92435c24511aa4da71a`, user changes
 and private captures remain immutable. Test databases are guarded/disposable;
 private outputs do not enter Git/reviewer context for prose reconciliation.
@@ -53,7 +53,11 @@ become prospective evidence. Failure/inconclusive leads to diagnosis/rework/park
 | Q3 | Schema/evaluator, truthful release/security/architecture docs and blank study | Prefix only until accepted refresh; final combined review |
 
 API and durable worker share PostgreSQL 16/pgvector/Redis; no new broker/service split
-or state framework. Current/history never build profiles; narration adapter returns 503.
+or state framework. Current/history never build profiles; narration adapter returns 503. Accepted P1
+adds only explicit migration 0013 shared tag-key normalization/GIN, fixed schema
+reuse and redundant-third-parse removal retaining both validation boundaries;
+no ranking/seed/provenance/private-format/host tuning change. Final HTTP acceptance
+is pending; instrumented gains/preliminary samples do not certify it.
 Pilots stay disabled; no held-out tuning. Header is an intent assertion, not identity.
 Headerless legacy compatibility is private-only: reload old tabs and retire before
 public. Source versions never certify a runtime image that did not load them.
@@ -66,7 +70,8 @@ public. Source versions never certify a runtime image that did not load them.
   counts stay separate from nullable semantic edition counts; missing annotation
   is not zero duplicates or a full-study title result.
 - [ ] Consume accepted Q2 final app/datastore tuple, versions, offline 384-dimensional encoder,
-  tzdata/DST, explicit 0012migration/public catalog provenance, worker/restart/lease/
+  tzdata/DST, explicit selected-head migration0013 (initial catalog receipt0012 is
+  historical), public catalog provenance, worker/restart/lease/
   provider and real dump/restore/journal proof. Preserve original/baseline/D0.
   Cached catalog metadata is not current Steam membership.
 - [ ] Q1 performs one final common backend/frontend/browser run at selected source;

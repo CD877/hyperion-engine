@@ -13,7 +13,7 @@ local MiniLM 384-dimensional encoder, and Next.js 15/React 19/Tailwind. Keep exi
 stack and locks. API and durable worker are separate processes in one application;
 there is no new queue/broker. Development can run host processes; the private
 package and immutable image identities are qualified separately by Q2. Schema
-migrations through 0012 are explicit and never run automatically at startup.
+migrations through 0013 are explicit and never run automatically at startup.
 Do not infer a deployed schema or runtime from repository migration files.
 
 Steam imports enter the guarded durable sync worker. Library/recent stages publish
@@ -78,6 +78,18 @@ focus/visibility/pageshow. Free interrupted work has a bounded same-ID recovery;
 paid uncertain refresh stays explicit/manual. U1/A10 transport rules remain
 binding during any retry. JSON privacy export/delete is separate from optional
 U5 private PNG work; public share/OG remains deferred.
+
+Accepted P1 migration 0013 owns public.hyperion_catalog_tag_keys(jsonb), an
+immutable/parallel-safe key-only TEXT[] normalizer, and one shared-public GIN
+array_ops index. Retrieval uses explicit TEXT[] overlap and constant FALSE for
+empty requested keys. Regex, provenance, ordering, caps, seeds and policy are
+unchanged. Non-object JSON retains 22023 error semantics; the index also rejects
+malformed existing/new values during creation/maintenance. There is no runtime
+DDL. Fixed GeneratedItem/RunContext schemas are reused without caching account
+or run data. Saved-run response creation retains both full owner/candidate/digest
+validation boundaries and reuses only the immediately returned local StoredContent
+for generation_key, eliminating the redundant third parse. Final 100+100 real HTTP
+acceptance remains pending; a 30-sample preliminary pass is not that gate.
 
 ## Rules that protect factual output
 

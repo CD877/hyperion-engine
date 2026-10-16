@@ -1,6 +1,8 @@
 # Genuine Steam operator proof — preparation, not execution
 
-Prepared 16 October 2026 on Q3 after explicitly merging accepted R6 integration
+Prepared 16 October 2026. Current proposed common source explicitly includes
+accepted P1 adbd17e32ee676b92b4218c04654ebee6e59c42f, merged at
+3f81b210f804d13c4f9f388ea4a1cc8c8e91405d. Earlier preparation merged accepted R6 integration
 e8b0eb12b3f36f1d25f540efbe62706601adf9b1 and accepted Q2 integration
 82b82fb5444f1b77bb789650b38c867bd32d0c95. Q3 merge checkpoints are 6258b2e7
 and 833fe34f respectively. This is a route/evidence plan. No application request,
@@ -32,15 +34,20 @@ this preparation inspected no raw private capture or runtime secret.
 
 ## Before navigating or authenticating
 
-- [ ] Parent supplies accepted P1 source/migration 0013 and final common product
-  revision, preserving the accepted Q2 package changes. P1 alone owns its SQL
+- [x] Parent supplied accepted P1 source/migration 0013 through adbd17e, retaining
+  Q2; Q3 merged it at a clean boundary. The final common-source test candidate is
+  prepared separately from its still-pending Q1 acceptance. P1 alone owns its SQL
   normalizer/index. Diagnostic discovery 7543.91→2383.83 ms/canonical equality is
-  causal development evidence, not a passing final 100+100 HTTP endpoint gate.
+  causal evidence, not final HTTP acceptance. First preliminary GET p95 568.4768 ms
+  FAILED; corrected 5 warmup+30 GET p95 389.1944 ms/all 200/zero builds PASSED only that
+  precheck. Actual retained 90×10 fill/source 9063018/target 2bbd61e42cd2 and final
+  100+100 timing remain pending, with the explicit heavy-build barrier.
 - [ ] Consume the explicit accepted final HTTP receipt and common Q1 full backend,
   frontend and 30-case browser proof. Do not repeat 900 storage fill, model/audits,
   journal recovery drill or Q1 suites for Q3 prose. Preserve original failures.
-- [ ] Refresh actual API/worker/migrate/web images from the chosen exact common
-  source and record image/source/config/model/schema tuple; no label-only refresh.
+- [ ] Refresh actual API/worker/migrate/web images from accepted adbd application
+  inputs, documenting exact COPY parity to the proposed common test candidate and
+  image/source/config/model/schema tuple; no label-only refresh.
   Q2's accepted c4a7 app images are historical and cannot certify later P1/Q3 code.
 - [ ] Use only the retained private e098 project and protected canonical env selected
   by parent. No original database attachment, fresh-store initializer, operator reset
@@ -121,12 +128,21 @@ this qualitative read is not calibration or human efficacy.
 
 ## Source/runtime/report tuple and private bundle plan
 
+The explicit [application build-input manifest](application-build-inputs.json)
+proves 163 backend/46 frontend COPY/build-control paths identical in Git and actual
+bytes between this candidate's application source and accepted adbd17e. External
+model/licenses/pinned bases/build args retain Q2 identity. This permits retaining
+the actual accepted adbd image tuple only with explicit component mapping; there
+is no image relabel, whole-tree equivalence or later-source performance claim.
+Final genuine Steam remains waiting for the actual accepted running tuple.
+
+
 | Component | Record after final acceptance | Current state |
 | --- | --- | --- |
-| Assessed product source | Exact accepted common 40-hex and tracked-tree identity | Pending P1/common-source selection |
+| Assessed product source | Exact accepted common 40-hex and tracked-tree identity | Accepted adbd app inputs; exact Q3 proposed candidate supplied separately; Q1 pending |
 | API/worker/migrate/web | Actual image IDs, OCI source labels and source-manifest match | Historical Q2 tuple only; final refresh pending |
 | Datastores | Exact retained images/actual PG 16.15/pgvector 0.8.2/Redis 7.4.11 | Accepted Q2 scoped qualification; final tuple unchanged only if explicitly checked |
-| Schema | Explicit installed Alembic head and controlled migration receipt | Historical 0012; P1 alone owns 0013 pending |
+| Schema | Explicit installed Alembic head and controlled migration receipt | Accepted source head 0013; actual final private migration receipt pending |
 | Encoder/timezone | Manifest/provenance identity, offline 384 dimensions, tzdata 2026.5 | Consume accepted exact runtime scope; no new audit/download |
 | Config/origin | Sanitized selection receipt ID, actual origin/cookie/CORS/rotation checks | Protected canonical source; final observed receipt pending |
 | Data | Actual Steam/profile observed-at/valid-until and public catalog provenance separately | No new private data observed by Q3 |
@@ -134,8 +150,9 @@ this qualitative read is not calibration or human efficacy.
 | Report document | Own commit/time/hash and assessed product revision separately | No final assessed JSON yet |
 
 Do not assign a later documentation commit to an older loaded image. The report
-revision is the exact product source actually assessed; later report-document
-commits are separate evidence metadata. source_revision is producer-loaded source;
+revision identifies the product source actually assessed (e.g. actual adbd image
+source), with explicit COPY parity mapping to the separately tested common candidate;
+later report-document commits are separate evidence metadata. source_revision is producer-loaded source;
 applies_to_revision needs explicit accepted adoption/no-change applicability proof,
 not a copied target hash. A required component change needs the corresponding
 focused proof; historical tests do not certify code they did not load.

@@ -288,3 +288,140 @@ and complete 93c8bc2..833fe34f range diff --check PASS. No test/runtime/SQL work
 added after the 69 pure chronology passes. These are focused Q3 checks, not an
 upstream aggregate/browser/package rerun. Final staged/actual committed scan receipt
 and clean resulting head are supplied by the C mirror/parent handoff.
+
+
+## C receipt — bounded preparation clean checkpoint
+
+Final clean preparation HEAD **6869abc082979f103d4b18432707fc791d021b70**,
+branch codex/hyperion-release-evidence, same X:/Projects/Hyperion-worktrees/release-evidence.
+Accepted integration **82b82fb5444f1b77bb789650b38c867bd32d0c95**;
+Q3 chronology code **50cea4dad4dc32e8a3702e38171708a66977be3a**;
+original Q3 base **93c8bc2d29a98d53e585d2f65a60f637e0f50b64**.
+No P1 source/migration/final runtime adopted implicitly.
+
+Actual preparation staged scan: 22634 B, 0 findings; hook repeated same scope.
+Actual literal chronology range
+6258b2e7cf4cc235edc47ca512cf568b9993b753..50cea4dad4dc32e8a3702e38171708a66977be3a:
+1 commit, 7431 B, 0 findings. Actual literal full current range
+93c8bc2d29a98d53e585d2f65a60f637e0f50b64..6869abc082979f103d4b18432707fc791d021b70:
+24 commits, 597348 B, 0 JSON findings/no leaks. Full range includes accepted upstream
+history and Q3 work, not private runtime/ignored data. Each actual scan exited 0,
+used reverified Gitleaks 8.30.1/SHA 17157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c,
+process-only cleared config/PATH and no added allowlist. Commands used gitleaks git
+--log-opts=<literal-range> --redact=100 --no-banner --no-color --report-format=json
+--report-path=<protected-temp>/<receipt>
+--gitleaks-ignore-path=X:/Projects/Hyperion-worktrees/release-evidence
+X:/Projects/Hyperion-worktrees/release-evidence.
+Receipts q3-chronology-committed-50cea4d.json and q3-preparation-full-6869abc.json
+are in C:/Users/owner/AppData/Local/Temp/hyperion-q3-gitleaks-20261015.
+Final full-range diff --check PASS, git status --porcelain=v1 empty, HEAD exact above.
+The initial conservative mirror guard caught only the source's prior scope0→scope 0
+spacing normalization; a bounded diff confirmed no peer change before this update.
+
+Same full Q3 task continues after explicit accepted P1/common-source/final-runtime
+clearance. No auth mutation, actual source bundle/final report, live runtime request,
+helper or duplicate broad review. Historical HTTP failure remains unwaived.
+Actual human password/MFA dependency remains unknown, not inferred from inventory;
+supported visible iab creation will be attempted after final runtime is ready.
+
+
+## Complete proposed implementation / common-source candidate — 16 October
+
+Parent explicitly accepted clean integration
+**adbd17e32ee676b92b4218c04654ebee6e59c42f** with reviewed P1 initial 0bb and
+same-reviewer scoped 9063018057ba087803636f4c4149f874f79028d3 closure. Verified own
+6869abc and selected integration clean/exact before merging at
+**3f81b210f804d13c4f9f388ea4a1cc8c8e91405d**, no conflict. All accepted P1/Q2/R6
+plus proposed Q3 code/schema/tests/docs now form one candidate. This is complete
+Q3 implementation for conditional spec/code review and ONE later common-source
+Q1 aggregate; it is not complete live evidence or M2 acceptance.
+
+Accepted P1 adds explicit Alembic 0013 shared-public immutable/parallel-safe SQL
+key normalizer/GIN array_ops and matching TEXT[]/empty-FALSE retrieval, fixed
+schema adapters and local 3→2 validation reuse retaining both complete owner/candidate/
+digest boundaries. Policy/seed/scoring/provenance/limits/private format are unchanged;
+no runtime DDL or cross-request cache. Normalizer retains malformed JSON errors,
+with earlier rejection during index creation/maintenance. Current CLAUDE/security/
+masterplan/operator docs now reflect 0013/source behavior. Shared index 1032192 B stays
+separate from the per-user storage gate. Read actual accepted P1 integration,
+combined/scoped review and source report; no duplicate regression/drill run.
+
+Historical full R6 storage 224.0546875 MiB PASS and GET 546.6575/POST 8237.2310 ms FAIL
+remain source **1d1ff404a89be90160f83aafe03b3b97cfbddeb0**. P1 first 5+30 precheck
+GET p95 568.4768 ms FAILED/all 200/zero builds/54986 B, preserved and cleaned. Corrected
+5 warmups+30 GET p95 389.1944 ms/all 200/zero builds PASS is PRELIMINARY ONLY. The faithful
+90×10 genuine-service fixture at strict 2bbd61e42cd2/source 906 is running; final
+unfiltered 5+100 GET and 5+100 POST await the explicit heavy-build-complete barrier.
+No final result is inferred, threshold waived or Windows evidence relabeled as
+Linux image latency. Q2 is separately authorized to build exact accepted adbd
+app inputs/migrate own private e098 to 0013; no final running tuple/auth clearance
+has yet been supplied to Q3. No runtime/API/auth/SQL operation performed here.
+
+Final bounded validator self-check reproduced a real schema/parser discrepancy:
+Python datetime.fromisoformat accepted basic/space-separated forms, and a date-only
+Z input became naive then raised TypeError during readiness comparison. Added 3 pure
+regressions; RED 3 failed/69 passed in 1.30 s. Tightened only UTC shape to extended RFC3339
+T/seconds/optional fractional seconds/Z before calendar parsing. GREEN **72 passed
+in 1.18 s**, Ruff check PASS and 2 files unchanged by formatter. The script remains
+stdlib-only, dependency/lock-free and does not import application/SQL code. No
+report or actual outcomes were created; these tests use temporary synthetic JSON.
+
+### Exact application Docker COPY/build-input parity
+
+Inspected actual accepted backend/frontend Dockerfiles and complete .dockerignore
+allowlists/exclusions. New **docs/releases/application-build-inputs.json** is 85689 B,
+SHA256 **ac3b15b417f77d27115e48ed9883a3624ae893e5251381f89df3b7af42d06238**.
+It records every selected file path, Git mode/blob, committed-byte SHA256 and actual
+worktree build-byte SHA256/size, comparing the proposed Q3 checkout with exact adbd
+Git tree AND actual selected private-release worktree bytes. All **163 backend and
+46 frontend** COPY/build-control entries and both selected path sets match exactly.
+The manifest source checkpoint is 3f81b210 (before Q3-only validator/docs edits);
+all later candidate edits are outside these selected inputs. Final freeze rechecks
+all entries and excluded-difference list rather than assuming parity.
+
+Only changed tracked backend/frontend-context paths are excluded
+backend/evaluation/README.md (known EOF cleanup) and backend/tests/test_release_report.py.
+Root scripts/release schema/docs/report/manifest are outside app build contexts.
+Thus Q2 can retain actual adbd images with explicit component mapping; this is not
+whole-tree equivalence, proof of an executed image or permission to relabel it as
+the Q3 candidate. External verified model/licenses, pinned FROM and actual build
+arguments/OS layer/image IDs retain separate Q2 scope. No model read/build/audit
+was performed to generate this source-only manifest.
+
+Final report should distinguish actual assessed app/image revision adbd, exact
+common candidate tested with Q3 tooling, document/report commits and later receipts.
+The validator requires supplied report revision/runtime source agreement; mapping
+candidate tests to the actual assessed app revision needs this exact input proof,
+not borrowed-source assertions. No final sanitized release report/bundle is created
+now. The protected one-ref source-bundle plan preserves original ec25 ancestry,
+never --all/unrelated history/private captures or a public push.
+
+### Remaining evidence phase and review ordering
+
+Q1 runs its ONE fresh complete common-source aggregate/browser only after P1 timing
+and parent's exact dispatch. Q2 supplies final running tuple/readiness/migration/
+perimeter receipt; Q3 then performs unaffected autonomous checks and supported
+visible iab actual-origin entry, inspecting existing Steam state before concluding
+human credentials/MFA/captcha are required. Earlier empty inventory is no blocker;
+actual human-only step remains unknown. No secret text/storage-state capture or
+real DELETE/synthetic reset of operator state. M3/M4/public remain unassessed.
+
+Parent's pipeline refinement permits ONE fresh combined Q3 spec/code review of
+this frozen complete implementation while the above actual evidence is pending.
+Approval must be conditional implementation-only; SAME reviewer later closes actual
+receipts/bounded fixes. ONE whole-branch implementation review may follow under
+that same explicit pending-evidence qualification. No review or gate is invented
+as passed by this report, and no helper/duplicate broad review is commissioned here.
+Exact clean candidate head, owned nonmerge commits/paths, source-only parity recheck,
+focused statics/links and actual staged/committed scan receipt follow in C handoff.
+
+
+Freeze checks completed before staging: 28 local links PASS, 4 new P1 source/migration/
+test citations exist,163 backend+46 frontend actual source byte arrays rechecked
+against the explicit manifest/reference worktree, manifest hash exact, all 4 existing
+stack/lock files unchanged from 93c8bc2. Pure evaluator 72 PASS/Ruff PASS/format 2 already
+formatted remain the final code check. No application Docker COPY input changed.
+Parent's final image context issue is still predeployment investigation; no runtime
+switch or operator flow is inferred. P1 fill remains untimed/pending. Candidate is
+ready to freeze for the explicitly conditional ONE combined implementation review,
+with later same-reviewer evidence closure, not M2/task-completion approval.
