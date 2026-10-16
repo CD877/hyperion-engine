@@ -1,0 +1,43 @@
+# Q3 conditional implementation integration — 16 October 2026
+
+The reviewed Q3 implementation is integrated at
+`e8c9229fd8b2b678cdcda2592ad710fb9d7bea05` in
+`X:/Projects/Hyperion-worktrees/private-release`. All fifteen Q3-owned paths
+match the reviewed producer head
+`795f4d03c5493a09119c22f091e33f696d953c24`. The six original nonmerge commits
+were mechanically adopted as `80d8481`, `3d8322d`, `b6d6d5c`, `903a3ec`,
+`793caf1`, and `e8c9229`. No coordinator product fix was introduced.
+
+The fresh Sol combined review and the same reviewer's scoped closure approve
+the implementation only. P2 restored the precise, unverified future public SSH
+requirements; P3 makes oversized integer validation fail in a controlled way.
+The producer reports 76 passing pure validator tests; the reviewer independently
+ran the four new cases. Earlier failed cases and their scope remain recorded.
+See [task review](q3-release-task-review.md) and [producer report](q3-report.md).
+
+The frozen source report has SHA256
+`3d86f03fd8d9266452c12be3744a50cc4774a38fa30cf0ecbc6d94a87e9075ee`.
+The C-side postcommit attestation is a separate document revision with SHA256
+`35eece7778644bbce075f1a353a8e6a246d60bf99d110443e31b4850443a5541`.
+These identities are not interchangeable. The producer's actual final fix-range
+scan covered one commit and 8,903 bytes with zero findings; the preceding five
+commits covered 271,755 bytes with zero findings. Coordinator integration-range
+scanning is recorded separately after its documentation commit.
+
+The one fresh whole-branch Astra review conditionally approves the integration
+design at exact e8c9229, with no new actionable findings. It does not certify
+unfinished execution gates. The same reviewer will inspect only the bounded
+typed ACL change and final receipts. See [final review](final-branch-review.md).
+
+The existing 209-input build manifest maps the reviewed Q3 implementation to
+the actual adbd17e application images. A pending current-package ACL isolation
+change adds a backend source input; that requires a refreshed manifest and
+explicit image/source correspondence before final acceptance. The older
+manifest and runtime receipt remain historical evidence.
+
+At this checkpoint the final P1 HTTP gate is running; the complete common-source
+Q1 backend/browser checks, refreshed image mapping, genuine Steam operator flow,
+sanitized release report and source bundle are pending. The actual browser has
+reached Steam's visible username/password form. No credentials, authenticated
+session, sync, current-data qualitative result or human study outcome has been
+fabricated. M2 is not complete. M3, M4 and public release remain unassessed.
