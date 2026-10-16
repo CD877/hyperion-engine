@@ -45,3 +45,22 @@ def test_actual_worker_import_through_public_ingestion_package():
         check=False,
     )
     assert result.returncode == 0, result.stderr
+
+
+async def test_unexpected_worker_import_failure_is_visible_without_exception_content():
+    import asyncio
+
+    from tests.e2e_workflows import WorkflowState
+
+    state = WorkflowState()
+    state.enabled = True
+
+    async def broken_worker():
+        raise ImportError("synthetic-sensitive-detail-must-not-be-exported")
+
+    task = asyncio.create_task(broken_worker())
+    task.add_done_callback(state._worker_finished)
+    await asyncio.gather(task, return_exceptions=True)
+    assert state.worker_error == "ImportError"
+    assert not state.enabled
+    assert "sensitive" not in state.worker_error

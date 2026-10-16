@@ -154,9 +154,19 @@ test("real export and guarded deletion reject a surviving stale Redis session af
     kind: "intended_play",
   });
   await page.goto("/dna");
+  await expect(
+    page.getByRole("heading", { name: "Your evidence profile", exact: true }),
+  ).toBeVisible();
   await page.getByRole("combobox", { name: /^Traditional 2D fighters/ }).selectOption("1.5");
+  const updatedProfile = page.waitForResponse(
+    (r) => r.url() === `${API}/profile` && r.status() === 200,
+  );
   await page.getByRole("button", { name: "Save corrections", exact: true }).click();
   await expect(page.getByText(/corrections saved/i)).toBeVisible();
+  await (await updatedProfile).finished();
+  await expect(
+    page.getByRole("heading", { name: "Your evidence profile", exact: true }),
+  ).toBeVisible();
   const downloadPending = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download my data", exact: true }).click();
   const download = await downloadPending;
@@ -216,14 +226,14 @@ test("real Redis session expiry clears private UI without erasing persisted acco
   await login(page);
   await ready(page, request);
   await control(request, "expire", { account: "A" });
-  await expect
-    .poll(async () =>
-      page.evaluate(
-        async (api) => (await fetch(`${api}/me`, { credentials: "include" })).status,
-        API,
-      ),
-    )
-    .toBe(401);
+  // Token-only readback does not renew the actual idle session TTL.
+  await expect.poll(async () => (await evidence(request)).session_counts.A).toBe(0);
+  expect(
+    await page.evaluate(
+      async (api) => (await fetch(`${api}/me`, { credentials: "include" })).status,
+      API,
+    ),
+  ).toBe(401);
   await focus(page);
   await expect(page.getByRole("link", { name: "Connect Steam", exact: true })).toBeVisible();
   await expect(page.getByTestId("decision-card")).toHaveCount(0);
@@ -261,4 +271,45 @@ test("held permanent correction survives this-run dismissal unmount and regenera
   expect(updated.run.items.some((item) => item.app_id === app)).toBe(false);
   expect(updated.quota.used).toBe(0);
   expect((await evidence(request)).workflow.A.runs).toHaveLength(count + 1);
+});
+
+test("export overlapping real post-correction profile activity completes without serialization failure", async ({
+  page,
+  request,
+}) => {
+  await login(page);
+  await ready(page, request);
+  await page.goto("/dna");
+  await expect(
+    page.getByRole("heading", { name: "Your evidence profile", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("combobox", { name: "Traditional 2D fighters", exact: true })
+    .selectOption("1.5");
+  await control(request, "export_race", { phase: "arm" });
+  try {
+    await page.getByRole("button", { name: "Save corrections", exact: true }).click();
+    await expect
+      .poll(async () => (await control(request, "export_race", { phase: "status" })).profile_held)
+      .toBe(true);
+    await page.getByRole("button", { name: "Download my data", exact: true }).click();
+    await expect
+      .poll(
+        async () => (await control(request, "export_race", { phase: "status" })).export_snapshotted,
+      )
+      .toBe(true);
+    await control(request, "export_race", { phase: "release" });
+    // A pre-header server failure may close the network request without a response event.
+    // Observe the actual UI outcome, retaining the product regression without timeout/xfail.
+    const success = "Export download started. Keep the downloaded JSON private.";
+    const failure =
+      "We could not download your complete export. Check your connection and try Download my data again.";
+    const outcome = page
+      .getByText(success, { exact: true })
+      .or(page.getByText(failure, { exact: true }));
+    await outcome.waitFor({ state: "visible" });
+    expect(await outcome.innerText()).toBe(success);
+  } finally {
+    await control(request, "export_race", { phase: "release" });
+  }
 });

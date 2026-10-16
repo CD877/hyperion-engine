@@ -101,13 +101,23 @@ test("explicit library/discovery/either scopes and unsupported context remain tr
   await page.getByText("Recorded preferences and limitations", { exact: true }).click();
   await expect(page.getByText(/Time and energy fit are not assessed/)).toBeVisible();
   await expect(page.getByRole("combobox", { name: /available minutes|energy/i })).toHaveCount(0);
-  const unsupported = await privateApi(page, "/recommend/runs", "POST", {
-    request_id: randomUUID(),
-    mode: "playstyle",
-    scope: "either",
-    context: { social: "solo", discovery: "balanced", available_minutes: 30, energy: "low" },
-  });
+  const unsupported = await privateApi<import("../../src/lib/decision-api").RunEnvelope>(
+    page,
+    "/recommend/runs",
+    "POST",
+    {
+      request_id: randomUUID(),
+      mode: "playstyle",
+      scope: "either",
+      context: { social: "solo", discovery: "balanced", available_minutes: 30, energy: "low" },
+    },
+  );
   expect(unsupported.status).toBe(201);
+  for (const field of ["social", "energy", "available_minutes"]) {
+    expect(
+      unsupported.body!.run.context_assessments.find((item) => item.field === field),
+    ).toMatchObject({ status: "not_assessed", evidence_ids: [] });
+  }
   const malformed = await privateApi(page, "/recommend/runs", "POST", {
     request_id: randomUUID(),
     mode: "playstyle",
@@ -187,7 +197,14 @@ test("two tabs and UTC midnight expose live quota on the same historical content
   request,
 }) => {
   await login(page);
+  const firstBodies: string[] = [];
+  page.on("request", (r) => {
+    if (r.url() === `${API}/recommend/runs` && r.method() === "POST")
+      firstBodies.push(r.postData()!);
+  });
   const original = await ready(page, request);
+  expect(firstBodies).toHaveLength(1);
+  const originalRequest = JSON.parse(firstBodies[0]);
   await page.goto(`/decision-report?run=${original.run.run_id}`);
   const second = await context.newPage();
   await second.goto("/decision-report");
@@ -199,6 +216,15 @@ test("two tabs and UTC midnight expose live quota on the same historical content
     "data-run-id",
     original.run.run_id,
   );
+  const replay = await privateApi<import("../../src/lib/decision-api").RunEnvelope>(
+    page,
+    "/recommend/runs",
+    "POST",
+    originalRequest,
+  );
+  expect(replay.status).toBe(200);
+  expect(replay.body!.run).toEqual(original.run);
+  expect(replay.body!.quota.used).toBe(1);
   const before = (await evidence(request)).workflow.A.runs.length;
   await control(request, "clock", { seconds: 86400 });
   await focus(page);
@@ -208,9 +234,54 @@ test("two tabs and UTC midnight expose live quota on the same historical content
     original.run.run_id,
   );
   expect((await evidence(request)).workflow.A.runs).toHaveLength(before);
+  const midnightReplay = await privateApi<import("../../src/lib/decision-api").RunEnvelope>(
+    page,
+    "/recommend/runs",
+    "POST",
+    originalRequest,
+  );
+  expect(midnightReplay.body!.run).toEqual(original.run);
+  expect(midnightReplay.body!.quota.used).toBe(0);
   const historical = await privateApi<{ run: typeof original.run }>(
     page,
     `/recommend/runs/${original.run.run_id}`,
   );
   expect(historical.body!.run).toEqual(original.run);
+});
+
+test("preference revision conflict retains draft and explicit review causes one free corrected run", async ({
+  page,
+  request,
+}) => {
+  await login(page);
+  const original = await ready(page, request);
+  const before = (await evidence(request)).workflow.A.runs.length;
+  await page.goto("/dna");
+  const facet = page.getByRole("combobox", { name: "Traditional 2D fighters", exact: true });
+  await facet.selectOption("0.5");
+  const write = await privateApi(page, "/preferences", "PATCH", {
+    expected_revision: 0,
+    facet_weights: { jrpg: 1.5 },
+    timezone: null,
+    typical_available_minutes: null,
+  });
+  expect(write.status).toBe(200);
+  await page.getByRole("button", { name: "Save corrections", exact: true }).click();
+  await expect(
+    page.getByRole("region", { name: "Review revision conflict", exact: true }),
+  ).toBeVisible();
+  await expect(facet).toHaveValue("0.5");
+  await page.getByRole("button", { name: "Reapply my draft to revision 1", exact: true }).click();
+  await page.getByRole("button", { name: "Save corrections", exact: true }).click();
+  await expect(page.getByText(/corrections saved/i)).toBeVisible();
+  const stored = (await evidence(request)).preferences.A;
+  expect(stored.revision).toBe(2);
+  expect(stored.facet_weights).toEqual({ traditional_2d_fighter: 0.5 });
+  await page.goto("/decision-report");
+  await expect(page.getByTestId("run-provenance")).not.toHaveAttribute(
+    "data-run-id",
+    original.run.run_id,
+  );
+  expect((await current(page)).quota.used).toBe(0);
+  expect((await evidence(request)).workflow.A.runs).toHaveLength(before + 1);
 });

@@ -69,6 +69,12 @@ for (const width of [375, 1280]) {
       await page.keyboard.press("Enter");
       await expect(page.getByText(/corrections saved/i)).toBeVisible();
       await noOverflow(page);
+      await expect(
+        page.getByRole("heading", { name: "Your evidence profile", exact: true }),
+      ).toBeVisible();
+      await expect(page.getByText("Loading your evidence profile�", { exact: true })).toHaveCount(
+        0,
+      );
       await screenshot(page, `profile-${width}-synthetic`);
       await page.getByRole("button", { name: "Delete my Hyperion data", exact: true }).focus();
       await page.keyboard.press("Enter");

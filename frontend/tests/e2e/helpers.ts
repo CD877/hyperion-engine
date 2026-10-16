@@ -165,7 +165,7 @@ export async function screenshot(page: Page, name: string) {
 export const test = base.extend<{ scenario: Scenario; holdAchievements: boolean }>({
   scenario: ["standard", { option: true }],
   holdAchievements: [false, { option: true }],
-  page: async ({ page, context, request, scenario, holdAchievements }, use) => {
+  page: async ({ page, context, request, scenario, holdAchievements }, runPage) => {
     await context.route("**/*", (route) => {
       const url = new URL(route.request().url());
       return url.hostname === "127.0.0.1" && ["13000", "18000"].includes(url.port)
@@ -173,7 +173,7 @@ export const test = base.extend<{ scenario: Scenario; holdAchievements: boolean 
         : route.abort("blockedbyclient");
     });
     await control(request, "reset", { scenario, hold_achievements: holdAchievements });
-    await use(page);
+    await runPage(page);
   },
 });
 export { expect };

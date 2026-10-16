@@ -49,9 +49,12 @@ checks. Run a bounded case with normal Playwright arguments after the wrapper, e
 
 Run frontend units/lint/types/build separately. Harness types are checked explicitly
 with `pnpm exec tsc --project tsconfig.e2e.json`; production tsconfig excludes tests.
-CI uses maintained Node 22, Python 3.12, frozen uv/pnpm locks, and independent guarded
-backend/browser jobs. Exact release patches and secure dependency acceptance are
-recorded in the final Q1 report alongside the integrated verification source.
+CI pins coordinator-verified Node 22.23.3, Python 3.12.15, uv 0.11.7 and
+pnpm 9.15.9 with frozen dependency locks and independent guarded backend/browser
+jobs. Observed local tool patches and secure dependency acceptance are recorded
+separately in the Q1 report. The accepted host runner owns API/frontend and its
+worker task; no unused app Compose overlay or duplicate datastore definition is
+introduced. Container/worker deployment qualification belongs to Q2.
 
 Automatic traces, video and screenshots are disabled. Explicit screenshots contain
 only synthetic lead/profile/privacy UI in ignored `frontend/artifacts/e2e`. The custom

@@ -330,7 +330,7 @@ def main():
             raise RuntimeError("pnpm is required")
         subprocess.run([pnpm, "build"], cwd=ROOT / "frontend", env=env, check=True)
         # Logs stay local; browser traces, headers/cookies and storage state are disabled.
-        with tempfile.TemporaryDirectory(prefix="hyperion-e2e-") as logs:
+        with tempfile.TemporaryDirectory(prefix="logs-", dir=scratch) as logs:
             env["HYPERION_E2E_RESULTS_DIR"] = str(Path(logs) / "browser-results")
             with (
                 (Path(logs) / "api.log").open("w") as api_log,

@@ -33,13 +33,17 @@ jobs:
           fetch-depth: 0
       - name: Prove original migration baseline object
         run: git cat-file -e 94e5559f1c0a45e275d0f92435c24511aa4da71a^{commit}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.15"
       - uses: astral-sh/setup-uv@v3
         with:
+          version: "0.11.7"
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
       - name: Install locked backend runtime
         working-directory: backend
-        run: uv sync --frozen --python 3.12
+        run: uv sync --frozen --python 3.12.15
       - name: Backend static checks
         working-directory: backend
         run: |
@@ -65,12 +69,13 @@ jobs:
           package_json_file: frontend/package.json
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: "22.23.3"
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm lint
+      - run: pnpm exec eslint --no-cache "tests/e2e/*.ts"
       - run: pnpm typecheck
       - run: pnpm exec tsc --project tsconfig.e2e.json
       - run: pnpm build
@@ -84,18 +89,22 @@ jobs:
           fetch-depth: 0
       - name: Prove original migration baseline object
         run: git cat-file -e 94e5559f1c0a45e275d0f92435c24511aa4da71a^{commit}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.15"
       - uses: astral-sh/setup-uv@v3
         with:
+          version: "0.11.7"
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
       - working-directory: backend
-        run: uv sync --frozen --python 3.12
+        run: uv sync --frozen --python 3.12.15
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: frontend/package.json
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: "22.23.3"
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
       - working-directory: frontend

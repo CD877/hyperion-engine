@@ -105,6 +105,11 @@ class WorkflowState:
         self.active = None
         self.faults = set()
         self.patches = []
+        self.export_race = False
+        self.profile_write = asyncio.Event()
+        self.export_snapshot = asyncio.Event()
+        self.profile_release = asyncio.Event()
+        self.profile_release.set()
 
     @staticmethod
     def title(app_id):
@@ -164,6 +169,22 @@ class WorkflowState:
         generate = application.generate_ranked_run
         read_current = recommendation_runs.get_current_run
         revoke = privacy._revoke
+        activity = profile.record_app_activity
+        from sqlalchemy.ext.asyncio import AsyncSession
+
+        scalar = AsyncSession.scalar
+
+        async def held_activity(*args, **kwargs):
+            await activity(*args, **kwargs)
+            if self.export_race:
+                self.profile_write.set()
+                await asyncio.wait_for(self.profile_release.wait(), timeout=30)
+
+        async def observed_scalar(session, statement, *args, **kwargs):
+            result = await scalar(session, statement, *args, **kwargs)
+            if self.export_race and str(statement).startswith("SELECT pg_try_advisory_xact_lock"):
+                self.export_snapshot.set()
+            return result
 
         async def controlled_generate(*args, **kwargs):
             if "generation" in self.faults:
@@ -186,6 +207,8 @@ class WorkflowState:
         self.patches.extend(
             (
                 patch.object(worker, "get_profile_snapshot", traced_profile),
+                patch.object(profile, "record_app_activity", held_activity),
+                patch.object(AsyncSession, "scalar", observed_scalar),
                 patch.object(application, "generate_ranked_run", controlled_generate),
                 patch.object(recommendation_runs, "get_current_run", controlled_current),
                 patch.object(privacy, "_revoke", controlled_revoke),
@@ -194,6 +217,12 @@ class WorkflowState:
         for item in self.patches:
             item.start()
         self.worker = asyncio.create_task(self._pump())
+        self.worker.add_done_callback(self._worker_finished)
+
+    def _worker_finished(self, task):
+        if not task.cancelled() and (error := task.exception()) is not None:
+            self.worker_error = type(error).__name__
+            self.enabled = False
 
     async def stop_work(self):
         self.enabled = False
@@ -204,6 +233,7 @@ class WorkflowState:
             self.active = None
 
     async def close(self):
+        self.profile_release.set()
         await self.stop_work()
         if self.worker is not None:
             self.worker.cancel()
@@ -264,6 +294,8 @@ class WorkflowState:
             "no_catalog",
         }:
             raise HTTPException(400, "Unknown synthetic scenario")
+        self.profile_release.set()
+        self.export_race = False
         await self.stop_work()
         verify_compose_target(target)
         verify_redis_target(target, urlparse(os.environ["REDIS_URL"]).port)
@@ -377,8 +409,33 @@ class WorkflowState:
             body = await request.json()
             if action == "reset":
                 await self.reset(target, body)
+            elif action == "export_race":
+                phase = body.get("phase")
+                if phase == "arm":
+                    self.export_race = True
+                    self.profile_write.clear()
+                    self.export_snapshot.clear()
+                    self.profile_release.clear()
+                elif phase == "release":
+                    self.profile_release.set()
+                elif phase != "status":
+                    raise HTTPException(400, "Unknown export race phase")
+                return {
+                    "worker_error": self.worker_error,
+                    "profile_held": self.profile_write.is_set(),
+                    "export_snapshotted": self.export_snapshot.is_set(),
+                }
             elif action == "pause":
                 await self.stop_work()
+            elif action == "provider_scenario":
+                if self.active is not None or body.get("scenario") not in {
+                    "standard",
+                    "partial",
+                    "blocked",
+                }:
+                    raise HTTPException(400, "Idle worker and bounded provider scenario required")
+                self.scenario = body["scenario"]
+                self.enabled = True
             elif action == "release_achievements":
                 self.achievements.set()
             elif action == "clock":

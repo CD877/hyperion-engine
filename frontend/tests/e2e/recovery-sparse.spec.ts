@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   test,
   expect,
@@ -11,6 +12,7 @@ import {
   switchAccount,
   identity,
   waitControl,
+  privateApi,
 } from "./helpers";
 
 test("current503 preserves no-saved absence and does not manufacture an automatic POST", async ({
@@ -21,6 +23,9 @@ test("current503 preserves no-saved absence and does not manufacture an automati
   await expect
     .poll(async () => (await evidence(request)).workflow.A.profile_count)
     .toBeGreaterThan(0);
+  await expect
+    .poll(async () => (await evidence(request)).workflow.A.jobs[0]?.status)
+    .toBe("succeeded");
   await control(request, "fault", { name: "current" });
   await page.goto("/decision-report");
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
@@ -82,6 +87,9 @@ test("late paid A response cannot rebind B or charge B", async ({ page, context,
   await expect
     .poll(async () => (await evidence(request)).workflow.B.profile_count)
     .toBeGreaterThan(0);
+  await expect
+    .poll(async () => (await evidence(request)).workflow.B.jobs[0]?.status)
+    .toBe("succeeded");
   await second.goto("/decision-report");
   await expect(second.getByTestId("run-provenance")).toBeVisible();
   expect((await current(second)).quota.used).toBe(0);
@@ -138,4 +146,41 @@ test.describe("unavailable catalog", () => {
     await expect(page.getByTestId("decision-card")).toHaveCount(0);
     expect((await evidence(request)).workflow.A.runs).toHaveLength(0);
   });
+});
+
+test("blocked later attempts preserve the older successful library source timestamp", async ({
+  page,
+  request,
+}) => {
+  await login(page);
+  await ready(page, request);
+  type Status = {
+    status: string;
+    stages: {
+      library: { status: string; last_success_at: string | null; last_attempt_at: string | null };
+    };
+  };
+  const original = (await privateApi<Status>(page, "/sync/status")).body!;
+  expect(original.stages.library.last_success_at).not.toBeNull();
+  await control(request, "pause");
+  await control(request, "clock", { seconds: 86400 });
+  await control(request, "provider_scenario", { scenario: "blocked" });
+  const queued = await privateApi(page, "/sync", "POST", { request_id: randomUUID() });
+  expect(queued.status).toBe(202);
+  await expect
+    .poll(async () => (await privateApi<Status>(page, "/sync/status")).body!.status)
+    .toBe("blocked");
+  const attempted = (await privateApi<Status>(page, "/sync/status")).body!;
+  expect(attempted.stages.library.last_success_at).toBe(original.stages.library.last_success_at);
+  expect(Date.parse(attempted.stages.library.last_attempt_at!)).toBeGreaterThan(
+    Date.parse(original.stages.library.last_success_at!),
+  );
+  await page.goto("/");
+  await expect(page.getByText(/Library:.*blocked/)).toContainText(
+    new Date(original.stages.library.last_success_at!).toUTCString(),
+  );
+  await expect(
+    page.getByRole("link", { name: "Steam privacy settings", exact: true }),
+  ).toHaveAttribute("rel", /noopener/);
+  expect((await evidence(request)).workflow.A.owned_count).toBe(121);
 });
