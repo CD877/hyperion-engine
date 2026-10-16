@@ -1,10 +1,10 @@
-# Q1 workflow checkpoint - accepted E1/E2 full30 browser PASS
+# Q1 final common-source verification - backend/browser PASS
 
-The accepted E1/E2 source now passes all 30 actual browser cases in one 285430.869ms run on task-local Node22.23.3. Final-source frontend units 190/23 files, production build, types, lint and harness checks pass. This is review-ready test/tooling evidence, not Q1/M1/M2 acceptance. Prior 28/1 export RED,27/2 and focused3/1 histories remain below; the old reset500 did not recur and remains unclassified. Fresh combined review and the later common R6/Q2 source aggregate remain required.
+Exact accepted common candidate49581648d9b63475f3524b596c6bb5bb8e7f17d4 now passes the unfiltered backend1038/1038 and actual browser30/30 gates. Browser prechecks27/27 and its single production build passed. Frontend190/23files and statics are retained through exact unchanged component mapping. All earlier RED evidence remains below; historical Win10055/reset500 causes remain unclassified despite no recurrence. The final dated section is the current receipt; earlier sections retain their chronological checkpoint scope. Genuine Steam/Q3, package/operator and M2/private-release decisions remain separately owned, not inferred from synthetic local passes.
 
 ## Source and runtime identity
 
-Current accepted source: `abc6d8d1f7cbc5c6f4d4baaba840825160ca6c4d`, adopted at merge `0a282e45c99e2c8b1eea13d1627124411f756882`. Current runtime is task-local Node22.23.3 with isolated Windows Python3.12.13. The earlier source/runtime milestones below are historical; the final continuation records current checks.
+Current accepted common source: `49581648d9b63475f3524b596c6bb5bb8e7f17d4`, explicitly adopted as `9612b4a2c57693f0f9ce42d614b46385329f9ecd`; both trees equal `79e146936e38354e04afc6cd0bc6bcb54c3aac11`. Runtime: task-local Node22.23.3 and isolated WindowsPython3.12.13. Earlier source/runtime milestones below are historical. Final evidence-only report commits are distinct from the tested source.
 
 - Selected checkout: `X:/Projects/Hyperion-worktrees/browser-workflows`, branch `codex/hyperion-browser-workflows`.
 - Exact original base: `2523bdaf27f0ba219a4ae7b6cdff2b6f1ac6bc4c`. Old auth/lifecycle worktrees and their histories were preserved.
@@ -191,3 +191,46 @@ Added pure test `test_nested_pytest_plugin_contract_with_parent_autoload_enabled
 Using secure WindowsPython3.12.13 with selected-source PYTHONPATH, directly invoked that checked-in regression body with pytest.MonkeyPatch and a TemporaryDirectory under own C cache. Actual RED before assignments: exit1/ValueError Plugin already registered under a different name: asyncio. Actual final GREEN after assignments: pure contract PASS, both real child probes return expected4 and no duplicate registration; caller flag is absent. No --version inference. Touched Ruff/check/format2 and whitespace PASS. Initial Ruff SIM300 in the new test's comparison order was corrected before final checks. No SQL, Docker, full8, backend aggregate or browser repeated for this two-line closure; prior guarded8PASS27.69s retains only its recorded scope.
 
 All pure temporary scratch removed, no new services/state/runID were created. Full1036-node RED and actual Win10055 cause-unknown remain unchanged; no isolated or pure pass claims their resolution. Source+C append this bounded closure; source/evidence final head and actual checksum-verified scan follow in C postcommit attestation. Same reviewer82..fix scoped closure/root acceptance still required before any final full retry. No Q1/M2 completion claim.
+
+
+## 16 October 2026 - final accepted495 unfiltered backend and full30 browser PASS
+
+Same-reviewer Q1-T1 closure approved07107b1. Coordinator mechanically adopted exact reviewed tooling and supplied CLEAN49581648d9b63475f3524b596c6bb5bb8e7f17d4. Explicit clean merge into preserved Q1 branch created9612b4a2c57693f0f9ce42d614b46385329f9ecd without reset. Actual whole-tree IDs match79e146936e38354e04afc6cd0bc6bcb54c3aac11; no code/test input difference before execution. Original auth3 blob0907927f8157ff0b09f7381f70c79c0f882abd16, permanent30th SHA25671805df43dca434e8c34fb260fc00cbbf00a4dc7ad0350a76ff4b0238e625972 and exact 94e5559f1c0a45e275d0f92435c24511aa4da71a commit object verified. Subsequent source report/C attestations are evidence-only revisions, not different tested application code.
+
+Actual isolated runtime remains X:/Projects/Hyperion-worktrees/dependency-security/backend/.venv/Scripts/python.exe, WindowsPython3.12.13; process-only PATH uses verified C task Node22.23.3 executable SHA2569c9245166b4a8e182e0b797da9c20136117ff24368eaff1fec8343a123c8db0e. Selected-source imports were proved, then both runners printed browser-workflows/backend/src/hyperion/__init__.py and the exact isolated interpreter. Secure locks remain backendb43b4d8706ab6311e2257b738ef52d8d0344dcf131ce2d7663ad596b0bec84cf /frontend09358dedc4f6f3c80395fcc836d7d108cb1618722c4d28b3cef609931269c705. Existing own frozen modules/Chromium1248 cache and explicit C:/Program Files/Git/bin/bash.exe reused; no installs/audits/model preparation repeated. Q2 LinuxPython3.12.15/package/model/image evidence retains its separate producer scope.
+
+Existing fresh strict mypy142-source PASS and full Ruff/format290 PASS are retained on byte-identical application source cb1→495; touched tooling Ruff/format passed after reviewed fixes. Entire frontend remains byte-identical e8→cb1→495, so its actual190tests/23files/24.48s plus production/harness types/lint/format are mapped, not redundantly rerun or relabeled as a new command. Frontend production build was freshly performed exactly once by the final browser runner below. Prior next-lint deprecation/caniuse-lite maintenance notices remain disclosed, with no upgrade or suppression implied.
+
+Both commands ran from X:/Projects/Hyperion-worktrees/browser-workflows using explicit PYTHONPATH=selected backend/src;backend, PYTHONDONTWRITEBYTECODE=1, HYPERION_TEST_BASH=exact Git Bash and the matched PLAYWRIGHT_BROWSERS_PATH. No selectors/filters/options/retries/skips altered either final acceptance command:
+
+| Command using the exact isolated Python | Persisted pre-Compose identity | Actual result |
+|---|---|---|
+| `python -m tests.e2e_runner --backend-only` |3bf9ebaaa839; /tmp/hyperion-test-3bf9ebaaa839.UsLJb4.env|**1038 passed /0failed /0errors /0skipped,425.26s** (7m05s), unfiltered full suite including proposed Q3 validator and actual ec25 child compatibility.|
+| `python -m tests.e2e_runner` |2e6f5a15b407; /tmp/hyperion-test-2e6f5a15b407.dboKHT.env|**27 prechecks passed9.21s; single Next15.5.27 build PASS;30 browser passed /0failed /0errors /0skips,258420.253ms** (4.3m), one worker.|
+
+Guarded connected identity, head migration with deprecations-as-errors, Redis/project/loopback validation all preceded exact owned journal initialization. Backend scratch C:/Users/owner/AppData/Local/Temp/hyperion-e2e-3bf9ebaaa839-c4zk_tdf; browser scratch C:/Users/owner/AppData/Local/Temp/hyperion-e2e-2e6f5a15b407-0c6pr79r. No relaxed guard, pool change, host tuning, fallback datastore, provider traffic or private dataset. No competing heavy job ran during final backend acceptance per coordinator serialization.
+
+Actual auth3, meaningful preference-to-ranking/evidence correction, saved/history/free/quota/idempotency, account fences, owner privacy/export/delete/reincarnation, sparse/blocked/context honesty and keyboard375/1280/reduced-motion/overflow/XSS/native-link cases all passed in this single full30. Retained actual E1 export/profile concurrency passed. Permanent E2 post-settle overlap receipt: fresh=true/staleReasons=[], quotaUsed=0/forcedRuns=0/Retryfalse, originalPOST201→same-operation recoveryPOST200→current freePOST201. Diagnostic GET counts include manual assertions; no automatic polling claim. Conditional unsupported social-capability producer remains unavailable as already ruled, not a fabricated browser pass. Browser summary.json now honestly records passed/counts passed30/duration258420.253/tracefalse/videofalse/storageStatefalse.
+
+Historical original full1036-node RED1029/6/1 in432.06s remains intact, as do prior export/expiry/E2 and57mypy/reset500 receipts. Final full1038 has no recurrence of the prior Win10055 setup error, and final30 no reset500 recurrence. Neither observation establishes their underlying cause or a causal resource fix. Reviewed provider/plugin/child-autoload corrections explain their own failures only. No original failure was discarded, silently retried or converted to skipped/xfail.
+
+Independent cleanup followed each runner before proceeding: exact app terminate/wait first (browser), guarded D0 teardown second, then validated own scratch removal. Exact parent containers/networks/volumes/env/scratch absent; read-only compose-label inventory found ZERO remaining hyperion-test resources, including nested legacy targets. No listeners13000/18000; originalpostgres2f716a7d059f/redis2d8d1f0c902c running/healthy. No owned resources or processes remain. Original/peer private targets were not altered; no global prune or operator-path cleanup.
+
+Sanitized actual output receipts under C `.cache/q1-workflows-authoring/` (actual sessions54070/12982, line endings normalized; no auth headers/cookies/storage-state/private capture):
+
+| Receipt | SHA256 |
+|---|---|
+|q1-final-495-backend-3bf9ebaaa839.txt|e3fe399915acaaa650e1010ab8845f68e6e3203b3c31bd5c48127bfcffe19fe7|
+|q1-final-495-browser-2e6f5a15b407.txt|3648445d49c52d04f812841b7f09580cc8ead238503717fccc8970e69bd7fa07|
+
+Final ignored synthetic-only artifacts, independently hashed (earlier snapshot hashes remain historical):
+
+| PNG | SHA256 |
+|---|---|
+|lead-1280-synthetic.png|379fbc8fc92ff83d6b3437120ed80d457dbf6211b4c33312aa26bc3ab53a6c2d|
+|lead-375-synthetic.png|59e28f60fff40506cc0f998233d5b2ad90513dcc8a92626ca0b0ccfe648e5869|
+|privacy-synthetic.png|cd99051c5587333c55528832c282c851061bc546aa79ca5b5ae52be7a0803503|
+|profile-1280-synthetic.png|67cb0534547135089b92f4240485249eac0a8946cd425431a50c2ef8bf652e60|
+|profile-375-synthetic.png|eee4c4b836329d03154e52c14ef129f5d26e21d5af2103ec58661aa906f34b0a|
+
+Final backend/browser common-source gates are satisfied within this synthetic local scope. This evidence neither authenticates real Steam nor certifies later docs-only hashes as tested runtime revisions, remote CI, packaged Linux equivalence, human useful-data/privacy capture or overall Q1/M2/private-release readiness. Coordinator owns final receipt closure/integration and genuine Q3. Source+C report are byte-identical; separate q1-postcommit-attestations.md records final clean report-only head, hash and actual delta scan without self-reference. No additional test/probe or product change follows this completed acceptance.
