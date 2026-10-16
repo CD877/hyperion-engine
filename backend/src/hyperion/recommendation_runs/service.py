@@ -179,12 +179,16 @@ async def _capture(
     return captured
 
 
-async def _read(session: AsyncSession, row: RecommendationRun) -> RunOut:
+async def _read_stored_content(session: AsyncSession, row: RecommendationRun) -> repo.StoredContent:
     try:
-        return (await repo.read_saved_content(session, row)).run
+        return await repo.read_saved_content(session, row)
     except (ValueError, TypeError):
         log.error("saved_run_contract_error")
         raise _error(502, "run_contract_error") from None
+
+
+async def _read(session: AsyncSession, row: RecommendationRun) -> RunOut:
+    return (await _read_stored_content(session, row)).run
 
 
 async def _replay(
@@ -709,9 +713,9 @@ async def build_run_response(
     row = await repo.find_run(session, steam_id, expected_auth_generation, run.run_id)
     if row is None:
         raise _error(404, "no_saved_run")
-    persisted = await _read(session, row)
+    stored = await _read_stored_content(session, row)
+    persisted = stored.run
     try:
-        stored = repo.read_content(row)
         request = RunRequest(
             uuid4(), persisted.mode, persisted.context, now, False, persisted.scope
         )
