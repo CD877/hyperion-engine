@@ -270,6 +270,6 @@ This packet deliberately changes old locked heuristics and is ready for a single
 
 The execution board is the durable resume point. Every task outcome must identify changed files, base/head commits, executed checks with results, review status, remaining risks and the next unlocked task. A plan is not a test result, and an empty checkbox is not completion.
 
-## Current D5 integration status — 16 October 2026
+## Current U3 frontend-prefix status — 16 October 2026
 
-D5's reviewed owner lifecycle implementation is integrated, and the scoped Astra review closes its sole durability finding. This accepts the bounded D5 implementation/review scope; Q2 still owns physical storage, independent recovery and restore qualification. D3 real loader/HTTP and final activation, Q1's journal-aware harness adaptation plus unchanged delayed-cookie regression, U2 full privacy work, M1 and M2 remain incomplete. Follow the execution board and coordinator checkpoint for exact heads and evidence.
+The reviewed saved-decision frontend prefix is integrated. Its scoped review closes both frontend findings, and focused transport/private-fixture/saved-decision checks plus typecheck pass on the integrated checkout. D3 owns actual typed error-fixture and HTTP producer parity; Q1 still owns the D5-journal-aware browser journey and delayed-cookie regression. Full U3, M1 and M2 remain unproven. U2 privacy implementation may resume from its selected branch/base without moving that branch during this integration.
