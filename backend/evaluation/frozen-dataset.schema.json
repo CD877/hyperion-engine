@@ -1,0 +1,958 @@
+{
+  "$defs": {
+    "CatalogFeatureData": {
+      "properties": {
+        "app_id": {
+          "title": "App Id",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Tags",
+          "type": "array"
+        },
+        "facets": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Facets",
+          "type": "array"
+        },
+        "reviews": {
+          "title": "Reviews",
+          "type": "integer"
+        },
+        "positive_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Positive Ratio"
+        },
+        "hltb_main_hours": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hltb Main Hours"
+        },
+        "embedding": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Embedding"
+        },
+        "canonical_input_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Canonical Input Hash"
+        },
+        "embedding_input_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Embedding Input Hash"
+        },
+        "embedding_encoder_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Embedding Encoder Version"
+        },
+        "encoder_input": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EncoderInput"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "schema_version": {
+          "default": "catalog-feature-v1",
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "app_id",
+        "name",
+        "tags",
+        "facets",
+        "reviews",
+        "positive_ratio",
+        "hltb_main_hours"
+      ],
+      "title": "CatalogFeatureData",
+      "type": "object"
+    },
+    "Comparator": {
+      "properties": {
+        "policy": {
+          "title": "Policy",
+          "type": "string"
+        },
+        "mode": {
+          "title": "Mode",
+          "type": "string"
+        },
+        "scope": {
+          "title": "Scope",
+          "type": "string"
+        },
+        "app_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "App Ids",
+          "type": "array"
+        },
+        "artifact": {
+          "title": "Artifact",
+          "type": "string"
+        }
+      },
+      "required": [
+        "policy",
+        "mode",
+        "scope",
+        "app_ids",
+        "artifact"
+      ],
+      "title": "Comparator",
+      "type": "object"
+    },
+    "EncoderInput": {
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "format_version": {
+          "default": "name-tags-v1",
+          "title": "Format Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "EncoderInput",
+      "type": "object"
+    },
+    "EvidenceRef": {
+      "properties": {
+        "evidence_id": {
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "app_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "App Ids",
+          "type": "array"
+        },
+        "observed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observed At"
+        },
+        "sample_size": {
+          "title": "Sample Size",
+          "type": "integer"
+        },
+        "coverage": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Coverage"
+        },
+        "strength": {
+          "enum": [
+            "unknown",
+            "limited",
+            "supported"
+          ],
+          "title": "Strength",
+          "type": "string"
+        },
+        "detail": {
+          "additionalProperties": true,
+          "title": "Detail",
+          "type": "object"
+        }
+      },
+      "required": [
+        "evidence_id",
+        "kind",
+        "source",
+        "app_ids",
+        "observed_at",
+        "sample_size",
+        "coverage",
+        "strength",
+        "detail"
+      ],
+      "title": "EvidenceRef",
+      "type": "object"
+    },
+    "PlayerProfile": {
+      "properties": {
+        "steam_id": {
+          "title": "Steam Id",
+          "type": "integer"
+        },
+        "computed_at": {
+          "format": "date-time",
+          "title": "Computed At",
+          "type": "string"
+        },
+        "taste_embedding": {
+          "default": [],
+          "items": {
+            "type": "number"
+          },
+          "title": "Taste Embedding",
+          "type": "array"
+        },
+        "games_owned": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Games Owned"
+        },
+        "total_playtime_minutes": {
+          "default": 0,
+          "title": "Total Playtime Minutes",
+          "type": "integer"
+        },
+        "completionist": {
+          "default": 0.0,
+          "title": "Completionist",
+          "type": "number"
+        },
+        "avg_session_hours": {
+          "default": 0.0,
+          "title": "Avg Session Hours",
+          "type": "number"
+        },
+        "stickiness": {
+          "default": 0.0,
+          "title": "Stickiness",
+          "type": "number"
+        },
+        "recency_drift": {
+          "default": 0.0,
+          "title": "Recency Drift",
+          "type": "number"
+        },
+        "difficulty_seeker": {
+          "default": 0.0,
+          "title": "Difficulty Seeker",
+          "type": "number"
+        },
+        "genre_fingerprint": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Genre Fingerprint",
+          "type": "object"
+        },
+        "session_profile": {
+          "default": "unknown",
+          "title": "Session Profile",
+          "type": "string"
+        },
+        "recent_taste_embedding": {
+          "default": [],
+          "items": {
+            "type": "number"
+          },
+          "title": "Recent Taste Embedding",
+          "type": "array"
+        },
+        "recent_session_profile": {
+          "default": "",
+          "title": "Recent Session Profile",
+          "type": "string"
+        },
+        "inferred_total_sessions": {
+          "default": 0,
+          "title": "Inferred Total Sessions",
+          "type": "integer"
+        },
+        "inferred_median_session_hours": {
+          "default": 0.0,
+          "title": "Inferred Median Session Hours",
+          "type": "number"
+        },
+        "inferred_p90_session_hours": {
+          "default": 0.0,
+          "title": "Inferred P90 Session Hours",
+          "type": "number"
+        },
+        "binge_coefficient": {
+          "default": 0.0,
+          "title": "Binge Coefficient",
+          "type": "number"
+        },
+        "achievement_velocity": {
+          "default": 0.0,
+          "title": "Achievement Velocity",
+          "type": "number"
+        },
+        "weekday_distribution": {
+          "default": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "items": {
+            "type": "number"
+          },
+          "title": "Weekday Distribution",
+          "type": "array"
+        },
+        "hour_distribution": {
+          "default": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "items": {
+            "type": "number"
+          },
+          "title": "Hour Distribution",
+          "type": "array"
+        },
+        "dominant_curve_shape": {
+          "default": "unknown",
+          "title": "Dominant Curve Shape",
+          "type": "string"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "interest_anchors": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TasteAnchor"
+          },
+          "title": "Interest Anchors",
+          "type": "array"
+        },
+        "profile_schema_version": {
+          "default": "legacy-v0",
+          "title": "Profile Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "steam_id",
+        "computed_at"
+      ],
+      "title": "PlayerProfile",
+      "type": "object"
+    },
+    "PreferencesOut": {
+      "properties": {
+        "revision": {
+          "default": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "declared_input_revision": {
+          "default": 0,
+          "title": "Declared Input Revision",
+          "type": "integer"
+        },
+        "facet_weights": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Facet Weights",
+          "type": "object"
+        },
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timezone"
+        },
+        "typical_available_minutes": {
+          "anyOf": [
+            {
+              "enum": [
+                15,
+                30,
+                60,
+                120
+              ],
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Typical Available Minutes"
+        }
+      },
+      "title": "PreferencesOut",
+      "type": "object"
+    },
+    "ProfileSnapshot": {
+      "properties": {
+        "snapshot_id": {
+          "format": "uuid",
+          "title": "Snapshot Id",
+          "type": "string"
+        },
+        "profile_version": {
+          "title": "Profile Version",
+          "type": "string"
+        },
+        "profile": {
+          "$ref": "#/$defs/PlayerProfile"
+        },
+        "builder_version": {
+          "title": "Builder Version",
+          "type": "string"
+        },
+        "ingestion_revision": {
+          "title": "Ingestion Revision",
+          "type": "integer"
+        },
+        "catalog_version": {
+          "title": "Catalog Version",
+          "type": "string"
+        },
+        "source_contributions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProfileSourceContribution"
+          },
+          "title": "Source Contributions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "snapshot_id",
+        "profile_version",
+        "profile",
+        "builder_version",
+        "ingestion_revision",
+        "catalog_version"
+      ],
+      "title": "ProfileSnapshot",
+      "type": "object"
+    },
+    "ProfileSourceContribution": {
+      "properties": {
+        "app_id": {
+          "title": "App Id",
+          "type": "integer"
+        },
+        "base_weight": {
+          "title": "Base Weight",
+          "type": "number"
+        },
+        "tag_contributions": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Tag Contributions",
+          "type": "array"
+        },
+        "facet_contributions": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Facet Contributions",
+          "type": "array"
+        },
+        "feature_hash": {
+          "title": "Feature Hash",
+          "type": "string"
+        },
+        "recent_weight": {
+          "default": 0.0,
+          "title": "Recent Weight",
+          "type": "number"
+        }
+      },
+      "required": [
+        "app_id",
+        "base_weight",
+        "tag_contributions",
+        "facet_contributions",
+        "feature_hash"
+      ],
+      "title": "ProfileSourceContribution",
+      "type": "object"
+    },
+    "RankingInputs": {
+      "properties": {
+        "auth_generation": {
+          "format": "uuid",
+          "title": "Auth Generation",
+          "type": "string"
+        },
+        "profile_snapshot": {
+          "$ref": "#/$defs/ProfileSnapshot"
+        },
+        "preferences": {
+          "$ref": "#/$defs/PreferencesOut"
+        },
+        "game_states": {
+          "additionalProperties": {
+            "$ref": "#/$defs/UserGameState"
+          },
+          "title": "Game States",
+          "type": "object"
+        },
+        "catalog_version": {
+          "title": "Catalog Version",
+          "type": "string"
+        },
+        "prefs_revision": {
+          "title": "Prefs Revision",
+          "type": "integer"
+        },
+        "state_revision": {
+          "title": "State Revision",
+          "type": "integer"
+        },
+        "feedback_revision": {
+          "title": "Feedback Revision",
+          "type": "integer"
+        },
+        "active_dismissed_app_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Active Dismissed App Ids",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "active_dismissal_digest": {
+          "title": "Active Dismissal Digest",
+          "type": "string"
+        },
+        "library_synced_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Library Synced At"
+        },
+        "achievement_synced_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Achievement Synced At"
+        },
+        "current_owned_app_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Current Owned App Ids"
+        }
+      },
+      "required": [
+        "auth_generation",
+        "profile_snapshot",
+        "preferences",
+        "game_states",
+        "catalog_version",
+        "prefs_revision",
+        "state_revision",
+        "feedback_revision",
+        "active_dismissed_app_ids",
+        "active_dismissal_digest",
+        "library_synced_at",
+        "achievement_synced_at",
+        "current_owned_app_ids"
+      ],
+      "title": "RankingInputs",
+      "type": "object"
+    },
+    "TasteAnchor": {
+      "properties": {
+        "app_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "App Ids",
+          "type": "array"
+        },
+        "embedding": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Embedding",
+          "type": "array"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
+        },
+        "source": {
+          "enum": [
+            "lifetime",
+            "recent",
+            "interest"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "evidence_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "vector_app_ids": {
+          "default": [],
+          "items": {
+            "type": "integer"
+          },
+          "title": "Vector App Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "app_ids",
+        "embedding",
+        "tags",
+        "source",
+        "evidence_ids"
+      ],
+      "title": "TasteAnchor",
+      "type": "object"
+    },
+    "UserGameState": {
+      "properties": {
+        "app_id": {
+          "title": "App Id",
+          "type": "integer"
+        },
+        "revision": {
+          "default": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "status": {
+          "default": "unknown",
+          "enum": [
+            "unknown",
+            "unplayed",
+            "playing",
+            "paused",
+            "completed",
+            "dropped",
+            "played_elsewhere"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "excluded": {
+          "default": false,
+          "title": "Excluded",
+          "type": "boolean"
+        },
+        "enjoyment": {
+          "anyOf": [
+            {
+              "enum": [
+                "enjoyed",
+                "not_for_me"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Enjoyment"
+        },
+        "platform": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Platform"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "source": {
+          "const": "user_report",
+          "default": "user_report",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "app_id"
+      ],
+      "title": "UserGameState",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "ranking": {
+      "$ref": "#/$defs/RankingInputs"
+    },
+    "features": {
+      "items": {
+        "$ref": "#/$defs/CatalogFeatureData"
+      },
+      "title": "Features",
+      "type": "array"
+    },
+    "playtime": {
+      "items": {
+        "maxItems": 2,
+        "minItems": 2,
+        "prefixItems": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "integer"
+          }
+        ],
+        "type": "array"
+      },
+      "title": "Playtime",
+      "type": "array"
+    },
+    "comparators": {
+      "items": {
+        "$ref": "#/$defs/Comparator"
+      },
+      "title": "Comparators",
+      "type": "array"
+    },
+    "as_of": {
+      "format": "date-time",
+      "title": "As Of",
+      "type": "string"
+    },
+    "coverage": {
+      "additionalProperties": true,
+      "title": "Coverage",
+      "type": "object"
+    },
+    "source_manifest_sha256": {
+      "title": "Source Manifest Sha256",
+      "type": "string"
+    },
+    "title_groups": {
+      "default": [],
+      "items": {
+        "maxItems": 2,
+        "minItems": 2,
+        "prefixItems": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "type": "array"
+      },
+      "title": "Title Groups",
+      "type": "array"
+    }
+  },
+  "required": [
+    "ranking",
+    "features",
+    "playtime",
+    "comparators",
+    "as_of",
+    "coverage",
+    "source_manifest_sha256"
+  ],
+  "title": "FrozenInputs",
+  "type": "object"
+}
