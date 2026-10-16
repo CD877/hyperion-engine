@@ -30,7 +30,7 @@ The unchanged security workflow still requires production pnpm audit and pip-aud
 | next / matching eslint-config-next |15.5.15|15.5.27|Minimum published15.5 patch satisfying all active matched framework fixes; existing major retained. |
 | sharp |0.34.5|0.35.5|All three matched inherited native-library advisories; supported by Next15.5.27's `^0.34.3 || ^0.35.4` range. |
 | PostCSS under Next |8.4.31|8.5.23|Next still exact-pins8.4.31, requiring the narrow `next>postcss` override. |
-| PostCSS build dependency |8.5.14|8.5.23|Same affected source-map implementation; direct minimum raised to8.5.23. |
+| PostCSS direct build dependency |8.5.9|8.5.23|Same affected source-map implementation; direct minimum raised to8.5.23. |
 | nanoid under PostCSS |3.3.11|3.3.18|Maximum of all three matched fixed floors; Node/module major retained. |
 | source-map-js under PostCSS |1.2.1|1.2.2|Patched indexed-source-map resource bound. |
 
