@@ -11,3 +11,7 @@
 !public/**
 !src/
 !src/**
+!.eslintrc.json
+src/**/*.test.ts
+src/**/*.test.tsx
+src/test-fixtures/

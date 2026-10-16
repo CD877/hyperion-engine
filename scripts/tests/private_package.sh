@@ -24,4 +24,6 @@ for context in backend frontend; do
   grep -qx '\*\*' "$root/$context/.dockerignore"
   if grep -Eq '^!.*(\.env|\.git|backups|logs|\.cache)' "$root/$context/.dockerignore"; then exit 1; fi
 done
+grep -qx 'src/test-fixtures/' "$root/frontend/.dockerignore"
+grep -qx 'src/\*\*/\*.test.tsx' "$root/frontend/.dockerignore"
 printf 'private_package: PASS config/negative-fixtures/context-allowlists\n'
