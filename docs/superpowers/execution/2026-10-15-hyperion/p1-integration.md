@@ -12,4 +12,4 @@ New strict target2bbd61e42cd2 is building90×10 genuine service successes on fro
 
 Final application images may now be built from the exact accepted integration source with explicit schema0013 migration and targeted readiness/smoke proof. Existing datastore security/restore qualifications retain their original source/image mapping. Genuine Steam, final common-source Q1, complete Q3 and whole-branch review remain pending; M3/M4/public remain unassessed. No original data or configuration was modified and no public distribution is authorized.
 
-Actual committed-range secret-scan results follow in a separate note after this evidence commit.
+Actual checksum-verified Gitleaks8.30.1 scan of literal committed range `82b82fb5444f1b77bb789650b38c867bd32d0c95..097297ca0d94bd2d4b49c8c3df987dfef5e1c0de` inspected **6commits/79315bytes**, exit0 and zero findings. Redacted receipts are in C staging `.cache/p1-integration/82b-to-097297c.{log,json}`. No allowlist/scanner override was used. This later result-only note lies outside the committed range and receives its staged hook check; source/test/image records remain distinct from evidence-only commits.
