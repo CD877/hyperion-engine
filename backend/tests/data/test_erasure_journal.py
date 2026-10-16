@@ -215,3 +215,85 @@ for generation in sys.argv[3:]:
         assert process.returncode == 0, error.decode()
     assert set(journal.generations()) == set(generations)
     assert journal.primary.read_bytes() == journal.copy.read_bytes()
+
+
+def test_initialization_flushes_existing_mount_parents_before_file_creation(tmp_path, monkeypatch):
+    m = journal_module()
+    primary_mount, copy_mount = tmp_path / "primary-mount", tmp_path / "copy-mount"
+    primary_mount.mkdir()
+    copy_mount.mkdir()
+    journal = m.Journal(
+        primary_mount / "journal" / "intents.jsonl",
+        copy_mount / "journal" / "intents.jsonl",
+    )
+    calls = []
+    original = m._sync_directory
+
+    def observe(path):
+        calls.append(path)
+        if path in (primary_mount, copy_mount):
+            assert (path / "journal").is_dir()
+            assert not (path / "journal" / "intents.jsonl").exists()
+        original(path)
+
+    monkeypatch.setattr(m, "_sync_directory", observe)
+    journal.initialize()
+    assert calls == [
+        primary_mount,
+        journal.primary.parent,
+        copy_mount,
+        journal.copy.parent,
+        journal.primary.parent,
+    ]
+    journal.check()
+
+
+@pytest.mark.parametrize("failed_mount", ["primary-mount", "copy-mount"])
+async def test_parent_flush_failure_refuses_initialization_and_admission(
+    tmp_path, monkeypatch, failed_mount
+):
+    m = journal_module()
+    primary_mount, copy_mount = tmp_path / "primary-mount", tmp_path / "copy-mount"
+    primary_mount.mkdir()
+    copy_mount.mkdir()
+    journal = m.Journal(
+        primary_mount / "journal" / "intents.jsonl",
+        copy_mount / "journal" / "intents.jsonl",
+    )
+    original = m._sync_directory
+
+    def fail(path):
+        if path == tmp_path / failed_mount:
+            raise OSError("injected containing-directory fsync failure")
+        original(path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(m, "_sync_directory", fail)
+        with pytest.raises(m.JournalUnavailable):
+            journal.initialize()
+    # Failure leaves evidence, never a complete usable store. Removing the
+    # injected fault does not silently qualify/reinitialize the partial store.
+    assert not journal.lock.exists()
+    assert not (tmp_path / failed_mount / "journal" / "intents.jsonl").exists()
+    for operation in (
+        journal.initialize,
+        journal.check,
+        lambda: journal.append(uuid4(), datetime.now(UTC)),
+    ):
+        with pytest.raises(m.JournalUnavailable):
+            operation()
+    monkeypatch.setattr(m, "get_journal", lambda: journal)
+    with pytest.raises(m.JournalUnavailable):
+        await m.check_generation(uuid4())
+
+
+def test_initialization_never_creates_missing_mount_ancestors(tmp_path):
+    m = journal_module()
+    journal = m.Journal(
+        tmp_path / "missing-mount" / "journal" / "intents.jsonl",
+        tmp_path / "other-missing-mount" / "journal" / "intents.jsonl",
+    )
+    with pytest.raises(m.JournalUnavailable):
+        journal.initialize()
+    assert not (tmp_path / "missing-mount").exists()
+    assert not (tmp_path / "other-missing-mount").exists()

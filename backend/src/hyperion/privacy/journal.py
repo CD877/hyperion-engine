@@ -177,6 +177,10 @@ class Journal:
                 path.parent.mkdir(mode=0o700, parents=False)
                 if sys.platform == "win32":
                     _windows_acl(path.parent, initialize=True)
+                # parents=False creates exactly one child of an existing mount
+                # root. Persist that child's directory entry before any journal
+                # file can be admitted, for both configured storage roots.
+                _sync_directory(path.parent.parent)
                 fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
                 try:
                     os.fsync(fd)

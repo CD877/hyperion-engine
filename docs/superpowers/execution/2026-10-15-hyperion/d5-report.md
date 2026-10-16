@@ -96,3 +96,30 @@ Partial malformed journals deliberately require quarantined evidence-preserving 
 The current Windows file protocol and ACL checks were exercised locally. POSIX file locking/owner modes are implemented but this Windows-host verification does not claim native Linux crash/power-loss behavior. Storage fsync can stall at the OS layer; there is no invented timeout guarantee.
 
 Q1 still owns a fresh actual two-page browser run against the integrated D5 startup fixture. D3/R3/R4 activation, broad integrated acceptance and final Q3 SECURITY.md citations remain follow-on. No production backup, actual account, browser session or provider was touched by D5.
+
+
+## D5-R1 review correction — 2026-10-16
+
+The fresh combined review at code e8590d62b1978ae88afeda8776151af548a4edac / report head592637e6195bf1c722b61e82c74aedc578ec3c15 found one P1: initialization fsynced the new journal directories but omitted the existing directories containing their names. This risks losing recoverable intent after a crash and indefinite quarantine; missing files already fail closed, so this is not a silent-resurrection claim.
+
+The correction starts from that exact clean592637e6 branch, with no base/dependency adoption. Journal.initialize still creates exactly one child directory per existing configured mount root (parents=False), preserves Windows private ACL setup, and now calls _sync_directory(path.parent.parent) before creating each journal file. POSIX order is: mkdir/private directory; fsync existing containing root; create+fsync journal file; fsync new journal directory; repeat independently for the copy; create+fsync lock file; fsync its containing primary directory; then normal check. Any new containing-directory fsync OSError becomes JournalUnavailable before successful initialization. No automatic cleanup, retry initialization, request-time mkdir, missing-as-empty behavior or new storage system was added.
+
+RED command, backend CWD with the existing task-owned runtime:
+```text
+python -m pytest tests/data/test_erasure_journal.py -k 'mount or parent_flush' -q --tb=short
+```
+Result before production fix: **3 failed,1 passed,11 deselected in21.18seconds**. The actual call sequence omitted both existing roots; injected failures at either root were never invoked and initialization wrongly returned. The existing missing-ancestor refusal passed. An earlier command used a wrong relative test-edit path and selected no tests; it made no file change and is not counted as RED evidence.
+
+GREEN command after the four-line production correction:
+```text
+python -m pytest tests/data/test_erasure_journal.py -q --tb=short
+```
+Result: **15 passed in67.25seconds**. The instrumentation preserves the actual helper call and verifies both existing root calls occur while the new journal directory exists but before its file exists. It checks the complete directory-sync order. Parameterized root-failure cases prove initialization, reinitialization, normal check, append and async generation admission all fail closed afterward, with no lock or affected journal file admitted. A separate test confirms missing mount ancestors are never synthesized. All prior real-file fsync/copy/short-write/process-crash/concurrent-append cases remain green.
+
+Focused static checks: Ruff clean; both changed Python files already formatted; strict mypy success for journal.py; git diff --check clean. One self-review checked the exact code path, existing exception propagation, complete creation-component coverage under parents=False, and unchanged Windows/CLI/quarantine/empty-backup behavior. No unrelated product change or broader regression repeat occurred.
+
+The selected backend CWD, dependency-only interpreter X:/Projects/Hyperion/backend/.venv/Scripts/python.exe, actual journal module under this worktree's backend/src, and tzdata2026.5 under this worktree's .cache/d5-runtime were printed and verified. No SQL/Redis target, provider, browser or helper was created; the prior D0 project remains torn down. Tests used synthetic pytest-managed temporary directories only and all subprocesses exited. No active task resource requires teardown.
+
+This Windows-host instrumentation establishes the required call sequence and injected failure propagation; it is not native POSIX power-loss or independent-storage qualification. Q2 still owns qualified mount/ACL/filesystem behavior, latest independent copy provenance and physical backup/restore proof. The existing Windows implementation's documented host qualification boundary is preserved.
+
+Gitleaks8.30.1 executable SHA256 was freshly verified as17157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c. The correction/report commit and exact final committed-range scan result are recorded in the C mirror attestation and coordinator handoff after commit. The same Astra reviewer owns scope closure; this correction is not self-acceptance or M2 acceptance.
