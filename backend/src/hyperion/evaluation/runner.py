@@ -260,7 +260,9 @@ def audit_run(
         ):
             claim += 1
         unknown += item.explanation.get("strength") == "unknown"
-    titles = [groups.get(i.app_id, f"app:{i.app_id}") for i in run.items]
+    app_ids = [i.app_id for i in run.items]
+    annotated = sum(app in groups for app in app_ids)
+    titles = [groups[app] for app in app_ids if app in groups]
     return {
         "shown_count": len(run.items),
         "candidate_count": len(traces),
@@ -270,7 +272,10 @@ def audit_run(
         "lineage_violations": lineage,
         "unknown_evidence_count": unknown,
         "unknown_evidence_denominator": len(run.items),
-        "edition_duplicates": len(titles) - len(set(titles)),
+        "edition_duplicates": len(titles) - len(set(titles)) if annotated == len(app_ids) else None,
+        "app_id_duplicates": len(app_ids) - len(set(app_ids)),
+        "title_group_annotated_items": annotated,
+        "title_group_annotation_denominator": len(app_ids),
         "coverage_by_channel": dict(Counter(c for t in traces.values() for c in t.channel_ids)),
     }
 

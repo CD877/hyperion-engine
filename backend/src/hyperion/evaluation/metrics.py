@@ -68,23 +68,45 @@ def study_outcomes(
         and exposure.get((r.outcome.run_id, r.outcome.app_id)) == r.shown_at
     ]
 
-    def key(row: StudyOutcome) -> str:
-        return title_groups.get(row.outcome.app_id, f"app:{row.outcome.app_id}")
-
-    acted = {key(r) for r in eligible if r.outcome.unexpected and r.outcome.action in ACTED}
-    titles = {key(r) for r in eligible}
+    acted = {
+        r.outcome.app_id for r in eligible if r.outcome.unexpected and r.outcome.action in ACTED
+    }
+    apps = {r.outcome.app_id for r in eligible}
     observed = {
-        key(r)
+        r.outcome.app_id
         for r in eligible
         if r.outcome.action in ACTED | {"not_tried_reported", "not_bought_reported"}
     }
+
+    def title_count(app_ids: set[int]) -> int | None:
+        # App identity does not establish title/edition identity.
+        return (
+            len({title_groups[app] for app in app_ids}) if app_ids <= title_groups.keys() else None
+        )
+
+    acted_titles = title_count(acted)
+    observed_titles = title_count(observed)
     return {
-        "acted_unexpected_titles": len(acted),
+        "acted_unexpected_titles": acted_titles,
+        "acted_unexpected_app_ids": len(acted),
+        "acted_title_group_annotated_app_ids": len(acted & title_groups.keys()),
+        "acted_title_group_annotation_denominator": len(acted),
         "eligible_reports": len(eligible),
-        "eligible_titles": len(titles),
-        "observed_outcome_titles": len(observed),
-        "interval95": wilson_interval(len(acted), len(observed)),
+        "eligible_titles": title_count(apps),
+        "eligible_app_ids": len(apps),
+        "title_group_annotated_app_ids": len(apps & title_groups.keys()),
+        "title_group_annotation_denominator": len(apps),
+        "observed_outcome_titles": observed_titles,
+        "observed_outcome_app_ids": len(observed),
+        "interval95": wilson_interval(acted_titles, observed_titles)
+        if acted_titles is not None and observed_titles is not None
+        else None,
         "interval_method": "wilson95_on_explicit_outcome_titles_only",
+        "study_stage": "zero_observed_outcomes"
+        if not observed
+        else "incomplete_title_annotations"
+        if acted_titles is None or observed_titles is None
+        else "prospective_observed_outcomes",
         "superiority": "unassessed",
     }
 
