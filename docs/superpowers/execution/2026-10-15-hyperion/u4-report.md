@@ -97,3 +97,35 @@ Actual D3 activation and authenticated HTTP/browser parity remain coordinator/Q1
 Known server expiry deadlines observed in this mounted report survive free run replacement. The event endpoint is run-specific; a newly opened different run does not expose unrelated prior-run expiry metadata. Freshness/current GET, focus/visibility/pageshow and existing reset checks remain the authority for such changes; this prefix introduces no new account-wide expiry endpoint or polling service. Browser integration should verify the complete across-navigation workflow before acceptance.
 
 The blank study worksheet is ready for Q3 handoff. No participant invitation, completed private record or real-outcome claim is included. Original baseline and old worktrees remain preserved. Final source tree is committed and clean for review.
+
+
+## U4-R1 original-author correction — 16 October 2026
+
+The fresh combined review identified one Important/P2 lifecycle finding, U4-R1. It was reproduced before edits using the unchanged C reviewer test/config on clean reviewed `d7b95599ea5ea3369f7314a1cfc0f263277166ce`:1failed, current GET1/generation0,4.59seconds. The underlying correction PATCH succeeded but the editor’s mounted-UI guard suppressed the surviving report notification after a this-run dismissal removed that card. No backend or contract defect was assumed.
+
+Correction code commit: **`bb171f698f0798676d075c8290492daab84404c2`**, directly after reviewed `d7b95599ea5ea3369f7314a1cfc0f263277166ce`. Original accepted task base remains `6c2f4819a562c282d552ea80a521296dfadc37bc`; selected checkout/branch remain unchanged. Only GameStateEditor, DecisionReportClient and the owned real-shell feedback recovery test changed in the code commit (98 additions/2 deletions). This appended report is a following documentation commit; final exact HEAD/scan attestation is supplied in C and the coordinator handoff for same-reviewer bounded closure.
+
+The editor still awaits the real update helper and asserts its captured originating incarnation/epoch before cache or notification. Mounted-editor state updates remain guarded, while successful `onSaved` notification now occurs independently of card lifetime. DecisionReportClient has a separate mounted-owner guard on its existing correction callback, so a still-mounted report revalidates, while a report removed by navigation cannot issue obsolete reads/generation. Existing active-scope/checking fencing, pending-operation protection and exact retry behavior are unchanged. There is no new notification bus, API, DTO, backend event kind, ranking logic or schema. Exclusions continue independent revisioned state semantics.
+
+Added four owned cases for the exact pending-not_for_me-PATCH → this-run dismissal → card/editor unmount → late successful PATCH sequence. RED on the reviewed implementation was2failed/10passed: surviving-report free invalidation and pending-paid-operation readback were missing. GREEN after the correction was12passed/1file. The four cases prove: surviving same-origin report receives exactly one current GET and one nonforced free generation; navigation away receives no late request; replacement account receives no A notification; and an unresolved paid failure permits correction readback without replacement generation, preserving disabled Refresh and the identical original paid Retry body. The actual AccountShell, report, cards, editor and sole transport run under synthetic producer-derived HTTP responses.
+
+Final affected verification, all from the selected frontend:
+
+```text
+pnpm exec vitest run --config C:/Users/owner/OneDrive/Documents/ChatGPT/Hyperion/.cache/u4-review/vitest.review.config.mts --reporter=dot
+  Original unchanged reviewer reproduction:1passed/1file,4.53seconds,exit0.
+pnpm test -- src/app/decision-report/decision-feedback-account-recovery.test.tsx src/app/decision-report/decision-report-account-recovery.test.tsx src/app/decision-report/decision-report-client.test.tsx src/components/game-state-editor.test.tsx src/components/exclusions-list.test.tsx
+  47passed/5files,8.91seconds,exit0. Includes all8 unchanged accepted U3 real-shell recovery assertions.
+pnpm typecheck
+  tsc --noEmit,exit0.
+pnpm exec eslint src/components/game-state-editor.tsx src/app/decision-report/decision-report-client.tsx src/app/decision-report/decision-feedback-account-recovery.test.tsx
+  No warnings/errors,exit0.
+pnpm exec prettier --check src/components/game-state-editor.tsx src/app/decision-report/decision-report-client.tsx src/app/decision-report/decision-feedback-account-recovery.test.tsx
+  All matched files formatted,exit0.
+git diff --check / git diff --cached --check
+  Clean,exit0.
+```
+
+The original reviewer reproduction and the owned exact sequence both failed before the fix and passed afterward. No intermediate product check failure remained. The first read command accidentally prefixed frontend twice while already in that directory; it read no file, and did not affect the unchanged original reproduction, which ran and failed at its expected product assertion. The correct source files and complete C review/reproduction/config had already been read from their actual locations. No redundant full169-test suite/build, SQL/browser/provider run, helper, new reviewer or dependency work was performed for this two-file lifecycle change. Original actual HTTP/browser and other declined acceptance gates remain unchanged.
+
+The approved Gitleaks8.30.1 binary was rehashed to `17157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c`. Explicit redacted staged scan and enabled precommit hook both passed with zero findings over4569bytes. Protected report: `C:/Users/owner/AppData/Local/Temp/hyperion-q3-gitleaks-20261015/u4-r1-staged.json`. The report commit receives its own staged scan; the exact two-commit correction delta is scanned after final HEAD exists, with actual counters/head supplied in C. No private payload directory scan or source substitution occurred. One scoped original-author correction self-review inspected the production diff and all four boundary assertions. Independent same-reviewer U4-R1 closure remains pending.
