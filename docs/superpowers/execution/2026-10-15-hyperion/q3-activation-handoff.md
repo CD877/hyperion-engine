@@ -10,6 +10,8 @@ The original ec25e4c source and ignored 22-artifact private capture remain immut
 
 F1's production audits are currently clean, but its dependency-only image is not a final OS/runtime/application certificate. Q2 owns maintained patch/digest selection and actual image/runtime assessment. Q3 reconciles these results without inventing an OS-scan gate that the project never required or treating a package audit as an OS audit.
 
+Concrete runtime boundary discovered during Q2: official Node22.23.3 is the current selected released patch; the official21 October2026 security notice announces HIGH fixes for22/24/26 without details or final patch numbers yet. See the top coordinator ruling and Q2 final report. Q3 must disclose this unassessed reachability/refresh boundary, never claim Node vulnerability-free or announce an unreleased patch as installed. The accepted qualification scope is private loopback; public readiness stays false. If release execution reaches21 October, inspect current primary release/advisory evidence and qualify available fixes before freezing. No automation or deferred reminder is authorized merely by this note.
+
 ## Concrete private operator flow
 
 Finish report validator, security/document reconciliation, study template, package/restore/test evidence and autonomous perimeter checks before requesting any interactive Steam step. Q2 must provide fixed-revision running private loopback application, explicit schema migration, real worker, model identity, qualified two-copy journal paths and readiness. Do not attach to the original Hyperion PostgreSQL/Redis. Private application origin and cookie/CORS/Steam return settings must agree; no public DNS/firewall/Tailscale exposure is required.
@@ -21,6 +23,8 @@ Use the computer-use skill if interacting with the real browser. Check available
 Useful current data and a safe qualitative top-20 inspection are dated technical evidence, not efficacy. No irreversible real-account DELETE is necessary to complete the operator proof; the complete erase/export/restore semantics belong to Q1/Q2 synthetic isolated qualification. Keep genuine operator data out of synthetic reset/drill paths.
 
 ## Gate truth and handoff
+
+Concrete documentation conflict observed by the coordinator at accepted e8f: CLAUDE.md starts with accurate canonical/erasure/saved-run instructions, but its later Architecture/Data flow/Profile sections still describe removed scorers, inferred sessions and profiles built on demand without persistence. Reconcile the entire current instruction document, including those later sections, against final source; keeping a new accurate preamble above contradictory operational instructions is insufficient. Preserve prior verification history in evidence files rather than presenting obsolete implementation claims as current product behavior. This is already authorized Q3 documentation reconciliation, not a new feature.
 
 The report validator must distinguish missing evidence, observed failures and unassessed later stages. M2 can pass only after real operator proof and all required technical gates pass. M3 two-week human outcomes and M4 friend transfer stay not_assessed until actual evidence exists; no reminders/invitations/automation or public signup follows from creating their worksheet. U4's blank private-study template is input to the final study document, not a completed study.
 

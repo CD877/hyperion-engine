@@ -246,3 +246,8 @@ R3 final integration (16 October 2026): source de3d6bd0447a7782e608d3733bc1169a
 ## F1 security dependency integration — 16 October
 
 State: complete, fresh Astra review/scoped closure PASS b3a183ac; mechanically adopted at6be342f from exactc0fc. All5 reviewed blobs match; no new product edit or repeated broad validation. See f1-integration.md and f1-security-task-review.md. Required Q1/Q2/R6b/Q3/final gates remain open. Final scoped secret scan follows this documentation commit.
+
+
+## E1 export concurrency accepted integration —16 October
+
+Fresh Astra reviewPASS exact47453e70/no findings; code216b56f adopted d2f19c2/report44b57c7 from clean accepted e8f. All4blobs exact/diffcheckpass. See e1-integration.md; qualified39selectedtests coveredgreen acrossfocusedruns. RealQ1browserregression/full29 rerun stillrequired. R6one900/HTTP andQ2runtime/recoveryinprogress; M2false. No original/live/privatecapture mutation.
