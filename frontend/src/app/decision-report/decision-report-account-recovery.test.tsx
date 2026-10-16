@@ -378,7 +378,7 @@ it("bounds failed automatic replay across repeated checks and retains exact deli
   expect(posts[2]).toEqual(original);
 });
 
-it("bounds a second checking interruption during automatic replay", async () => {
+it("replays the exact operation once more when checking fences the automatic replay", async () => {
   const { post, bootstrap, original } = await interruptFree();
   await act(async () => post.resolve(response(saved(original.body))));
   const replay = deferred<Response>();
@@ -390,10 +390,31 @@ it("bounds a second checking interruption during automatic replay", async () => 
   fireEvent.focus(window);
   await screen.findByText("Checking Steam connection…");
   await act(async () => replay.resolve(response(saved(original.body))));
+  const stale = saved(original.body);
+  stale.freshness = {
+    ...stale.freshness,
+    matches_current_inputs: false,
+    stale_reasons: ["as_of_day_changed"],
+  };
+  current = async () => response(stale);
+  generate = async (body) => {
+    if (body.request_id === original.body.request_id) return response(stale);
+    const fresh = saved(body);
+    current = async () => response(fresh);
+    return response(fresh);
+  };
   await act(async () => second.resolve(response(identityFixture())));
-  await screen.findByRole("button", { name: "Retry" });
-  expect(posts).toHaveLength(2);
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Refresh suggestions" })).toBeEnabled(),
+  );
+  expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+  expect(posts).toHaveLength(4);
   expect(posts[1]).toEqual(original);
+  expect(posts[2]).toEqual(original);
+  expect(posts[3].body.request_id).not.toBe(original.body.request_id);
+  expect(posts[3].body.scope).toBe("discovery");
+  expect(posts.every((p) => !p.body.force_refresh)).toBe(true);
+  expect(screen.queryByText(/This report uses earlier inputs/)).not.toBeInTheDocument();
 });
 
 it("keeps a later deliberate selection when the old automatic replay finishes", async () => {
@@ -526,4 +547,66 @@ it("discards interrupted free work after logout even if its old account check co
   });
   expect(posts).toHaveLength(1);
   expect(screen.queryByRole("heading", { name: "Synthetic Example" })).not.toBeInTheDocument();
+});
+
+it("caps exact free replay sends when checking repeatedly fences their responses", async () => {
+  const { post, bootstrap, original } = await interruptFree();
+  await act(async () => post.resolve(response(saved(original.body))));
+  let replay = deferred<Response>();
+  generate = () => replay.promise;
+  await act(async () => bootstrap.resolve(response(identityFixture())));
+  await waitFor(() => expect(posts).toHaveLength(2));
+  for (let i = 0; i < 2; i++) {
+    const check = deferred<Response>();
+    me = () => check.promise;
+    fireEvent.focus(window);
+    await screen.findByText("Checking Steam connection…");
+    await act(async () => replay.resolve(response(saved(original.body))));
+    replay = deferred<Response>();
+    await act(async () => check.resolve(response(identityFixture())));
+    if (i === 0) await waitFor(() => expect(posts).toHaveLength(3));
+  }
+  await screen.findByRole("button", { name: "Retry" });
+  expect(posts).toHaveLength(3);
+  expect(posts[1]).toEqual(original);
+  expect(posts[2]).toEqual(original);
+  me = async () => response(identityFixture());
+  const before = gets;
+  fireEvent.focus(window);
+  await waitFor(() => expect(gets).toBeGreaterThan(before));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled());
+  expect(posts).toHaveLength(3);
+});
+
+it("preserves the exact free recovery body through the one typed CSRF retry", async () => {
+  const { post, bootstrap, original } = await interruptFree();
+  await act(async () => post.reject(new TypeError("offline")));
+  generate = async (body) =>
+    posts.length === 2 ? response(wire.errors.csrf_failed, 403) : response(saved(body));
+  current = async () => response(saved(original.body));
+  await act(async () => bootstrap.resolve(response(identityFixture())));
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Refresh suggestions" })).toBeEnabled(),
+  );
+  expect(posts).toHaveLength(3);
+  expect(posts[1]).toEqual(original);
+  expect(posts[2]).toEqual(original);
+});
+
+it("does not spend the checking-only replay allowance on a genuine network failure", async () => {
+  const { post, bootstrap, original } = await interruptFree();
+  await act(async () => post.resolve(response(saved(original.body))));
+  const replay = deferred<Response>();
+  generate = () => replay.promise;
+  await act(async () => bootstrap.resolve(response(identityFixture())));
+  await waitFor(() => expect(posts).toHaveLength(2));
+  const check = deferred<Response>();
+  me = () => check.promise;
+  fireEvent.focus(window);
+  await screen.findByText("Checking Steam connection…");
+  await act(async () => replay.reject(new TypeError("offline")));
+  await act(async () => check.resolve(response(identityFixture())));
+  await screen.findByRole("button", { name: "Retry" });
+  expect(posts).toHaveLength(2);
+  expect(posts[1]).toEqual(original);
 });

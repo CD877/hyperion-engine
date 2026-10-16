@@ -80,7 +80,17 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
   const controller = useRef<AbortController | null>(null);
   const pending = useRef<RunOperation | null>(null);
   const interrupted = useRef<RunOperation | null>(null);
-  const recovered = useRef(new WeakSet<RunOperation>());
+  const recoveries = useRef(
+    new WeakMap<
+      RunOperation,
+      {
+        result: Promise<RunEnvelope>;
+        failed: boolean;
+        checkingInterrupted: boolean;
+        attempts: number;
+      }
+    >(),
+  );
   const generating = useRef(false);
   const attempted = useRef(new Set<string>());
   const readRef = useRef<() => Promise<void>>(async () => {});
@@ -93,39 +103,42 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
     selectionRevision.current++;
     setSelection(s);
   }, []);
-  const generate = useCallback(async (op: RunOperation, scope: AccountRequestScope) => {
-    if (!active(scope)) return false;
-    const own = ++sequence.current;
-    controller.current?.abort();
-    pending.current = op;
-    interrupted.current = null;
-    setNeedsRecovery(false);
-    generating.current = true;
-    setBusy(true);
-    setError(null);
-    try {
-      const envelope = await executeRunOperation(op, scope);
-      if (own !== sequence.current || !active(scope)) return false;
-      setData(envelope);
-      setQuota(envelope.quota);
-      pending.current = null;
+  const generate = useCallback(
+    async (op: RunOperation, scope: AccountRequestScope, result?: Promise<RunEnvelope>) => {
+      if (!active(scope)) return false;
+      const own = ++sequence.current;
+      controller.current?.abort();
+      pending.current = op;
       interrupted.current = null;
       setNeedsRecovery(false);
-      return true;
-    } catch (failure) {
-      if (own !== sequence.current || !active(scope)) return false;
-      const e = failure instanceof Error ? failure : new Error("Could not load suggestions.");
-      setError(e);
-      setNeedsRecovery(!(e instanceof ApiError) || e.status >= 500);
-      if (e instanceof ApiError && e.quota) setQuota(e.quota);
-      return false;
-    } finally {
-      if (own === sequence.current && active(scope)) {
-        generating.current = false;
-        setBusy(false);
+      generating.current = true;
+      setBusy(true);
+      setError(null);
+      try {
+        const envelope = await (result ?? executeRunOperation(op, scope));
+        if (own !== sequence.current || !active(scope)) return false;
+        setData(envelope);
+        setQuota(envelope.quota);
+        pending.current = null;
+        interrupted.current = null;
+        setNeedsRecovery(false);
+        return true;
+      } catch (failure) {
+        if (own !== sequence.current || !active(scope)) return false;
+        const e = failure instanceof Error ? failure : new Error("Could not load suggestions.");
+        setError(e);
+        setNeedsRecovery(!(e instanceof ApiError) || e.status >= 500);
+        if (e instanceof ApiError && e.quota) setQuota(e.quota);
+        return false;
+      } finally {
+        if (own === sequence.current && active(scope)) {
+          generating.current = false;
+          setBusy(false);
+        }
       }
-    }
-  }, []);
+    },
+    [],
+  );
   const read = useCallback(
     async (scope: AccountRequestScope, preserveSelection = false) => {
       if (!active(scope) || generating.current) return;
@@ -200,13 +213,15 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
         if (interrupted.current === unresolved) {
           // Checking fenced the old response. Resolve free work once under its
           // confirmed originating scope before considering a new current update.
+          // Join the same attempt across checks. U1 may reject its response while
+          // checking; allow one further exact replay, never an endless retry loop.
           // Paid or failed recovery remains an explicit exact-operation Retry.
+          const previous = recoveries.current.get(unresolved);
           if (
             !historicalRef.current &&
             !unresolved.request.force_refresh &&
-            !recovered.current.has(unresolved)
+            (!previous?.failed || (previous.checkingInterrupted && previous.attempts < 2))
           ) {
-            recovered.current.add(unresolved);
             recovery = unresolved;
           }
           interrupted.current = null;
@@ -225,7 +240,28 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
     };
     readRef.current = () => read(scope);
     if (recovery) {
-      void generate(recovery, scope).then((resolved) => {
+      let attempt = recoveries.current.get(recovery);
+      if (!attempt || attempt.failed) {
+        const started = {
+          result: executeRunOperation(recovery, scope),
+          failed: false,
+          checkingInterrupted: false,
+          attempts: (attempt?.attempts ?? 0) + 1,
+        };
+        recoveries.current.set(recovery, started);
+        void started.result.catch((failure) => {
+          started.failed = true;
+          started.checkingInterrupted =
+            failure instanceof ApiError &&
+            failure.status === 409 &&
+            failure.code === "account_context_changed" &&
+            liveScope.current.checking &&
+            liveScope.current.accountIncarnation === scope.accountIncarnation &&
+            liveScope.current.epoch === scope.epoch;
+        });
+        attempt = started;
+      }
+      void generate(recovery, scope, attempt.result).then((resolved) => {
         if (resolved) void read(scope, true);
       });
     } else void revalidate();
