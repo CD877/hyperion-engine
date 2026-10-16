@@ -59,16 +59,16 @@ migrate-new message:
 
 # Dump Postgres to the pgbackups named volume. Stage A: local only.
 # Before Stage B, retarget this at B2/S3/Backblaze and test restore.
-backup:
-    @bash scripts/backup.sh
+backup *args:
+    @"$BASH" scripts/backup.sh {{args}}
 
 # Restore the latest backup from the pgbackups volume. Refuses to run
-# against a non-empty database unless FORCE=1. Usage:
+# against a nonempty database without exact --confirm-nonempty identity. Usage:
 #   just restore             # list available backups
 #   just restore --latest    # restore most recent
 #   just restore <filename>  # restore specific file
 restore *args:
-    @bash scripts/restore.sh {{args}}
+    @"$BASH" scripts/restore.sh {{args}}
 
 # Stop datastores. Backend / frontend are managed via their own terminals.
 down:

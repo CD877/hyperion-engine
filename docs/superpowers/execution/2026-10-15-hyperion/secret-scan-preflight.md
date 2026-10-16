@@ -42,3 +42,17 @@ The following command was executed from the integration checkout after checking 
 - Protected JSON report SHA256: `37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570`. Detailed report and log remain outside Git at the paths above; only sanitized counters are recorded here.
 
 For Q3, reuse the verified executable with an explicitly frozen final target SHA, distinct protected report/log names, full redaction, and the same committed-Git scope. Record the final SHA and fresh results. This preparation scan does not cover later commits, uncommitted changes, or an exhaustive snapshot scan of every historical merge tree.
+
+
+## Q2 exact combined implementation delta, 2026-10-16
+
+Selected checkout X:/Projects/Hyperion-worktrees/private-operations; clean source target8f7d2633d18a90cffff3a8a28370ea58a187f3fd, accepted basee8f37a66f7743911aa999aaf9a568647fd42ec09. This contains owned Q2 plus explicitly accepted E1/E2/Q1 merges; it does not scan ignored private runtime/capture/configuration files.
+
+Rechecked official temporary executable C:/Users/owner/AppData/Local/Temp/hyperion-q3-gitleaks-20261015/tool/gitleaks.exe SHA25617157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c (8.30.1, archive provenance above). Cleared only process GITLEAKS_CONFIG/GITLEAKS_CONFIG_TOML; no baseline/new allowlist/suppression. Executed actual `gitleaks git --log-opts=e8f37a66f7743911aa999aaf9a568647fd42ec09..8f7d2633d18a90cffff3a8a28370ea58a187f3fd --redact=100 --no-banner --no-color --report-format json --report-path C:/Users/owner/AppData/Local/Temp/hyperion-q3-gitleaks-20261015/q2-delta-8f7d263.json .`.
+
+Actual exit0;24 commits/462131B scanned;0findings/no leaks found. Git independently counted24 nonmerge commits. Protected report SHA25637517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570; bounded log same temporary root/q2-delta-8f7d263.log. Prior actual staged c4a7 scan121493B and1f213 scan4045B each0findings. Process-only PATH enabled the same verified hook tool for commits; hook silence is not substituted for this explicit delta scan. Final report/handoff-only commit receives another explicit delta scan before delivery; its exact resulting hash is delivered in handoff/Git metadata, without a recursive self-hash claim.
+
+
+### Q2 final executable delta tail
+
+After actual extension-preservation and archive concurrency findings, frozen executable head43d8af783a15b0d5fa903c119eb17b1b20296008 was scanned from the same exact accepted e8f37a66f7743911aa999aaf9a568647fd42ec09 base using the freshly hash-verified identical official8.30.1 executable and `gitleaks git --log-opts=e8f37a66f7743911aa999aaf9a568647fd42ec09..43d8af783a15b0d5fa903c119eb17b1b20296008 --redact=100 --no-banner --no-color --report-format json --report-path C:/Users/owner/AppData/Local/Temp/hyperion-q3-gitleaks-20261015/q2-delta-43d8af7.json .`. Actual26commits/464610B/exit0/0findings, protected reportSHA37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570; log q2-delta-43d8af7.log. Final handoff commit contains evidence/runbook plus archive-recipe argument/native-shell closure, all staged-scanned by this tool; an explicit final committed delta scan after commit supplies its final SHA/results in handoff without a recursive self-hash claim. No ignored runtime/capture files or real secret material were introduced.

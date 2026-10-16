@@ -70,11 +70,11 @@ Historical vectors keep unknown encoder/input provenance; no freshness or verifi
 ## Backup, restore and erasure recovery
 
 ```bash
-scripts/backup.sh --project PRIVATE_PROJECT --container EXACT_POSTGRES --database EXACT_DB --user EXACT_ROLE --file hyperion-TIMESTAMP.sql.gz
-scripts/restore.sh --project RESTORE_PROJECT --container EXACT_POSTGRES --database EXACT_DB --user EXACT_ROLE --file hyperion-TIMESTAMP.sql.gz
+just backup --project PRIVATE_PROJECT --container EXACT_POSTGRES --database EXACT_DB --user EXACT_ROLE --file hyperion-TIMESTAMP.sql.gz
+just restore --project RESTORE_PROJECT --container EXACT_POSTGRES --database EXACT_DB --user EXACT_ROLE --file hyperion-TIMESTAMP.sql.gz
 ```
 
-Both scripts verify project/service/running and connected SQL identity, print identity only for --dry-run, contain archive basenames in /backups, reject links/parent paths and propagate errors through inner and outer pipefail. Backup creates a nonclobbering partial archive, validates gzip before promotion and prints checksum/size. Existing archives/partials are never removed by a failed new dump. No automatic archive retention deletion runs here.
+Both scripts verify project/service/running and connected SQL identity, print identity only for --dry-run, contain archive basenames in /backups, reject links/parent paths and propagate errors through inner and outer pipefail. Backup creates a uniquely owned partial archive, validates gzip before atomic no-replace publication and prints checksum/size. Concurrent invocations cannot delete one another's partials. Existing archives/partials are never removed by a failed new dump. No automatic archive retention deletion runs here.
 
 Restore verifies gzip before SQL, treats failed table counts as errors, and uses one SQL transaction. A nonempty target requires `--confirm-nonempty PROJECT/CONTAINER/DATABASE` matching every resolved component exactly. FORCE=1 is rejected. Never use a restore drill on an existing user database. Verify independently copied archive checksums before restoration.
 
