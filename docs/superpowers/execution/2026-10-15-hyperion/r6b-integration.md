@@ -1,0 +1,11 @@
+# R6b evaluator accepted implementation — 16 October 2026
+
+Fresh Sol combined review plus same-reviewer round1 scoped closure APPROVED exact source2419188d931412476c61236137eb43bc581cffa6. R6b-E1 explicit-interest provenance, R6b-E2 chronological awareness and stale status wording are ADDRESSED, no new important issue. See r6b-evaluation-task-review.md and exact committed r6b-report.md. This accepts evaluator implementation, not failed HTTP or M2 gates.
+
+Root adopted five reviewed commits from clean accepted93c8bc2:1d1ff40→18864d1;a670767→603158b;0579b67→e75c37b;bfe0653→0a0f0cd;2419188→1ab200e0053572fd82b44745089081be87b9a2ec. All owned evaluation/schema/test/report paths exactly match reviewed source. Accepted-range diff-check passes. No direct product fix, new replay, fill, benchmark or redundant suite run was made by root.
+
+Actual producer evidence:54SQL/memory query/scope/membership cases plus exact generator output parity, initial19owned SQL-inclusive checks, later27grouping checks, review14RED+4controls then18focused/45purePASS and statics. Corrected audit-v3 checks SAME45 canonical outputs and45 exact input hashes,432explicit-interest+288overlap facts: zero audited defects. Audit SHA57b73194e6beafbf435807d657cb2e92c29d99b38457a50c7c7913983127d086. Original21payloads,45outputs and58comparison hashes unchanged.0/720edition annotations keeps semantic metrics unknown; human efficacy unassessed.
+
+Measured source1d1ff40 remains distinct from later evaluator-only fixes. Actual900successes/90daily profiles private growth234938368B=224.0546875MiB passed250MiB; shared61448192B separately disclosed. Real TCP n100GETp95546.658ms and n100POSTp958237.231ms FAILED their500/5000 limits, with all samples/warmups retained and target torn down. No SQL dump or900canonical-output archive survives. The45offline outputs are not substituted for that fixture. P1 owns the unresolved production performance gate; no threshold/host-cause waiver.
+
+Review packages: initial128432B/SHA9b8a1e67850578d0db1e9cb8a181bab826ea00169880b3e5d6e6508da10dca40; fix40326B/SHA3c91868fa92a741f5ca036931dd4e856bbb6495d4001fc6d78e4ae6a4e9d2994. Root actual committed-range scan follows this documentation commit. Final common-source Q1 checks, Q2 runtime tuple refresh after P1, Q3 real Steam/current useful data, final whole-branch review and M2 remain required.
