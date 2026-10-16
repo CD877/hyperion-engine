@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import wire from "../../../docs/contracts/fixtures/private-api-v1.json";
+import userEvent from "@testing-library/user-event";
 import { AccountShell } from "./account-shell";
 import { PrivacyControls } from "./privacy-controls";
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
@@ -256,14 +257,27 @@ it.each(["export", "delete"])(
     ).toHaveLength(1);
   },
 );
-it("makes confirmation reachable by keyboard and discards its check after cancellation", async () => {
+it("returns focus after keyboard cancellation and discards the acknowledgement", async () => {
+  const user = userEvent.setup();
   mount();
-  fireEvent.click(await screen.findByRole("button", { name: "Delete my Hyperion data" }));
+  await user.click(await screen.findByRole("button", { name: "Delete my Hyperion data" }));
   expect(screen.getByRole("checkbox", { name: /I understand/ })).toHaveFocus();
-  fireEvent.click(screen.getByRole("checkbox", { name: /I understand/ }));
-  fireEvent.click(screen.getByRole("button", { name: "Cancel deletion" }));
-  fireEvent.click(screen.getByRole("button", { name: "Delete my Hyperion data" }));
+  await user.tab();
+  expect(screen.getByRole("button", { name: "Cancel deletion" })).toHaveFocus();
+  await user.keyboard("{Enter}");
+  expect(screen.getByRole("button", { name: "Delete my Hyperion data" })).toHaveFocus();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  await user.keyboard("{Enter}");
+  await user.keyboard(" ");
+  expect(screen.getByRole("checkbox", { name: /I understand/ })).toBeChecked();
+  await user.tab();
+  expect(screen.getByRole("button", { name: "Permanently delete my Hyperion data" })).toHaveFocus();
+  await user.tab();
+  await user.keyboard("{Enter}");
+  expect(screen.getByRole("button", { name: "Delete my Hyperion data" })).toHaveFocus();
+  await user.keyboard("{Enter}");
   expect(screen.getByRole("checkbox", { name: /I understand/ })).not.toBeChecked();
+  expect(fetchMock.mock.calls.some(([, init]) => init.method === "DELETE")).toBe(false);
 });
 it("explains export admission busy without creating a public URL", async () => {
   exportResponse = async () => reply({ detail: { code: "export_busy" } }, 503);

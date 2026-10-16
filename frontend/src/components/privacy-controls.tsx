@@ -24,6 +24,8 @@ export function PrivacyControls() {
   const controller = useRef<AbortController | null>(null);
   const alive = useRef(true);
   const confirmationInput = useRef<HTMLInputElement>(null);
+  const deletionOpener = useRef<HTMLButtonElement>(null);
+  const restoreOpenerFocus = useRef(false);
   const objectUrl = useRef<string | null>(null);
   const revokeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   function releaseDownload() {
@@ -41,8 +43,18 @@ export function PrivacyControls() {
     };
   }, [scope]);
   useEffect(() => {
+    if (!alive.current || !scope || account.checking) return;
+    try {
+      assertAccountScope(scope);
+    } catch {
+      return;
+    }
     if (confirming) confirmationInput.current?.focus();
-  }, [confirming]);
+    else if (restoreOpenerFocus.current) {
+      restoreOpenerFocus.current = false;
+      deletionOpener.current?.focus();
+    }
+  }, [confirming, account.checking, scope]);
   function canStart() {
     if (!scope || account.checking || controller.current) return false;
     try {
@@ -147,6 +159,7 @@ export function PrivacyControls() {
         </button>
         {!confirming ? (
           <button
+            ref={deletionOpener}
             type="button"
             onClick={() => {
               setConfirming(true);
@@ -201,6 +214,8 @@ export function PrivacyControls() {
               <button
                 type="button"
                 onClick={() => {
+                  if (!canStart()) return;
+                  restoreOpenerFocus.current = true;
                   setConfirming(false);
                   setConfirmed(false);
                   setError(null);
