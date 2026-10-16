@@ -130,8 +130,18 @@ async def test_stream_failures_release_admission(
 
     from hyperion.privacy import service
 
+    deadline = None
     if failure == "timeout":
-        monkeypatch.setattr(service, "EXPORT_SECONDS", 0.05)
+        original_timeout = asyncio.timeout
+
+        def capture_deadline(seconds):
+            nonlocal deadline
+            result = original_timeout(seconds)
+            if seconds == service.EXPORT_SECONDS:
+                deadline = result
+            return result
+
+        monkeypatch.setattr(asyncio, "timeout", capture_deadline)
     expected = {"timeout": TimeoutError, "cancel": asyncio.CancelledError, "sql": DBAPIError}[
         failure
     ]
@@ -141,7 +151,11 @@ async def test_stream_failures_release_admission(
         ) as stream:
             await anext(stream)
             if failure == "timeout":
-                await asyncio.sleep(1)
+                # Expire the real total deadline only after acquisition and the
+                # first byte; host speed cannot move this into the pre-header case.
+                assert deadline is not None
+                deadline.reschedule(asyncio.get_running_loop().time())
+                await asyncio.Event().wait()
             elif failure == "cancel":
                 raise asyncio.CancelledError()
             else:

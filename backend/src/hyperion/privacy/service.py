@@ -12,6 +12,7 @@ from uuid import UUID
 from fastapi import HTTPException
 from redis.asyncio import Redis
 from sqlalchemy import Text, cast, delete, func, select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from hyperion.auth.models import User
@@ -21,6 +22,7 @@ from hyperion.privacy.tables import EXPORT_COLUMNS, LEGACY_OWNERS
 CHUNK_CHARS = 16384
 EXPORT_SECONDS = 300
 EXPORT_LOCK = 4859510042
+EXPORT_ACQUISITION_ATTEMPTS = 3
 
 
 async def reject_orphan_legacy(session: AsyncSession, steam_id: int | None = None) -> None:
@@ -298,25 +300,62 @@ async def export_user_data(
     *,
     expected_auth_generation: UUID,
 ) -> AsyncIterator[AsyncIterator[bytes]]:
-    async with asyncio.timeout(EXPORT_SECONDS), session_factory() as session:
-        await session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
-        try:
-            await session.execute(text("SET LOCAL statement_timeout='30s'"))
-            await session.execute(text("SET LOCAL idle_in_transaction_session_timeout='60s'"))
-            if not await session.scalar(
-                text("SELECT pg_try_advisory_xact_lock(:key)"), {"key": EXPORT_LOCK}
-            ):
-                raise HTTPException(
-                    503, detail={"code": "export_busy"}, headers={"Retry-After": "2"}
-                )
-            user = await session.scalar(
-                select(User.auth_generation)
-                .where(User.steam_id == steam_id)
-                .with_for_update(read=True)
-            )
-            if user != expected_auth_generation:
-                raise HTTPException(401, detail={"code": "account_changed"})
-            await check_generation(expected_auth_generation)
-            yield _stream(session, steam_id, expected_auth_generation, datetime.now(UTC))
-        finally:
-            await session.rollback()
+    streaming = False
+    try:
+        async with asyncio.timeout(EXPORT_SECONDS) as deadline:
+            for attempt in range(EXPORT_ACQUISITION_ATTEMPTS):
+                # A failed acquisition must release admission and discard its snapshot.
+                # Never retry the yielded stream, even before its first database read.
+                async with session_factory() as session:
+                    try:
+                        await session.connection(
+                            execution_options={"isolation_level": "REPEATABLE READ"}
+                        )
+                        await session.execute(text("SET LOCAL statement_timeout='30s'"))
+                        await session.execute(
+                            text("SET LOCAL idle_in_transaction_session_timeout='60s'")
+                        )
+                        await session.execute(text("SET LOCAL lock_timeout='2s'"))
+                        if not await session.scalar(
+                            text("SELECT pg_try_advisory_xact_lock(:key)"), {"key": EXPORT_LOCK}
+                        ):
+                            raise HTTPException(
+                                503, detail={"code": "export_busy"}, headers={"Retry-After": "2"}
+                            )
+                        try:
+                            user = await session.scalar(
+                                select(User.auth_generation)
+                                .where(User.steam_id == steam_id)
+                                .with_for_update(read=True)
+                            )
+                        except DBAPIError as exc:
+                            # Admission SELECT establishes the RR snapshot. An activity
+                            # commit before FOR SHARE can invalidate that snapshot (40001).
+                            # A long-held account lock times out (55P03). Only these
+                            # acquisition failures are retryable; all other errors escape.
+                            if getattr(exc.orig, "sqlstate", None) not in {"40001", "55P03"}:
+                                raise
+                            if attempt + 1 == EXPORT_ACQUISITION_ATTEMPTS:
+                                raise HTTPException(
+                                    503,
+                                    detail={"code": "export_busy"},
+                                    headers={"Retry-After": "2"},
+                                ) from exc
+                            continue
+                        if user != expected_auth_generation:
+                            raise HTTPException(401, detail={"code": "account_changed"})
+                        await check_generation(expected_auth_generation)
+                        await session.execute(text("SET LOCAL lock_timeout='0'"))
+                        streaming = True
+                        yield _stream(
+                            session, steam_id, expected_auth_generation, datetime.now(UTC)
+                        )
+                        return
+                    finally:
+                        await session.rollback()
+    except TimeoutError:
+        if streaming or not deadline.expired():
+            raise
+        raise HTTPException(
+            503, detail={"code": "export_busy"}, headers={"Retry-After": "2"}
+        ) from None
