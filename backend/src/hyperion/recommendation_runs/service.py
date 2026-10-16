@@ -2,7 +2,7 @@
 
 input_loader is a trusted server dependency: read a consistent already-built
 snapshot and current versions/dismissals, without providers or expensive builds.
-It is explicit until the reviewed D1b/R2b/R3 integration supplies the real loader.
+Production routes use recommendation_runs.inputs; injected loaders remain internal test seams.
 There is deliberately no synthetic default generator or body-selected identity.
 """
 
@@ -73,6 +73,32 @@ class InputLoader(Protocol):
         *,
         expected_auth_generation: UUID,
     ) -> CapturedInputs: ...
+
+
+class ProfilePreparationRequired(Exception):
+    """A current profile is missing; leave the short transaction before building."""
+
+
+class InputPreparer(Protocol):
+    async def __call__(
+        self,
+        factory: async_sessionmaker[AsyncSession],
+        steam_id: int,
+        now: datetime,
+        *,
+        expected_auth_generation: UUID,
+    ) -> None: ...
+
+
+class IdentityLoader(Protocol):
+    async def __call__(
+        self,
+        session: AsyncSession,
+        steam_id: int,
+        request: RunRequest,
+        *,
+        expected_auth_generation: UUID,
+    ) -> GenerationKey: ...
 
 
 Generator = Callable[[AsyncSession, int, RunRequest, RankingInputs], Awaitable[GeneratedRun]]
@@ -153,9 +179,9 @@ async def _capture(
     return captured
 
 
-def _read(row: RecommendationRun) -> RunOut:
+async def _read(session: AsyncSession, row: RecommendationRun) -> RunOut:
     try:
-        return repo.read_content(row).run
+        return (await repo.read_saved_content(session, row)).run
     except (ValueError, TypeError):
         log.error("saved_run_contract_error")
         raise _error(502, "run_contract_error") from None
@@ -185,9 +211,11 @@ async def _success(
     *,
     created: bool = False,
 ) -> RunResult:
-    run = _read(row)
+    run = await _read(session, row)
     await repo.touch_request(session, steam_id, generation, request, row, now)
-    # Genuine-use recording joins this transaction when reviewed D1b is adopted.
+    from hyperion.data_versions import record_app_activity
+
+    await record_app_activity(session, steam_id, now, expected_auth_generation=generation)
     return RunResult(created, run)
 
 
@@ -343,12 +371,35 @@ async def _generate(
             generated = await generate(session, steam_id, internal, captured.ranking)
             generated = repo.validate_generated(generated, internal)
             if not generated.items:
+                from hyperion.private_api_contract import NoEligibleCandidates
+
+                owned = captured.ranking.current_owned_app_ids
+                reason_code = "no_eligible_in_scope"
+                reason = "Review your scope or preferences and try again."
+                suggested_scope = None
+                if internal.scope != "either" and owned is None:
+                    reason_code = "membership_unknown"
+                    reason = (
+                        "Library membership is unknown. Sync or explicitly explore with Either."
+                    )
+                    suggested_scope = "either"
+                elif internal.scope == "library" and owned == frozenset():
+                    reason_code = "empty_library"
+                    reason = "The imported library is empty. Choose Either to explore."
+                    suggested_scope = "either"
+                elif "no_usable_evidence" in generated.notes:
+                    reason_code = "no_usable_evidence"
+                    reason = "No usable candidates are available for this scope and evidence."
                 raise HTTPException(
                     409,
-                    detail={
-                        "code": "no_eligible_candidates",
-                        "reason": "Review your scope or preferences and try again.",
-                    },
+                    detail=NoEligibleCandidates.model_validate(
+                        dict(
+                            scope=internal.scope,
+                            reason_code=reason_code,
+                            reason=reason,
+                            suggested_scope=suggested_scope,
+                        )
+                    ).model_dump(mode="json"),
                 )
             prepared = await repo.prepare(
                 session,
@@ -452,6 +503,7 @@ async def create_or_reuse_run(
     *,
     expected_auth_generation: UUID,
     input_loader: InputLoader | None = None,
+    input_preparer: InputPreparer | None = None,
 ) -> RunResult:
     _request(request, now)  # Reject non-UTC server timestamps before starting work.
     started = monotonic()
@@ -459,7 +511,8 @@ async def create_or_reuse_run(
     def clock() -> datetime:
         return now + timedelta(seconds=monotonic() - started)
 
-    for _conflict_attempt in range(2):
+    conflicts = preparations = 0
+    while conflicts < 2:
         wait_until = monotonic() + WAIT_SECONDS
         claim = None
         try:
@@ -496,12 +549,30 @@ async def create_or_reuse_run(
             )
             if result is not None:
                 return result
+            conflicts += 1
         except BaseException as error:
             if claim is not None:
                 # Cancellation is still an unsuccessful run; token CAS cannot
                 # release a replacement worker's lease. A DB outage leaves expiry recovery.
                 with suppress(Exception):
                     await asyncio.shield(_release(session_factory, claim))
+            if isinstance(error, ProfilePreparationRequired) and input_preparer is not None:
+                if preparations >= 2:
+                    raise _error(409, "inputs_changed") from None
+                preparations += 1
+                from hyperion.profile.service import InputsChanged
+
+                try:
+                    await input_preparer(
+                        session_factory,
+                        steam_id,
+                        clock(),
+                        expected_auth_generation=expected_auth_generation,
+                    )
+                except InputsChanged:
+                    if preparations >= 2:
+                        raise _error(409, "inputs_changed") from None
+                continue
             if isinstance(error, (ValueError, TypeError)):
                 log.error("saved_run_contract_error")
                 raise _error(502, "run_contract_error") from None
@@ -514,7 +585,7 @@ async def get_run(
 ) -> RunOut | None:
     await _account(session, steam_id, expected_auth_generation)
     row = await repo.find_run(session, steam_id, expected_auth_generation, run_id)
-    return _read(row) if row is not None else None
+    return await _read(session, row) if row is not None else None
 
 
 async def get_current_run(
@@ -567,21 +638,30 @@ async def build_run_response(
     *,
     expected_auth_generation: UUID,
     input_loader: InputLoader | None = None,
+    identity_loader: IdentityLoader | None = None,
 ) -> RunEnvelope:
     await _account(session, steam_id, expected_auth_generation)
     row = await repo.find_run(session, steam_id, expected_auth_generation, run.run_id)
     if row is None:
         raise _error(404, "no_saved_run")
-    persisted = _read(row)
+    persisted = await _read(session, row)
     try:
         stored = repo.read_content(row)
         request = RunRequest(
             uuid4(), persisted.mode, persisted.context, now, False, persisted.scope
         )
-        captured = await _capture(
-            input_loader, session, steam_id, request, expected_auth_generation
-        )
-        before, current = stored.generation_key, _key(captured, request)
+        if identity_loader is not None:
+            current = await identity_loader(
+                session, steam_id, request, expected_auth_generation=expected_auth_generation
+            )
+            if current.auth_generation != expected_auth_generation:
+                raise _error(401, "account_changed")
+        else:
+            captured = await _capture(
+                input_loader, session, steam_id, request, expected_auth_generation
+            )
+            current = _key(captured, request)
+        before = stored.generation_key
         checks = (
             (before.auth_generation != current.auth_generation, "account_changed"),
             (

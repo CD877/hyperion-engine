@@ -3,24 +3,15 @@
 Mirrors `tests/security/test_recommend_skeleton.py` for security invariants
 (SECURITY.md §4.4 + §4.7): auth, CSRF, session-only steam_id, quota.
 
-Heavy collaborators are patched (`build_decision_report` for the report
-route; the ORM session is mocked by the conftest's `api_client` fixture).
+Feedback persistence uses the real generation-fenced SQL transaction.
 """
 
 from __future__ import annotations
-
-from unittest.mock import AsyncMock, patch
 
 import pytest
 from httpx import AsyncClient
 
 from hyperion.config import get_settings
-from hyperion.decision.schemas import (
-    SECTION_LABELS,
-    DecisionItem,
-    DecisionSection,
-)
-from hyperion.decision.verdicts import Confidence, Verdict
 from hyperion.security.csrf import mint_token
 from tests.auth_helpers import issue_session
 
@@ -61,151 +52,8 @@ async def test_decision_report_requires_csrf(api_client: AsyncClient) -> None:
     assert r.status_code == 403
 
 
-async def test_decision_report_happy_path_returns_session_steam_id(
-    api_client: AsyncClient,
-) -> None:
-    token = await _login(api_client, steam_id=76561198000000111)
-    with patch(
-        "hyperion.routes.decision.build_decision_report", new_callable=AsyncMock
-    ) as mock_build:
-        mock_build.return_value = ([], [], [], "playstyle")
-        r = await api_client.post(
-            "/recommend/decision-report",
-            json=_VALID_REPORT_BODY,
-            headers={"X-CSRF-Token": token},
-        )
-    assert r.status_code == 200
-    body = r.json()
-    assert body["steam_id"] == 76561198000000111
-    assert body["source_mode"] == "playstyle"
-
-
-async def test_decision_report_ignores_client_supplied_steam_id(
-    api_client: AsyncClient,
-) -> None:
-    """SECURITY.md §4.4: steam_id always comes from session, never query string."""
-    token = await _login(api_client, steam_id=76561198000000222)
-    with patch(
-        "hyperion.routes.decision.build_decision_report", new_callable=AsyncMock
-    ) as mock_build:
-        mock_build.return_value = ([], [], [], "playstyle")
-        r = await api_client.post(
-            "/recommend/decision-report?steam_id=76561198000000000",
-            json=_VALID_REPORT_BODY,
-            headers={"X-CSRF-Token": token},
-        )
-    assert r.status_code == 200
-    assert r.json()["steam_id"] == 76561198000000222
-
-
-async def test_decision_report_consumes_daily_quota(api_client: AsyncClient) -> None:
-    settings = get_settings()
-    token = await _login(api_client, steam_id=76561198000000333)
-    with patch(
-        "hyperion.routes.decision.build_decision_report", new_callable=AsyncMock
-    ) as mock_build:
-        mock_build.return_value = ([], [], [], "playstyle")
-        for _ in range(settings.free_tier_refresh_limit_per_day):
-            r = await api_client.post(
-                "/recommend/decision-report",
-                json=_VALID_REPORT_BODY,
-                headers={"X-CSRF-Token": token},
-            )
-            assert r.status_code == 200
-        r = await api_client.post(
-            "/recommend/decision-report",
-            json=_VALID_REPORT_BODY,
-            headers={"X-CSRF-Token": token},
-        )
-    assert r.status_code == 429
-    assert "Retry-After" in r.headers
-
-
-async def test_decision_report_response_shape_includes_required_fields(
-    api_client: AsyncClient,
-) -> None:
-    """Pin the wire shape — every field the frontend will read should appear."""
-    token = await _login(api_client, steam_id=76561198000000444)
-    label, desc = SECTION_LABELS[Verdict.BUY_OR_WISHLIST]
-    item = DecisionItem(
-        app_id=730,
-        igdb_game_id=222,
-        name="Counter-Strike 2",
-        cover_url="https://cdn/730.jpg",
-        score=0.85,
-        verdict=Verdict.BUY_OR_WISHLIST,
-        confidence=Confidence.HIGH,
-        why_this_fits="Matches your Strategy preference",
-        risk=None,
-        best_time_to_play="Sunday evenings (your peak)",
-        evidence_tags=["Strategy"],
-        source_mode="playstyle",
-        rank=0,
-    )
-    section = DecisionSection(
-        verdict=Verdict.BUY_OR_WISHLIST,
-        label=label,
-        description=desc,
-        items=[item],
-    )
-    with patch(
-        "hyperion.routes.decision.build_decision_report", new_callable=AsyncMock
-    ) as mock_build:
-        mock_build.return_value = ([section], [item], [], "playstyle")
-        r = await api_client.post(
-            "/recommend/decision-report",
-            json=_VALID_REPORT_BODY,
-            headers={"X-CSRF-Token": token},
-        )
-
-    assert r.status_code == 200
-    body = r.json()
-    assert "sections" in body and "items" in body and "notes" in body
-    assert len(body["items"]) == 1
-    out = body["items"][0]
-    for key in (
-        "app_id",
-        "igdb_game_id",
-        "name",
-        "cover_url",
-        "score",
-        "verdict",
-        "confidence",
-        "why_this_fits",
-        "risk",
-        "best_time_to_play",
-        "evidence_tags",
-        "source_mode",
-        "rank",
-    ):
-        assert key in out, f"missing key {key!r} in item payload"
-    assert out["verdict"] == "BUY_OR_WISHLIST"
-    assert out["confidence"] == "HIGH"
-    assert out["source_mode"] == "playstyle"
-
-
-async def test_decision_report_safe_degradation_passes_notes_through(
-    api_client: AsyncClient,
-) -> None:
-    """When the service returns degradation notes, the route surfaces them."""
-    token = await _login(api_client, steam_id=76561198000000777)
-    with patch(
-        "hyperion.routes.decision.build_decision_report", new_callable=AsyncMock
-    ) as mock_build:
-        mock_build.return_value = (
-            [],
-            [],
-            ["Profile has no taste embedding yet — sync your Steam library."],
-            "playstyle",
-        )
-        r = await api_client.post(
-            "/recommend/decision-report",
-            json=_VALID_REPORT_BODY,
-            headers={"X-CSRF-Token": token},
-        )
-    assert r.status_code == 200
-    assert any("taste embedding" in n for n in r.json()["notes"])
-
+# Actual saved-report identity/quota/shape/parity lives in data/test_run_routes.py.
+# These auth and unverified-feedback checks remain against the real guarded SQL fixture.
 
 # ---------------------------------------------------------------------------
 # /recommend/feedback — auth + CSRF + validation + persist

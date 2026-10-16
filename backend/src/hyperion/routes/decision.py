@@ -1,19 +1,7 @@
 # Legacy /recommend/feedback retains unverified client-supplied historical values.
 # New attributable events use /recommend/runs/{run_id}/events. Never promote legacy
 # played/wishlisted rows into verified outcomes or invent saved-run provenance.
-"""Decision Report v1 routes — `POST /recommend/decision-report` + `POST /recommend/feedback`.
-
-SECURITY.md §4.4 + §4.7 invariants:
-  - steam_id is read from the session via `require_csrf`; never from client input.
-  - X-CSRF-Token header required on both endpoints.
-  - Rate-limited per steam_id (anonymous calls don't pass require_csrf anyway).
-  - Free-tier daily quota consumed on the report endpoint (it does scoring work);
-    feedback submission does NOT consume quota — telling us "good_pick" is free.
-
-Both routes live in one file because they share Pydantic input shapes and the
-frontend treats them as a unit. The route bodies stay thin — heavy lifting in
-`hyperion.decision.service` (report build) and the ORM (feedback insert).
-"""
+"""Legacy saved-report adapter and generation-fenced unverified feedback writer."""
 
 from __future__ import annotations
 
@@ -27,11 +15,7 @@ from hyperion.auth.session import CurrentUser
 from hyperion.db import get_session
 from hyperion.decision.schemas import (
     DecisionReport,
-    DecisionSectionOut,
-    to_out,
 )
-from hyperion.decision.service import build_decision_report
-from hyperion.entitlements import quota
 from hyperion.models.recommendation_feedback import (
     FEEDBACK_MODES,
     FEEDBACK_REASONS,
@@ -66,35 +50,22 @@ async def decision_report(
     current_user: Annotated[CurrentUser, Depends(require_csrf)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> DecisionReport:
-    """Build a grouped decision report for the authenticated user.
+    """Project a successfully saved run; legacy calls explicitly request a refresh."""
+    from uuid import uuid4
 
-    Consumes one daily refresh quota slot per call — the underlying work
-    (kNN, scoring two pools, normalisation) is the same shape as POST
-    /recommend, so the same entitlement gating applies.
-    """
-    await quota.consume_refresh(current_user.steam_id)
+    from hyperion import db
+    from hyperion.recommendation_runs.application import save_run, saved_content
+    from hyperion.recommendation_runs.compatibility import decision_report as project_report
+    from hyperion.recommendation_runs.schemas import RunCreate
 
-    sections, items, notes, source_mode = await build_decision_report(
-        session=session,
-        steam_id=current_user.steam_id,
-        mode=body.mode,
-        limit_per_section=body.limit_per_section,
+    _, envelope = await save_run(
+        db.get_sessionmaker(),
+        current_user,
+        RunCreate(request_id=uuid4(), mode=body.mode, force_refresh=True),
     )
-
-    return DecisionReport(
-        steam_id=current_user.steam_id,
-        source_mode=source_mode,
-        sections=[
-            DecisionSectionOut(
-                verdict=s.verdict,
-                label=s.label,
-                description=s.description,
-                items=[to_out(i) for i in s.items],
-            )
-            for s in sections
-        ],
-        items=[to_out(i) for i in items],
-        notes=notes,
+    stored = await saved_content(session, current_user, envelope.run.run_id)
+    return await project_report(
+        session, current_user.steam_id, stored, limit_per_section=body.limit_per_section
     )
 
 

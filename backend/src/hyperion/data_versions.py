@@ -16,12 +16,12 @@ class AccountChanged(Exception):
 
 
 async def lock_account(
-    session: AsyncSession, steam_id: int, expected_auth_generation: UUID
+    session: AsyncSession, steam_id: int, expected_auth_generation: UUID, *, read: bool = False
 ) -> User:
     user = await session.scalar(
         select(User)
         .where(User.steam_id == steam_id)
-        .with_for_update()
+        .with_for_update(read=read)
         .execution_options(populate_existing=True)
     )
     if user is None or user.auth_generation != expected_auth_generation:

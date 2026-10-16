@@ -1,26 +1,15 @@
-"""Recommendation endpoint.
-
-SECURITY.md §4.4: `steam_id` is read from the session via `require_csrf`;
-the endpoint takes no `steam_id` parameter from the client.
-Rate-limited per steam_id. Free-tier quota consumed server-side.
-"""
+"""Legacy recommendation adapter; saved SQL success is the sole refresh charge."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hyperion.auth.session import CurrentUser
 from hyperion.db import get_session
-from hyperion.entitlements import quota
-from hyperion.narrator import NarratorError, NarratorUnavailableError, narrate
-from hyperion.narrator.caller import NarrateInput
-from hyperion.profile.service import get_profile_snapshot
-from hyperion.recommender.engine import run_recommendation
 from hyperion.security.csrf import require_csrf
 from hyperion.security.ratelimit import rate_limit
 
@@ -33,15 +22,7 @@ class RecommendRequest(BaseModel):
 
 
 class NarrateRequest(BaseModel):
-    """Pro-tier narration request.
-
-    Client passes the full recommendation payload (mode + name + score +
-    reasons + explanation) that it received from /recommend. Re-running
-    the recommender server-side would be more secure but adds ~3s of
-    latency for no real win — the narrator's output is just prose and
-    nothing privileged flows through it. Rate limits cap the abuse
-    surface; cost-per-call ceilings live in the quota layer.
-    """
+    """Legacy request accepted only to return explicit unavailable; facts are never trusted."""
 
     mode: Literal["similar", "playstyle", "mood"]
     game_name: str = Field(min_length=1, max_length=200)
@@ -59,25 +40,23 @@ async def recommend(
     current_user: Annotated[CurrentUser, Depends(require_csrf)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
-    await quota.consume_refresh(current_user.steam_id)
+    from uuid import uuid4
 
-    results = await run_recommendation(
-        session=session,
-        steam_id=current_user.steam_id,
-        mode=body.mode,
-        limit=body.limit,
+    from hyperion import db
+    from hyperion.recommendation_runs.application import save_run, saved_content
+    from hyperion.recommendation_runs.compatibility import recommendations
+    from hyperion.recommendation_runs.schemas import RunCreate
+
+    _, envelope = await save_run(
+        db.get_sessionmaker(),
+        current_user,
+        RunCreate(request_id=uuid4(), mode=body.mode, force_refresh=True),
     )
-
-    if results is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Profile not computed yet. Sync your Steam data first.",
-        )
-
+    stored = await saved_content(session, current_user, envelope.run.run_id)
     return {
         "steam_id": str(current_user.steam_id),
         "mode": body.mode,
-        "recommendations": results,
+        "recommendations": await recommendations(session, stored, limit=body.limit),
     }
 
 
@@ -93,52 +72,5 @@ async def recommend_narrate(
     current_user: Annotated[CurrentUser, Depends(require_csrf)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
-    """Turn a single recommendation + its explanation into prose.
-
-    The frontend already has the structured explanation (returned by
-    POST /recommend), so the client re-sends it here rather than us
-    re-running the recommender. Cheaper, faster, and the narrator's
-    output isn't security-sensitive.
-    """
-    observed = await get_profile_snapshot(
-        session,
-        current_user.steam_id,
-        datetime.now(UTC),
-        expected_auth_generation=current_user.auth_generation,
-    )
-    await session.commit()
-    profile = observed.profile
-    if not profile.taste_embedding:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Profile not computed yet. Sync your Steam data first.",
-        )
-
-    payload = NarrateInput(
-        mode=body.mode,
-        game_name=body.game_name,
-        score=body.score,
-        reasons=body.reasons,
-        explanation=body.explanation,
-    )
-
-    try:
-        prose = await narrate(profile, payload)
-    except NarratorUnavailableError as exc:
-        # ANTHROPIC_API_KEY isn't set in this environment. Distinct from
-        # 500 — the deployment is intentionally narrator-free.
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Narrator is not configured on this deployment.",
-        ) from exc
-    except NarratorError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Narrator failed: {exc}",
-        ) from exc
-
-    return {
-        "mode": body.mode,
-        "game_name": body.game_name,
-        "narrative": prose,
-    }
+    """Disabled until authenticated saved run/impression facts are loaded server-side."""
+    raise HTTPException(503, detail={"code": "narration_unavailable"})

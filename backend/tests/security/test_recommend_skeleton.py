@@ -7,7 +7,7 @@ and quota invariants now that the real recommender is wired up.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -55,47 +55,5 @@ async def test_recommend_requires_csrf(api_client: AsyncClient) -> None:
     assert r.status_code == 403
 
 
-async def test_recommend_happy_path_returns_session_steam_id(
-    api_client: AsyncClient,
-) -> None:
-    token = await _login(api_client, steam_id=76561198000000123)
-    with patch("hyperion.routes.recommend.run_recommendation", new_callable=AsyncMock) as mock_run:
-        mock_run.return_value = []
-        r = await api_client.post("/recommend", json=_VALID_BODY, headers={"X-CSRF-Token": token})
-    assert r.status_code == 200
-    body = r.json()
-    assert body["steam_id"] == "76561198000000123"
-
-
-async def test_recommend_ignores_client_supplied_steam_id(
-    api_client: AsyncClient,
-) -> None:
-    """SECURITY.md §4.4: the endpoint never reads steam_id from client input.
-    Injecting ?steam_id=<someone-else> must not change the returned steam_id."""
-    token = await _login(api_client, steam_id=76561198000000999)
-    with patch("hyperion.routes.recommend.run_recommendation", new_callable=AsyncMock) as mock_run:
-        mock_run.return_value = []
-        r = await api_client.post(
-            "/recommend?steam_id=76561198000000000",
-            json=_VALID_BODY,
-            headers={"X-CSRF-Token": token},
-        )
-    assert r.status_code == 200
-    # The response still uses the session's steam_id, not the query param.
-    assert r.json()["steam_id"] == "76561198000000999"
-
-
-async def test_recommend_enforces_daily_quota(api_client: AsyncClient) -> None:
-    """After exhausting the free-tier daily refresh limit, /recommend returns 429."""
-    settings = get_settings()
-    token = await _login(api_client, steam_id=555)
-    with patch("hyperion.routes.recommend.run_recommendation", new_callable=AsyncMock) as mock_run:
-        mock_run.return_value = []
-        for _ in range(settings.free_tier_refresh_limit_per_day):
-            r = await api_client.post(
-                "/recommend", json=_VALID_BODY, headers={"X-CSRF-Token": token}
-            )
-            assert r.status_code == 200
-        r = await api_client.post("/recommend", json=_VALID_BODY, headers={"X-CSRF-Token": token})
-    assert r.status_code == 429
-    assert "Retry-After" in r.headers
+# Successful identity, shared quota and immutable output are covered with real SQL
+# by tests/data/test_run_routes.py; no obsolete engine mock remains here.

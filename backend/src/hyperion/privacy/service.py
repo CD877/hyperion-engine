@@ -11,7 +11,7 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from redis.asyncio import Redis
-from sqlalchemy import delete, select, text
+from sqlalchemy import Text, cast, delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from hyperion.auth.models import User
@@ -150,6 +150,71 @@ def _export_field(table: str, column: str) -> str:
     return f'"{column}"'
 
 
+async def _stream_candidates(
+    session: AsyncSession,
+    steam_id: int,
+    generation: UUID,
+) -> AsyncIterator[bytes]:
+    """Expand checked references, one bounded run at a time, in the export snapshot."""
+    from pydantic import TypeAdapter
+
+    from hyperion.catalog.feature_contracts import canonical_json
+    from hyperion.models.recommendation_run import RecommendationRun
+    from hyperion.recommendation_runs.repository import (
+        MAX_SNAPSHOT_BYTES,
+        ContractError,
+        read_saved_content,
+    )
+    from hyperion.recommender.contracts import CandidateTrace
+
+    last: UUID | None = None
+    first = True
+    adapter = TypeAdapter(CandidateTrace)
+    while True:
+        query = (
+            select(RecommendationRun.id, func.octet_length(cast(RecommendationRun.content, Text)))
+            .where(
+                RecommendationRun.steam_id == steam_id,
+                RecommendationRun.auth_generation == generation,
+            )
+            .order_by(RecommendationRun.id)
+            .limit(1)
+        )
+        if last is not None:
+            query = query.where(RecommendationRun.id > last)
+        metadata = (await session.execute(query)).first()
+        if metadata is None:
+            return
+        # PostgreSQL adds whitespace; twice the canonical cap is a conservative
+        # pre-hydration ceiling, not a relaxed stored-content bound. The exact
+        # canonical 4 MiB limit is still enforced by read_saved_content below.
+        if metadata[1] > 2 * MAX_SNAPSHOT_BYTES:
+            raise ContractError("snapshot size")
+        row = await session.get(RecommendationRun, metadata[0])
+        if row is None:
+            raise ContractError("missing candidate run")
+        content = await read_saved_content(session, row)
+        for position, trace in enumerate(content.generated.candidate_snapshot, 1):
+            payload = canonical_json(
+                dict(
+                    steam_id=str(steam_id),
+                    auth_generation=str(generation),
+                    run_id=str(row.id),
+                    app_id=trace.app_id,
+                    feature_hash=trace.feature_hash,
+                    position=position,
+                    trace=adapter.dump_python(trace, mode="json", warnings="error"),
+                )
+            ).encode()
+            if not first:
+                yield b","
+            first = False
+            for offset in range(0, len(payload), CHUNK_CHARS):
+                yield payload[offset : offset + CHUNK_CHARS]
+        last = row.id
+        session.expunge(row)
+
+
 async def _stream(
     session: AsyncSession, steam_id: int, generation: UUID, now: datetime
 ) -> AsyncIterator[bytes]:
@@ -161,6 +226,11 @@ async def _stream(
     params: dict[str, object] = {"owner": steam_id, "generation": generation}
     for table, columns in EXPORT_COLUMNS.items():
         yield (',"' + table + '":[').encode()
+        if table == "recommendation_candidate_features":
+            async for chunk in _stream_candidates(session, steam_id, generation):
+                yield chunk
+            yield b"]"
+            continue
         fields = ", ".join(_export_field(table, column) for column in columns)
         if table == "recommendation_feedback":
             fields += ", 'legacy_client_report' AS provenance"

@@ -11,8 +11,9 @@ from datetime import datetime, timedelta
 from typing import Literal, cast
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, TypeAdapter
-from sqlalchemy import func, select
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from sqlalchemy import Text, func, select
+from sqlalchemy import cast as sql_cast
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hyperion.catalog.feature_contracts import canonical_json
@@ -24,7 +25,13 @@ from hyperion.models.recommendation_run import (
     RecommendationRun,
 )
 from hyperion.private_api_contract import OWNERSHIP_LABELS, ItemOut, RunCreate, RunOut, VersionsOut
-from hyperion.recommender.contracts import GeneratedRun, GenerationKey, RankingInputs, RunRequest
+from hyperion.recommender.contracts import (
+    CandidateTrace,
+    GeneratedRun,
+    GenerationKey,
+    RankingInputs,
+    RunRequest,
+)
 
 MAX_SNAPSHOT_BYTES = 4 * 1024 * 1024
 _GENERATED = TypeAdapter(GeneratedRun)
@@ -153,6 +160,95 @@ def read_content(row: RecommendationRun) -> StoredContent:
         by_id[content.generated.lead_app_id] if content.generated.lead_app_id is not None else None
     ):
         raise ContractError("lead reference")
+    return content
+
+
+class CandidateTraceReference(BaseModel):
+    """Private storage format; the complete trace remains in StoredContent."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    schema_version: Literal["candidate-trace-ref-v1"] = "candidate-trace-ref-v1"
+    run_id: str
+    app_id: int
+    position: int = Field(ge=1, le=300)
+    feature_hash: str
+    trace_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+_TRACE = TypeAdapter(CandidateTrace)
+
+
+def trace_reference(run_id: UUID, position: int, trace: CandidateTrace) -> dict[str, object]:
+    payload = _TRACE.dump_python(trace, mode="json", warnings="error")
+    return CandidateTraceReference(
+        run_id=str(run_id),
+        app_id=trace.app_id,
+        position=position,
+        feature_hash=trace.feature_hash,
+        trace_sha256=hashlib.sha256(canonical_json(payload).encode()).hexdigest(),
+    ).model_dump(mode="json")
+
+
+def resolve_candidate_trace(
+    run: RecommendationRun,
+    candidate: RecommendationCandidateFeature,
+    *,
+    content: StoredContent | None = None,
+) -> CandidateTrace:
+    """Check both old full traces and new references against the canonical issued run."""
+    stored = content if content is not None else read_content(run)
+    if (
+        candidate.run_id != run.id
+        or candidate.steam_id != run.steam_id
+        or candidate.auth_generation != run.auth_generation
+        or not 1 <= candidate.position <= len(stored.generated.candidate_snapshot)
+    ):
+        raise ContractError("candidate owner/position")
+    trace = stored.generated.candidate_snapshot[candidate.position - 1]
+    if candidate.app_id != trace.app_id or candidate.feature_hash != trace.feature_hash:
+        raise ContractError("candidate feature")
+    if "schema_version" in candidate.trace:
+        reference = CandidateTraceReference.model_validate(candidate.trace)
+        if reference.model_dump(mode="json") != trace_reference(run.id, candidate.position, trace):
+            raise ContractError("candidate reference")
+    elif canonical_json(candidate.trace) != canonical_json(_TRACE.dump_python(trace, mode="json")):
+        # Exact equality also refuses unknown fields/coercion in legacy rows.
+        raise ContractError("legacy candidate trace")
+    return trace
+
+
+async def read_saved_content(session: AsyncSession, row: RecommendationRun) -> StoredContent:
+    content = read_content(row)
+    # Refuse corrupted oversized old/new trace JSON before the driver hydrates it.
+    # PG text adds whitespace; exact canonical run validation retains the 4 MiB cap.
+    count, size = (
+        await session.execute(
+            select(
+                func.count(),
+                func.coalesce(
+                    func.sum(
+                        func.octet_length(sql_cast(RecommendationCandidateFeature.trace, Text))
+                    ),
+                    0,
+                ),
+            ).where(RecommendationCandidateFeature.run_id == row.id)
+        )
+    ).one()
+    if count != len(content.generated.candidate_snapshot) or size > 2 * MAX_SNAPSHOT_BYTES:
+        raise ContractError("candidate count/size")
+    candidates = list(
+        await session.scalars(
+            select(RecommendationCandidateFeature)
+            .where(RecommendationCandidateFeature.run_id == row.id)
+            .order_by(RecommendationCandidateFeature.position)
+        )
+    )
+    if len(candidates) != len(content.generated.candidate_snapshot):
+        raise ContractError("candidate count")
+    for position, candidate in enumerate(candidates, 1):
+        if candidate.position != position:
+            raise ContractError("candidate order")
+        resolve_candidate_trace(row, candidate, content=content)
     return content
 
 
@@ -347,12 +443,9 @@ async def prepare(
     payload = content.model_dump(mode="json", warnings="error")
     # Count all private duplicated presentation/trace bytes, not just the main JSON row.
     private_bytes = len(canonical_json(payload).encode("utf-8"))
-    trace_adapter = TypeAdapter(type(traces[0])) if traces else None
-    trace_payloads = (
-        [cast(dict[str, object], trace_adapter.dump_python(trace, mode="json")) for trace in traces]
-        if trace_adapter
-        else []
-    )
+    trace_payloads = [
+        trace_reference(run.run_id, position, trace) for position, trace in enumerate(traces, 1)
+    ]
     impression_payloads = [
         dict(
             schema_version="saved-run-v1",

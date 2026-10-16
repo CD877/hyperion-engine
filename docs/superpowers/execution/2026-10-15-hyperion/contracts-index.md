@@ -506,3 +506,79 @@ See ../../../runbooks/private-data-lifecycle.md for exact config, CLI, retention
 legacy writer/operational TTL inventory, crash boundaries and the Q2 restore qualification.
 This implementation is not Q2 physical restore/independent-storage proof, D3/R3/R4 final
 activation, or full M2/private-release acceptance.
+
+## D3 real activation and checked trace storage (2026-10-16)
+
+`recommendation_runs.inputs.load_inputs(session, steam_id, request, *,
+expected_auth_generation) -> CapturedInputs` is the sole production capture. It uses
+producer-owned current profile, declared preferences/game state, reconciled current
+membership (None means unknown), successful library/achievement stage clocks and D4
+active dismissals. Existing R3/R4 generator, verified encoder, affinity projector,
+scoring, evidence and policy constants remain the only producers.
+
+`profile.service.get_current_profile_identity(session, steam_id, as_of, *,
+expected_auth_generation) -> CurrentProfileIdentity` reads metadata without building,
+hydrating private source arrays or creating initial private rows. Its existing shared
+`profile_cache_identity` includes auth generation, ingestion revision, catalog,
+builder, UTC day, declared-input revision, confirmed timezone/minutes and verified
+encoder identity. `get_current_profile_snapshot(...) -> CurrentProfileSnapshot`
+returns optional exact-matching snapshot plus identity and convenience
+`expected_profile_version`/`builder_version` properties. No latest fallback exists.
+Production `load_identity` derives the same GenerationKey for live envelopes.
+
+Missing-current POST preparation invokes the existing builder in its own fenced
+transaction outside the short D3 claim/finalize transactions. Same-ID replay precedes
+capture/preparation. Preparation is bounded to two attempts; generation-key conflicts
+remain bounded to two. The original captured auth generation and monotonic elapsed
+clock survive retries. Unusable generation never creates successful charge rows.
+
+The internal `data_versions.lock_account(..., read=False)` and
+`recommendation_events.service.get_active_dismissals(..., read=False)` accept
+keyword-only `read=True` for SHARE readers; writer defaults remain unchanged. Every
+path still checks captured generation and the D5 journal. Read order is User SHARE
+then version/preferences/dismissal metadata, with no upgrade. D3 writers hold User
+UPDATE first. Two concurrent actual current/envelope readers are regression-tested.
+
+Strict POST `/recommend/runs` returns 201 for creation and 200 for reuse/replay;
+GET `/recommend/runs/current` (registered before the UUID route) and GET
+`/recommend/runs/{run_id}` return 200 or owner-scoped 404. All success responses are
+live RunEnvelope (persisted immutable run plus current freshness and quota). GET never
+builds or records activity. Successful genuine POST records activity. Standard strict
+account-context/CSRF and generation fences remain authoritative.
+
+`NoEligibleCandidates` is the published producer DTO: HTTP 409 with code
+`no_eligible_candidates`, scope, reason_code, reason and nullable suggested_scope.
+Priority is restricted scope with unknown membership (`membership_unknown`), known
+empty library (`empty_library`), generator's actual `no_usable_evidence`, then
+`no_eligible_in_scope`. Suggested Either is an explicit corrective UI choice only;
+there is no silent fallback, invented outage, or successful-import gate. Explicit
+Either works for zero-history/unknown ownership. Invalid generated output stays 502;
+failed/empty outputs never charge. Quota exhaustion stays 429 with Retry-After.
+
+Legacy recommend and decision-report retain their wire shapes and project the same
+saved canonical result through `recommendation_runs.compatibility`. They create a
+server request UUID and explicit forced refresh, using SQL successful-run quota only;
+Redis refresh precharge and legacy engine calls are absent. Client identity is ignored,
+session generation and optional present assertions remain checked. The original D5
+legacy feedback writer fence is unchanged. HTTP narration returns 503
+`narration_unavailable` before provider work until trusted persisted lookup exists.
+
+The internal JSON stored in `recommendation_candidate_features.trace` is now
+`candidate-trace-ref-v1`: strict schema_version/run_id/app_id/position/feature_hash/
+trace_sha256. SHA-256 covers the exact canonical CandidateTrace JSON. The complete
+GeneratedRun remains once in saved-run-v1. Relational owner, generation, app, position
+and restrictive immutable public-feature FK remain unchanged. Checked readers verify
+all fields/digest/count/order against canonical content and refuse corruption. Old
+full traces remain readable only on exact canonical equality, with no coercion or
+unknown-field loss. No migration or historical rewrite is needed.
+
+D5 complete export expands both formats to full trace rows and includes every owner
+field and referenced public feature. It handles one bounded run at a time with
+SQL size preflight before JSON hydration, exact canonical 4 MiB validation and <=16 KiB
+output chunks. There is no growing run bundle/dedup set. Original oversized legacy
+rows still use D5's chunked SQL export; 128 MiB complete-export proof is retained.
+
+Physical improvement is preliminary: the actual 100-run sample used 25,001,984 B
+(23.84375 MiB) private increment versus 50.28125 MiB before dedup. Final R6b/Q2 owns
+one actual activated-head 900-run/90-day storage and daily-profile/event fixture plus
+HTTP p95 gate; no budget acceptance is inferred from this sample.

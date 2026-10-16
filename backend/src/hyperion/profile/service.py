@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID, uuid4
@@ -115,6 +116,104 @@ def profile_cache_identity(
         "encoder": expected_encoder_version,
     }
     return key, hashlib.sha256(canonical_json(key).encode()).hexdigest()
+
+
+@dataclass(frozen=True)
+class CurrentProfileIdentity:
+    expected_profile_version: str
+    builder_version: str
+    ingestion_revision: int
+    catalog_version: str
+    preferences: PreferencesOut
+    state_revision: int
+    feedback_revision: int
+
+
+@dataclass(frozen=True)
+class CurrentProfileSnapshot:
+    snapshot: ProfileSnapshot | None
+    identity: CurrentProfileIdentity
+
+    @property
+    def expected_profile_version(self) -> str:
+        return self.identity.expected_profile_version
+
+    @property
+    def builder_version(self) -> str:
+        return self.identity.builder_version
+
+
+async def get_current_profile_identity(
+    session: AsyncSession,
+    steam_id: int,
+    as_of: datetime,
+    *,
+    expected_auth_generation: UUID,
+) -> CurrentProfileIdentity:
+    """Metadata only: no profile/source hydration, build or initial private row write.
+
+    SHARE is sufficient for readers and never upgrades a preceding D3 read lock.
+    Writers already holding UPDATE retain it through capture/finalization.
+    """
+    from hyperion.catalog.encoder import verified_encoder_version
+    from hyperion.data_versions import lock_account
+    from hyperion.models.data_version import UserDataVersion
+    from hyperion.profile.builder import BUILDER_VERSION
+
+    if as_of.utcoffset() is None:
+        raise ValueError("as_of must be timezone aware")
+    await lock_account(session, steam_id, expected_auth_generation, read=True)
+    versions = await session.scalar(
+        select(UserDataVersion)
+        .where(
+            UserDataVersion.steam_id == steam_id,
+            UserDataVersion.auth_generation == expected_auth_generation,
+        )
+        .execution_options(populate_existing=True)
+    )
+    preferences = await get_preferences(
+        session, steam_id, expected_auth_generation=expected_auth_generation
+    )
+    catalog = await get_catalog_version(session)
+    ingestion = versions.ingestion_revision if versions else 0
+    _, version = profile_cache_identity(
+        auth_generation=expected_auth_generation,
+        ingestion_revision=ingestion,
+        catalog_version=catalog,
+        builder_version=BUILDER_VERSION,
+        as_of=as_of,
+        declared_inputs=preferences,
+        expected_encoder_version=verified_encoder_version(),
+    )
+    return CurrentProfileIdentity(
+        version,
+        BUILDER_VERSION,
+        ingestion,
+        catalog,
+        preferences,
+        versions.state_revision if versions else 0,
+        versions.feedback_revision if versions else 0,
+    )
+
+
+async def get_current_profile_snapshot(
+    session: AsyncSession,
+    steam_id: int,
+    as_of: datetime,
+    *,
+    expected_auth_generation: UUID,
+) -> CurrentProfileSnapshot:
+    identity = await get_current_profile_identity(
+        session, steam_id, as_of, expected_auth_generation=expected_auth_generation
+    )
+    row = await session.scalar(
+        select(ProfileSnapshotRow).where(
+            ProfileSnapshotRow.steam_id == steam_id,
+            ProfileSnapshotRow.auth_generation == expected_auth_generation,
+            ProfileSnapshotRow.profile_version == identity.expected_profile_version,
+        )
+    )
+    return CurrentProfileSnapshot(await _hydrate(session, row) if row else None, identity)
 
 
 async def get_profile_snapshot(

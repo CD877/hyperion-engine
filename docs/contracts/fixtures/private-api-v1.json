@@ -18,6 +18,13 @@
       "retry_after_seconds": 2,
       "retryable": true
     },
+    "no_eligible_candidates": {
+      "code": "no_eligible_candidates",
+      "reason": "Library membership is unknown. Sync or explicitly explore with Either.",
+      "reason_code": "membership_unknown",
+      "scope": "library",
+      "suggested_scope": "either"
+    },
     "no_saved_run": {
       "code": "no_saved_run"
     },
@@ -289,7 +296,7 @@
     "preferences": "contract_pending_D2",
     "privacy": "implemented",
     "profile": "implemented",
-    "run": "contract_pending_D3",
+    "run": "implemented",
     "sync": "implemented"
   },
   "run": {

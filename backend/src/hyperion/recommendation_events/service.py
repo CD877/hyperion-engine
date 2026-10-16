@@ -181,9 +181,14 @@ async def list_run_events(
 
 
 async def get_active_dismissals(
-    session: AsyncSession, steam_id: int, now: datetime, *, expected_auth_generation: UUID
+    session: AsyncSession,
+    steam_id: int,
+    now: datetime,
+    *,
+    expected_auth_generation: UUID,
+    read: bool = False,
 ) -> ActiveDismissals:
-    await lock_account(session, steam_id, expected_auth_generation)
+    await lock_account(session, steam_id, expected_auth_generation, read=read)
     rows = list(
         (
             await session.execute(

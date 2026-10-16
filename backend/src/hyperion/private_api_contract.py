@@ -1,6 +1,6 @@
 """Private API v1 producer schemas and deterministic sanitized examples.
 
-The /me, profile and sync producers are implemented. Other models describe pending routes;
+The identity, profile, sync, saved-run, event and privacy producers are implemented;
 consumers must not treat fixture availability as endpoint availability.
 Run quota/freshness are live envelopes, never immutable run content.
 Generate with python -m hyperion.private_api_contract --output PATH.
@@ -193,6 +193,16 @@ class QuotaExceeded(Contract):
     code: Literal["daily_refresh_quota_exceeded"] = "daily_refresh_quota_exceeded"
     quota: QuotaOut
     retry_after_seconds: int = Field(ge=0)
+
+
+class NoEligibleCandidates(Contract):
+    code: Literal["no_eligible_candidates"] = "no_eligible_candidates"
+    scope: Scope
+    reason_code: Literal[
+        "membership_unknown", "empty_library", "no_usable_evidence", "no_eligible_in_scope"
+    ]
+    reason: str
+    suggested_scope: Scope | None
 
 
 class GenerationBusy(Contract):
@@ -434,7 +444,7 @@ def build_fixture() -> dict[str, object]:
             "profile": "implemented",
             "preferences": "contract_pending_D2",
             "game_state": "contract_pending_D2",
-            "run": "contract_pending_D3",
+            "run": "implemented",
             "events": "implemented",
             "privacy": "implemented",
         },
@@ -528,6 +538,14 @@ def build_fixture() -> dict[str, object]:
                 )
             ),
             "generation_busy": dump(GenerationBusy(retry_after_seconds=2)),
+            "no_eligible_candidates": dump(
+                NoEligibleCandidates(
+                    scope="library",
+                    reason_code="membership_unknown",
+                    reason="Library membership is unknown. Sync or explicitly explore with Either.",
+                    suggested_scope="either",
+                )
+            ),
             "no_saved_run": {"code": "no_saved_run"},
         },
     }

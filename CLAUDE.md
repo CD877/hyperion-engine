@@ -8,6 +8,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ---
 
+## Private-release D3 activation handoff (2026-10-16)
+
+Selected implementation branch: `codex/hyperion-run-activation`, exact accepted base
+`08548b1dc4cc81e388f1307aa038014c59a56910`. See
+[contracts index](docs/superpowers/execution/2026-10-15-hyperion/contracts-index.md) and
+[D3 report](docs/superpowers/execution/2026-10-15-hyperion/d3-report.md) for the active
+saved-run pipeline, strict HTTP, legacy saved-output adapters and checked trace storage.
+The older architecture/CLI walkthrough below is historical and is not the active HTTP
+producer. Per-person preference registries were already removed by D2; D3 does not repeat
+that migration. Caller-fact HTTP narration is disabled. Final activated-head 900-run
+storage and HTTP p95 gates remain pending; this is not a private-release acceptance.
+
 ## Commands
 
 Everything routes through `just` (repo root) or the per-package tools:
