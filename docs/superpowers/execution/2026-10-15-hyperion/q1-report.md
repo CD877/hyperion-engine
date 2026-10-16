@@ -1,8 +1,10 @@
-# Q1 workflow checkpoint - E1 browser PASS; E2 recovery gate RED
+# Q1 workflow checkpoint - accepted E1/E2 full30 browser PASS
 
-This remains an implementation checkpoint, not Q1/M1/M2 acceptance. The original28/1 export RED history below is retained. Accepted E1 source860a023 was adopted and its actual browser regression now PASSES. Latest full29 on Node22.23.3 ran27 passed/2failed4.8m; focused follow-up3passed/1failed1.0m isolates the real E2 free-operation recovery defect. The prior test reset500 remains unclassified. No complete-matrix GREEN is claimed. Final common-head aggregate and fresh combined review remain pending.
+The accepted E1/E2 source now passes all 30 actual browser cases in one 285430.869ms run on task-local Node22.23.3. Final-source frontend units 190/23 files, production build, types, lint and harness checks pass. This is review-ready test/tooling evidence, not Q1/M1/M2 acceptance. Prior 28/1 export RED,27/2 and focused3/1 histories remain below; the old reset500 did not recur and remains unclassified. Fresh combined review and the later common R6/Q2 source aggregate remain required.
 
 ## Source and runtime identity
+
+Current accepted source: `abc6d8d1f7cbc5c6f4d4baaba840825160ca6c4d`, adopted at merge `0a282e45c99e2c8b1eea13d1627124411f756882`. Current runtime is task-local Node22.23.3 with isolated Windows Python3.12.13. The earlier source/runtime milestones below are historical; the final continuation records current checks.
 
 - Selected checkout: `X:/Projects/Hyperion-worktrees/browser-workflows`, branch `codex/hyperion-browser-workflows`.
 - Exact original base: `2523bdaf27f0ba219a4ae7b6cdff2b6f1ac6bc4c`. Old auth/lifecycle worktrees and their histories were preserved.
@@ -10,7 +12,7 @@ This remains an implementation checkpoint, not Q1/M1/M2 acceptance. The original
 - Final owned code checkpoint: `0854880e64769ce0d6142b5daaaad80333ab008c`. Its delta against accepted e8f contains only tests, tooling, CI and documentation; no production source, auth behavior, dependency declaration or lockfile delta.
 - All three original auth spec bodies remain byte-identical: Git blob `0907927f8157ff0b09f7381f70c79c0f882abd16` matches the original selected base.
 - Isolated interpreter: `X:/Projects/Hyperion-worktrees/dependency-security/backend/.venv/Scripts/python.exe`. Actual runner proof imported `hyperion` from this selected checkout's `backend/src/hyperion/__init__.py`, overriding the interpreter's editable installation explicitly with selected-source `PYTHONPATH`.
-- Observed Windows tools: Python 3.12.13, Node 22.19.0, pnpm 9.15.9, uv 0.11.7; FastAPI 0.135.3, Starlette 1.3.1, SQLAlchemy 2.0.49, Next 15.5.27. These are distinct from coordinator/Q2's chosen CI pins: Python 3.12.15, Node 22.23.3, uv 0.11.7 and pnpm 9.15.9. No chosen Linux image or future security release is claimed to have run here.
+- Initial pre-E1 Windows tools: Python 3.12.13, Node 22.19.0, pnpm 9.15.9, uv 0.11.7; FastAPI 0.135.3, Starlette 1.3.1, SQLAlchemy 2.0.49, Next 15.5.27. These are distinct from coordinator/Q2's chosen CI pins: Python 3.12.15, Node 22.23.3, uv 0.11.7 and pnpm 9.15.9. No chosen Linux image or future security release is claimed to have run here.
 - Accepted lock SHA256: backend `b43b4d8706ab6311e2257b738ef52d8d0344dcf131ce2d7663ad596b0bec84cf`; frontend `09358dedc4f6f3c80395fcc836d7d108cb1618722c4d28b3cef609931269c705`. Both match F1's isolated runtime locks. Preliminary pre-adoption source locks differed and those early results did not certify F1.
 - A temporary task-owned ignored node_modules junction read F1's modules only. At a no-running-app boundary its exact target was checked and only the junction removed. The selected checkout's own `pnpm install --offline --frozen-lockfile` then reused 460 packages with zero downloads and no lock edits. Original/F1 environments were not installed into or changed.
 - Reused existing matched Playwright 1.64.1 / Chromium 1248 cache at `C:/Users/owner/OneDrive/Documents/ChatGPT/Hyperion/.cache/browser-runtime-preflight-20261016`; no repeated browser install. All Windows shell provisioning used explicit `C:/Program Files/Git/bin/bash.exe`.
@@ -55,7 +57,7 @@ Fresh-process importing public `hyperion.ingestion` before the worker passes. Di
 
 Other actual checks: full backend Ruff check passed, Ruff format260 files passed, mypy135 source files passed; frontend production lint, explicit harness ESLint, production typecheck, strict `tsconfig.e2e.json` and touched Prettier all passed. Harness callback was renamed after React19 ESLint mistook Playwright's `use` callback for a React hook. Inherited caniuse-lite age and next-lint deprecation notices were retained. Full backend/frontend-unit aggregate is pending the coordinator's final common source; no stale full-suite counts are substituted.
 
-## Remaining blocking export regression
+## Historical blocking export regression - subsequently closed by accepted E1
 
 Real Save corrections→concurrent `/profile` activity→immediate Download failed with asyncpg SerializationError/SQLSTATE40001 at privacy/service.py312, `SELECT users.auth_generation … FOR SHARE`, inside the existing REPEATABLE READ export transaction. The earlier owner-only export in the same run succeeded. The UI reported it could not download the complete export.
 
@@ -86,7 +88,7 @@ Verified Gitleaks8.30.1 executable SHA256 `17157e2ee8b76fc8b1d8bee607a250e34b8a8
 Self-review checked actual guard preservation, production/dependency delta absence, original auth blob, fixture ownership, no manufactured profile/run/capability, callback failures, real export regression and artifact sanitation. Fresh independent review remains coordinator-owned. This checkpoint releases the test/tooling slot safely while E1 is fixed/reviewed. Resume this same task on the explicit accepted fix/common source for retained regression/full29 and final aggregate. Q2 real independent-journal restore/package and Q3 human Steam remain separate gates.
 
 
-## Accepted E1 continuation and blocking E2 checkpoint
+## Historical accepted E1 continuation and blocking E2 checkpoint
 
 Preserved cleanad157c2 and merged EXACT accepted860a023082ef6f9cea0c11eea10704da7b91221f without reset as4e1d9d609eebd79109be49c631c39290336e1dac. E1 producer/review/integration reports were read. No Q1 production/dependency changes; original auth3 blob remains0907927f8157ff0b09f7381f70c79c0f882abd16. Official portable Node22.23.3 ZIP checksum2b0ff57b049cda1bbcea2240eec20467018713c1efe1f7360c2681859b90ed71 verified and extracted only into new C task cache; actual executable C:/Users/owner/OneDrive/Documents/ChatGPT/Hyperion/.cache/q1-node-22.23.3-20261016/node-v22.23.3-win-x64/node.exe proven by both node and pnpm exec node. Process PATH only. Python remains explicitly3.12.13 Windows/F1 isolated venv; no claim matching Q2 Linux3.12.15. Own frozen node_modules and accepted lock hashes unchanged, no browser reinstall.
 
@@ -99,3 +101,35 @@ Focused run388742e30926 state/tmp/hyperion-test-388742e30926.jglHov.env scratch 
 Promoted exact diagnostic frontend/tests/e2e/midnight-overlap-diagnostic.spec.ts SHA25671805df43dca434e8c34fb260fc00cbbf00a4dc7ad0350a76ff4b0238e625972 as additional permanent regression. Actual discovery30 tests/6 files; all original29 cases retained, approved expiry wait only. Self-contained sanitized authoring reproduction, source lines and full test copied to C execution/e2-current-run-recovery-reproduction.md. Source seam read()126/stale condition153, unresolved190-200, cancel236-240 in decision-report-client.tsx. Preserve paid uncertainty/exact original IDs/A10/history/selection; dedicated E2 producer owns fix. No further full matrix run before accepted fix/common source.
 
 Latest static checks: backend Ruff/261-file format/mypy135source files PASS; Node22.23.3 frontend production lint, explicit30-case harness lint/strict types/touched format PASS. Final pure tooling/metadata6 passed2.27s; touched Python lint/format PASS. No broad backend suite or frontend-unit aggregate repeated. Inherited next-lint deprecation retained. Parent will resume same Q1 task on accepted UI fix for focused regression and final common-head matrix/aggregate. All new exact app/D0/state/scratch cleanup is recorded in final C verification addendum. No complete Q1/M1/M2 claim.
+
+## Historical verified continuation checkpoint at35903af
+
+Clean selected source HEAD/code/report35903aefe9d8c33005a4980e987469866fde5abc; accepted860 adopted via4e1d9d609eebd79109be49c631c39290336e1dac. Source and C E2 reproduction saved, actual discovery30 tests/6 files. Hash-verified Gitleaks staged24861bytes/hook19565bytes zero; literal actual committed range860a023082ef6f9cea0c11eea10704da7b91221f..35903aefe9d8c33005a4980e987469866fde5abc scanned4commits/~120181bytes, zero leaks. Git status porcelain empty. Exact02fa47e7ff66 and388742e30926 container/network/volume filters empty, generated states and owned scratch absent, ports13000/18000 absent. Original PG2f716a7d059f/Redis2d8d1f0c902c running healthy. No app/service/resource started afterward. Safe idle; E2 remains blocking and prior reset500 remains unclassified. No overall matrix/Q1/M1/M2 acceptance claim.
+
+## Accepted E2 continuation - single full30 PASS
+
+Preserved clean 35903aefe9d8c33005a4980e987469866fde5abc and explicitly merged EXACT accepted abc6d8d1f7cbc5c6f4d4baaba840825160ca6c4d without reset as 0a282e45c99e2c8b1eea13d1627124411f756882. Read accepted E2 author report, independent Astra PASS/no-findings review and integration receipt. Production/frontend/backend source and dependency/lock delta against accepted abc6d8d is empty; only existing owned test/tooling/CI/docs differ. No Q1 product fix was made. Original auth3 blob 0907927f8157ff0b09f7381f70c79c0f882abd16 and permanent30th diagnostic SHA256 71805df43dca434e8c34fb260fc00cbbf00a4dc7ad0350a76ff4b0238e625972 remain unchanged.
+
+Actual Node v22.23.3 was proved through node and pnpm exec node at C:/Users/owner/OneDrive/Documents/ChatGPT/Hyperion/.cache/q1-node-22.23.3-20261016/node-v22.23.3-win-x64/node.exe. Official portable archive checksum 2b0ff57b049cda1bbcea2240eec20467018713c1efe1f7360c2681859b90ed71 reverified; no download/install repeated. F1 isolated interpreter remains X:/Projects/Hyperion-worktrees/dependency-security/backend/.venv/Scripts/python.exe, actual Windows Python3.12.13 / FastAPI0.135.3 / SQLAlchemy2.0.49. Explicit selected-source imports proved both hyperion.__init__ and hyperion.main originate from browser-workflows/backend/src. An initial read-only probe used nonexistent hyperion.api.main; it was corrected to the actual hyperion.main before provisioning. Accepted backend/frontend lock hashes remain those above; own frozen modules/cache reused unchanged. Q2 LinuxPython3.12.15/image/package qualification remains distinct.
+
+From selected root, process-only PATH prepended the verified Node directory, PYTHONPATH selected backend/src and backend, HYPERION_TEST_BASH was exact C:/Program Files/Git/bin/bash.exe, and PLAYWRIGHT_BROWSERS_PATH reused the matched Chromium1248 cache. Command: `X:/Projects/Hyperion-worktrees/dependency-security/backend/.venv/Scripts/python.exe -m tests.e2e_runner` with no browser filtering/max-failure override. No traces/video/storage state/provider traffic/private capture or real credentials.
+
+Exact pre-Compose persisted receipt: run e33b1902a776, state /tmp/hyperion-test-e33b1902a776.wcporG.env. After unchanged D0 SQL/Redis/loopback/project validation, owned journal scratch C:/Users/owner/AppData/Local/Temp/hyperion-e2e-e33b1902a776-cma6ejhc was initialized; empty backup/history/ACL checks passed.27 focused isolation/rate-limit/workflow/metadata checks passed in 9.76s; selected-source proof and production Next15.5.27 build passed. All 30 browser cases passed in 285430.869ms (4.8m), one worker, zero failures/skips/xfails/retries. Sanitized reporter records status passed/counts passed 30, trace=false/video=false/storageState=false.
+
+The retained real Save corrections/profile-activity/export40001 regression PASSED. The unchanged permanent overlap regression also PASSED after real original201, account checking, explicit post-settle focus: final freshness=true, staleReasons=[], quotaUsed=0, forcedRuns=0, Retry absent. Safe HTTP receipt observed original POST/recommend/runs201, recovery POST200, and subsequent current-input free POST201; current GETs200. Manual assertion probes also contribute GETs, so no automatic polling claim is made. Paid uncertainty/exact-ID and A-to-B cases passed in the same full run. Prior reset500 did not recur in all 30 actual setups; its historical cause is still unclassified, not asserted fixed.
+
+Runner receipt confirms exact app stop/wait first, guarded D0 teardown second, exact journal scratch deletion last. Independent post-run audit found no containers/networks/volumes for hyperion-test-e33b1902a776; exact generated env and scratch absent; no listeners13000/18000. Original postgres 2f716a7d059f and redis 2d8d1f0c902c remained running/healthy. No global cleanup, host tuning or original environment mutation. No owned services remain.
+
+After browser cleanup, from selected frontend with the same Node PATH: `pnpm test`: 190 passed /23 files /20.57s; `pnpm lint`, `pnpm typecheck`, `pnpm exec eslint --no-cache 'tests/e2e/*.ts'`, `pnpm exec tsc --project tsconfig.e2e.json --noEmit`, and `pnpm exec prettier --check 'tests/e2e/*.ts' playwright.config.ts tsconfig.e2e.json` all exit0. Browser runner already built this exact source, so no redundant build was performed. Existing caniuse-lite age and next-lint deprecation notices remain disclosed. No broad 970-test backend run or package/image/security certification was borrowed or repeated.
+
+Synthetic lead375/1280 screenshots were visually inspected: hostile title remains literal text, cards/controls readable with no horizontal overflow (also asserted by browser). Final synthetic screenshot SHA256:
+
+| File | SHA256 |
+|---|---|
+| lead-1280-synthetic.png |371593539264d67a2bd2414ff6b977331246d108a6965151d54e086bee4f44a0|
+| lead-375-synthetic.png |2499c97bd50b3424e436214a9cbf1b6785f07f336b02b628688f9fd663c02d6e|
+| privacy-synthetic.png |4b283ca07fdf5a6f193c3544f0932a8e5a926f9368e73f37f0524d4c0198cef2|
+| profile-1280-synthetic.png |0f9be0df9ebd05d257f5896f183b1a38a99fcc52a741fb8e8481ef3f8380aca1|
+| profile-375-synthetic.png |7618af1dfa7dafb9e59ecc09c4e50819bf90059c86fdd9bca7ff5bf5df7fe19c|
+
+Self-review retained all 29 original cases/auth3, permanent30th, unknown-reset diagnostics, strict guard/journal ordering, exact cleanup, source/lock identity, no manufactured capability producer and artifact privacy. This bounded implementation is ready for coordinator's ONE fresh combined task review, then adoption. The later common R6/Q2 integrated-source full browser/backend aggregate, Q2 package/private operations, R6 measurement and Q3 actual human Steam remain separate gates. No Q1/M1/M2 completion claim. Final report commit/actual hash-verified staged and committed delta scan will be attested in C after committing to avoid self-reference.
