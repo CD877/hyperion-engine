@@ -81,6 +81,9 @@ async def steam_login() -> RedirectResponse:
 
 
 async def _upsert_user(db: AsyncSession, steam_id: int) -> UUID:
+    from hyperion.privacy.service import reject_orphan_legacy
+
+    await reject_orphan_legacy(db, steam_id)
     stmt = (
         pg_insert(User)
         .values(steam_id=steam_id)
@@ -91,6 +94,9 @@ async def _upsert_user(db: AsyncSession, steam_id: int) -> UUID:
     )
     generation = await db.scalar(stmt.returning(User.auth_generation))
     assert generation is not None
+    from hyperion.privacy.journal import check_generation
+
+    await check_generation(generation)
     return generation
 
 
@@ -168,6 +174,5 @@ async def logout(
         client=_client_ip(request),
     )
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
-    settings = get_settings()
-    response.delete_cookie(key=settings.session_cookie_name, path="/")
+    # Revocation is authoritative; a delayed cookie deletion could clear a newer login.
     return response

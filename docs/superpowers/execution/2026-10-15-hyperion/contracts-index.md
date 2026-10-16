@@ -489,3 +489,20 @@ R3 score/order/seed/retrieval/policy source and the <=300 traces/<=24 items,
 <=12 per ownership group/<=9 cited observed examples/4MiB stored-content bounds
 are preserved. Full D3/R3 activation and final activated corpus checks remain
 separate gates.
+
+## D5 owner lifecycle implementation
+
+Strict GET /me/export and DELETE /me use the existing account-context dependencies.
+PrivacyExportHeader in hyperion.private_api_contract is the actual streamed header producer;
+private-api-v1.json preserves all earlier roots and marks privacy implemented. Export sections
+are the explicit all-owned-table inventory in privacy/tables.py; original legacy text and
+retained highwater anchors are included, provider/session/lease capabilities are omitted.
+The stream has no25MiB truncation, uses a stable repeatable-read snapshot and bounded chunks.
+Both durable generation-only journal copies and SQL commit precede204. The journal is outside
+the SQL backup set; missing/partial/divergent histories quarantine rather than initialize.
+Logout/DELETE revoke server state without delayed fixed-name cookie clearing.
+
+See ../../../runbooks/private-data-lifecycle.md for exact config, CLI, retention,
+legacy writer/operational TTL inventory, crash boundaries and the Q2 restore qualification.
+This implementation is not Q2 physical restore/independent-storage proof, D3/R3/R4 final
+activation, or full M2/private-release acceptance.

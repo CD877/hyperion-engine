@@ -5,7 +5,8 @@ counter in this module, not a client flag. Separate from the rate limiter
 (which throttles by the minute) — this tracks daily entitlements.
 
 Key shape: `quota:{steam_id}:{YYYY-MM-DD}` (UTC day). User-keyed
-namespace — flushed on DELETE /me per SECURITY.md §5.4.
+namespace retained for at most48hours during legacy adapter transition.
+Never asynchronously delete this bare-ID key after a replacement login.
 """
 
 from __future__ import annotations

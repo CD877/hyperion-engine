@@ -26,6 +26,9 @@ async def lock_account(
     )
     if user is None or user.auth_generation != expected_auth_generation:
         raise AccountChanged("account_changed")
+    from hyperion.privacy.journal import check_generation
+
+    await check_generation(expected_auth_generation)
     return user
 
 

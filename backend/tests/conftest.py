@@ -32,4 +32,28 @@ async def client() -> AsyncIterator[AsyncClient]:
 
 pytest_plugins = ("tests.db_fixtures",)
 
+
+@pytest.fixture(scope="session", autouse=True)
+def private_erasure_journals(tmp_path_factory):
+    from hyperion.config import get_settings
+    from hyperion.privacy.journal import Journal
+
+    root = tmp_path_factory.mktemp("erasure-journal")
+    journal = Journal(root / "primary" / "intents.jsonl", root / "copy" / "intents.jsonl")
+    journal.initialize()
+    old = {
+        key: os.environ.get(key) for key in ("ERASURE_JOURNAL_PATH", "ERASURE_JOURNAL_COPY_PATH")
+    }
+    os.environ["ERASURE_JOURNAL_PATH"] = str(journal.primary)
+    os.environ["ERASURE_JOURNAL_COPY_PATH"] = str(journal.copy)
+    get_settings.cache_clear()
+    yield journal
+    for key, value in old.items():
+        if value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = value
+    get_settings.cache_clear()
+
+
 from tests.auth_helpers import account_generations, account_sessions  # noqa: F401,E402

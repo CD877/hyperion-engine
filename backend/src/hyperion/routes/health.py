@@ -33,6 +33,16 @@ async def readyz() -> JSONResponse:
     except Exception as exc:
         checks["redis"] = f"error: {exc.__class__.__name__}"
 
+    try:
+        import asyncio
+
+        from hyperion.privacy.journal import get_journal
+
+        await asyncio.to_thread(get_journal().check)
+        checks["privacy"] = "ok"
+    except Exception:
+        checks["privacy"] = "error: privacy_unavailable"
+
     all_ok = all(v == "ok" for v in checks.values())
     return JSONResponse(
         status_code=status.HTTP_200_OK if all_ok else status.HTTP_503_SERVICE_UNAVAILABLE,

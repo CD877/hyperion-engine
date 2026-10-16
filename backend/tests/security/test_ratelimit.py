@@ -100,8 +100,11 @@ async def test_dep_uses_steam_id_when_authenticated(
     assert r1.status_code == 200
     assert r2.status_code == 200
     assert r3.status_code == 429
-    # The bucket is keyed by the steam_id from the session.
-    assert await fake_redis.get("ratelimit:integ:42") is not None
+    # Identity and incarnation both come from the server session.
+    import json
+
+    payload = json.loads(await fake_redis.get(f"session:{attrs['value']}"))
+    assert await fake_redis.get(f"ratelimit:integ:42:{payload['auth_generation']}") is not None
 
 
 async def test_dep_uses_ip_when_anonymous(fake_redis: FakeRedis) -> None:

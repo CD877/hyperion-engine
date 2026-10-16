@@ -172,6 +172,12 @@ async def submit_feedback(
         feedback_note=body.feedback_note,
         feedback_reason=body.feedback_reason,
     )
+    from hyperion.data_versions import AccountChanged, lock_account
+
+    try:
+        await lock_account(session, current_user.steam_id, current_user.auth_generation)
+    except AccountChanged:
+        raise HTTPException(401, detail={"code": "account_changed"}) from None
     session.add(row)
     await session.commit()
     await session.refresh(row)

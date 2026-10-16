@@ -54,6 +54,9 @@ async def _account(
     )
     if current is None:
         raise AccountContextChanged()
+    from hyperion.privacy.journal import check_generation
+
+    await check_generation(generation)
 
 
 async def _preference_row(

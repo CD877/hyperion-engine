@@ -4,7 +4,7 @@ Custom implementation per D5 — ~40 lines of logic, no library. Security-
 critical infra belongs in code Dennie can read in one sitting.
 
 Key shape (SECURITY.md §4.4):
-  authenticated routes   → `ratelimit:{scope}:{steam_id}`
+  authenticated routes   → `ratelimit:{scope}:{steam_id}:{auth_generation}`
   anonymous routes (IP)  → `ratelimit:{scope}:ip:{addr}`
 
 The limiter fails CLOSED on Redis errors: if we can't enforce the limit,
@@ -63,7 +63,7 @@ async def _check_and_increment(key: str, limit: int, window_s: int) -> None:
 
 def _identity_for(request: Request, current_user: CurrentUser | None) -> str:
     if current_user is not None:
-        return str(current_user.steam_id)
+        return f"{current_user.steam_id}:{current_user.auth_generation}"
     # request.client can be None under some ASGI transports.
     client_host = request.client.host if request.client else "unknown"
     return f"ip:{client_host}"

@@ -104,6 +104,9 @@ async def _account(
     )
     if found is None:
         raise _error(401, "account_changed")
+    from hyperion.privacy.journal import check_generation
+
+    await check_generation(generation)
 
 
 def _request(request: RunCreate, now: datetime) -> RunRequest:

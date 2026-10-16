@@ -17,9 +17,19 @@ log = logging.getLogger(__name__)
 async def run_worker(*, once: bool = False) -> None:
     factory = get_sessionmaker()
     worker_id = str(uuid4())
+    from hyperion.auth.session import prune_stale_sessions
+    from hyperion.privacy.retention import prune_expired_data
+    from hyperion.privacy.service import reconcile_erasure
+    from hyperion.redis_client import get_redis
+
     try:
+        await reconcile_erasure(factory, get_redis())
         while True:
             now = datetime.now(UTC)
+            await reconcile_erasure(factory, get_redis())
+            await prune_stale_sessions()
+            async with factory.begin() as session:
+                await prune_expired_data(session, now)
             async with factory.begin() as session:
                 await scheduler_tick(session, now)
             async with factory.begin() as session:

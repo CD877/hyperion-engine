@@ -28,12 +28,15 @@ configure_logging()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    get_redis()
-    app.state.http_client = httpx.AsyncClient(timeout=10.0)
+    from hyperion.db import get_sessionmaker
+    from hyperion.privacy.service import reconcile_erasure
+
     try:
-        yield
+        await reconcile_erasure(get_sessionmaker(), get_redis())
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            app.state.http_client = client
+            yield
     finally:
-        await app.state.http_client.aclose()
         await close_redis()
         await dispose_engine()
 

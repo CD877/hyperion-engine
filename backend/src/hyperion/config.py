@@ -65,6 +65,8 @@ class Settings(BaseSettings):
 
     sync_scheduler_enabled: bool = True
     encoder_directory: str | None = None
+    erasure_journal_path: str | None = None
+    erasure_journal_copy_path: str | None = None
 
     # ---- LLM Taste Narrative (Stage B Pro tier) ----
     # Empty string disables the narrator — the route returns 503 rather than

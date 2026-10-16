@@ -29,6 +29,12 @@ class Contract(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class PrivacyExportHeader(Contract):
+    schema_version: Literal[1] = 1
+    steam_id: str = Field(pattern=r"^[0-9]+$")
+    exported_at: datetime
+
+
 class IdentityOut(Contract):
     steam_id: str = Field(pattern=r"^[0-9]+$")
     account_incarnation: UUID
@@ -430,6 +436,7 @@ def build_fixture() -> dict[str, object]:
             "game_state": "contract_pending_D2",
             "run": "contract_pending_D3",
             "events": "implemented",
+            "privacy": "implemented",
         },
         "identity": dump(IdentityOut(steam_id="76561198000000001", account_incarnation=uid(1))),
         "sync_status": dump(sync),
@@ -504,7 +511,12 @@ def build_fixture() -> dict[str, object]:
                 )
             ),
         ],
+        "privacy_export_header": dump(
+            PrivacyExportHeader(steam_id="76561198000000001", exported_at=now)
+        ),
         "errors": {
+            "privacy_unavailable": {"code": "privacy_unavailable"},
+            "export_busy": {"code": "export_busy"},
             "account_context_required": dump(PrivateAccessError(code="account_context_required")),
             "account_context_changed": dump(PrivateAccessError(code="account_context_changed")),
             "csrf_failed": dump(PrivateAccessError(code="csrf_failed")),

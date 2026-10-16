@@ -179,12 +179,16 @@ async def test_sync_limits_are_independent_and_redis_failure_adds_no_alias(
                 "X-CSRF-Token": mint_token(cookies[user]["value"]),
             }
             if user == 101:
-                await fake_redis.set("ratelimit:sync_create:101", 10, ex=60)
+                await fake_redis.set(
+                    f"ratelimit:sync_create:101:{account_sessions[101]}", 10, ex=60
+                )
                 response = await client.post(
                     "/sync", json={"request_id": str(uuid4())}, headers=headers
                 )
                 assert response.status_code == 429 and int(response.headers["Retry-After"]) > 0
-                await fake_redis.set("ratelimit:sync_status:101", 60, ex=60)
+                await fake_redis.set(
+                    f"ratelimit:sync_status:101:{account_sessions[101]}", 60, ex=60
+                )
                 response = await client.get("/sync/status", headers=headers)
                 assert response.status_code == 429
             else:

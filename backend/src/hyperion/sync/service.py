@@ -120,6 +120,9 @@ async def claim_job(session: AsyncSession, worker_id: str, now: datetime) -> Cla
     )
     if job is None:
         return None
+    from hyperion.privacy.journal import check_generation
+
+    await check_generation(job.auth_generation)
     job.status = "running"
     job.started_at = job.started_at or now
     job.lease_token = uuid4()
@@ -300,6 +303,9 @@ async def claim_specific_job(
         or (job.status == "running" and job.lease_until is not None and job.lease_until < now)
     ):
         return None
+    from hyperion.privacy.journal import check_generation
+
+    await check_generation(job.auth_generation)
     job.status = "running"
     job.started_at = job.started_at or now
     job.lease_token = uuid4()

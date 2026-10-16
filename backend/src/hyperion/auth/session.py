@@ -60,18 +60,31 @@ async def create_session(steam_id: int, *, auth_generation: UUID) -> SessionCook
     — fixation mitigation by construction (the new random session id has no
     relation to any prior value).
     """
+    from fastapi import HTTPException
+
+    from hyperion.privacy.journal import check_generation
+
     settings = get_settings()
     session_id = secrets.token_urlsafe(32)
-    payload = {
-        "steam_id": steam_id,
-        "auth_generation": str(auth_generation),
-        "created_at": datetime.now(UTC).isoformat(),
-    }
-    await redis_client.get_redis().set(
-        f"session:{session_id}",
-        json.dumps(payload),
-        ex=settings.session_ttl_seconds,
-    )
+    async with get_sessionmaker().begin() as db:
+        generation = await db.scalar(
+            select(User.auth_generation).where(User.steam_id == steam_id).with_for_update()
+        )
+        if generation != auth_generation:
+            raise HTTPException(401, detail={"code": "account_changed"})
+        await check_generation(auth_generation)
+        payload = {
+            "steam_id": steam_id,
+            "auth_generation": str(auth_generation),
+            "created_at": datetime.now(UTC).isoformat(),
+        }
+        async with redis_client.get_redis().pipeline(transaction=True) as pipe:
+            pipe.set(f"session:{session_id}", json.dumps(payload), ex=settings.session_ttl_seconds)
+            pipe.sadd(f"user_sessions:{steam_id}:{auth_generation}", session_id)
+            pipe.expire(
+                f"user_sessions:{steam_id}:{auth_generation}", settings.session_absolute_ttl_seconds
+            )
+            await pipe.execute()
     return _cookie_attrs(session_id)
 
 
@@ -107,13 +120,90 @@ async def refresh_session(session_id: str) -> CurrentUser | None:
     if generation != auth_generation:
         return None
 
+    from fastapi import HTTPException
+
+    from hyperion.privacy.journal import check_generation
+
+    try:
+        await check_generation(auth_generation)
+    except HTTPException as exc:
+        if exc.status_code == 401:
+            return None
+        raise
     # Idle timer resets only for a currently authorized incarnation.
     await redis.expire(f"session:{session_id}", settings.session_ttl_seconds)
     return CurrentUser(steam_id=steam_id, session_id=session_id, auth_generation=auth_generation)
 
 
 async def destroy_session(session_id: str) -> None:
-    """Server-side revocation. Deletes the Redis record. Callers are
-    responsible for clearing the cookie via `Set-Cookie: ...; Max-Age=0`.
-    """
+    """Server-side revocation; never clear a newer login's ambient cookie."""
     await redis_client.get_redis().delete(f"session:{session_id}")
+
+
+async def destroy_user_sessions(
+    steam_id: int, *, expected_auth_generation: UUID, redis: object | None = None
+) -> None:
+    from typing import Any, cast
+
+    client = cast(Any, redis if redis is not None else redis_client.get_redis())
+    index = f"user_sessions:{steam_id}:{expected_auth_generation}"
+
+    async def revoke(key: object) -> None:
+        raw = await client.get(key)
+        try:
+            payload = json.loads(raw)
+        except (TypeError, ValueError):
+            return
+        if not isinstance(payload, dict):
+            return
+        if str(payload.get("steam_id")) == str(steam_id) and payload.get("auth_generation") == str(
+            expected_auth_generation
+        ):
+            await client.delete(key)
+
+    async for session_id in client.sscan_iter(index, count=100):
+        value = session_id.decode() if isinstance(session_id, bytes) else session_id
+        await revoke(f"session:{value}")
+    # SCAN handles transitional sessions absent from the index without KEYS or
+    # deleting an entire replacement generation's namespace.
+    async for key in client.scan_iter(match="session:*", count=100):
+        await revoke(key)
+    await client.delete(index)
+    async for key in client.scan_iter(
+        match=f"ratelimit:*:{steam_id}:{expected_auth_generation}", count=100
+    ):
+        await client.delete(key)
+
+
+async def prune_stale_sessions() -> None:
+    from fastapi import HTTPException
+
+    from hyperion.privacy.journal import check_generation
+
+    redis = redis_client.get_redis()
+    # A bounded scan per tick; persisted Redis SCAN cursor contains no identity.
+    cursor = int(await redis.get("privacy:session_cleanup_cursor") or 0)
+    cursor, keys = await redis.scan(cursor, match="session:*", count=100)
+    for key in keys:
+        raw = await redis.get(key)
+        try:
+            payload = json.loads(raw)
+            generation = UUID(payload["auth_generation"])
+            steam_id = int(payload["steam_id"])
+        except (ValueError, TypeError, KeyError):
+            await redis.delete(key)
+            continue
+        async with get_sessionmaker()() as db:
+            current = await db.scalar(select(User.auth_generation).where(User.steam_id == steam_id))
+        revoked = current != generation
+        if not revoked:
+            try:
+                await check_generation(generation)
+            except HTTPException as exc:
+                if exc.status_code != 401:
+                    raise
+                revoked = True
+        if revoked:
+            await redis.delete(key)
+            await redis.delete(f"user_sessions:{steam_id}:{generation}")
+    await redis.set("privacy:session_cleanup_cursor", cursor)
