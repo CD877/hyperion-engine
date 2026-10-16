@@ -18,7 +18,8 @@ import pytest
         ["-m", "hyperion.sync", "worker", "--help"],
         [
             "-c",
-            "from hyperion.ingestion import IngestionReport, ingest_once; assert callable(ingest_once)",
+            "from hyperion.ingestion import IngestionReport, ingest_once; "
+            "assert callable(ingest_once)",
         ],
     ],
 )
