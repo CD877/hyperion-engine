@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import re
 import secrets
@@ -13,6 +14,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 import httpx
 
@@ -79,6 +81,107 @@ def read_generated_env(path):
     return result
 
 
+def validate_journal_scratch(env, target, *, initialized=True):
+    """Refuse operator paths; only this exact D0 run's own temporary layout is valid."""
+    raw = env.get("HYPERION_E2E_SCRATCH_ROOT", "")
+    root = Path(raw)
+    if (
+        not raw
+        or not root.is_absolute()
+        or root.parent != Path(tempfile.gettempdir()).resolve()
+        or not re.fullmatch(rf"hyperion-e2e-{target.run_id}-[a-z0-9_]{{8}}", root.name)
+        or root.is_relative_to(ROOT.resolve())
+        or root.resolve() != root
+    ):
+        raise RuntimeError("Refusing unrelated journal scratch root")
+    for path in (root, *root.parents):
+        if path.is_symlink() or path.is_junction():
+            raise RuntimeError("Refusing linked journal scratch root")
+    try:
+        identity = json.loads((root / "owner.json").read_text())
+    except (OSError, ValueError):
+        raise RuntimeError("Missing journal scratch ownership") from None
+    if identity != {
+        "run": target.run_id,
+        "project": target.project,
+        "sentinel": "disposable",
+        "version": 1,
+    }:
+        raise RuntimeError("Mismatched journal scratch ownership")
+    primary = root / "primary-mount" / "journal" / "intents.jsonl"
+    copy = root / "copy-mount" / "journal" / "intents.jsonl"
+    for key, expected in (("ERASURE_JOURNAL_PATH", primary), ("ERASURE_JOURNAL_COPY_PATH", copy)):
+        configured = Path(env.get(key, ""))
+        if (
+            not configured.is_absolute()
+            or configured != expected
+            or configured.resolve() != expected
+        ):
+            raise RuntimeError("Mismatched test journal path")
+    backups = root / "backups"
+    if not backups.is_dir() or any(backups.iterdir()):
+        raise RuntimeError("Test journal requires a proven empty backup set")
+    for path in root.rglob("*"):
+        if path.is_symlink() or path.is_junction() or not path.resolve().is_relative_to(root):
+            raise RuntimeError("Refusing linked journal scratch contents")
+    if initialized:
+        from hyperion.privacy.journal import Journal
+
+        Journal(primary, copy).check()
+    return root
+
+
+def configure_journal_scratch(root, env, target):
+    """Called only after D0 SQL/Redis verification, with every owned app stopped."""
+    identity = {
+        "run": target.run_id,
+        "project": target.project,
+        "sentinel": "disposable",
+        "version": 1,
+    }
+    with (root / "owner.json").open("x") as marker:
+        json.dump(identity, marker)
+        marker.flush()
+        os.fsync(marker.fileno())
+    for name in ("primary-mount", "copy-mount", "backups"):
+        (root / name).mkdir(mode=0o700)
+    env.update(
+        HYPERION_E2E_SCRATCH_ROOT=str(root),
+        ERASURE_JOURNAL_PATH=str(root / "primary-mount" / "journal" / "intents.jsonl"),
+        ERASURE_JOURNAL_COPY_PATH=str(root / "copy-mount" / "journal" / "intents.jsonl"),
+    )
+    validate_journal_scratch(env, target, initialized=False)
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "hyperion.privacy",
+            "initialize",
+            "--quarantined",
+            "--empty-backup-set-confirmed",
+        ],
+        cwd=BACKEND,
+        env=env,
+        check=True,
+    )
+    validate_journal_scratch(env, target)
+    assert Path(env["ERASURE_JOURNAL_PATH"]).read_bytes() == b""
+    assert Path(env["ERASURE_JOURNAL_COPY_PATH"]).read_bytes() == b""
+    print(
+        "Own synthetic journals initialized; histories/ACLs validated; backup count=0", flush=True
+    )
+
+
+def cleanup_journal_scratch(root, env, target):
+    checked = validate_journal_scratch(env, target, initialized=False)
+    if checked != root:
+        raise RuntimeError("Refusing unrelated journal scratch cleanup")
+    shutil.rmtree(checked)
+    if checked.exists():
+        raise RuntimeError("Owned journal scratch cleanup incomplete")
+    print("Owned journal scratch removed after D0 teardown", flush=True)
+
+
 def main():
     check_ports([13000, 18000])
     if any(
@@ -114,10 +217,17 @@ def main():
     }
     env = {key: value for key, value in os.environ.items() if key.upper() in allowed}
     env["PYTHONPATH"] = os.pathsep.join([str(BACKEND / "src"), str(BACKEND)])
+    overlay = ROOT / ".cache" / "q1-runtime"
+    if overlay.is_dir():
+        env["PYTHONPATH"] += os.pathsep + str(overlay)
+        sys.path.append(str(overlay))
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
     env["PYTHONUNBUFFERED"] = "1"
     bash = bash_path()
     subprocess.run(["docker", "compose", "version"], env=env, check=True)
     state = None
+    scratch = None
+    target = None
     children = []
     try:
         output = subprocess.check_output(
@@ -152,12 +262,51 @@ def main():
         os.environ.update(env)
         from tests.db_fixtures import migrate_test_database, open_test_engine
         from tests.db_guard import parse_test_database
+        from tests.e2e_provider_app import verify_redis_target
+
+        target = parse_test_database(env)
 
         async def migrate():
             async with open_test_engine(env) as engine:
-                await migrate_test_database(engine, parse_test_database(env), "head")
+                await migrate_test_database(engine, target, "head")
+            from redis.asyncio import Redis
 
-        asyncio.run(migrate())
+            redis_port = urlparse(env["REDIS_URL"]).port
+            verify_redis_target(target, redis_port)
+            async with Redis.from_url(env["REDIS_URL"]) as redis:
+                assert await redis.ping()
+
+        os.environ["PYTHONWARNINGS"] = "error::DeprecationWarning"
+        try:
+            asyncio.run(migrate())
+        finally:
+            os.environ.pop("PYTHONWARNINGS", None)
+        print(
+            "Head migration passed with deprecations treated as errors; D0 SQL/Redis verified",
+            flush=True,
+        )
+        assert not children
+        scratch = Path(tempfile.mkdtemp(prefix=f"hyperion-e2e-{target.run_id}-")).resolve()
+        print("Owned journal scratch:", scratch, flush=True)
+        configure_journal_scratch(scratch, env, target)
+        os.environ.update(env)
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-q",
+                "-p",
+                "pytest_asyncio.plugin",
+                "-p",
+                "no:cacheprovider",
+                "tests/test_e2e_isolation.py",
+                "tests/security/test_ratelimit.py",
+            ],
+            cwd=BACKEND,
+            env=dict(env, PYTEST_DISABLE_PLUGIN_AUTOLOAD="1"),
+            check=True,
+        )
         import hyperion
 
         assert Path(hyperion.__file__).resolve().is_relative_to(BACKEND / "src")
@@ -248,6 +397,8 @@ def main():
                 check=True,
             )
             print("Generated D0 project removed", flush=True)
+        if scratch is not None:
+            cleanup_journal_scratch(scratch, env, target)
 
 
 if __name__ == "__main__":

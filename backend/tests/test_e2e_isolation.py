@@ -99,3 +99,77 @@ def test_redis_requires_exact_d0_labels_and_exclusive_loopback_binding():
             confirm_redis_target(target, 15433, dict(metadata, Config={"Labels": changed}))
     with pytest.raises(RuntimeError, match="Redis"):
         confirm_redis_target(target, 15434, metadata)
+
+
+def test_journal_scratch_rejects_missing_unrelated_and_mismatched_paths(tmp_path):
+    from types import SimpleNamespace
+
+    from tests.e2e_runner import validate_journal_scratch
+
+    target = SimpleNamespace(run_id="abcdef123456", project="hyperion-test-abcdef123456")
+    for env in (
+        {},
+        {"HYPERION_E2E_SCRATCH_ROOT": str(tmp_path)},
+        {
+            "HYPERION_E2E_SCRATCH_ROOT": str(tmp_path),
+            "ERASURE_JOURNAL_PATH": str(tmp_path / "operator.jsonl"),
+            "ERASURE_JOURNAL_COPY_PATH": str(tmp_path / "copy.jsonl"),
+        },
+    ):
+        with pytest.raises(RuntimeError, match="journal|scratch"):
+            validate_journal_scratch(env, target)
+    assert not list(tmp_path.iterdir())
+
+
+def test_alembic_preserves_single_src_prepend_without_legacy_warning():
+    import warnings
+    from pathlib import Path
+
+    from alembic.config import Config
+
+    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    with warnings.catch_warnings(record=True) as observed:
+        warnings.simplefilter("always")
+        assert config.get_prepend_sys_paths_list() == ["src"]
+    assert not [item for item in observed if "path_separator" in str(item.message)]
+
+
+def test_owned_journal_layout_refuses_rebound_paths_marker_backups_and_missing_history():
+    import json
+    import tempfile
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from hyperion.privacy.journal import JournalUnavailable
+    from tests.e2e_runner import validate_journal_scratch
+
+    target = SimpleNamespace(run_id="abcdef123456", project="hyperion-test-abcdef123456")
+    with tempfile.TemporaryDirectory(prefix="hyperion-e2e-abcdef123456-") as directory:
+        root = Path(directory).resolve()
+        marker = {
+            "run": target.run_id,
+            "project": target.project,
+            "sentinel": "disposable",
+            "version": 1,
+        }
+        (root / "owner.json").write_text(json.dumps(marker))
+        (root / "backups").mkdir()
+        env = {
+            "HYPERION_E2E_SCRATCH_ROOT": str(root),
+            "ERASURE_JOURNAL_PATH": str(root / "primary-mount" / "journal" / "intents.jsonl"),
+            "ERASURE_JOURNAL_COPY_PATH": str(root / "copy-mount" / "journal" / "intents.jsonl"),
+        }
+        assert validate_journal_scratch(env, target, initialized=False) == root
+        for key in ("ERASURE_JOURNAL_PATH", "ERASURE_JOURNAL_COPY_PATH"):
+            with pytest.raises(RuntimeError, match="journal"):
+                validate_journal_scratch(dict(env, **{key: str(root / "operator.jsonl")}), target)
+        (root / "owner.json").write_text(json.dumps(dict(marker, run="000000000000")))
+        with pytest.raises(RuntimeError, match="ownership"):
+            validate_journal_scratch(env, target)
+        (root / "owner.json").write_text(json.dumps(marker))
+        (root / "backups" / "unrelated-backup").touch()
+        with pytest.raises(RuntimeError, match="backup"):
+            validate_journal_scratch(env, target)
+        (root / "backups" / "unrelated-backup").unlink()
+        with pytest.raises(JournalUnavailable):
+            validate_journal_scratch(env, target)

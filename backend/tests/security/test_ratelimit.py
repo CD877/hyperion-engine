@@ -107,7 +107,10 @@ async def test_dep_uses_steam_id_when_authenticated(
     assert await fake_redis.get(f"ratelimit:integ:42:{payload['auth_generation']}") is not None
 
 
-async def test_dep_uses_ip_when_anonymous(fake_redis: FakeRedis) -> None:
+@pytest.mark.parametrize(
+    ("peer", "bucket"), [(("192.0.2.23", 123), "192.0.2.23"), (None, "unknown")]
+)
+async def test_dep_uses_ip_when_anonymous(fake_redis: FakeRedis, peer, bucket: str) -> None:
     app = FastAPI()
     from fastapi import Depends
 
@@ -115,11 +118,13 @@ async def test_dep_uses_ip_when_anonymous(fake_redis: FakeRedis) -> None:
     async def endpoint() -> dict:
         return {"ok": True}
 
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+    async with AsyncClient(
+        transport=ASGITransport(app=app, client=peer), base_url="http://test"
+    ) as c:
         r1 = await c.get("/t")
         r2 = await c.get("/t")
     assert r1.status_code == 200
     assert r2.status_code == 429
     # Anonymous bucket is ip-prefixed.
-    # httpx ASGITransport doesn't set a client host; falls through to "unknown".
-    assert await fake_redis.get("ratelimit:integ2:ip:unknown") is not None
+    # Peer and absent-client fallback are explicit; HTTPX defaults are not assumed.
+    assert await fake_redis.get(f"ratelimit:integ2:ip:{bucket}") is not None

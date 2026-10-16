@@ -151,6 +151,9 @@ def create_test_app():
     ):
         raise RuntimeError("Refusing non-isolated test Redis")
     verify_redis_target(target, redis_url.port)
+    from tests.e2e_runner import validate_journal_scratch
+
+    validate_journal_scratch(os.environ, target)
     backend = Path(__file__).resolve().parents[1]
     if any((directory / ".env").exists() for directory in (backend, backend.parent)):
         raise RuntimeError("Refusing dotenv-bearing isolated test checkout")
