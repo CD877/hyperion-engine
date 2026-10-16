@@ -273,3 +273,7 @@ The execution board is the durable resume point. Every task outcome must identif
 ## Current U3 frontend-prefix status — 16 October 2026
 
 The reviewed saved-decision frontend prefix is integrated. Its scoped review closes both frontend findings, and focused transport/private-fixture/saved-decision checks plus typecheck pass on the integrated checkout. D3 owns actual typed error-fixture and HTTP producer parity; Q1 still owns the D5-journal-aware browser journey and delayed-cookie regression. Full U3, M1 and M2 remain unproven. U2 privacy implementation may resume from its selected branch/base without moving that branch during this integration.
+
+## Current U2 privacy-prefix status — 16 October 2026
+
+The reviewed U2 privacy frontend prefix is integrated. Its scoped review closes U2-P1; the targeted privacy, account-shell, DNA and saved-decision recovery tests plus typecheck pass in integration. Full U2 backend/browser parity, Q1 journal-aware browser acceptance, and M1/M2 remain pending. The integration records only the scoped prefix and does not claim private-release completion.
