@@ -1,0 +1,13 @@
+# D3 activation and storage integration
+
+Integrated the reviewed D3 activation/storage commit into `codex/hyperion-private-release`, starting from clean exact head `6c41e641586f09d3fb78cd54e947ac42002ba90e`. The selected `run-activation` source was clean at reviewed head `7b24f8769b6190ac83e214952aaa368ae756b660`, based on `08548b1dc4cc81e388f1307aa038014c59a56910`.
+
+Adopted only source commit `7b24f8769b6190ac83e214952aaa368ae756b660`, integrated as `71aa5efbfb8c02881fdec741f00d8941a22ae300`. The fresh scoped Astra review at `d3-activation-task-review.md` passes with no actionable findings. All 25 source-changed paths have exact source-blob equality at the reviewed head; no product conflict or conflict resolution was needed. The shared contracts index was already part of that reviewed commit.
+
+The bounded selected-source import proof passed with the `private-data-lifecycle/.cache/d5-runtime` `tzdata==2026.5` overlay and `PYTHONTZPATH` empty. The four requested D3 modules (`test_run_inputs.py`, `test_run_routes.py`, `test_run_trace_references.py`, and the five-test `test_private_api_fixture.py`) passed: 29 tests total. They used one fresh, strict D0 project and the repository identity guards; exact generated-project teardown passed. No broad backend suite, provider, live database, frontend build, or browser journey was run.
+
+Inherited D3 report evidence remains qualified: final checked-storage/fixture/pipeline selection 59 passed and the separate fixture selection 5 passed; the broader loader/routes/CORE/quota/legacy/fixture/retention run was 79 passed with one `WinError10055` allocation failure whose exact node later passed in isolation. Ruff/format on 21 changed Python files and strict mypy on 141 sources passed in the source report. These are inherited source results, not fresh integration reruns.
+
+This accepts the reviewed D3 activation/storage implementation only. The A7 600-run measurement remains a failure at 299.53125 MiB; it is not a storage qualification. Q1/U3 actual browser and full journey gates, Q2 physical storage/restore, remaining joint R3/R4 end-to-end evidence, and final release checks remain open. No M1 or M2 claim is made. The latest approved coordinator checkpoint/seams, D3 review, Q2 journal-mount preflight, private-config readiness, U4 brief, and changed handoffs are mirrored in this directory; no raw cache or private corpus was copied.
+
+The original `main` remains at `94e5559f1c0a45e275d0f92435c24511aa4da71a`. The ignored private baseline still has 22 artifacts; it was not read, copied, or changed. The integration-range Gitleaks scan result will be recorded below in a later documentation-only commit.
