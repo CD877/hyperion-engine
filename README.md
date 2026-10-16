@@ -59,7 +59,9 @@ check. A hook that skips missing Gitleaks is not a secret-scan result.
 
 ## Private operation and evidence
 
-Use only the accepted package/runbook and exact runtime/config/schema/model
+Use the accepted [private operations runbook](docs/private-operations.md) and
+[prepared operator proof](docs/releases/private-operator-proof.md), with exact
+runtime/config/schema/model
 identities selected by Q2. Source preparation alone does not certify deployed
 binding, Redis authentication, cookie/origin settings, secret rotation, worker
 recovery or backup restore. Q3 must consume accepted source-scoped proofs and

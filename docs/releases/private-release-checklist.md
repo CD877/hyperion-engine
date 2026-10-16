@@ -7,6 +7,10 @@ private captures and operator state remain untouched. No final-ready report is
 created by the prefix. [Task report](../superpowers/execution/2026-10-15-hyperion/q3-report.md)
 records actual implementation checks and outstanding work.
 
+The [operator preparation](private-operator-proof.md) records actual exposed-session
+inventory, genuine UI route and final source/runtime/bundle plan. It executes no
+authentication and creates no final artifact.
+
 ## Evidence sequence and ownership
 
 - [ ] Coordinator supplies final accepted R6/Q2 heads and fixed-runtime tuple.

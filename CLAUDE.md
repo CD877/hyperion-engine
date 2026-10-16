@@ -133,9 +133,11 @@ lost journal to restore availability; offline backups expire separately. Use
 
 Secrets/private exports/library/activity/feedback/storage-state captures stay out
 of Git and unnecessary reviewer context. Settings SecretStr covers selected secret
-fields, not arbitrary database/Redis URL strings. Log masking covers selected query
-parameters, not all possible private content. Actual package logging/rotation and
-network/cookie settings need runtime proof. Source does not implement SafeText,
+fields, not arbitrary database/Redis URL strings. Accepted Q2 logging recursively masks sensitive keys/query fields and credential
+URLs through one bounded structured/standard-library boundary, omits exception text
+and uses allowlisted operation fields/keyed owner references. This is not complete
+DLP. Historical Q2 logging/rotation/network/cookie proof retains its exact image
+scope; final common-source runtime still needs applicable evidence. Source does not implement SafeText,
 OG sanitizer, CSP/HSTS middleware or a dangerous-HTML ESLint ban; do not claim them.
 The current UI uses React text rendering/numeric Steam links with hostile fixtures.
 CSP/HSTS and public exposure remain public blockers.

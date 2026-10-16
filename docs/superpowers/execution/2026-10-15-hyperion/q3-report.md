@@ -160,7 +160,7 @@ Actual staged command (16 October 04:58 UTC): gitleaks protect --staged
 --no-color --report-format=json --report-path=<protected-temp>/q3-prefix-staged.json
 --gitleaks-ignore-path=X:/Projects/Hyperion-worktrees/release-evidence.
 Exit 0;134727 bytes scanned;0 findings/no leaks found. The installed hook repeated
-that same staged scope0 findings at commit; explicit scan is the acceptance evidence.
+that same staged scope 0 findings at commit; explicit scan is the acceptance evidence.
 
 Actual committed command (16 October 04:59 UTC): gitleaks git
 --log-opts=93c8bc2d29a98d53e585d2f65a60f637e0f50b64..d93191c6068d84442147611c30139507c8b3307d
@@ -180,3 +180,111 @@ report-only commit receives a separate actual staged and literal full-range scan
 its resulting SHA/results are recorded in the C mirror and parent handoff to avoid
 a recursive document self-hash claim. No final runtime/Steam/release-report or
 combined task review has occurred. Parent will supply later accepted prerequisites.
+
+
+## C handoff receipt — final exact prefix metadata
+
+Final clean prefix HEAD: **43dc11465ae64799deacc785aa31cbba8d4a8b3c**.
+Implementation/code head: **d93191c6068d84442147611c30139507c8b3307d**.
+Exact accepted base: **93c8bc2d29a98d53e585d2f65a60f637e0f50b64**.
+The second commit changes q3-report.md only. This receipt is intentionally outside
+that commit so it can name the actual resulting commit without a recursive self-hash.
+
+Actual final report-only staged scan: exit 0; 4722 B; 0 findings. Hook repeated same
+scope 0 findings, with verified process-only PATH. Actual final committed scan:
+gitleaks git
+--log-opts=93c8bc2d29a98d53e585d2f65a60f637e0f50b64..43dc11465ae64799deacc785aa31cbba8d4a8b3c
+--redact=100 --no-banner --no-color --report-format=json
+--report-path=C:/Users/owner/AppData/Local/Temp/hyperion-q3-gitleaks-20261015/q3-prefix-final-43dc114.json
+--gitleaks-ignore-path=X:/Projects/Hyperion-worktrees/release-evidence
+X:/Projects/Hyperion-worktrees/release-evidence.
+Reverified binary SHA/version and cleared process config as above. Actual exit 0,
+2 commits / 139449 B, 0 JSON findings/no leaks found. Protected report [] has SHA256
+37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570.
+Final full owned range git diff --check passed; git status --porcelain=v1 empty,
+HEAD exact 43dc114. All 13 owned paths committed, no uncommitted work.
+
+Production code frozen. Parent requested ending this prefix turn to free the agent
+seat; same full Q3 task resumes on explicit followup/accepted prerequisite refresh.
+No duplicate prefix review, helper, final Steam/operator/perimeter flow or final
+release certificate performed. Known R6 HTTP failures continue to block M2.
+Parent's later Q2 frozen 43d8 report/restore qualification is pending source-scoped
+review/adoption; it was not implicitly loaded into this prefix.
+
+
+## Resumed bounded preparation — 16 October 2026
+
+Current task remains full Q3, not a new task/review. Explicit parent dispatch allowed
+read-only browser preparation and narrow Q3-owned schema/docs work while P1 was
+active. The clean 43dc114 prefix merged accepted R6 integration
+**e8b0eb12b3f36f1d25f540efbe62706601adf9b1** without conflict at
+**6258b2e7cf4cc235edc47ca512cf568b9993b753**. Actual R6 scoped closure 2419188d
+is approved; accepted audit-v3 checks 45 canonical outputs/432 explicit/288 overlap facts
+with zero factual/lineage/state/scope/preference/app-ID violations. Semantic edition
+coverage 0/720 remains unknown, and human efficacy is unassessed. No audit/fill rerun.
+
+Bounded Q3 consistency correction: the prefix globally suppressed any app with
+known testimony, which could erase an earlier valid unexpected action after a
+later naturally-known exposure; it also failed to fence explicitly grouped editions.
+Aligned the owned schema/evaluator with accepted R6 E2 chronological awareness.
+Optional shown_at_utc/awareness_at_utc/action_at_utc/visible_exposure fields establish
+prospective evidence, without altering basic actual-action app-ID counts. Missing/
+invalid chronology keeps semantic discovery unknown. Earliest visible awareness
+and known testimony use app/explicit group keys before action filtering, independent
+of list order; a follow-up may preserve its original exposure/awareness. No new
+actual outcomes, app/DTO/policy/migration/dependency or provider work.
+
+Meaningful RED: same pure command as prefix,11 failed/58 passed in 1.19 s; failures
+covered grouped earlier-known, future-known retroactive erasure, later-exposure
+recounting and missing/reversed/future/invisible/date-inconsistent chronology.
+GREEN 69 passed in 1.02 s; Ruff check PASS and format --check 2 files already formatted.
+Exact correction commit **50cea4dad4dc32e8a3702e38171708a66977be3a** contains only
+script/schema/test/guide 4 paths. Actual reverified Gitleaks staged scan 7431 B/0 findings;
+commit hook repeated same scope 0. Committed-delta scan recorded in final receipt.
+
+At that clean checkpoint parent explicitly accepted Q2 integration
+**82b82fb5444f1b77bb789650b38c867bd32d0c95**, reviewed source
+**70dbdec8c625e26d28f4dd3e9a132d2490806c66**, same-Astra scoped closure approved.
+Merged without conflict as **833fe34faca5a6026bb7d5df1cd5f16b5dbcc9a5**.
+No unreviewed P1 source was adopted. Read accepted Q2 runbook/report/integration/
+review and changed logging/Compose contracts. Historical c4a7 app images, 43d8
+PostgreSQL/0.8.2-preserving restore and 1f213 Redis tuple remain separate from pending
+final common source. No image/runtime operation, model/audit/drill/suite repeat.
+Narrow Q3 docs now reflect recursive bounded logging, packaged model license texts
+and accepted historical datastore qualification without borrowing final certificates.
+
+Computer-use preflight: read SKILL.md, guidance and confirmations. Supported browser
+cua.getState() returned **apps:[], browsers:[]**. No existing browser/Steam session
+was exposed; no UI page, credential, private account state, navigation or auth
+mutation was inspected/performed. Empty inventory alone is not a transport blocker
+or evidence that password/MFA is needed. After final runtime selection, recheck
+inventory then attempt supported visible createBrowserTab('iab',selectedOrigin,
+{visible:true}) if needed. Actual human-auth dependency remains **unknown**;
+no user question is currently justified. If real Steam actually needs credentials/
+MFA/captcha, leave that visible step for the operator without asking for secret text.
+
+Added docs/releases/private-operator-proof.md: ordered autonomous prerequisites,
+current accepted Connect Steam/sync/profile correction/canonical decision/technical
+intent/logout route, privacy-safe evidence handling, final source/runtime/config/
+model/schema/data tuple and protected one-ref source-bundle plan retaining exact
+ec25 ancestry. This is preparation only: no final bundle, release JSON, Steam flow,
+private state mutation or M2 certificate created. Existing actual 100+100 HTTP failures
+remain unwaived; accepted Q2 does not resolve them. P1 owns 0013 normalizer/index and
+later final real HTTP evidence, followed by explicit common-source Q1 gate. M3/M4/
+public remain unassessed. No broad Q3 review or helpers commissioned.
+
+Preparation command outcomes: native Git Bash clean-boundary merges both exit 0/no
+conflicts; first read attempted obsolete r6b-task-review.md and nonexistent
+profile-preferences-editor.tsx; resolved to actual r6b-evaluation-task-review.md and
+preference-editor.tsx without broader/private discovery. Browser inventory returned
+normally, not an error. Final doc links/path/statics/diff and actual staged/range
+scans plus final clean head follow in the C receipt/parent handoff.
+
+
+Final bounded-preparation checks before commit: 26 local Markdown links PASS, 7 new
+accepted-Q2/operator source/test citations PASS, all 4 original dependency/lock files
+unchanged versus 93c8bc2, focused Ruff check PASS/format 2 already formatted, current
+and complete 93c8bc2..833fe34f range diff --check PASS. No test/runtime/SQL work was
+added after the 69 pure chronology passes. These are focused Q3 checks, not an
+upstream aggregate/browser/package rerun. Final staged/actual committed scan receipt
+and clean resulting head are supplied by the C mirror/parent handoff.

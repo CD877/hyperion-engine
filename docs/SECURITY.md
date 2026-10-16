@@ -1,7 +1,9 @@
 # Hyperion — security posture
 
-Reconciled16 October 2026 against selected source
+Reconciled 16 October 2026 against selected source
 `93c8bc2d29a98d53e585d2f65a60f637e0f50b64` for the Q3 deterministic prefix.
+Accepted Q2 source was subsequently merged from 82b82fb5444f1b77bb789650b38c867bd32d0c95;
+its historical image tuple remains distinct from a final common-source runtime.
 An implemented defense with a test path is not a final passing-suite/deployment
 claim. Accepted producer/runtime/operator evidence remains required. Historical
 reports retain their exact source, failures and limits.
@@ -79,11 +81,14 @@ are outside Q3. Source comments cannot certify installed perimeter.
 **Implemented + tests:** gitignore and sops/age bootstrap support encrypted source
 and ignored per-tier files. `config.py` SecretStr covers selected session/nonce/CSRF/
 provider fields; database/Redis URLs are plain strings, so never print Settings or
-connection URLs. `observability/logging.py::mask_query_string` masks selected
-sensitive query parameters in top-level strings; AccessLogMiddleware omits queries.
-Tests: `backend/tests/security/test_no_secret_leak.py`,
-`backend/tests/observability/test_logging.py`. Bounded fixtures do not prove raw or
-nested private payloads safe. Keep identity/library/activity/feedback/exports out of
+connection URLs. Accepted `observability/logging.py::mask_query_string` now recursively masks
+sensitive keys/query fields/credential URLs in bounded structured values; standard
+library and structured logs share the boundary. Exception text and access request
+headers/query/body are omitted; operation fields use an allowlist and keyed owner
+pseudonym. Tests: `backend/tests/security/test_no_secret_leak.py`,
+`backend/tests/observability/test_logging.py`, `test_operation_fields.py`,
+`test_worker_shutdown.py` and `test_queue_summary.py`. Bounded fixtures are not
+complete DLP or proof that arbitrary raw private content is safe. Keep identity/library/activity/feedback/exports out of
 logs/reviewer context. Q2 qualifies actual package/worker logging and rotation.
 
 **Scan requirement:** `scripts/pre-commit.sh` warns/skips absent Gitleaks; silence
@@ -121,18 +126,21 @@ config. Use uv sync --frozen; plain sync may alter locks. CI definitions are not
 fresh scans. Q2 owns final source/build/image/fix/model tuples. Verified local
 encoder loads offline and matches input/encoder provenance; shape never stamps a
 legacy vector verified. Tests: `backend/tests/data/test_encoder_verification.py`,
-`test_feature_contracts.py`, `test_catalog_membership.py`. Missing standalone model
-LICENSE/NOTICE preflight qualification remains until accepted Q2 distribution
-proof addresses it outside the fixed manifest.
+`test_feature_contracts.py`, `test_catalog_membership.py`. Accepted Q2 distribution evidence supplies Apache 2.0 license/attribution outside
+the fixed 11-file model manifest and proves final historical image bytes/offline
+384-dimensional load. Its actual image/source tuple remains explicit; that proof
+is not a final later-source certificate.
 
 **Qualified limits:** F1 dependency audit is not an OS/runtime/app certificate.
-Node 22.23.3 has announced HIGH fixes on/after21 October 2026, reachability unassessed;
+Node 22.23.3 has announced HIGH fixes on/after 21 October 2026, reachability unassessed;
 private loopback only, refresh primary release evidence if execution reaches that
 date, public closed. App OS assessment retains133 backend/111 web unresolved advisory
 records/reachability unknown. Zero missing published fixes is not vulnerability-free.
-Q2 pending minimal same-major datastore patch layers preserve PostgreSQL 16.15,
-pgvector 0.8.2, Redis 7.4.11 and need exact images/versions/vector query/compressed
-backup restore. Never borrow an older image's certificate.
+Accepted Q2 minimal same-major datastore layers preserve PostgreSQL 16.15,
+pgvector 0.8.2 and Redis 7.4.11, with exact historical image/version/vector-query/
+compressed-restore proof. The failed earlier 0.8.7 default drift is retained; final
+original 0.8.2 binary/control/SQL checksums match. PostgreSQL OS 155 unresolved records
+and reachability limits remain disclosed. Never borrow an older image's certificate.
 
 ### 4.6 XSS, links and sharing
 
