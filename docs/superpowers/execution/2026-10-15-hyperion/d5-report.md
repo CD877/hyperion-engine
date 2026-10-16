@@ -123,3 +123,13 @@ The selected backend CWD, dependency-only interpreter X:/Projects/Hyperion/backe
 This Windows-host instrumentation establishes the required call sequence and injected failure propagation; it is not native POSIX power-loss or independent-storage qualification. Q2 still owns qualified mount/ACL/filesystem behavior, latest independent copy provenance and physical backup/restore proof. The existing Windows implementation's documented host qualification boundary is preserved.
 
 Gitleaks8.30.1 executable SHA256 was freshly verified as17157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c. The correction/report commit and exact final committed-range scan result are recorded in the C mirror attestation and coordinator handoff after commit. The same Astra reviewer owns scope closure; this correction is not self-acceptance or M2 acceptance.
+
+
+## D5-R1 final handoff attestation (C staging mirror)
+
+Final clean correction/report head: 853fe0d29176a7f2064d4125f95b63558bce9466.
+Previous reviewed report head: 592637e6195bf1c722b61e82c74aedc578ec3c15; original code e8590d62b1978ae88afeda8776151af548a4edac; original exact base 6503304e395f43d731878b9dc007d841d6dd9be0.
+Only journal.py, test_erasure_journal.py, the lifecycle runbook and this report changed for D5-R1. git status --porcelain was empty.
+Verified Gitleaks 8.30.1 staged and commit-hook scans each covered 8,500 bytes with zero leaks. Final detect range 6503304e395f43d731878b9dc007d841d6dd9be0..853fe0d29176a7f2064d4125f95b63558bce9466 scanned 3 commits / 138,044 bytes with zero leaks.
+Focused RED: 3 failed / 1 passed / 11 deselected. Focused GREEN: all 15 journal tests passed in 67.25 seconds. Ruff and format checks passed for both changed Python files; strict mypy journal.py passed. No SQL/Redis resources were provisioned; no live target, provider or browser was used; all test subprocesses completed.
+The same Astra reviewer closed D5-R1 with scoped PASS at `853fe0d29176a7f2064d4125f95b63558bce9466`; no findings remain in that review. This call-order and failure-propagation fix does not certify Q2 physical recovery/storage qualification.

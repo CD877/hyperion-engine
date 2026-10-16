@@ -24,6 +24,8 @@ Consume actual sole-producer typed contracts and docs/contracts/fixtures/private
 
 ## Representative storage warning
 
+Latest actual early gate now establishes failure at reviewed1569c2b:600successful ordinary distinct service runs/60simulateddays×10 consumed314,081,280B/299.53125MiB incremental private table/index/TOAST storage excluding shared, above250MiB.500were249.90625MiB. Ten complete variants/1411duplicate traces checked; D3 will own bounded versioned trace-reference dedup preserving canonical complete run once and relational feature FKs, strict oldfulltrace compatibility and D5 export/replay/retention. Read a7-pooled-measurement-report.md when finalized. Pooledfill no10055, separate ownedpost-fillcountquerytypo leavesoverallrunnerfailed, not fabricatedgreen. Final R6b/Q2 actual900run/fullactivatedhead measurements remainrequired afterfix. Historical extrapolation follows.
+
 Read latest q2-brief.md and R3 report for actual compact representative sizing. Before compaction duplicated full source refs exceeded4MiB at102/179candidates. A compact102candidate/12item library result persisted660,612JSONbytes across run/trace/impression, with306,154bytes summed pg_column_size(JSON);900times is262.8MiB before row/index/event/claim overhead. This is not the actual90-day fixture result, but makes the250MiB A7 gate a concrete risk. Measure actual table/index growth on the specified fixture; inspect run-content versus relational-trace duplication and hand a failed gate back to the D3 persistence owner. Do not tune rankings, raise bounds, omit fields needed for replay/export, or count shared public feature blobs as per-user evidence.
 
 ## Exact approved task section
