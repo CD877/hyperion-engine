@@ -1,0 +1,1008 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hyperion.invalid/schemas/private-release-report-v1.json",
+  "title": "Hyperion sanitized release evidence v1",
+  "description": "Supplied evidence is validated, never manufactured. Read private-release-checklist.md for source applicability and evidence ownership.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "enum": [
+        1
+      ]
+    },
+    "revision": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "dirty": {
+      "type": "boolean"
+    },
+    "generated_at_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "environment": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runtime_revision": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "origin": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runtime_evidence": {
+          "$ref": "#/$defs/proof"
+        }
+      },
+      "required": [
+        "name",
+        "runtime_revision",
+        "origin",
+        "runtime_evidence"
+      ],
+      "additionalProperties": false
+    },
+    "test_totals": {
+      "type": "object",
+      "properties": {
+        "backend": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "passed",
+                "failed",
+                "not_assessed"
+              ]
+            },
+            "source_revision": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{40}$"
+            },
+            "applies_to_revision": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{40}$"
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(?:(?:docs|artifacts|private-evidence)/[A-Za-z0-9_./#:-]+|https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+(?:/artifacts/[0-9]+)?)$"
+              }
+            },
+            "passed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "errors": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "skipped": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "status",
+            "source_revision",
+            "applies_to_revision",
+            "evidence",
+            "passed",
+            "failed",
+            "errors",
+            "skipped"
+          ],
+          "additionalProperties": false
+        },
+        "frontend": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "passed",
+                "failed",
+                "not_assessed"
+              ]
+            },
+            "source_revision": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{40}$"
+            },
+            "applies_to_revision": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{40}$"
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(?:(?:docs|artifacts|private-evidence)/[A-Za-z0-9_./#:-]+|https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+(?:/artifacts/[0-9]+)?)$"
+              }
+            },
+            "passed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "errors": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "skipped": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "status",
+            "source_revision",
+            "applies_to_revision",
+            "evidence",
+            "passed",
+            "failed",
+            "errors",
+            "skipped"
+          ],
+          "additionalProperties": false
+        },
+        "browser": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "passed",
+                "failed",
+                "not_assessed"
+              ]
+            },
+            "source_revision": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{40}$"
+            },
+            "applies_to_revision": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{40}$"
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(?:(?:docs|artifacts|private-evidence)/[A-Za-z0-9_./#:-]+|https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+(?:/artifacts/[0-9]+)?)$"
+              }
+            },
+            "passed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "errors": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "skipped": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "status",
+            "source_revision",
+            "applies_to_revision",
+            "evidence",
+            "passed",
+            "failed",
+            "errors",
+            "skipped"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "backend",
+        "frontend",
+        "browser"
+      ],
+      "additionalProperties": false
+    },
+    "known_failures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "blocking": {
+            "type": "boolean"
+          },
+          "reference": {
+            "type": "string",
+            "pattern": "^(?:(?:docs|artifacts|private-evidence)/[A-Za-z0-9_./#:-]+|https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+(?:/artifacts/[0-9]+)?)$"
+          }
+        },
+        "required": [
+          "blocking",
+          "reference"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "browser_mock_provider": {
+      "type": "boolean"
+    },
+    "steam_operator_proof": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "passed",
+            "failed",
+            "not_assessed"
+          ]
+        },
+        "source_revision": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "applies_to_revision": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?:(?:docs|artifacts|private-evidence)/[A-Za-z0-9_./#:-]+|https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+(?:/artifacts/[0-9]+)?)$"
+          }
+        },
+        "origin": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "performed_at_utc": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "provider": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "steam",
+            null
+          ]
+        },
+        "steps": {
+          "type": "object",
+          "properties": {
+            "connect": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "genuine_login": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "callback_session_cookie": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "sync": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "profile_evidence": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "correction": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "canonical_decision": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "intent": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "logout_invalidation": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "connect",
+            "genuine_login",
+            "callback_session_cookie",
+            "sync",
+            "profile_evidence",
+            "correction",
+            "canonical_decision",
+            "intent",
+            "logout_invalidation"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "status",
+        "source_revision",
+        "applies_to_revision",
+        "evidence",
+        "origin",
+        "performed_at_utc",
+        "provider",
+        "steps"
+      ],
+      "additionalProperties": false
+    },
+    "versions": {
+      "type": "object",
+      "properties": {
+        "profile": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "catalog": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "scorer": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "config": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "schema": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        }
+      },
+      "required": [
+        "profile",
+        "catalog",
+        "scorer",
+        "config",
+        "schema"
+      ],
+      "additionalProperties": false
+    },
+    "evaluation_artifact": {
+      "type": "object",
+      "properties": {
+        "fixed_corpus": {
+          "$ref": "#/$defs/proof"
+        },
+        "prohibited_regressions": {
+          "$ref": "#/$defs/proof"
+        },
+        "coverage_diversity": {
+          "$ref": "#/$defs/proof"
+        },
+        "storage_budget": {
+          "$ref": "#/$defs/proof"
+        },
+        "latency_budget": {
+          "$ref": "#/$defs/proof"
+        },
+        "qualitative_top20": {
+          "$ref": "#/$defs/proof"
+        }
+      },
+      "required": [
+        "fixed_corpus",
+        "prohibited_regressions",
+        "coverage_diversity",
+        "storage_budget",
+        "latency_budget",
+        "qualitative_top20"
+      ],
+      "additionalProperties": false
+    },
+    "data_as_of": {
+      "type": "object",
+      "properties": {
+        "observed_at_utc": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "valid_until_utc": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "freshness": {
+          "type": "string",
+          "enum": [
+            "current",
+            "stale",
+            "unknown"
+          ]
+        },
+        "disclosure": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?:(?:docs|artifacts|private-evidence)/[A-Za-z0-9_./#:-]+|https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+(?:/artifacts/[0-9]+)?)$"
+          }
+        }
+      },
+      "required": [
+        "observed_at_utc",
+        "valid_until_utc",
+        "freshness",
+        "disclosure",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "backup_restore": {
+      "$ref": "#/$defs/proof"
+    },
+    "private_network_checks": {
+      "type": "object",
+      "properties": {
+        "binding": {
+          "$ref": "#/$defs/proof"
+        },
+        "datastore_isolation": {
+          "$ref": "#/$defs/proof"
+        },
+        "redis_auth": {
+          "$ref": "#/$defs/proof"
+        },
+        "readyz": {
+          "$ref": "#/$defs/proof"
+        },
+        "origin_cookie": {
+          "$ref": "#/$defs/proof"
+        },
+        "secret_rotation": {
+          "$ref": "#/$defs/proof"
+        }
+      },
+      "required": [
+        "binding",
+        "datastore_isolation",
+        "redis_auth",
+        "readyz",
+        "origin_cookie",
+        "secret_rotation"
+      ],
+      "additionalProperties": false
+    },
+    "security_claims": {
+      "type": "object",
+      "properties": {
+        "auth_account_context_csrf": {
+          "$ref": "#/$defs/proof"
+        },
+        "export_erasure": {
+          "$ref": "#/$defs/proof"
+        },
+        "secret_scan": {
+          "$ref": "#/$defs/proof"
+        },
+        "dependency_scan": {
+          "$ref": "#/$defs/proof"
+        },
+        "package_smoke": {
+          "$ref": "#/$defs/proof"
+        }
+      },
+      "required": [
+        "auth_account_context_csrf",
+        "export_erasure",
+        "secret_scan",
+        "dependency_scan",
+        "package_smoke"
+      ],
+      "additionalProperties": false
+    },
+    "product_outcomes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "intended_play",
+              "intended_buy",
+              "started",
+              "bought",
+              "returned",
+              "enjoyed",
+              "legacy_ambiguous"
+            ]
+          },
+          "app_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title_group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "impression_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "user_reported": {
+            "type": "boolean"
+          },
+          "useful": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "new_to_user": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(?:(?:docs|artifacts|private-evidence)/[A-Za-z0-9_./#:-]+|https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+(?:/artifacts/[0-9]+)?)$"
+            }
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "studies": {
+      "type": "object",
+      "properties": {
+        "personal_efficacy": {
+          "$ref": "#/$defs/proof"
+        },
+        "friend_transfer": {
+          "$ref": "#/$defs/proof"
+        }
+      },
+      "required": [
+        "personal_efficacy",
+        "friend_transfer"
+      ],
+      "additionalProperties": false
+    },
+    "public_checks": {
+      "type": "object",
+      "properties": {
+        "public_ingress_proxy": {
+          "$ref": "#/$defs/proof"
+        },
+        "rate_load_isolation": {
+          "$ref": "#/$defs/proof"
+        },
+        "export_erasure": {
+          "$ref": "#/$defs/proof"
+        },
+        "xss_csp_hsts": {
+          "$ref": "#/$defs/proof"
+        },
+        "observation_period": {
+          "$ref": "#/$defs/proof"
+        },
+        "dependency_scans": {
+          "$ref": "#/$defs/proof"
+        },
+        "secret_scan_30_commits": {
+          "$ref": "#/$defs/proof"
+        },
+        "dependabot_triage": {
+          "$ref": "#/$defs/proof"
+        },
+        "backup_offhost_restore": {
+          "$ref": "#/$defs/proof"
+        },
+        "ssh_hardening": {
+          "$ref": "#/$defs/proof"
+        },
+        "deferred_items_review": {
+          "$ref": "#/$defs/proof"
+        },
+        "design_risk_update": {
+          "$ref": "#/$defs/proof"
+        },
+        "second_pair_security_review": {
+          "$ref": "#/$defs/proof"
+        },
+        "legacy_context_retired": {
+          "$ref": "#/$defs/proof"
+        }
+      },
+      "required": [
+        "public_ingress_proxy",
+        "rate_load_isolation",
+        "export_erasure",
+        "xss_csp_hsts",
+        "observation_period",
+        "dependency_scans",
+        "secret_scan_30_commits",
+        "dependabot_triage",
+        "backup_offhost_restore",
+        "ssh_hardening",
+        "deferred_items_review",
+        "design_risk_update",
+        "second_pair_security_review",
+        "legacy_context_retired"
+      ],
+      "additionalProperties": false
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "private_release_ready": {
+      "type": "boolean"
+    },
+    "public_release_ready": {
+      "type": "boolean"
+    },
+    "acted_on_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "unexpected_acted_on_count": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "title_group_coverage": {
+      "type": "object",
+      "properties": {
+        "annotated": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "eligible": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "annotated",
+        "eligible"
+      ],
+      "additionalProperties": false
+    },
+    "validation_errors": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "gates": {
+      "type": "object",
+      "properties": {
+        "M2_private_technical": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "passed",
+                "failed",
+                "not_assessed"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(?:(?:docs|artifacts|private-evidence)/[A-Za-z0-9_./#:-]+|https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+(?:/artifacts/[0-9]+)?)$"
+              }
+            },
+            "reasons": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": [
+            "status",
+            "evidence",
+            "reasons"
+          ],
+          "additionalProperties": false
+        },
+        "M3_personal_efficacy": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "passed",
+                "failed",
+                "not_assessed"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(?:(?:docs|artifacts|private-evidence)/[A-Za-z0-9_./#:-]+|https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+(?:/artifacts/[0-9]+)?)$"
+              }
+            },
+            "reasons": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": [
+            "status",
+            "evidence",
+            "reasons"
+          ],
+          "additionalProperties": false
+        },
+        "M4_friend_transfer": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "passed",
+                "failed",
+                "not_assessed"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(?:(?:docs|artifacts|private-evidence)/[A-Za-z0-9_./#:-]+|https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+(?:/artifacts/[0-9]+)?)$"
+              }
+            },
+            "reasons": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": [
+            "status",
+            "evidence",
+            "reasons"
+          ],
+          "additionalProperties": false
+        },
+        "public": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "passed",
+                "failed",
+                "not_assessed"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(?:(?:docs|artifacts|private-evidence)/[A-Za-z0-9_./#:-]+|https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+(?:/artifacts/[0-9]+)?)$"
+              }
+            },
+            "reasons": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": [
+            "status",
+            "evidence",
+            "reasons"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "M2_private_technical",
+        "M3_personal_efficacy",
+        "M4_friend_transfer",
+        "public"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "revision",
+    "dirty",
+    "generated_at_utc",
+    "environment",
+    "test_totals",
+    "known_failures",
+    "browser_mock_provider",
+    "steam_operator_proof",
+    "versions",
+    "evaluation_artifact",
+    "data_as_of",
+    "backup_restore",
+    "private_network_checks",
+    "security_claims",
+    "product_outcomes",
+    "studies",
+    "public_checks",
+    "limitations"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "proof": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "passed",
+            "failed",
+            "not_assessed"
+          ]
+        },
+        "source_revision": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "applies_to_revision": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?:(?:docs|artifacts|private-evidence)/[A-Za-z0-9_./#:-]+|https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+(?:/artifacts/[0-9]+)?)$"
+          }
+        }
+      },
+      "required": [
+        "status",
+        "source_revision",
+        "applies_to_revision",
+        "evidence"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

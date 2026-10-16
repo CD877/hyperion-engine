@@ -64,4 +64,3 @@ python -m pytest tests/evaluation/test_export_baseline.py -q
 Use the D0 runbook to provision its unique Compose project, non-live port, named
 test database and sentinel environment. Missing or broken infrastructure fails
 setup; tests do not skip or fall back to the live database.
-

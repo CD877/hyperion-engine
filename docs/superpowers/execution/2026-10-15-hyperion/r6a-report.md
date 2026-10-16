@@ -134,4 +134,3 @@ No provider calls, migrations, sync, source data mutations or Git private captur
 Parent performs fresh code review/integration and barrier release only after the
 completed manifest is independently verified. Later R6b replay and human study
 are outside this deliverable; no quality/superiority claim.
-
