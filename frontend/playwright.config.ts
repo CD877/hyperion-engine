@@ -12,7 +12,7 @@ export default defineConfig({
   forbidOnly: true,
   timeout: 60000,
   expect: { timeout: 10000 },
-  reporter: "line",
+  reporter: [["line"], ["./tests/e2e/sanitized-reporter.ts"]],
   outputDir: process.env.HYPERION_E2E_RESULTS_DIR,
   use: {
     browserName: "chromium",

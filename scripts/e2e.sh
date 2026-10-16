@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Own generated D0 only; this prefix tests real auth/account intent with a mock provider.
+# Own generated D0 and local app processes; only outbound providers are synthetic.
 set -euo pipefail
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root/backend"

@@ -23,6 +23,7 @@ write_env() {
 # Ignore any inherited app URLs until this run's ports are discovered.
 unset TEST_DATABASE_URL DATABASE_URL TEST_REDIS_URL REDIS_URL
 write_env
+printf 'D0 generated run=%s state=%s\n' "$HYPERION_TEST_RUN_ID" "$state" >&2
 compose=(docker compose --env-file "$state" -p "$HYPERION_TEST_PROJECT" -f "$root/infra/docker-compose.test-data.yml")
 containers="$(docker ps -aq --filter "label=com.docker.compose.project=$HYPERION_TEST_PROJECT")" || {
   echo "Refusing provisioning: container enumeration failed" >&2; exit 1;

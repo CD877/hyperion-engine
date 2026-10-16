@@ -1,0 +1,216 @@
+import { randomUUID } from "node:crypto";
+import {
+  test,
+  expect,
+  API,
+  login,
+  ready,
+  current,
+  control,
+  evidence,
+  privateApi,
+  focus,
+} from "./helpers";
+
+test.describe("partial first value", () => {
+  test.use({ holdAchievements: true });
+  test("121-app first login publishes a real profile and decision before achievement work", async ({
+    page,
+    request,
+  }) => {
+    await login(page);
+    const initial = await ready(page, request, true);
+    const proof = await evidence(request);
+    expect(proof.workflow.A.owned_count).toBe(121);
+    expect(proof.achievement_calls).toBe(0);
+    expect(proof.workflow.A.jobs).toHaveLength(1);
+    expect(initial.run.items.every((item) => item.pool === "owned")).toBe(true);
+    expect(initial.quota.used).toBe(0);
+    await control(request, "release_achievements");
+    await expect
+      .poll(async () => (await evidence(request)).workflow.A.jobs[0]?.status, { timeout: 30000 })
+      .toBe("succeeded");
+    expect((await evidence(request)).achievement_calls).toBe(121);
+  });
+});
+
+test("saved/history reloads are free, preferences cause one free current update", async ({
+  page,
+  request,
+}) => {
+  await login(page);
+  const original = await ready(page, request);
+  await page.reload();
+  await expect(page.getByTestId("run-provenance")).toHaveAttribute(
+    "data-run-id",
+    original.run.run_id,
+  );
+  await page.goto("/recommend");
+  await expect(page).toHaveURL(/\/decision-report$/);
+  await expect(page.getByTestId("run-provenance")).toHaveAttribute(
+    "data-run-id",
+    original.run.run_id,
+  );
+  const before = (await evidence(request)).workflow.A.runs.length;
+  await page.goto("/dna");
+  await page.getByRole("combobox", { name: /^Traditional 2D fighters/ }).selectOption("1.5");
+  await page.getByRole("button", { name: "Save corrections", exact: true }).click();
+  await expect(page.getByText(/corrections saved/i)).toBeVisible();
+  await page.getByRole("link", { name: "Help me choose", exact: true }).first().click();
+  await expect(page.getByTestId("run-provenance")).not.toHaveAttribute(
+    "data-run-id",
+    original.run.run_id,
+  );
+  const changed = await current(page);
+  expect(changed.run.versions).not.toEqual(original.run.versions);
+  expect(changed.quota.used).toBe(0);
+  expect((await evidence(request)).workflow.A.runs).toHaveLength(before + 1);
+  await page.reload();
+  await focus(page);
+  await expect(page.getByTestId("run-provenance")).toHaveAttribute(
+    "data-run-id",
+    changed.run.run_id,
+  );
+  expect((await evidence(request)).workflow.A.runs).toHaveLength(before + 1);
+  await page.goto(`/decision-report?run=${original.run.run_id}`);
+  await expect(page.getByText(/viewing a saved report/)).toBeVisible();
+  await focus(page);
+  await expect(page.getByTestId("run-provenance")).toHaveAttribute(
+    "data-run-id",
+    original.run.run_id,
+  );
+  expect((await evidence(request)).workflow.A.runs).toHaveLength(before + 1);
+});
+
+test("explicit library/discovery/either scopes and unsupported context remain truthful", async ({
+  page,
+  request,
+}) => {
+  await login(page);
+  await ready(page, request);
+  for (const [scope, pool] of [
+    ["discovery", "unowned"],
+    ["library", "owned"],
+  ] as const) {
+    await page.getByRole("combobox", { name: /^Choose from/ }).selectOption(scope);
+    await expect.poll(async () => (await current(page)).run.scope).toBe(scope);
+    expect((await current(page)).run.items.every((item) => item.pool === pool)).toBe(true);
+  }
+  await page.getByRole("combobox", { name: /^Choose from/ }).selectOption("either");
+  await expect.poll(async () => (await current(page)).run.scope).toBe("either");
+  await page.getByText("Recorded preferences and limitations", { exact: true }).click();
+  await expect(page.getByText(/Time and energy fit are not assessed/)).toBeVisible();
+  await expect(page.getByRole("combobox", { name: /available minutes|energy/i })).toHaveCount(0);
+  const unsupported = await privateApi(page, "/recommend/runs", "POST", {
+    request_id: randomUUID(),
+    mode: "playstyle",
+    scope: "either",
+    context: { social: "solo", discovery: "balanced", available_minutes: 30, energy: "low" },
+  });
+  expect(unsupported.status).toBe(201);
+  const malformed = await privateApi(page, "/recommend/runs", "POST", {
+    request_id: randomUUID(),
+    mode: "playstyle",
+    scope: "library",
+    context: { social: "telepathy" },
+  });
+  expect(malformed.status).toBe(422);
+  expect((await evidence(request)).workflow.A.runs.every((run) => !run.forced)).toBe(true);
+});
+
+test("not-for-me removes actual positive source support without rewriting imported history", async ({
+  page,
+  request,
+}) => {
+  await login(page);
+  await ready(page, request);
+  const support = (await evidence(request)).workflow.A.supporting_app_ids;
+  expect(support.length).toBeGreaterThan(1);
+  const app = support[0];
+  const before = await current(page);
+  const write = await privateApi(page, `/library/games/${app}/state`, "PATCH", {
+    expected_revision: 0,
+    status: "unknown",
+    enjoyment: "not_for_me",
+    excluded: false,
+    platform: null,
+    note: "Synthetic explicit correction",
+  });
+  expect(write.status).toBe(200);
+  await focus(page);
+  await expect(page.getByTestId("run-provenance")).not.toHaveAttribute(
+    "data-run-id",
+    before.run.run_id,
+  );
+  const after = (await evidence(request)).workflow.A;
+  expect(after.supporting_app_ids).not.toContain(app);
+  expect(after.supporting_app_ids.length).toBeGreaterThan(0);
+  expect(after.owned_count).toBe(121);
+  expect((await current(page)).quota.used).toBe(0);
+});
+
+test("server failure does not spend; typed CSRF retry and duplicate force preserve exact IDs", async ({
+  page,
+  request,
+}) => {
+  await login(page);
+  await ready(page, request);
+  const initial = (await evidence(request)).workflow.A.runs.length;
+  await control(request, "fault", { name: "generation" });
+  const failed = await privateApi(page, "/recommend/runs", "POST", {
+    request_id: randomUUID(),
+    mode: "playstyle",
+    scope: "library",
+    force_refresh: true,
+  });
+  expect(failed.status).toBe(503);
+  expect((await current(page)).quota.used).toBe(0);
+  expect((await evidence(request)).workflow.A.runs).toHaveLength(initial);
+  await control(request, "fault", { name: "csrf" });
+  const bodies: string[] = [];
+  page.on("request", (r) => {
+    if (r.url() === `${API}/recommend/runs` && r.method() === "POST") bodies.push(r.postData()!);
+  });
+  await page.getByRole("button", { name: "Refresh suggestions", exact: true }).click();
+  await expect(page.getByText(/2 refreshes remaining/)).toBeVisible();
+  expect(bodies).toHaveLength(2);
+  expect(bodies[0]).toBe(bodies[1]);
+  const replay = await privateApi(page, "/recommend/runs", "POST", JSON.parse(bodies[0]));
+  expect(replay.status).toBe(200);
+  expect((await current(page)).quota.used).toBe(1);
+  expect((await evidence(request)).workflow.A.runs.filter((run) => run.forced)).toHaveLength(1);
+});
+
+test("two tabs and UTC midnight expose live quota on the same historical content", async ({
+  page,
+  context,
+  request,
+}) => {
+  await login(page);
+  const original = await ready(page, request);
+  await page.goto(`/decision-report?run=${original.run.run_id}`);
+  const second = await context.newPage();
+  await second.goto("/decision-report");
+  await second.getByRole("button", { name: "Refresh suggestions", exact: true }).click();
+  await expect(second.getByText(/2 refreshes remaining/)).toBeVisible();
+  await focus(page);
+  await expect(page.getByText(/2 refreshes remaining/)).toBeVisible();
+  await expect(page.getByTestId("run-provenance")).toHaveAttribute(
+    "data-run-id",
+    original.run.run_id,
+  );
+  const before = (await evidence(request)).workflow.A.runs.length;
+  await control(request, "clock", { seconds: 86400 });
+  await focus(page);
+  await expect(page.getByText(/3 refreshes remaining/)).toBeVisible();
+  await expect(page.getByTestId("run-provenance")).toHaveAttribute(
+    "data-run-id",
+    original.run.run_id,
+  );
+  expect((await evidence(request)).workflow.A.runs).toHaveLength(before);
+  const historical = await privateApi<{ run: typeof original.run }>(
+    page,
+    `/recommend/runs/${original.run.run_id}`,
+  );
+  expect(historical.body!.run).toEqual(original.run);
+});

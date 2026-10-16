@@ -2,16 +2,22 @@ name: ci
 
 on:
   pull_request:
-    paths:
+    paths: &test_paths
       - "backend/**"
       - "frontend/**"
-      - ".github/workflows/ci.yml"
+      - "infra/**"
+      - "scripts/**"
+      - "SECURITY.md"
+      - "docs/SECURITY.md"
+      - ".gitleaks.toml"
+      - ".github/workflows/**"
+      - "docs/testing.md"
   push:
     branches: [main]
-    paths:
-      - "backend/**"
-      - "frontend/**"
-      - ".github/workflows/ci.yml"
+    paths: *test_paths
+
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -19,68 +25,95 @@ concurrency:
 
 jobs:
   backend:
-    name: backend (lint + type + test)
+    name: backend (locked lint + types + guarded SQL/Redis tests)
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v3
+        with:
+          fetch-depth: 0
+      - name: Prove original migration baseline object
+        run: git cat-file -e 94e5559f1c0a45e275d0f92435c24511aa4da71a^{commit}
+      - uses: astral-sh/setup-uv@v3
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
-
-      - name: Pin Python
-        run: uv python install 3.12
-
-      - name: Sync deps
-        run: uv sync --frozen
-
-      - name: Ruff lint
-        run: uv run ruff check .
-
-      - name: Ruff format check
-        run: uv run ruff format --check .
-
-      - name: Mypy
-        # Packages to check come from pyproject.toml [tool.mypy]; no CLI arg.
-        run: uv run mypy
-
-      - name: Pytest
-        run: uv run pytest -q
+      - name: Install locked backend runtime
+        working-directory: backend
+        run: uv sync --frozen --python 3.12
+      - name: Backend static checks
+        working-directory: backend
+        run: |
+          uv run --frozen ruff check .
+          uv run --frozen ruff format --check .
+          uv run --frozen mypy
+      - name: Guarded full backend suite
+        env:
+          PYTHONPATH: backend/src:backend
+          HYPERION_TEST_BASH: /bin/bash
+        run: backend/.venv/bin/python backend/tests/e2e_runner.py --backend-only
 
   frontend:
-    name: frontend (lint + type + build)
+    name: frontend (locked units + lint + types + build)
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v4
         with:
-          version: 9
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm exec tsc --project tsconfig.e2e.json
+      - run: pnpm build
 
-      - name: Install deps
-        run: pnpm install --frozen-lockfile
-
-      - name: ESLint
-        run: pnpm lint
-
-      - name: TypeCheck
-        run: pnpm typecheck
-
-      - name: Build
-        run: pnpm build
+  browser:
+    name: browser (real guarded application + synthetic outbound provider)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Prove original migration baseline object
+        run: git cat-file -e 94e5559f1c0a45e275d0f92435c24511aa4da71a^{commit}
+      - uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - working-directory: backend
+        run: uv sync --frozen --python 3.12
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+      - name: Actual full browser matrix with owned D0 resources
+        env:
+          PYTHONPATH: backend/src:backend
+          HYPERION_TEST_BASH: /bin/bash
+        run: backend/.venv/bin/python backend/tests/e2e_runner.py
+      - name: Synthetic failure evidence only
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-browser-evidence
+          path: |
+            frontend/artifacts/e2e/*.png
+            frontend/artifacts/e2e/summary.json
+          if-no-files-found: ignore
+          retention-days: 3

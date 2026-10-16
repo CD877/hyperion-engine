@@ -1,0 +1,47 @@
+"""Pure synthetic provider contract; no service or journal initialization."""
+
+import pytest
+
+
+@pytest.fixture(scope="session", autouse=True)
+def private_erasure_journals():
+    yield
+
+
+async def test_provider_121_owned_identities_and_no_fabricated_achievements():
+    from tests.e2e_workflows import FixtureProvider, WorkflowState
+
+    state = WorkflowState()
+    provider = FixtureProvider(state)
+    rows = await provider.get_owned_games(76561198000001001)
+    assert len(rows) == len({row.app_id for row in rows}) == 121
+    assert all(row.steam_id == 76561198000001001 for row in rows)
+    assert await provider.get_player_achievements(76561198000001001, rows[0].app_id) == []
+
+
+async def test_provider_blocked_never_becomes_empty_membership():
+    from hyperion.ingestion.errors import ProviderBlocked
+    from tests.e2e_workflows import FixtureProvider, WorkflowState
+
+    state = WorkflowState()
+    state.scenario = "blocked"
+    with pytest.raises(ProviderBlocked):
+        await FixtureProvider(state).get_owned_games(76561198000001001)
+
+
+def test_actual_worker_import_through_public_ingestion_package():
+    import subprocess
+    import sys
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import hyperion.ingestion; "
+            "from hyperion.sync.worker import run_claimed_job; assert callable(run_claimed_job)",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr

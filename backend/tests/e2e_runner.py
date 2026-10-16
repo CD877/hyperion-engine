@@ -183,6 +183,7 @@ def cleanup_journal_scratch(root, env, target):
 
 
 def main():
+    backend_only = sys.argv[1:] == ["--backend-only"]
     check_ports([13000, 18000])
     if any(
         path.name != ".env.example"
@@ -302,8 +303,16 @@ def main():
                 "pytest_asyncio.plugin",
                 "-p",
                 "no:cacheprovider",
-                "tests/test_e2e_isolation.py",
-                "tests/security/test_ratelimit.py",
+                *(
+                    []
+                    if backend_only
+                    else [
+                        "tests/test_e2e_isolation.py",
+                        "tests/security/test_ratelimit.py",
+                        "tests/test_e2e_workflows.py",
+                        "tests/test_d0_metadata.py",
+                    ]
+                ),
             ],
             cwd=BACKEND,
             env=dict(env, PYTEST_DISABLE_PLUGIN_AUTOLOAD="1"),
@@ -313,6 +322,9 @@ def main():
 
         assert Path(hyperion.__file__).resolve().is_relative_to(BACKEND / "src")
         print("Selected source:", hyperion.__file__, flush=True)
+        print("Runtime interpreter:", sys.executable, flush=True)
+        if backend_only:
+            return
         pnpm = shutil.which("pnpm.cmd" if os.name == "nt" else "pnpm")
         if not pnpm:
             raise RuntimeError("pnpm is required")
@@ -392,6 +404,11 @@ def main():
                     print("Owned app processes stopped", flush=True)
     finally:
         if state:
+            print(
+                f"D0 teardown run={env.get('HYPERION_TEST_RUN_ID', 'provisioning-failed')} "
+                f"state={state}",
+                flush=True,
+            )
             subprocess.run(
                 [bash, str(ROOT / "scripts/test-data-down.sh"), state],
                 cwd=ROOT,

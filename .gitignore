@@ -102,3 +102,6 @@ backend/evaluation/local/
 
 # Producer SQL tests are source, not runtime data.
 !backend/tests/data/
+
+# Synthetic-only sanitized browser screenshots and counters
+/frontend/artifacts/e2e/

@@ -183,9 +183,12 @@ def create_test_app():
     from hyperion.preferences.service import get_preferences
     from hyperion.redis_client import get_redis
     from tests.db_fixtures import check_database
+    from tests.e2e_workflows import CsrfFaultMiddleware, WorkflowState
 
+    workflow = WorkflowState()
     issued: dict[str, dict[str, str]] = {}
     barrier = ResponseBarrier()
+    waits = {name: ResponseBarrier() for name in ("run", "me", "state")}
 
     app = create_app()
     original_lifespan = app.router.lifespan_context
@@ -204,17 +207,26 @@ def create_test_app():
                     )
                 )
             )
+            await workflow.start()
             try:
                 yield
             finally:
+                await workflow.close()
                 barrier.release.set()
+                for waiter in waits.values():
+                    waiter.release.set()
 
     app.router.lifespan_context = lifespan
     app.add_middleware(BarrierMiddleware, barrier=barrier)
+    app.add_middleware(CsrfFaultMiddleware, workflow=workflow)
+    for waiter in waits.values():
+        app.add_middleware(BarrierMiddleware, barrier=waiter)
 
     def control(request: Request):
         if not hmac.compare_digest(request.headers.get("X-Test-Run-Token", ""), token):
             raise HTTPException(403, "Test control denied")
+
+    workflow.install_routes(app, control, target)
 
     @app.get("/__test/provider", response_class=HTMLResponse)
     async def provider(request: Request):
@@ -261,6 +273,30 @@ def create_test_app():
             raise HTTPException(404)
         return {"held": barrier.held.is_set(), "released": barrier.release.is_set()}
 
+    @app.post("/__test/wait/{name}/{action}")
+    async def wait_control(name: str, action: str, request: Request):
+        control(request)
+        if name not in waits:
+            raise HTTPException(404)
+        waiter = waits[name]
+        if action == "arm":
+            paths = {"run": "/recommend/runs", "me": "/me"}
+            if name == "state":
+                app_id = (await request.json()).get("app_id")
+                if (
+                    isinstance(app_id, bool)
+                    or not isinstance(app_id, int)
+                    or app_id not in range(10001, 10151)
+                ):
+                    raise HTTPException(400, "Synthetic catalog app required")
+                paths[name] = f"/library/games/{app_id}/state"
+            waiter.arm(paths[name])
+        elif action == "release":
+            waiter.release.set()
+        elif action != "status":
+            raise HTTPException(404)
+        return {"held": waiter.held.is_set(), "released": waiter.release.is_set()}
+
     @app.get("/__test/evidence")
     async def evidence(request: Request):
         control(request)
@@ -281,6 +317,6 @@ def create_test_app():
                 for label, steam_id in ACCOUNTS.items():
                     if identity == steam_id:
                         counts[label] += 1
-        return {"preferences": result, "session_counts": counts}
+        return {"preferences": result, "session_counts": counts, **await workflow.evidence()}
 
     return app
