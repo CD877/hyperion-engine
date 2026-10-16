@@ -315,7 +315,7 @@ X:/Projects/Hyperion-worktrees/release-evidence.
 Receipts q3-chronology-committed-50cea4d.json and q3-preparation-full-6869abc.json
 are in C:/Users/owner/AppData/Local/Temp/hyperion-q3-gitleaks-20261015.
 Final full-range diff --check PASS, git status --porcelain=v1 empty, HEAD exact above.
-The initial conservative mirror guard caught only the source's prior scope0→scope 0
+The initial conservative mirror guard caught only the source's prior scope 0→scope 0
 spacing normalization; a bounded diff confirmed no peer change before this update.
 
 Same full Q3 task continues after explicit accepted P1/common-source/final-runtime
@@ -515,3 +515,120 @@ genuine Steam/useful current data/top 20, final artifact/report/evidence review
 remain pending. M2/M3/M4/public and whole task completion are not claimed.
 
 Actual final checks: 209 application COPY/control byte hashes and manifest unchanged; 28 local Markdown links PASS; original public SSH source citations verified; stack/locks unchanged; git diff --check PASS. Final staged/committed scan, exact clean fix head and separate source/C report hashes are supplied in the post-commit receipt.
+
+
+## C receipt — scoped correction clean freeze
+
+Exact CLEAN fix **795f4d03c5493a09119c22f091e33f696d953c24**, unchanged base
+**9e4771a98c0b0e6334876fbd99956c3397be716c**, same checkout/branch/no upstream move.
+Only script, pure tests, SECURITY and source report changed. SOURCE report SHA256:
+**3d86f03fd8d9266452c12be3744a50cc4774a38fa30cf0ecbc6d94a87e9075ee**.
+This C report appends the post-commit receipt; its separate hash is emitted to parent,
+not falsely asserted equal/self-embedded. Earlier mirror guard detected only the
+known historical top20→top 20 spacing change; C's prior e681dce9 hash was unchanged.
+
+P2 exact pre-existing future public SSH conditions restored, explicitly UNVERIFIED:
+key-only/no password, non-default port, fail2ban and UFW restricting inbound to
+Tailscale-assigned interfaces. No Windows host change or new private M2 gate.
+P3 RED 4 failed reproduces integer OverflowError in direct and actual CLI paths;
+GREEN 76 PASS/1.39s, Ruff/format PASS. Positive 10**400 roundtrips exactly; negative
+integer returns structured diagnostics/readiness false/CLI 2/no output/value echo.
+Bool/nonfinite/unknown-schema/recompute/no-overwrite safeguards preserved.
+28 links/209 app-input hashes/manifest/pins unchanged; final diff --check PASS;
+git status --porcelain=v1 empty. No application COPY byte change.
+
+Actual staged 8903 B/0 findings and hook same scope 0. Actual literal committed range
+9e4771a98c0b0e6334876fbd99956c3397be716c..795f4d03c5493a09119c22f091e33f696d953c24:
+1 commit/8903 B/0 findings/no leaks/exit 0. Reverified Gitleaks 8.30.1 SHA256
+17157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c;
+process-only cleared config/PATH, no new allowlist. Actual gitleaks git command uses
+--log-opts=<literal-range> --redact=100 --no-banner --no-color --report-format=json
+--report-path=C:/Users/owner/AppData/Local/Temp/hyperion-q3-gitleaks-20261015/q3-fix1-795f4d0.json
+--gitleaks-ignore-path=X:/Projects/Hyperion-worktrees/release-evidence
+X:/Projects/Hyperion-worktrees/release-evidence.
+
+Code is frozen for SAME Sol scoped 9e..fix review while Q3 begins separately cleared
+operator/evidence work. Parent supplied actual adbd running tuple/schema 0013/up/smoke
+clearance; no auth work was interleaved with code edits. Final P1/Q1/genuine Steam/
+report/bundle/receipt review remains pending; no M2/task/public/efficacy pass.
+
+
+## Final application-source manifest refresh — cb1, evidence pending
+
+HTTP-DONE was explicit before any subprocess resumed. At exact clean795 on the
+same branch/worktree, explicitly merged accepted final application source
+cb1f78ac094ea2e5ed400e001ad1ee08095961b9 at bc20615e5bb4a91d2394a66352e206dac5e9d0b2,
+without reset/conflict. Accepted R6 typed ACL fix changes only the current runner
+and adds its typed stdlib helper; same Sol closure approveddd5, parent adopted71
+through2e7154b/reportdd5 throughcb1. Existing140 other backend source files,
+frontend and all stack/locks remain unchanged. No product fix belongs to Q3 here.
+
+Refreshed application-build-inputs.json by independently selecting tracked paths
+from the actual inspected Dockerfiles and complete .dockerignore allowlists,
+then asserting exactly one added path and one modified path versus the historical
+manifest. Every selected Git mode/blob and committed content byte was compared
+with actual bytes in BOTH Q3 and accepted private-release worktrees atcb1.
+Actual count is210:164 backend+46 frontend, not an assumed historical209.
+Manifest86624B SHA2567965f7a4b7cdb2d1de4a19a6f29f8aa021ecfdbc99fd5012abfad8ab145fc2c8.
+Prior85689B manifest SHAac3b15b417f77d27115e48ed9883a3624ae893e5251381f89df3b7af42d06238
+remains in Git history and is explicitly linked as prior evidence in the new file.
+
+New COPY input backend/src/hyperion/evaluation/private_directory.py SHA256
+f56ae44602ca84bd3a4ecb4145857c41542f080941c13e8caa0ec0b53fe53d5d; modified
+runner.py SHAbff57de5b4ae2253cba8a5bbf6e36d1e91c9de27208091d916945c9349a37032.
+All other208 manifest entries unchanged. Source parity does not prove runtime
+execution. Q2's actual cb1 cachebuild/Linux packaged ACL/runtime receipt is pending;
+the older adbd8c4/a56 images are not labeled as containing this delta. No build,
+SQL, model load/audit, library sync or drill is repeated by Q3.
+
+Consumed accepted P1 producer report: actual Windows/Uvicorn realTCP after genuine
+900 service runs,5 warmups+100 measured GET and5 warmups+100 measured POST, all200
+measured samples retained. GETp95=401.2685000052443ms<500, POSTp95=3569.218099990394ms<5000,
+GETall200/zero profile builds, POSTall201/paidquota0. Producer loaded9063018;
+same Astra final receipt closure complete and guarded target cleaned. This is not
+Linux image latency and does not overwrite the historical1d1ff40 HTTP failure or
+224.0546875MiB physical-storage proof. See p1-http-latency-report.md for exact
+source/model/schema/snapshot/hash/sampling identities. No Q3 timing rerun occurred.
+
+The coordinator is running ONE exactcb1 fullbackend+30browser+statics; earlier190
+frontend e8 results require explicit unchanged-component mapping. Final totals
+and Q2 runtime evidence are pending. C-only q3-pending-evidence-input.json is a
+structured DRAFT, not a final report; no synthetic fixture is used. Its available
+latency evidence is explicit and all unreceived final proofs stay not_assessed.
+Private readiness false; actual useful profile/version/freshness/top20 unknown.
+
+Actual root-driver Steam receipt: visible genuine steamcommunity.com /openid/
+text+password fields/Sign in, no existing-auth indicator or callback. Manual
+human sign-in/submission is concretely required; MFA/captcha unknown. No password,
+cookie/query/QR/identity captured, auth submitted or sync/heavySQL started. No user
+question yet while autonomous checks/artifacts/reviews remain. C operator receipt
+retains original transport failure and root relay resolution rather than erasing it.
+
+Bundle/history-scan/source-export/sidecar plan is C q3-artifact-preparation.md.
+Await final selected accepted source/ref and Q1/Q2 receipts before actual final
+bundle/report, preventing repeated packaging and circular self-hashes. Scan must
+cover literal complete history reachable from selected code ref, not just owned
+delta; bundle excludes later report/sidecar metadata and unrelated refs. No push,
+publish, efficacy/public claim, auth bypass or operator-state deletion. Same Q3
+and integration reviewers close only remaining actual evidence. Source/C hashes
+and actual staged/committed scan receipts follow separately after this commit.
+
+Manifest-phase actual checks: ec25 baseline is an ancestor of cb1 (274 reachable
+commits; final selected ref/history scan still pending), original four stack/lock
+files unchanged, git diff --check PASS. Draft input evaluated through the real
+owned API with zero schema errors: private/public readiness false and all four
+gates not_assessed. It uses no synthetic-test fixture or invented observations.
+The guarded source/C report reconciliation found only the known scope0 spacing
+normalization plus C postcommit receipt; exact C hash35eece77 was unchanged before
+preserving it in the new source history.
+
+Q2 separately reports actual cb1 runtime161-file manifest fade773535ede5ab8f35ff9602aa92d5477ae9fe21bfe1eec46ae56ea33fa942
+and210 COPY/control manifest38eeeaef9de36144ee6d081d5578752f60088e43401b815faf3fae14f5fd3701.
+Those producer JSON hashes are different from this independently selected210-entry
+Q3 manifest because formats/scope differ; no identical-serialization claim. Q2's
+source archiveb104539e703d370d1145f3d25084145fca2f28fd199ad55449cf34253e46a253
+is app build context only; stable old operations archive preserves the existing
+PG init bind. Current root8e55bf5b420251e95231ea1098bb863aacdaa37e adds only seven
+coordinator/review docs; application inputs remain exact cb1. Q1 strict142 sources
+and Ruff/format290 PASS are interim receipts; full backend/browser still pending.
+No final bundle or evaluated per-run report is written in this phase.

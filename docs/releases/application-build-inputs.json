@@ -1,20 +1,17 @@
 {
   "schema_version": 1,
   "purpose": "Explicit source/application Docker COPY parity, not runtime execution or acceptance",
-  "reference_revision": "adbd17e32ee676b92b4218c04654ebee6e59c42f",
-  "q3_source_merge_checkpoint": "3f81b210f804d13c4f9f388ea4a1cc8c8e91405d",
-  "reference_worktree_observed_head": "adbd17e32ee676b92b4218c04654ebee6e59c42f",
+  "reference_revision": "cb1f78ac094ea2e5ed400e001ad1ee08095961b9",
+  "q3_source_merge_checkpoint": "bc20615e5bb4a91d2394a66352e206dac5e9d0b2",
+  "reference_worktree_observed_head": "cb1f78ac094ea2e5ed400e001ad1ee08095961b9",
   "actual_copy_and_controls_identical": true,
   "selection": "Actual accepted Dockerfile COPY roots plus build controls, restricted by inspected .dockerignore allowlists/exclusions; every entry checks Git mode/blob and both worktree byte arrays",
   "counts": {
-    "backend": 163,
+    "backend": 164,
     "frontend": 46
   },
-  "excluded_tracked_changes": [
-    "backend/evaluation/README.md",
-    "backend/tests/test_release_report.py"
-  ],
-  "external_inputs": "Verified Q2 model/licenses context and pinned FROM/build arguments are separate runtime inputs. No model scan/build performed here; image REVISION label stays adbd17e and is not relabeled as the Q3 candidate.",
+  "excluded_tracked_changes": [],
+  "external_inputs": "Verified Q2 model/licenses context and pinned FROM/build arguments remain separate runtime inputs. This manifest proves source byte parity only; Q2 final cb1 image build/runtime receipts are separately required. Historical adbd images do not contain the two-file evaluation ACL delta.",
   "entries": [
     {
       "path": "backend/.dockerignore",
@@ -539,12 +536,21 @@
       "kind": "COPY_input"
     },
     {
+      "path": "backend/src/hyperion/evaluation/private_directory.py",
+      "git_mode": "100644",
+      "git_blob": "7cb367e1d0722e9d7b51cb1583ae749bd4544b24",
+      "committed_sha256": "f56ae44602ca84bd3a4ecb4145857c41542f080941c13e8caa0ec0b53fe53d5d",
+      "build_bytes_sha256": "f56ae44602ca84bd3a4ecb4145857c41542f080941c13e8caa0ec0b53fe53d5d",
+      "build_bytes": 2353,
+      "kind": "COPY_input"
+    },
+    {
       "path": "backend/src/hyperion/evaluation/runner.py",
       "git_mode": "100644",
-      "git_blob": "093882c6370963df35eba6af52207fbcf29d8f4a",
-      "committed_sha256": "64694e983ee1c56e575b995c5c0dfac314c28bb4e2586bb0ec3b3695be2c2d48",
-      "build_bytes_sha256": "64694e983ee1c56e575b995c5c0dfac314c28bb4e2586bb0ec3b3695be2c2d48",
-      "build_bytes": 18936,
+      "git_blob": "9b47650f7598069324f6babe713b9492f1cd72bb",
+      "committed_sha256": "bff57de5b4ae2253cba8a5bbf6e36d1e91c9de27208091d916945c9349a37032",
+      "build_bytes_sha256": "bff57de5b4ae2253cba8a5bbf6e36d1e91c9de27208091d916945c9349a37032",
+      "build_bytes": 18876,
       "kind": "COPY_input"
     },
     {
@@ -1897,5 +1903,24 @@
       "build_bytes": 672,
       "kind": "COPY_input"
     }
-  ]
+  ],
+  "prior_manifest": {
+    "reference_revision": "adbd17e32ee676b92b4218c04654ebee6e59c42f",
+    "sha256": "ac3b15b417f77d27115e48ed9883a3624ae893e5251381f89df3b7af42d06238",
+    "counts": {
+      "backend": 163,
+      "frontend": 46
+    },
+    "preserved_in_history": true
+  },
+  "delta_from_prior": {
+    "added": [
+      "backend/src/hyperion/evaluation/private_directory.py"
+    ],
+    "modified": [
+      "backend/src/hyperion/evaluation/runner.py"
+    ],
+    "removed": [],
+    "all_other_entries_unchanged": true
+  }
 }
