@@ -44,6 +44,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
   const [quota, setQuota] = useState<QuotaOut | null>(null);
   const [error, setError] = useState<ApiError | Error | null>(null);
   const [busy, setBusy] = useState(false);
+  const [needsRecovery, setNeedsRecovery] = useState(false);
   const [historical, setHistorical] = useState(runId);
   const historicalRef = useRef(historical);
   historicalRef.current = historical;
@@ -51,6 +52,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
   const sequence = useRef(0);
   const controller = useRef<AbortController | null>(null);
   const pending = useRef<RunOperation | null>(null);
+  const interrupted = useRef<RunOperation | null>(null);
   const generating = useRef(false);
   const attempted = useRef(new Set<string>());
   const readRef = useRef<() => Promise<void>>(async () => {});
@@ -68,6 +70,8 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
     const own = ++sequence.current;
     controller.current?.abort();
     pending.current = op;
+    interrupted.current = null;
+    setNeedsRecovery(false);
     generating.current = true;
     setBusy(true);
     setError(null);
@@ -77,10 +81,13 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
       setData(envelope);
       setQuota(envelope.quota);
       pending.current = null;
+      interrupted.current = null;
+      setNeedsRecovery(false);
     } catch (failure) {
       if (own !== sequence.current || !active(scope)) return;
       const e = failure instanceof Error ? failure : new Error("Could not load suggestions.");
       setError(e);
+      setNeedsRecovery(!(e instanceof ApiError) || e.status >= 500);
       if (e instanceof ApiError && e.quota) setQuota(e.quota);
     } finally {
       if (own === sequence.current && active(scope)) {
@@ -107,7 +114,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
         if (own !== sequence.current || !active(scope)) return;
         setData(envelope);
         setQuota(envelope.quota);
-        if (selectionRevision.current === revision) {
+        if (selectionRevision.current === revision && !pending.current) {
           const saved = {
             mode: envelope.run.mode,
             scope: envelope.run.scope,
@@ -135,6 +142,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
         if (own !== sequence.current || !active(scope) || abort.signal.aborted) return;
         if (
           !historicalRef.current &&
+          !pending.current &&
           failure instanceof ApiError &&
           failure.status === 404 &&
           failure.code === "no_saved_run"
@@ -152,6 +160,26 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
     if (view.checking || !view.accountIncarnation) return;
     const scope = Object.freeze({ accountIncarnation: view.accountIncarnation, epoch: view.epoch });
     setInvalidated(false);
+    const unresolved = pending.current;
+    if (unresolved) {
+      if (
+        unresolved.scope.accountIncarnation === scope.accountIncarnation &&
+        unresolved.scope.epoch === scope.epoch
+      ) {
+        if (interrupted.current === unresolved) {
+          // Checking fenced the old response. Only the confirmed originating
+          // scope can recover it; a definitive 429 still permits free edits.
+          interrupted.current = null;
+          setNeedsRecovery(true);
+          setError((previous) => previous ?? new Error("Retry the interrupted operation."));
+        }
+      } else {
+        pending.current = null;
+        interrupted.current = null;
+        setNeedsRecovery(false);
+        setError(null);
+      }
+    }
     const revalidate = async () => {
       if (document.visibilityState !== "hidden") await read(scope);
     };
@@ -164,6 +192,8 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
       sequence.current++;
       controller.current?.abort();
       pending.current = null;
+      interrupted.current = null;
+      setNeedsRecovery(false);
       generating.current = false;
       setData(null);
       setQuota(null);
@@ -174,6 +204,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
     window.addEventListener("pageshow", listener);
     document.addEventListener("visibilitychange", listener);
     const cancel = () => {
+      if (generating.current) interrupted.current = pending.current;
       sequence.current++;
       controller.current?.abort();
       generating.current = false;
@@ -198,6 +229,11 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
     if (view.checking || !view.accountIncarnation || invalidated) return;
     const scope = originatingScope;
     if (!scope || !active(scope)) return;
+    if (
+      (force && pending.current) ||
+      (pending.current?.request.force_refresh && (busy || needsRecovery))
+    )
+      return;
     choose(next);
     const op = runOperation(next, scope, `action:${crypto.randomUUID()}`, force);
     void generate(op, scope);
@@ -221,6 +257,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
   if (disabled)
     return <p role="status">Checking your current account before showing saved suggestions…</p>;
   const stale = data && !data.freshness.matches_current_inputs;
+  const waitingForRefresh = !!pending.current?.request.force_refresh && (busy || needsRecovery);
   return (
     <>
       <header className="space-y-3">
@@ -252,7 +289,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
         <select
           className="block rounded bg-slate-900 p-2"
           value={selection.scope}
-          disabled={!!historical}
+          disabled={!!historical || waitingForRefresh}
           onChange={(e) =>
             apply({ ...selected.current, scope: e.target.value as RunSelection["scope"] })
           }
@@ -267,18 +304,18 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
       <DecisionContextControls
         context={selection.context}
         onApply={(context) => apply({ ...selected.current, context })}
-        disabled={!!historical}
+        disabled={!!historical || waitingForRefresh}
       />
       <DecisionOptions
         mode={selection.mode}
         onModeChange={(mode) => apply({ ...selected.current, mode })}
-        disabled={!!historical}
+        disabled={!!historical || waitingForRefresh}
       />
       <div className="flex flex-wrap items-center gap-4">
         {!historical && (
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || !!pending.current}
             onClick={() => apply(selected.current, true)}
             className="rounded-full bg-indigo-600 px-5 py-2 text-sm disabled:opacity-50"
           >
