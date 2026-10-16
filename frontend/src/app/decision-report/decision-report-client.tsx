@@ -6,6 +6,7 @@ import { useAccountScope } from "@/components/account-shell";
 import { ContextAssessments, DecisionContextControls } from "@/components/decision-context";
 import { CandidateDetails, DecisionOptions } from "@/components/decision-options";
 import { RunProvenance } from "@/components/run-provenance";
+import { fetchPreferences } from "@/lib/preferences-api";
 import { ApiError, subscribeClientSession, type AccountRequestScope } from "@/lib/api";
 import {
   DEFAULT_SELECTION,
@@ -55,6 +56,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
   const [temporaryDismissals, setTemporaryDismissals] = useState<
     { eventId: string; expiresAt: string }[]
   >([]);
+  const [timezone, setTimezone] = useState<string | null>(null);
   const [eventError, setEventError] = useState(false);
   const [eventRevision, reloadEvents] = useState(0);
   const [clock, setClock] = useState(Date.now());
@@ -216,6 +218,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
       setData(null);
       setEventHistory(null);
       setTemporaryDismissals([]);
+      setTimezone(null);
       setQuota(null);
       setError(null);
       setInvalidated(true);
@@ -237,6 +240,19 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
       document.removeEventListener("visibilitychange", listener);
     };
   }, [view.accountIncarnation, view.epoch, view.checking, read]);
+  useEffect(() => {
+    if (view.checking || !view.accountIncarnation) return;
+    const scope = Object.freeze({ accountIncarnation: view.accountIncarnation, epoch: view.epoch });
+    const abort = new AbortController();
+    void fetchPreferences(scope, abort.signal)
+      .then((preferences) => {
+        if (!abort.signal.aborted && active(scope)) setTimezone(preferences.timezone);
+      })
+      .catch(() => {
+        if (!abort.signal.aborted && active(scope)) setTimezone(null);
+      });
+    return () => abort.abort();
+  }, [view.accountIncarnation, view.epoch, view.checking]);
   const savedRunId = data?.run.run_id;
   useEffect(() => {
     if (!savedRunId || view.checking || !view.accountIncarnation) return;
@@ -539,7 +555,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
         .filter((e) => Date.parse(e.expiresAt) > clock)
         .map((e) => (
           <p className="text-xs text-slate-400" key={e.eventId}>
-            Temporary dismissal expires at {expiryLabel(e.expiresAt, null)}. The server uses
+            Temporary dismissal expires at {expiryLabel(e.expiresAt, timezone)}. The server uses
             midnight in your saved timezone, or UTC when it is unknown.
           </p>
         ))}

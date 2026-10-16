@@ -227,6 +227,13 @@ it("returns keyboard focus to the promoted saved card after dismissal", async ()
 });
 
 it("keeps the item until dismissal receipt, uses server temporary expiry and free invalidation", async () => {
+  const fetcher = vi.mocked(globalThis.fetch);
+  const original = fetcher.getMockImplementation()!;
+  fetcher.mockImplementation(async (input, init) =>
+    new URL(String(input)).pathname === "/preferences"
+      ? response({ ...wire.preferences, timezone: "Europe/London" })
+      : original(input, init),
+  );
   const held = deferred<Response>();
   event = () => held.promise;
   mount();
@@ -253,7 +260,7 @@ it("keeps the item until dismissal receipt, uses server temporary expiry and fre
   await waitFor(() => expect(generation).toBe(1));
   expect(p).toMatchObject({ kind: "dismissed", scope: "until_tomorrow", reason: "not_tonight" });
   expect(
-    screen.getByText(/Temporary dismissal expires at 26 Oct 2026, 00:00 \(UTC\)/),
+    screen.getByText(/Temporary dismissal expires at 26 Oct 2026, 00:00 \(Europe\/London\)/),
   ).toBeVisible();
   const post = vi
     .mocked(globalThis.fetch)
