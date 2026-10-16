@@ -43,3 +43,5 @@ Gitleaks scan of the two owned commits after merge206be0a2, approximately
 900-run fixture or HTTP measurement was repeated for this change. Overall
 private-release acceptance still requires the remaining common checks, runtime
 mapping, artifacts and genuine Steam flow.
+
+Actual coordinator scan: checksum-verified Gitleaks8.30.1 inspected literal committed range d1e717e7834514fdc3de8758ab1205dbf115f948..8e55bf5b420251e95231ea1098bb863aacdaa37e: four commits,48,192bytes, exit0, zero findings. Report JSON SHA25637517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570; C .cache/r6b-typecheck-integration/d1e717e-to-8e55bf5.{log,json}. Normal staged hook inspected19,833bytes with zero findings. This later result-only note lies outside the scanned range; application source remains cb1f78a.

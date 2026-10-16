@@ -43,3 +43,25 @@ session, sync, current-data qualitative result or human study outcome has been
 fabricated. M2 is not complete. M3, M4 and public release remain unassessed.
 
 The coordinator documentation commit is d1e717e7834514fdc3de8758ab1205dbf115f948. Actual checksum-verified Gitleaks8.30.1 scan of literal committed range adbd17e32ee676b92b4218c04654ebee6e59c42f..d1e717e7834514fdc3de8758ab1205dbf115f948 inspected8commits/333939bytes, exit0/zero findings. C receipts .cache/q3-integration/adbd-to-d1e717e.{log,json}; JSON SHA25637517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570. The staged hook scanned38849bytes/zero findings. This result note is a later document revision outside that range; source e8 and runtime adbd identities are unchanged.
+
+## Refreshed application manifest integration
+
+The same final Astra reviewer approved manifest/source applicability at producer
+f624e06b32240ee13f48f1bb85c05ee53560ca78. Its two documentation/manifest files
+were mechanically adopted as4b02ecc7066d4a0c2cbc16610544c525c0f8a459 after the
+Q2 evidence commit. Both owned blobs match exactly. The manifest now has210
+inputs:164 backend and46 frontend. Its86,624bytes hash to
+7965f7a4b7cdb2d1de4a19a6f29f8aa021ecfdbc99fd5012abfad8ab145fc2c8.
+All Git modes/blobs and working bytes match accepted cb1; only the new ACL helper
+and modified runner differ from the prior manifest, with208 other entries equal.
+The corresponding final cb1 images and runtime manifests were independently
+matched by the same reviewer. No application input changed in this manifest commit.
+
+The frozen source Q3 report is now
+36bdddac7523f9f673e72d088f0357eac40ea869ea73e1900d7d603c8e832a6d;
+its separate C postcommit receipt is
+a4388bf2c917dff3da30b867a89f2fa5d7cc62f25c99ea5f75dfd41695404f10.
+The actual owned one-commit scan inspected9,921bytes with zero findings.
+Final Q1 failure closure/browser acceptance, genuine Steam and actual bundle/
+report remain pending. This manifest approval does not imply private readiness.
+Actual coordinator Gitleaks scan of8e55bf5b420251e95231ea1098bb863aacdaa37e..4b02ecc7066d4a0c2cbc16610544c525c0f8a459 inspected two commits/23,499bytes, exit0/zero findings. C .cache/final-runtime-integration/8e55bf5-to-4b02ecc.{log,json}; JSON SHA25637517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570. This later result-only note is outside that range; no runtime input changes.

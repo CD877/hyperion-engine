@@ -280,3 +280,201 @@ receipt closure. Do not commission another whole-branch review or repeat the
 later finding requires a fix, consolidate it through the coordinator and preserve
 source/runtime/performance mappings. This review grants no distribution, push,
 public/Tailnet exposure, original-data deletion or new policy exception.
+
+## Bounded ACL, manifest and P1 evidence closure — 16 October 2026
+
+This is a continuation by the same final reviewer, not another whole-branch
+review. The preceding e8 review and historical observations are retained. Scope
+is the accepted ACL import extraction, proposed Q3 manifest applicability, and
+actual P1 final receipts. No helper, product mutation, executable test, suite,
+benchmark, SQL, model/corpus pass or operational drill was run. Read-only Git,
+source, receipt and hash checks below are the additional verification.
+
+### Reviewed identities and ACL delta
+
+Independently observed clean selected root
+`8e55bf5b420251e95231ea1098bb863aacdaa37e`; its accepted application inputs are
+`cb1f78ac094ea2e5ed400e001ad1ee08095961b9`. The actual e8-to-cb1 production
+source diff has exactly two paths: new 46-line
+`X:/Projects/Hyperion-worktrees/private-release/backend/src/hyperion/evaluation/private_directory.py`
+and the import/call typing change in
+`X:/Projects/Hyperion-worktrees/private-release/backend/src/hyperion/evaluation/runner.py`.
+The later root documentation commits do not relabel a running process.
+
+**ACL cross-seam: APPROVED; no new actionable finding.** Read the actual helper
+and caller. `runner.py:44` still rejects an existing path, symlink or destination
+outside the direct dated-source child before `:47` imports the current leaf and
+`:49` applies permissions. The leaf's typed signature at `:8` and stdlib-only
+imports remove the current CLI's runtime dependency on the frozen exporter,
+which is absent from the allowlisted application image. Windows path passing
+through an environment variable, protected current-account/SYSTEM DACL setup,
+verification and failure propagation at `private_directory.py:14`, and POSIX
+chmod/check at `:43`, preserve the prior behavior. This is not a new universal
+reparse-point guarantee; the inherited resolve/link ordering is unchanged.
+
+The same R6 reviewer approved producer `dd5fc13f11220b335be5d2ca2d0e842bb0414813`
+after independently proving committed legacy/new function-body AST equality.
+The scoped review and typecheck-fix report/integration record cover the actual
+dependency-fence RED, seven affected CLI/ACL GREEN checks and strict mypy142.
+The frozen legacy blob and other 140 existing runtime files are preserved;
+there is no ignore, dynamic-import escape or typecheck-scope suppression.
+
+**Historical typing discrepancy remains unresolved.** The original 57-error
+Q1 receipt was real, but fresh pre-extraction selected/Q1 comparisons already
+passed 141 files. This closure supersedes any earlier implication that the
+extraction demonstrated a causal 57-to-0 correction. Approval rests on the
+independently demonstrated packaged-current/frozen-legacy dependency boundary
+and preserved permissions. Final aggregate evidence remains a separate gate.
+
+### Proposed Q3 application-input manifest
+
+**APPROVED for source-applicability integration only** at clean proposed Q3
+checkpoint `f624e06b32240ee13f48f1bb85c05ee53560ca78`, after merge checkpoint
+`bc20615e5bb4a91d2394a66352e206dac5e9d0b2`. The actual own delta contains only
+`docs/releases/application-build-inputs.json` and the Q3 report. A native Git
+comparison of cb1 and f624 backend/frontend/infra/scripts trees was empty.
+
+Independently checked the proposed manifest's 210 unique entries: 164 backend
+and 46 frontend. Every entry's Git mode/blob matches the cb1 committed tree;
+every file's SHA256 and size matches both private-release and release-evidence
+working bytes, with committed/build SHA256 fields equal. No mismatch or
+duplicate was found. Comparing the prior 209-entry manifest gives precisely
+one added helper and one changed runner; the other 208 entries remain equal.
+Manifest bytes are 86,624; SHA256 is
+`7965f7a4b7cdb2d1de4a19a6f29f8aa021ecfdbc99fd5012abfad8ab145fc2c8`.
+Independently hashed the proposed source Q3 report as
+`36bdddac7523f9f673e72d088f0357eac40ea869ea73e1900d7d603c8e832a6d`.
+The separately appended C postcommit receipt is not asserted byte-identical.
+
+The two changed runtime COPY inputs require refreshed image/runtime identities;
+the old 209-input manifest and adbd application images cannot certify cb1.
+This approval does not certify container execution, operator artifact contents,
+final report completion or private-release acceptance.
+
+### Actual P1 final receipt closure
+
+**P1 HTTP gate: PASS; no further P1 correction/evidence requested here.** Read
+the same owning reviewer's final gate-only closure and the safe immutable
+acceptance-v2 receipts, independently rehashed all six key receipts below, and
+recomputed nearest-rank p95 from the actual 100 retained samples per route.
+No HTTP request or fixture work was repeated. Source and C P1 reports both hash
+to `b6ef2fdf90e19f56669f3b75dd70171845245f2006ca601f7931cedc56e73103`.
+
+| Receipt | Independently matched SHA256 |
+| --- | --- |
+| source.json | 7dfdf0cdaf4af930a464f86696f08e083c52c34c0c7a98051c3559537fcc95af |
+| fixture-shape-proof.json | 855b5f499098eac615e4ad08ae1c65741aef080f9469cd7b9efdd96f3fc162e6 |
+| http.json | 70656daf1d2146b647c9823ca30f40430a68f287ce592472161eaddedf7801a8 |
+| result.json | b28625bae70298e250d2675a02070d6eb58a8a303dda20d7e4e9f5976b251f58 |
+| model-files.json | 7b9911a248a2c410ec1c7263e3b396a271791c93c5b768e9fa820ba6de691352 |
+| cleanup.json | 698aae6a0c126ad264a105b200d3842028a88dc351e5f714b3522e977066fc0f |
+
+Measured source remains `9063018057ba087803636f4c4149f874f79028d3`, with 141
+product hashes, schema0013 and Windows Python3.12.13. The original basename
+model map's collision is disclosed; the separate relative-path receipt contains
+all 11 files and the fixture receipt records all 11 unchanged. The owner
+independently checked exact product/model binding and harness protocol. This is
+component-bound evidence, not a claim to have measured cb1 or Linux Python3.12.15.
+
+The retained fixture has 900 genuine runs/requests, 90 profiles across 90 dates,
+126,941 candidates, 10,800 impressions and 7,200 events. The real loopback TCP
+HTTP receipt records the original guarded pool2/max_overflow0, five separate
+warmups plus 100 measured requests per route, unchanged pacing/admission and
+zero current-GET profile builds. The owner's attribution check establishes all
+105 POSTs were201 with paid quota0 and durations matching the receipt in order.
+
+| Route | Measured n | Recomputed p95 | Unchanged limit | Verdict |
+| --- | ---: | ---: | ---: | --- |
+| current GET | 100 | 401.2685000052443ms | 500ms | PASS |
+| generation POST | 100 | 3569.218099990394ms | 5000ms | PASS |
+
+Cleanup receipt records unchanged product hashes, exit0, absent owned app/env,
+no remaining exact-label resources, and protected snapshot directory/file ACLs
+restricted to current account and SYSTEM. The snapshot/private capture contents
+were not opened. Historical source1d1ff40 storage224.0546875MiB PASS and HTTP
+failures remain historical; this fixture does not recertify storage. Its shared
+GIN5,054,464-byte observation stays distinct from the earlier1,032,192-byte
+diagnostic observation without an invented explanation or budget exemption.
+
+### Subsequent Q2 final runtime receipt
+
+The coordinator supplied Q2's completed runtime receipt during this bounded
+closure. **Current cb1 runtime mapping/readiness: PASS on the inspected safe
+receipt.** Read and independently hashed
+`C:/Hyperion-Private-Config-e09811888780/runtime-receipt-cb1f78ac094e.json` as
+`860e1fab223c14d3351f8b867d6f4e84196f2439c4cf9df80642c6bf37809dbb`.
+No raw environment, secret, expanded Docker environment or protected command
+log was opened. The completed receipt binds source cb1 to backend image
+`8392f05338d738f1983f78f59709cf86af840c783511210df6c59b754bc5e0a1` and web image
+`228b83bb17aa69824a37ccd2bda99d86897481cd58b83a5f5293a4afbe469f4d`.
+
+Independently matched the 161 runtime manifest entries and all 210 Docker COPY
+entries to the verified Q3 manifest's paths/blob/hash/size, without mismatches.
+Their SHA256 values are respectively
+`fade773535ede5ab8f35ff9602aa92d5477ae9fe21bfe1eec46ae56ea33fa942` and
+`38eeeaef9de36144ee6d081d5578752f60088e43401b815faf3fae14f5fd3701`.
+The 41-entry operational manifest
+`27d7d05d591111b92d10cdf6771d7f8b0d87d4609730a2fc2fb04eeec0603377`
+matches both current source and the retained old adbd operational archive by
+actual file SHA256. Thus preserving that archive's active init bind is compatible
+with building exclusively from cb1. The standalone new release-report.py is
+outside that old operational set and must run from current source.
+
+Read the separate package probe receipt, SHA256
+`8bd0a4f69897e15bfcaa1b5ed910a8df75746fc8bb273bc7afa83be7a8f5d04d`:
+161 packaged files verified, actual current CLI help passes, frozen exporter
+absent, actual private mode0700 and UID10002 denied while its public-sibling
+control succeeds; existing-directory tightening also passes. The probe exited0
+and its exact container was removed. Its retained controller assertion about
+one expected regenerated layer failed: four downstream COPY layers regenerated,
+with no runtime/content mismatch. That observation is not erased or promoted
+to an application failure; web's ten layer identities remain equal.
+
+The final runtime receipt records canonical checks, private-up and smoke exit0;
+health/ready/web200, all listed private routes401 and untrusted CORS denied.
+API/worker/web are UID10001, read-only, cap-drop ALL and no-new-privileges; only
+loopback API/web ports are published and datastore ports are unpublished.
+Schema0013, users0, jobs0, catalog/vectors19219 and public catalog digest
+`7f11e697b00b399c50aec4ed256f7840` remain qualified. Actual startup/preflight
+checks the fixed 11-file model manifest; prior unchanged CPU384 qualification
+is reused without claiming another model run. Worker PID1 SIGTERM exits0 in
+0.792018599997391s and restarts; Redis rejects unauthenticated access and the
+protected authenticated check returns PONG.
+
+The same PostgreSQL and Redis container/image/physical mounts remain, including
+the adbd init bind. Runtime-secret and two-journal bytes are unchanged; current
+and previous protected runtime ACLs remain current-account/SYSTEM only. The
+original four unrelated container identities and pre-refresh start times remain
+equal to the prior receipt. Migration inputs were unchanged at schema0013,
+so no new migration or implicit startup migration is claimed. Q2's final clean
+report integration remains to be recorded; this runtime proof does not close
+Q1, Steam, delivery or public-security gates.
+
+### Remaining integration gates and conditional verdict
+
+**Conditional integration approval continues.** The ACL delta and proposed
+210-input manifest may be integrated; actual P1 HTTP and Q2 runtime evidence are
+closed for their stated component identities. No new
+actionable cross-task code finding was established in this bounded continuation.
+All accepted limits and authority boundaries in the original review remain.
+
+- Q1 reports fresh strict142 and Ruff/format290 passes. Its common full backend
+  run has now completed RED: 1,029 PASS, 6 FAIL, 1 ERROR, 0 skipped, 432.06s
+  (1,036 total). The coordinator reports four hostile-OpenID cases received404
+  at the injected test-provider route, two nested-pytest cases inherited disabled
+  plugin autoload without explicit pytest_asyncio, and one fixture engine-connect
+  setup raised Windows OSError10055 with cause still unknown. These are retained
+  actual failures; source-confirmed tooling fixes, lifecycle proof and the
+  justified corrected aggregate run remain pending. No production cause, host
+  tuning, retry/skipping waiver or pass is inferred. The final 30-browser matrix
+  remains held for causal triage; actual aggregate/browser closure is required.
+- Genuine Steam sign-in is concretely waiting for the human at the actual root
+  browser username/password page. No authenticated account/sync or operator
+  workflow evidence is inferred from reaching that page.
+- Actual final Q3 operator bundle/report applicability, their content/hash
+  receipts and final clean integrated identity remain pending. Source-manifest
+  parity alone does not close those gates.
+
+**Final private-release/M2 approval remains withheld.** Use this same reviewer
+only for actual remaining receipts and any consolidated, diagnosed bounded fix;
+do not repeat the whole-branch review or the accepted P1 workload.

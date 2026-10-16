@@ -1,3 +1,39 @@
+# Final cb1 private runtime — accepted component evidence
+
+The same final Astra reviewer accepted the actual cb1 runtime/source mapping and
+readiness receipt. Report-only producer237bf908 was mechanically adopted as
+b1e5aa8 onto clean8e55bf5. Both owned committed files match the producer exactly.
+Application inputs remain cb1f78ac094ea2e5ed400e001ad1ee08095961b9.
+
+Backend image8392f05338d738f1983f78f59709cf86af840c783511210df6c59b754bc5e0a1
+and web image228b83bb17aa69824a37ccd2bda99d86897481cd58b83a5f5293a4afbe469f4d
+were actually built from the new cb1 archive. Runtime161 and COPY210 manifests
+match the approved Q3 application-input manifest. All41 historical operational
+controls are byte-identical, allowing the old adbd operational archive and its
+active PostgreSQL init bind to remain. The new standalone release validator is
+not an operational dependency and runs from current source.
+
+Packaged CLI/permission probes, actual model/startup checks, canonical config,
+readiness, unauthenticated401/CORS, loopback/nonroot/read-only/capability controls,
+Redis authentication and worker termination/restart passed. The same PostgreSQL,
+Redis, physical mounts, schema0013, public catalog, secrets and two journals
+were preserved. No migration, full restore, model audit or fixture refill was
+repeated. The safe runtime receipt is
+C:/Hyperion-Private-Config-e09811888780/runtime-receipt-cb1f78ac094e.json,
+SHA256860e1fab223c14d3351f8b867d6f4e84196f2439c4cf9df80642c6bf37809dbb.
+
+The committed integration report has SHA256
+7d091c96a9eb3dc46a7ee76141cfdf80648401d53d5dbada0e39c331078d40b5.
+The producer/C working report has SHA256
+6371d685cd936c1db410f5164eae4f017384d6523b44205a4f71885018131eaa.
+These raw-byte identities differ solely because Git normalized268 CRLF endings
+to LF; the complete text is equal after that normalization and committed blobs
+match exactly. The retained overstrict changed-layer-count controller assertion
+is disclosed; actual file/model identities passed. No claim of identical full
+images or new Linux HTTP timing is made. The final Q1 failures, browser run,
+Steam operator flow and release artifacts remain separate acceptance gates.
+
+## Historical integration checkpoint
 # Q2 private operations integration
 
 Reviewed source: `X:/Projects/Hyperion-worktrees/private-operations`, clean `70dbdec8c625e26d28f4dd3e9a132d2490806c66`. Initial combined Astra review at `976a2b2` found canonical-versus-resolved Compose selection and empty explicit latest-restore defects. The same reviewer approved scoped closure of `976a2b2..70dbdec8`, resolving both with no new important findings. See [review](q2-private-ops-task-review.md) and [producer evidence](q2-report.md).
