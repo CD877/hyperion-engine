@@ -12,11 +12,13 @@ docker exec -e BACKUP_FILE="/backups/$filename" -e TARGET_DB="$database" -e TARG
   [[ ! -e "$BACKUP_FILE" && ! -L "$BACKUP_FILE" ]]
   [[ ! -e "$BACKUP_FILE.partial" && ! -L "$BACKUP_FILE.partial" ]]
   umask 077
-  set -o noclobber
-  trap '\''rm -f -- "$BACKUP_FILE.partial"'\'' EXIT
-  pg_dump -U "$TARGET_USER" -d "$TARGET_DB" --clean --if-exists --no-owner --no-acl | gzip -9 > "$BACKUP_FILE.partial"
-  gzip -t "$BACKUP_FILE.partial"
-  mv -- "$BACKUP_FILE.partial" "$BACKUP_FILE"
+  partial="$(mktemp "$BACKUP_FILE.partial.XXXXXX")"
+  trap '\''rm -f -- "$partial"'\'' EXIT
+  pg_dump -U "$TARGET_USER" -d "$TARGET_DB" --clean --if-exists --no-owner --no-acl | gzip -9 > "$partial"
+  gzip -t "$partial"
+  # Same-volume hard-link publication is atomic and refuses a concurrent winner.
+  ln -- "$partial" "$BACKUP_FILE"
+  rm -- "$partial"
   trap - EXIT
   sha256sum "$BACKUP_FILE"
   wc -c < "$BACKUP_FILE"

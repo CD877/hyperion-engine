@@ -1,6 +1,7 @@
 """Exercise archive boundaries against a controlled Docker CLI (no real targets)."""
 
 import os
+import gzip
 from pathlib import Path
 import subprocess
 import tempfile
@@ -108,6 +109,60 @@ esac
             self.assertEqual(result.returncode == 0, good, result.stderr)
             if good:
                 self.assertIn("bash -euo pipefail -c gunzip", self.log.read_text())
+
+    def test_concurrent_backup_publishes_one_archive_without_removing_other_partial(
+        self,
+    ):
+        source = (self.scripts / "backup.sh").read_text()
+        inner = source.split(" bash -euo pipefail -c '", 1)[1].rsplit("\n'\n", 1)[0]
+        inner = inner.replace("'\\''", "'").replace("/backups", '"$Q2_ARCHIVE_ROOT"')
+        folder = str(self.folder)
+        if os.name == "nt":
+            folder = subprocess.check_output(
+                [BASH, "-c", 'cygpath -u -- "$1"', "path", folder], text=True
+            ).strip()
+        # Both real shell executions pass their initial checks before either dump.
+        # This is deterministic scheduling, not a mocked gzip/ln/mv implementation.
+        barrier = r"""
+set -euo pipefail
+umask() {
+  builtin umask "$@"
+  touch "$Q2_ARCHIVE_ROOT/barrier-$BASHPID"
+  for i in {1..200}; do
+    count=$(find "$Q2_ARCHIVE_ROOT" -name 'barrier-*' | wc -l)
+    [[ "$count" == 2 ]] && return 0
+    sleep .01
+  done
+  return 99
+}
+pg_dump() { sleep .15; printf 'CREATE TABLE synthetic_archive(id int);\n'; }
+"""
+        env = {
+            **self.env,
+            "Q2_ARCHIVE_ROOT": folder,
+            "BACKUP_FILE": folder + "/concurrent.sql.gz",
+            "TARGET_DB": "fixture",
+            "TARGET_USER": "fixture_role",
+        }
+        processes = [
+            subprocess.Popen(
+                [BASH, "-c", barrier + inner],
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            for _ in range(2)
+        ]
+        outputs = [process.communicate(timeout=10) for process in processes]
+        self.assertEqual(
+            sorted(process.returncode for process in processes), [0, 1], outputs
+        )
+        self.assertIn(
+            b"CREATE TABLE synthetic_archive",
+            gzip.decompress((self.folder / "concurrent.sql.gz").read_bytes()),
+        )
+        self.assertEqual(list(self.folder.glob("concurrent.sql.gz.partial*")), [])
 
     def test_dry_run_never_dumps_or_restores(self):
         for script in ("backup.sh", "restore.sh"):
