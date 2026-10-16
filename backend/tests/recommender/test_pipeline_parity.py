@@ -537,11 +537,13 @@ def test_generated_reasons_use_same_corrected_affinity_as_ranking():
     sources = (feature(1, ("JRPG",), V1), feature(2, ("RTS",), V2))
     inputs = data(sources, states={1: UserGameState(1, enjoyment="not_for_me")})
     traces = rank([cand(10, ("RTS",), V2)], inputs, features=sources)
-    generated = build_generated_run(traces, inputs, req(), notes=(), sampling_seed="seed")
+    generated = build_generated_run(
+        traces, inputs, req(), notes=(), sampling_seed="seed", candidates=(cand(10, ("RTS",), V2),)
+    )
     facts = generated.items[0].explanation["facts"]
-    observed = [f for f in facts if f["kind"] == "observed_affinity"]
+    observed = [f for f in facts if f["kind"] == "played_tag_overlap"]
     assert len(observed) == 1 and observed[0]["app_ids"] == (2,)
-    assert generated.items[0].shown_reason.startswith("Shares catalog tags")
+    assert generated.items[0].shown_reason.startswith("Shares rts catalog")
 
 
 @pytest.mark.parametrize("mode", ["similar", "playstyle", "mood"])
@@ -681,7 +683,7 @@ def test_mood_recent_zero_does_not_emit_unused_lifetime_support_or_reason():
     assert not any(e.source == "observed_play" for e in trace.evidence_refs)
     assert trace.features["supporting_source_count"] == 0
     generated = build_generated_run(traces, inputs, request, notes=(), sampling_seed="unchanged")
-    assert generated.items[0].shown_reason == "Limited evidence: available catalog candidate."
+    assert generated.items[0].shown_reason == "An exploratory pick; evidence is limited."
     assert generated.items[0].explanation["strength"] == "unknown"
 
 
@@ -694,10 +696,17 @@ def test_mood_unavailable_recent_still_cites_selected_lifetime_fallback():
     assert trace.features["recent_cosine"] is None and trace.base_score == 1
     observed = next(e for e in trace.evidence_refs if e.source == "observed_play")
     assert observed.app_ids == (2,) and observed.sample_size == 1
-    generated = build_generated_run(traces, inputs, request, notes=(), sampling_seed="unchanged")
-    assert (
-        generated.items[0].shown_reason
-        == "Catalog similarity to an aggregate of retained positive-play evidence."
+    generated = build_generated_run(
+        traces,
+        inputs,
+        request,
+        notes=(),
+        sampling_seed="unchanged",
+        candidates=(cand(100, ("CandidateOnly",), V2),),
+    )
+    assert generated.items[0].shown_reason == (
+        "Catalog similarity to an aggregate of retained positive-play evidence; "
+        "evidence is limited."
     )
 
 
@@ -727,8 +736,15 @@ def test_mood_recent_zero_can_explain_genuine_overlap_without_lifetime_similarit
     observed = next(e for e in traces[0].evidence_refs if e.source == "observed_play")
     assert observed.app_ids == (2,)
     assert observed.detail["basis"] == "tag_facet_overlap"
-    generated = build_generated_run(traces, inputs, request, notes=(), sampling_seed="unchanged")
-    assert generated.items[0].shown_reason.startswith("Shares catalog tags")
+    generated = build_generated_run(
+        traces,
+        inputs,
+        request,
+        notes=(),
+        sampling_seed="unchanged",
+        candidates=(cand(100, ("Shared",), V2),),
+    )
+    assert generated.items[0].shown_reason.startswith("Shares shared catalog")
 
 
 @pytest.mark.parametrize("vectors", [False, True])

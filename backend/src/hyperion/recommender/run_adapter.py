@@ -1,8 +1,8 @@
 """Real canonical generator and pure saved-run projections, deliberately unactivated.
 
 D3 owns captured inputs, identity/transactions/quota; no loader or profile rebuild
-lives here. R4 will enrich this conservative sole reason/classification path
-before legacy callers are activated through the saved-run service.
+lives here. R4 provides the typed deterministic reason/classification path; legacy callers
+remain unactivated until D3 wires the authenticated saved-run service.
 """
 
 from collections import Counter
@@ -11,6 +11,12 @@ from collections.abc import Mapping
 from pydantic import TypeAdapter
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from hyperion.decision.evidence_rules import (
+    DecisionEvidence,
+    classify_evidence,
+    render_reason,
+    resolve_reason_refs,
+)
 from hyperion.evidence import EvidenceRef
 from hyperion.recommender.channels import (
     ChannelCoverage,
@@ -18,6 +24,7 @@ from hyperion.recommender.channels import (
     retrieve_candidates_detailed,
 )
 from hyperion.recommender.contracts import (
+    Candidate,
     CandidateTrace,
     ContextAssessment,
     GeneratedItem,
@@ -88,51 +95,65 @@ def context_assessments(
 
 
 def _item(
-    trace: CandidateTrace, rank: int, inputs: RankingInputs, request: RunRequest
+    trace: CandidateTrace,
+    rank: int,
+    inputs: RankingInputs,
+    request: RunRequest,
+    candidate: Candidate | None,
 ) -> GeneratedItem:
-    observed_refs = tuple(e for e in trace.evidence_refs if e.kind == "observed_affinity")
-    observed = bool(observed_refs)
-    overlap_supported = any(
-        isinstance(count, int) and count > 0
-        for count in (e.detail.get("overlap_supporting_app_count") for e in observed_refs)
-    )
-    vector_supported = any(
-        e.detail.get("basis") == "aggregate_anchor_support" for e in observed_refs
-    )
-    declared = any(
-        e.kind == "explicit_preferences" and e.detail.get("has_interest") is True
-        for e in trace.evidence_refs
-    )
-    if declared:
-        reason = "Matches a declared facet interest."
-    elif overlap_supported:
-        reason = "Shares catalog tags or facets with retained positive-play evidence."
-    elif vector_supported:
-        reason = "Catalog similarity to an aggregate of retained positive-play evidence."
-    else:
-        reason = "Limited evidence: available catalog candidate."
+    refs = resolve_reason_refs(trace, inputs, candidate)
     state = inputs.game_states.get(trace.app_id)
+    assessment = classify_evidence(
+        DecisionEvidence(
+            trace.pool,
+            state.status if state else None,
+            bool(refs),
+            refs,
+            None,
+            state.excluded if state else False,
+            state.enjoyment if state else None,
+        )
+    )
+    reason = render_reason(refs)
     reasons: tuple[str, ...] = (reason,)
     if state and state.status in {"playing", "paused", "dropped"}:
         reasons += (f"You reported this game as {state.status}; it remains available to resume.",)
-    selected_kinds = {
-        "explicit_preferences"
-        if declared
-        else "observed_affinity"
-        if observed
-        else "catalog_candidate",
-        "catalog_capability",
-    }
-    selected_refs = tuple(e for e in trace.evidence_refs if e.kind in selected_kinds)
-    evidence = tuple(_FACT.dump_python(e, mode="json", warnings="error") for e in selected_refs)
+    selected_refs = refs + tuple(e for e in trace.evidence_refs if e.kind == "catalog_capability")
+    if state and state.status in {"playing", "paused", "dropped"}:
+        selected_refs += (
+            EvidenceRef(
+                f"state:{trace.app_id}:{state.revision}",
+                "user_report",
+                "user_report",
+                (trace.app_id,),
+                None,
+                1,
+                None,
+                "limited",
+                {"status": state.status, "revision": state.revision},
+            ),
+        )
     explanation: dict[str, object] = {
         "schema_version": EVIDENCE_POLICY_VERSION,
-        "strength": "limited" if observed or declared else "unknown",
+        "strength": assessment.evidence_strength,
+        "reason_codes": assessment.reason_codes,
         "evidence_ids": tuple(e.evidence_id for e in selected_refs),
-        "facts": evidence,
+        "facts": tuple(_FACT.dump_python(e, mode="json", warnings="error") for e in selected_refs),
+        "sample_size": max((e.sample_size for e in refs), default=0),
+        "source_count": len({app for e in refs for app in e.app_ids})
+        + sum(e.kind == "explicit_interest" for e in refs),
+        "observed_title_count": len({app for e in refs for app in e.app_ids}),
+        "coverage_numerator": None,
+        "coverage_denominator": None,
+        "coverage": None,
+        "risk": None,
+        "best_time_to_play": None,
+        "external_action": "Check on Steam",
+        "actionable": assessment.actionable,
         "limitations": (
             "Relative ordering is not confidence or a probability of enjoyment.",
             "Session duration and energy suitability are not assessed.",
+            "Price, availability and device suitability are unknown; check on Steam.",
         ),
     }
     if state:
@@ -142,16 +163,25 @@ def _item(
             "source": state.source,
             "revision": state.revision,
         }
+    section = "Worth exploring"
+    if trace.pool == "owned":
+        section = (
+            "Play next from your backlog"
+            if assessment.evidence_strength == "supported"
+            else "Explore your backlog"
+        )
+    elif trace.pool == "unowned":
+        section = "Wishlist for later"
     return GeneratedItem(
         trace.app_id,
         rank,
         trace.adjusted_score,
-        None,
+        assessment.verdict.value,
         reason,
         reasons,
         explanation,
         trace.pool,
-        trace.pool,
+        section,
         context_assessments(trace, request),
     )
 
@@ -164,14 +194,19 @@ def build_generated_run(
     notes: tuple[str, ...],
     sampling_seed: str,
     retrieval_metadata: Mapping[str, object] | None = None,
+    candidates: tuple[Candidate, ...] = (),
 ) -> GeneratedRun:
     """Bound canonical presentation without recomputing any scores or evidence."""
+    by_id = {candidate.app_id: candidate for candidate in candidates}
     counts: Counter[str] = Counter()
     items: list[GeneratedItem] = []
     for trace in traces:
         if not trace.eligible or counts[trace.pool] >= 12 or len(items) >= 24:
             continue
-        items.append(_item(trace, len(items) + 1, inputs, request))
+        item = _item(trace, len(items) + 1, inputs, request, by_id.get(trace.app_id))
+        if item.explanation["actionable"] is not True:
+            continue
+        items.append(item)
         counts[trace.pool] += 1
     exclusions = Counter(code for trace in traces for code in trace.exclusion_codes)
     assessments = list(context_assessments(None, request))
@@ -237,6 +272,7 @@ async def generate_ranked_run(
         request,
         notes=detailed.notes,
         sampling_seed=detailed.sampling_seed,
+        candidates=detailed.candidates,
         retrieval_metadata={
             "effective_quotas": dict(detailed.effective_quotas),
             "coverage": {

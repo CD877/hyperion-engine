@@ -428,3 +428,64 @@ totals. Private compact citation detail records separate
 copy uses that effective support/basis, never an unused diagnostic lifetime
 cosine. A present recent cosine of zero is not unavailable and cannot manufacture
 lifetime support. Numeric ranking/order, preference factors and seeds are unchanged.
+
+### R4 typed deterministic evidence and presentation
+
+`decision.evidence_rules` is the sole new R4 producer. Its frozen
+`DecisionEvidence(ownership: Ownership, explicit_state: GameStatus | None,
+has_affinity: bool, affinity_refs: tuple[EvidenceRef, ...],
+catalog_coverage: float | None, excluded: bool = False,
+enjoyment: Enjoyment | None = None)` uses the authoritative three-valued ownership
+contract. The older Boolean ownership example is superseded. Neither score,
+rank, review ratio, free prose nor profile trait is an assessment input.
+`classify_evidence(...) -> DecisionAssessment` returns the existing wire verdict,
+`evidence_strength: Strength`, typed stable `reason_codes`, and `actionable`.
+History classifications for played_elsewhere, excluded/not_for_me and completed
+are nonactionable; dropped alone is not dislike/bounce evidence.
+
+`resolve_reason_refs(trace, inputs, candidate) -> tuple[EvidenceRef, ...]` resolves
+only compact cited examples from the actual canonical pipeline. Candidate ID and
+immutable feature hash, profile snapshot ID, retained per-source feature links,
+positive contributions and current rejection state must agree. Explicit interest
+requires a current positive relevant candidate facet declaration. Observed
+supported wording requires at least two distinct cited titles sharing the same
+actual selected catalog tag/facet; vector contributors and aggregate sample size
+cannot supply that threshold. Aggregate vector similarity remains limited and
+never claims measured per-title similarity. Missing facts fail closed. Source
+vectors/full tag payloads are not copied into candidate or item facts.
+
+`render_reason(refs)` renders only explicit_interest, played_tag_overlap or
+aggregate_similarity; otherwise it supplies honest exploration copy. Observed
+citations use stable Steam app identities linked to retained immutable public
+features; title-name resolution can use those references. Resume wording also
+cites direct user_report status/revision. No inferred risk, preferred playing time,
+session suitability, difficulty, completion, price certainty or online-play trait
+is generated.
+
+The canonical `build_generated_run` gains optional keyword-only
+`candidates: tuple[Candidate, ...] = ()`; `generate_ranked_run` passes the actual
+retrieved candidates, without another query/projector. Compatibility calls that
+omit candidates receive unknown affinity wording. `GeneratedItem.verdict` now
+contains the compatibility verdict; section copy distinguishes owned backlog,
+known-absent wishlist and unknown-ownership exploration. Unknown ownership never
+produces BUY_OR_WISHLIST. The existing immutable `explanation` mapping adds
+reason_codes, sample_size, source_count (distinct cited observed titles plus a
+relevant declaration), observed_title_count, coverage_numerator,
+coverage_denominator, coverage, risk, best_time_to_play, external_action and
+actionable. Unknown coverage/risk/best-time remain null; a declaration counts as
+one source and zero observed titles. Strength thresholds describe support only.
+The external action is Check on Steam. Existing public DTO/fixture shapes remain
+unchanged: the sole RunItem producer already transports verdict/section and the
+explanation mapping. Historical issued runs are not rewritten.
+
+`narrator.evidence.canonical_narrator_evidence(item)` drops caller prose, scores,
+profile traits and unsupported fields. `narrate_saved_item(item)` is disabled and
+raises NarratorUnavailableError before provider work. D3 still must replace or
+disable the legacy caller-supplied HTTP narration path and authenticate the
+persisted run/item lookup before enabling any narration. This R4 boundary does
+not activate or guard the unchanged legacy route by itself.
+
+R3 score/order/seed/retrieval/policy source and the <=300 traces/<=24 items,
+<=12 per ownership group/<=9 cited observed examples/4MiB stored-content bounds
+are preserved. Full D3/R3 activation and final activated corpus checks remain
+separate gates.
