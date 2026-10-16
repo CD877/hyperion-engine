@@ -1,12 +1,8 @@
-"""Decision Report response shapes.
+"""Stable legacy response types projected from immutable canonical run facts.
 
-`DecisionItem` is the internal dataclass the service produces; `DecisionReport`
-is the FastAPI response model. Keeping them as separate types means the
-service stays Pydantic-free (cheap to unit-test) and the route layer owns
-all JSON-shaping concerns.
-
-The frontend type in `frontend/src/lib/api.ts` mirrors this shape one-for-one
-— if you add a field here, add it there.
+DecisionItem/DecisionSection retain the supported trusted-local tuple API;
+DecisionReport and its nested Pydantic models retain the HTTP wire shape.
+Ordering and classification belong to the saved canonical generator.
 """
 
 from __future__ import annotations
@@ -140,8 +136,8 @@ SECTION_LABELS: dict[Verdict, tuple[str, str]] = {
         "Owned games that fit your current taste — pick one up tonight.",
     ),
     Verdict.BUY_OR_WISHLIST: (
-        "Buy or wishlist next",
-        "Strong fits you don't own yet. High confidence we'd recommend these at full price.",
+        "Worth exploring",
+        "Absent from the imported library; price and availability are unknown. Check on Steam.",
     ),
     Verdict.WAIT_FOR_SALE: (
         # The Verdict enum value stays WAIT_FOR_SALE for backend stability
@@ -153,11 +149,11 @@ SECTION_LABELS: dict[Verdict, tuple[str, str]] = {
         "Solid matches that aren't urgent — wishlist and revisit later.",
     ),
     Verdict.LIKELY_BOUNCE: (
-        "Likely skip / bounce risk",
-        "Behavioural signals suggest you'd bounce off these. Save your time.",
+        "Historical non-actionable choices",
+        "Historical compatibility label; inactivity alone does not establish dislike.",
     ),
     Verdict.ALREADY_PLAYED_RISK: (
         "Already played elsewhere?",
-        "Cross-platform evidence suggests you've already played these on another store.",
+        "Read the saved user-reported state; no cross-platform ownership is inferred.",
     ),
 }

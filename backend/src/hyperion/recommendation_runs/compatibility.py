@@ -1,12 +1,16 @@
 """Legacy wire projections of issued content; never rank or classify here."""
 
+from uuid import UUID
+
 from pydantic import TypeAdapter
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from hyperion.auth.session import CurrentUser
 from hyperion.catalog.store import load_public_features
 from hyperion.decision.schemas import DecisionItemOut, DecisionReport, DecisionSectionOut
 from hyperion.decision.verdicts import Confidence, Verdict
 from hyperion.recommendation_runs.repository import StoredContent
+from hyperion.recommender.contracts import Scope
 from hyperion.recommender.run_adapter import project_items
 
 
@@ -88,3 +92,27 @@ async def decision_report(
         items=[item for items in grouped.values() for item in items],
         notes=stored.run.notes,
     )
+
+
+async def saved_selection(
+    session: AsyncSession,
+    steam_id: int,
+    run_id: UUID,
+    *,
+    expected_auth_generation: UUID,
+    mode: str,
+    scope: Scope,
+) -> StoredContent:
+    """Trusted local read; the caller must capture incarnation before asynchronous work.
+
+    Session IDs are irrelevant here: saved_content validates SQL incarnation and
+    the erasure journal. HTTP callers continue to obtain CurrentUser from auth.
+    """
+    from hyperion.recommendation_runs.application import saved_content
+
+    stored = await saved_content(
+        session, CurrentUser(steam_id, "trusted-local", expected_auth_generation), run_id
+    )
+    if stored.run.mode != mode or stored.run.scope != scope:
+        raise ValueError("Requested mode/scope differs from saved selection")
+    return stored

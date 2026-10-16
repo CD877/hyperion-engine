@@ -1,8 +1,7 @@
-"""Real canonical generator and pure saved-run projections, deliberately unactivated.
+"""Canonical generator and immutable projections shared by SQL and frozen evaluation.
 
-D3 owns captured inputs, identity/transactions/quota; no loader or profile rebuild
-lives here. R4 provides the typed deterministic reason/classification path; legacy callers
-remain unactivated until D3 wires the authenticated saved-run service.
+D3 alone owns captured inputs, account fences, persistence and successful quota.
+R4 owns reason/classification facts. No profile loader or rebuilding lives here.
 """
 
 from collections import Counter
@@ -19,9 +18,12 @@ from hyperion.decision.evidence_rules import (
 )
 from hyperion.evidence import EvidenceRef
 from hyperion.recommender.channels import (
+    CandidateRepository,
     ChannelCoverage,
     RetrievalDiagnostics,
+    RetrievalResult,
     retrieve_candidates_detailed,
+    retrieve_from_repository,
 )
 from hyperion.recommender.contracts import (
     Candidate,
@@ -263,6 +265,34 @@ async def generate_ranked_run(
     if inputs.profile_snapshot.profile.steam_id != steam_id:
         raise ValueError("Captured profile owner mismatch")
     detailed = await retrieve_candidates_detailed(session, inputs, request)
+    return _generate_from_retrieval(detailed, request, inputs)
+
+
+async def generate_ranked_run_from_repository(
+    repository: CandidateRepository,
+    steam_id: int,
+    request: RunRequest,
+    inputs: RankingInputs,
+    *,
+    expected_encoder_version: str | None,
+) -> GeneratedRun:
+    """Offline port into the same retrieval/policy/reason path; no input capture here."""
+    if inputs.profile_snapshot.profile.steam_id != steam_id:
+        raise ValueError("Captured profile owner mismatch")
+    detailed = await retrieve_from_repository(
+        repository,
+        inputs,
+        request,
+        expected_encoder_version=expected_encoder_version,
+    )
+    return _generate_from_retrieval(detailed, request, inputs)
+
+
+def _generate_from_retrieval(
+    detailed: RetrievalResult,
+    request: RunRequest,
+    inputs: RankingInputs,
+) -> GeneratedRun:
     traces = rank_candidates(
         detailed.candidates, inputs, request, PilotFlags(), affinity=detailed.affinity
     )

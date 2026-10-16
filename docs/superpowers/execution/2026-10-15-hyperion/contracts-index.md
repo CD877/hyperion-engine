@@ -582,3 +582,29 @@ Physical improvement is preliminary: the actual 100-run sample used 25,001,984 B
 (23.84375 MiB) private increment versus 50.28125 MiB before dedup. Final R6b/Q2 owns
 one actual activated-head 900-run/90-day storage and daily-profile/event fixture plus
 HTTP p95 gate; no budget acceptance is inferred from this sample.
+
+
+## R3 final — local saved selections and offline repository generator
+
+- `recommender.engine.run_recommendation(session, steam_id, mode, limit=10, *,
+  expected_auth_generation: UUID, run_id: UUID, scope: Scope="library")` projects
+  an owned saved canonical result; limit1..20 affects only display.
+- `decision.service.build_decision_report(session, steam_id, mode="playstyle",
+  limit_per_section=5, *, expected_auth_generation: UUID, run_id: UUID,
+  scope: Scope="library")` keeps the existing sections/items/notes/source-mode
+  tuple and supported DTOs; section limit1..20. Both require the original captured
+  incarnation, validate SQL/journal through accepted `application.saved_content`,
+  and reject a mode/scope mismatch rather than relabel issued history. They neither
+  generate nor charge. Trusted CLI creation uses existing `application.save_run`.
+- `run_adapter.generate_ranked_run_from_repository(repository: CandidateRepository,
+  steam_id: int, request: RunRequest, inputs: RankingInputs, *,
+  expected_encoder_version: str | None) -> GeneratedRun` is the explicit offline
+  repository port approved by the coordinator. Existing SQL `generate_ranked_run`
+  signature and `retrieve_candidates_detailed` path are unchanged. Both enforce
+  the captured profile owner and share retrieval-result ranking/reason/metadata
+  assembly, fixed evidence-v1/PilotFlags and seed rules. None is unverified; there
+  is no loader, second algorithm or caller-selected production policy.
+- Retired unsupported old scorer/template/classifier/min-max/legacy retrieval
+  definitions and neutral preference adapter. Keep `SQLCandidateRepository`,
+  shared Verdict/Confidence/SourceMode, current preference/profile producers and
+  the original baseline export/import boundary. No DTO, schema or migration change.

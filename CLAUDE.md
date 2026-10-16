@@ -1,76 +1,102 @@
-# CLAUDE.md
+# Hyperion development
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+The approved trustworthy-Hyperion design and execution amendments A1–A10 govern
+the private Steam-first release. Read the selected task handoff, contracts index
+and coordinator seam decisions before changing a producer. This checkout is a
+delegated task worktree; the coordinator owns integration and release acceptance.
 
-> This file doubles as the **session handoff** — single source of truth for where the project is right now. Update it at the end of each session. For mission / stage-gate / steering context see [`docs/PM_BRIEF.md`](docs/PM_BRIEF.md); for the full horizon map, workstreams, and cross-platform data-source ladder see [`docs/hyperion_master_execution_plan.md`](docs/hyperion_master_execution_plan.md) (supersedes the roadmap ladder below for horizon planning); for security posture [`docs/SECURITY.md`](docs/SECURITY.md) is authoritative.
+## Current recommendation path
 
-**Last updated:** 2026-07-02 (master execution plan v1.0 added)
+The server captures account incarnation, preferences, explicit game states,
+current complete library membership, immutable profile references and dismissals
+in `recommendation_runs.inputs`. The sole canonical generator is
+`recommender.run_adapter.generate_ranked_run`; SQL retrieval uses
+`recommender.retrieval.SQLCandidateRepository`. `pipeline.rank_candidates` and
+`decision.evidence_rules` own ordering and factual reasons/classification.
+`evidence-v1` is produced only by `recommender.version`.
 
----
+All HTTP generation uses the saved-run application/service. DB-success quota,
+claims, generation/version/journal fences and immutable content apply to every
+surface. Current/history reads do not build profiles. Legacy HTTP recommendation
+and decision routes project saved canonical outputs; caller-fact narration is
+unavailable with503. Legacy feedback remains unverified historical self-report,
+with its accepted account-generation/journal fence.
 
-## Private-release D3 activation handoff (2026-10-16)
+The local engine and decision-service entry points only read an explicit saved
+run. They require `expected_auth_generation` and `run_id`; `mode` and `scope` must
+match that saved selection. Display limits cannot change candidates, scores,
+preference factors, exclusions or evidence. Their intentional local signature
+change closes the former unauthenticated recomputation/quota bypass.
 
-Selected implementation branch: `codex/hyperion-run-activation`, exact accepted base
-`08548b1dc4cc81e388f1307aa038014c59a56910`. See
-[contracts index](docs/superpowers/execution/2026-10-15-hyperion/contracts-index.md) and
-[D3 report](docs/superpowers/execution/2026-10-15-hyperion/d3-report.md) for the active
-saved-run pipeline, strict HTTP, legacy saved-output adapters and checked trace storage.
-The older architecture/CLI walkthrough below is historical and is not the active HTTP
-producer. Per-person preference registries were already removed by D2; D3 does not repeat
-that migration. Caller-fact HTTP narration is disabled. Final activated-head 900-run
-storage and HTTP p95 gates remain pending; this is not a private-release acceptance.
+The existing `CandidateRepository` port also supports
+`generate_ranked_run_from_repository(..., expected_encoder_version=...)` for
+frozen offline evaluation. It shares the SQL generator's owner check, retrieval,
+policy, reasons and metadata construction. `None` keeps vectors unverified.
+Neither entry point captures profiles or selects a different policy.
 
-## Commands
+## Rules that protect factual output
 
-Everything routes through `just` (repo root) or the per-package tools:
+- Account identity comes from the server session; new private routes require the
+  captured `X-Account-Incarnation` assertion and mutations require CSRF. A supplied
+  legacy assertion is validated. Never rebind old work to a new incarnation.
+- Default scope is `library`; `discovery` requires known absence and `either`
+  retains explicit unknown ownership. Never silently switch scope.
+- Explicit exclusion, completed, played_elsewhere and not_for_me states override
+  actionable picks. Paused/playing/dropped can remain resumable. A not_for_me
+  source stops positive support without deleting observations or other interests.
+- Similar uses supported anchor cosine, Playstyle uses supported tag/facet
+  overlap, and Mood uses fresh recent cosine with genuine lifetime fallback.
+  Explicit preferences apply before ordering. Stable app IDs break ties. Missing
+  vectors add no diversity penalty. The accepted pipeline alone applies diversity.
+- Ordering scores are internal. Strength comes from actual cited facts, with R4's
+  distinct-title/shared-facet rule; unsupported duration, energy, difficulty,
+  completion and purchase-value claims remain unknown. No per-pool normalization
+  or score-derived confidence is supported.
+- Public features have immutable hashes and verified input/encoder provenance.
+  Never stamp historical vectors verified. Keep complete replay/export lineage.
+- Pilots remain disabled. Do not tune ranking against held-out outcomes.
 
-```bash
-just bootstrap        # decrypt sops .env, split per-tier, install pre-commit (idempotent)
-just dev              # docker compose up postgres+redis, uv sync, uvicorn --reload (foreground)
-just frontend         # pnpm dev in a second terminal (assumes `just dev` running)
-just migrate          # alembic upgrade head — NOT auto-run on startup, deliberate
-just snapshot         # python -m hyperion.ingestion ingest (weekly playtime snapshot)
-just check            # ruff check + format --check + mypy + frontend lint + gitleaks
-just edit-secrets     # open sops-encrypted .env (sops + age)
-just backup / restore # pg_dump to/from the pgbackups volume
+## Commands and local preview
+
+Use the selected checkout and its locked dependencies. The normal backend checks
+from `backend` are `python -m pytest`, `python -m ruff check`,
+`python -m ruff format --check` and configured `python -m mypy`.
+Frontend uses `pnpm test`, `pnpm typecheck`, `pnpm lint` and `pnpm build`.
+Migrations are explicit, never startup work.
+
+The trusted operator preview uses the canonical save/read service. Supply the
+intended identity and incarnation explicitly. New ordinary runs are free; only
+successful `--force-refresh` consumes the same SQL quota as HTTP. Reuse a
+`--request-id` for an identical retry. `--run-id` reads issued history and cannot
+be combined with creation-only options. Requested mode/scope must match history.
+
+Synthetic example (replace with a captured, authorized account selection):
+
+```powershell
+python scripts/preview_decision_report.py --steam-id 101 `
+  --account-incarnation 00000000-0000-0000-0000-000000000001 `
+  --mode playstyle --scope library --limit 3
 ```
 
-Backend (from `backend/`, venv managed by uv):
-```bash
-uv run pytest                                      # full suite
-uv run pytest tests/recommender/test_scorers.py::test_name   # single test
-uv run ruff check && uv run ruff format --check
-uv run mypy                                        # NO path arg — packages come from pyproject [tool.mypy]
-uv run alembic current / heads
-```
+No command discovers a replacement incarnation. A stale generation is rejected;
+an absent owner-scoped saved run returns404. A restricted empty result remains a
+typed corrective409, never a shopping fallback or successful quota charge.
 
-Frontend (from `frontend/`, pnpm):
-```bash
-pnpm dev | build | lint | typecheck | format
-```
+## Verification and preserved baseline
 
-Data pipeline CLIs (all idempotent + resumable):
-```bash
-python -m hyperion.catalog {seed|embed|enrich|tag-details|canonical-ids}
-python -m hyperion.ingestion {ingest|achievements}
-python -m hyperion.profile compute                            # profile JSON to stdout
-```
+Use only strict D0 disposable SQL targets. On Windows explicitly invoke
+`C:/Program Files/Git/bin/bash.exe`; bare bash can select WSL. Preserve each random
+run ID/env pointer before teardown. D0 checks generated credentials/project,
+Compose labels, loopback nondefault port, sentinel and connected database identity.
+Setup failures are errors. Never prune shared resources or fall back to live SQL.
 
-Run the recommender directly (no HTTP/auth) — from `backend/`:
-```python
-uv run python -c "
-import asyncio
-from hyperion.db import get_sessionmaker, dispose_engine
-from hyperion.recommender.engine import run_recommendation
-async def main():
-    sm = get_sessionmaker()
-    async with sm() as s:
-        for r in await run_recommendation(s, 76561198000001001, 'playstyle', limit=10):
-            print(f\"{r['score']:.3f}  {r['name']}  -- {' | '.join(r['reasons'])}\")
-    await dispose_engine()
-asyncio.run(main())
-"
-```
+The original checkout at `94e5559f1c0a45e275d0f92435c24511aa4da71a`, its user
+changes and protected capture remain untouched. `evaluation/export_baseline.py`
+deliberately verifies/imports that original source for historical compatibility;
+it is not an entry point into the new wrappers. Do not alter that frozen boundary.
+Private payloads and derived audits stay protected and ignored. Ranking changes
+require bounded preserved-input factual checks, without provider recapture or
+private outputs in Git/review messages.
 
 ---
 
@@ -196,3 +222,7 @@ Deliberately parked: realtime presence polling (unlock clustering already gives 
 ## U4 private frontend prefix (16 October 2026)
 
 The isolated feedback-state-ui branch implements attributable intent versus reported outcomes, restored dismissal projection and revisioned game corrections on accepted base `6c2f4819a562c282d552ea80a521296dfadc37bc`. It consumes existing D2/D4 contracts through the captured account transport; it does not activate backend routes or change ranking. See `docs/superpowers/execution/2026-10-15-hyperion/u4-report.md` for exact commits, evidence and remaining actual HTTP/browser gates. The blank A3 private protocol template is adjacent; completed participant records stay outside Git. Fresh scoped review PASS; this reviewed frontend prefix is integrated in private-release. Full U4 backend HTTP/browser and private-release acceptance remain open.
+Full aggregate/browser, definitive900-run storage/HTTP p95, physical recovery,
+actual Steam use and private-release gates have separate owners. Passing a focused
+task suite does not certify those gates or behavioral efficacy. Historical product
+claims and legacy algorithms remain available in the original Git baseline only.
