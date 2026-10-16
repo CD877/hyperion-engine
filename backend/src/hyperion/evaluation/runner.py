@@ -43,10 +43,10 @@ def _output(path: Path, root: Path) -> Path:
     """Private derived output must be a new direct child of the dated source root."""
     if path.is_symlink() or path.resolve().parent != root.resolve() or path.exists():
         raise ValueError("derived output must be a new child of the dated directory")
-    # Reuse the established cross-platform private ACL boundary, never alter source ACLs.
-    from evaluation.export_baseline import restrict_private_directory
+    # Current typed boundary preserves the frozen exporter's permission policy.
+    from hyperion.evaluation.private_directory import restrict_private_directory
 
-    restrict_private_directory(path)  # type: ignore[no-untyped-call]  # Frozen exporter utility.
+    restrict_private_directory(path)
     return path.resolve()
 
 
