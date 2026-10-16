@@ -478,3 +478,120 @@ All accepted limits and authority boundaries in the original review remain.
 **Final private-release/M2 approval remains withheld.** Use this same reviewer
 only for actual remaining receipts and any consolidated, diagnosed bounded fix;
 do not repeat the whole-branch review or the accepted P1 workload.
+
+## Remaining Q1 test-tooling and actual final gates — bounded closure
+
+The same final reviewer continued only for the three accepted test/tooling files
+and new Q1 evidence. No new broad review, helper, test, probe, SQL, Docker,
+browser or benchmark was run. This section supersedes the preceding pending
+Q1 aggregate/browser status; it preserves the failed run and unknown causes.
+
+### Source and test-only boundary
+
+Independently observed clean root
+`2a22d78cff5d7b0d296b7ef53dc0de02dc970a65`. The three changed tooling files plus
+the then-owned Q1 report are byte-identical between approved Q1
+`07107b1859d735d5131a82e64863b2cdebb112de` and accepted root
+`49581648d9b63475f3524b596c6bb5bb8e7f17d4`. Native Git verified accepted495 and
+selected test merge `9612b4a2c57693f0f9ce42d614b46385329f9ecd` share tree
+`79e146936e38354e04afc6cd0bc6bcb54c3aac11`; accepted495-to-current backend,
+frontend, infra and scripts are equal. Qualified cb1-to-current backend/src,
+frontend, infra, scripts and backend lock/config have no delta. Thus current
+cb1 images and the prior 210-input build mapping remain applicable; no test-only
+change is relabelled as an image or P1 measured-source change.
+
+Read the complete three-file test/tooling diff and the same Q1 reviewer's scoped
+071 closure. **Test-tooling boundary APPROVED; no new actionable finding.**
+`X:/Projects/Hyperion-worktrees/private-release/backend/tests/e2e_runner.py:218`
+limits backend selectors to existing .py paths inside selected backend/tests
+before resource provisioning and rejects pytest options; no selectors still
+runs the unfiltered suite. Its `:304` applies the local mock-provider endpoint
+only in browser mode. Production authentication, hostile-provider assertions,
+environment isolation, DB identity guards, NullPool and teardown are unchanged.
+
+`X:/Projects/Hyperion-worktrees/private-release/backend/tests/evaluation/legacy_baseline_runner.py:147`
+and `X:/Projects/Hyperion-worktrees/private-release/backend/tests/test_db_fixtures.py:57`
+explicitly disable child plugin autoload while retaining explicit
+pytest_asyncio.plugin. This closes Q1-T1's ordinary-parent duplicate-registration
+boundary. The pure regression at `test_db_fixtures.py:110` captures both real
+builders with parent autoload enabled, prohibits real provisioning through test
+doubles, and checks real collection startup under both captured child settings.
+It does not manufacture SQL or guard success. Review findings and original
+assertions remain preserved; no suppression, pool tuning or production edit was
+introduced.
+
+### Actual final backend and browser evidence
+
+Read both complete sanitized final command receipts, final source/C Q1 report
+and separate postcommit attestation. Independently hashed source and C reports:
+both are `288bd57a3f600104e32f5209cbe50861d49fad6d842b400a3aa1f9f76a21bb11`.
+Final Q1 evidence-only head is
+`9f94aaf280ab9481d3305837ab62057624ebd4db`; the source report records tested495
+and exact-tree selected9612, not a claim to have tested the later report commit.
+Independently verified that head is clean and its delta from9612 is only the Q1
+report. The same Q1 reviewer's actual final receipt-only gate closure is
+APPROVED; read and independently hashed the updated task review as
+`0c10e126e703a157388fcf959eeac282f418b25eb763332bc38300e29b6a08af`.
+
+| Actual receipt | Independently matched SHA256 |
+| --- | --- |
+| q1-final-495-backend-3bf9ebaaa839.txt (3,771 bytes) | e3fe399915acaaa650e1010ab8845f68e6e3203b3c31bd5c48127bfcffe19fe7 |
+| q1-final-495-browser-2e6f5a15b407.txt (9,526 bytes) | 3648445d49c52d04f812841b7f09580cc8ead238503717fccc8970e69bd7fa07 |
+
+**Common backend gate PASS:** the actual unfiltered `python -m tests.e2e_runner
+--backend-only` receipt records **1,038 passed, 0 failed, 0 errors, 0 skipped in
+425.26s**. It identifies selected source and the isolated WindowsPython3.12.13
+interpreter, records guarded head migration and own-journal initialization, and
+shows exact parent D0 teardown followed by scratch removal. No selector,
+filter, retry, xfail or skip replaces a failing case.
+
+**Common actual browser gate PASS:** `python -m tests.e2e_runner` records
+27 guard/tooling prechecks PASS in9.21s, one successful Next15.5.27 build, then
+all **30 browser cases passed** with one worker; final report/summary duration
+is258420.253ms. The receipt enumerates all30 cases including original auth3,
+semantic preference-to-ranking/evidence correction, E1 export/profile overlap,
+account lifetime/late-response fences, privacy/deletion/reincarnation, quota,
+sparse/context honesty and keyboard/mobile/XSS checks. Permanent E2's retained
+diagnostic is fresh=true, staleReasons=[], quotaUsed=0, forcedRuns=0 and
+retryVisible=false, including original201/recovery200/free-current201 behavior.
+Manual diagnostic GET assertions are not evidence of automatic polling.
+
+The original frontend190/23-file result and frontend statics map through the
+unchanged frontend component; fresh strict142 and Ruff/format290 map through
+unchanged runtime source with separate touched-tooling checks. They are not
+misrepresented as repeated commands or Linux-image test execution. Unsupported
+social-capability production remains unavailable, not a fabricated browser pass.
+
+Both actual logs record owned teardown. The final author report and separate
+attestation also record an independent post-run audit: parent and nested exact
+test containers/networks/volumes/env/scratch absent, ports13000/18000 absent,
+original PostgreSQL/Redis healthy, and no owned processes/resources remaining.
+This reviewer did not recreate those historical resource observations. Reported
+hash-verified actual final range9612..9f94 scan is one commit/8,329 bytes with
+zero findings; final receipt batch13,301 bytes also has zero findings. This is
+owner scan evidence, separate from the later final whole-history delivery scan.
+
+The historical common1036 RED1029/6/1 remains retained, as do historical mypy57,
+export/expiry and reset500 records. Provider/plugin corrections explain their
+specific tooling failures. Win10055 and reset500 did not recur in the final full
+runs but their causes remain unknown; no causal lifecycle repair is claimed.
+
+### Updated conditional readiness
+
+Actual final Q1 backend/browser acceptance is satisfied within its recorded
+synthetic local scope. No additional Q1 workload or broad review is requested.
+Prior P1 and cb1 Q2 runtime closures remain applicable without source relabelling.
+The original retained product, durability, security and measurement limitations
+remain unchanged.
+
+**Final private-release/M2 approval remains withheld for genuine operator Steam
+and final delivery evidence.** The real browser still requires human sign-in;
+no authenticated account/sync, useful-data/private operator workflow or human
+efficacy is established by the synthetic30. Q3's protected preparation input is
+schema-valid preparation with private/public acceptance false, not a completed
+release report. Final integrated source/ref freeze, actual whole-history scan,
+tracked export inspection, private Git bundle verification/hash/sidecar and
+evaluated report remain pending. The later report must preserve false acceptance
+while the real operator gate remains unsatisfied. This same reviewer should
+consume only those final immutable receipts; no new broad audit or workload is
+needed merely because the final documentation commit changes.
