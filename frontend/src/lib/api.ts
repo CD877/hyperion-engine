@@ -9,7 +9,26 @@ export function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   return fetch(apiUrl(path), { cache: "no-store", ...init, credentials: "include" });
 }
 
+export interface QuotaMetadata {
+  limit: number;
+  used: number;
+  remaining: number;
+  resets_at: string;
+}
+export interface NoEligibleMetadata {
+  scope: "library" | "discovery" | "either";
+  reason_code:
+    | "membership_unknown"
+    | "empty_library"
+    | "no_usable_evidence"
+    | "no_eligible_in_scope";
+  reason: string;
+  suggested_scope: "library" | "discovery" | "either" | null;
+}
 export class ApiError extends Error {
+  quota?: QuotaMetadata;
+  retryAfterSeconds?: number;
+  noEligible?: NoEligibleMetadata;
   constructor(
     public status: number,
     message: string,
@@ -80,19 +99,51 @@ export function assertAccountScope(scope: AccountRequestScope): void {
 }
 async function responseError(res: Response): Promise<ApiError> {
   let code: string | undefined;
+  let metadata: Record<string, unknown> | undefined;
   let message = `Request failed (${res.status}). Please try again.`;
   try {
     const body = await res.json();
     const detail = body.detail ?? body;
     if (typeof detail === "string") message = detail;
     else if (detail && typeof detail === "object") {
+      metadata = detail;
       if (typeof detail.code === "string") code = detail.code;
       if (typeof detail.message === "string") message = detail.message;
     }
   } catch {
     /* Non-JSON errors retain safe fallback copy. */
   }
-  return new ApiError(res.status, message, code);
+  const error = new ApiError(res.status, message, code);
+  const q = metadata?.quota as Record<string, unknown> | undefined;
+  if (
+    code === "daily_refresh_quota_exceeded" &&
+    q &&
+    ["limit", "used", "remaining"].every(
+      (k) => typeof q[k] === "number" && Number.isSafeInteger(q[k]) && Number(q[k]) >= 0,
+    ) &&
+    typeof q.resets_at === "string" &&
+    Number.isFinite(Date.parse(q.resets_at))
+  )
+    error.quota = q as unknown as QuotaMetadata;
+  if (
+    typeof metadata?.retry_after_seconds === "number" &&
+    Number.isSafeInteger(metadata.retry_after_seconds) &&
+    metadata.retry_after_seconds >= 0
+  )
+    error.retryAfterSeconds = metadata.retry_after_seconds;
+  if (
+    code === "no_eligible_candidates" &&
+    metadata &&
+    ["library", "discovery", "either"].includes(String(metadata.scope)) &&
+    ["membership_unknown", "empty_library", "no_usable_evidence", "no_eligible_in_scope"].includes(
+      String(metadata.reason_code),
+    ) &&
+    typeof metadata.reason === "string" &&
+    (metadata.suggested_scope === null ||
+      ["library", "discovery", "either"].includes(String(metadata.suggested_scope)))
+  )
+    error.noEligible = metadata as unknown as NoEligibleMetadata;
+  return error;
 }
 function invalidateForError(error: ApiError, scope: AccountRequestScope): void {
   assertAccountScope(scope);

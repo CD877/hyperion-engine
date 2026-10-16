@@ -3,22 +3,13 @@
 import { motion } from "framer-motion";
 import { useState } from "react";
 
-import {
-  addExclusion,
-  ApiError,
-  narrateRecommendation,
-  type Recommendation,
-} from "@/lib/api";
+import { addExclusion, ApiError, narrateRecommendation, type Recommendation } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const fadeUp = {
   hidden: { opacity: 0, y: 12 },
   show: { opacity: 1, y: 0, transition: { duration: 0.35, ease: "easeOut" } },
 };
-
-function scorePercent(score: number): number {
-  return Math.round(Math.max(0, Math.min(1, score)) * 100);
-}
 
 function formatHours(h: number | null): string | null {
   if (h == null) return null;
@@ -56,7 +47,7 @@ export function RecommendationCard({
   const [narrative, setNarrative] = useState<string | null>(null);
   const [narrating, setNarrating] = useState(false);
   const [narrateError, setNarrateError] = useState<string | null>(null);
-  const percent = scorePercent(rec.score);
+
   const hoursLabel = formatHours(rec.hltb_main_hours);
 
   async function handleExclude(platform: string) {
@@ -117,10 +108,6 @@ export function RecommendationCard({
                 className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
               />
             )}
-            {/* score badge */}
-            <div className="absolute right-2 top-2 rounded-md bg-slate-950/80 px-2 py-1 text-[11px] font-semibold tabular-nums text-indigo-300 ring-1 ring-inset ring-indigo-500/30 backdrop-blur">
-              {percent}% match
-            </div>
           </div>
 
           {/* body */}
@@ -130,9 +117,7 @@ export function RecommendationCard({
                 {rec.name}
               </h3>
               {hoursLabel && (
-                <p className="text-[11px] uppercase tracking-wider text-slate-500">
-                  {hoursLabel}
-                </p>
+                <p className="text-[11px] uppercase tracking-wider text-slate-500">{hoursLabel}</p>
               )}
             </header>
 
@@ -181,9 +166,7 @@ export function RecommendationCard({
                     {narrative}
                   </p>
                 )}
-                {narrateError && (
-                  <p className="text-[11px] text-amber-300/80">{narrateError}</p>
-                )}
+                {narrateError && <p className="text-[11px] text-amber-300/80">{narrateError}</p>}
               </div>
             )}
 
@@ -202,12 +185,7 @@ export function RecommendationCard({
                     .slice(0, 3)
                     .map((c) => (
                       <div key={c.name} className="flex items-center gap-2">
-                        <span className="flex-1 truncate text-slate-400">
-                          {c.label}
-                        </span>
-                        <span className="tabular-nums text-indigo-300">
-                          {Math.round(c.fit * 100)}%
-                        </span>
+                        <span className="flex-1 truncate text-slate-400">{c.label}</span>
                       </div>
                     ))}
                   {/* Adjustments that actually fired (genre alignment, dropped
@@ -215,14 +193,9 @@ export function RecommendationCard({
                   {rec.explanation.adjustments
                     .filter((a) => a.applied)
                     .map((a) => (
-                      <div
-                        key={a.name}
-                        className="flex items-center gap-2 text-amber-300/80"
-                      >
+                      <div key={a.name} className="flex items-center gap-2 text-amber-300/80">
                         <span className="flex-1 truncate">{a.reason}</span>
-                        <span className="tabular-nums">
-                          ×{a.factor.toFixed(2)}
-                        </span>
+                        <span className="tabular-nums">×{a.factor.toFixed(2)}</span>
                       </div>
                     ))}
                 </div>
