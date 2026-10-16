@@ -40,8 +40,10 @@ x-app: &app
     options: {max-size: "10m", max-file: "3"}
 services:
   postgres:
+    image: pgvector/pgvector:pg16@sha256:a97d77306ff47cc1d8add4d000cec2207da2e110746318df3137ce53c337ca30
     container_name: ${PRIVATE_PROJECT:?explicit private project required}-postgres
   redis:
+    image: redis:7.4.11-alpine@sha256:ca0acbb137c1dc3339c8b147a58fd6f42775d4599327b50e7b116c23de501af2
     container_name: ${PRIVATE_PROJECT}-redis
   api:
     <<: *app

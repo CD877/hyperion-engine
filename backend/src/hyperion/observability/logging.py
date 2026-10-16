@@ -13,11 +13,11 @@ from typing import Any
 import structlog
 
 SENSITIVE_QUERY_PARAM = re.compile(
-    r"""([?&](?:key|password|token|secret|sig|code|api[_-]?key|nonce|openid\.[^=&]+|csrf[^=&]*|access_token)=)[^&\s"']+""",
+    r"""([?&](?:key|password|token|secret|sig|code|api[_-]?key|nonce|steamids?|cookie|return_to|callback|openid\.[^=&]+|csrf[^=&]*|access_token)=)[^&\s"']+""",
     re.IGNORECASE,
 )
 _SENSITIVE_KEYS = re.compile(
-    r"(?:cookie|authorization|csrf|password|secret|api.?key|token|nonce|callback|return.?to|note|feedback.?text|payload|settings|exc_info|exception)",
+    r"(?:cookie|authorization|csrf|password|secret|api.?key|token|nonce|callback|return.?to|note|feedback.?text|payload|settings|exc_info|exception|steam.?ids?)",
     re.IGNORECASE,
 )
 _CREDENTIAL_URL = re.compile(r"(://[^:/\s]+:)[^@/\s]+(@)")
@@ -69,6 +69,9 @@ def operation_fields(*, steam_id: int | None = None, **fields: Any) -> dict[str,
         "quota_spent",
         "failure_without_spend",
         "retry_count",
+        "freshness",
+        "oldest_job_age_seconds",
+        "last_success_age_seconds",
     }
     result = {key: value for key, value in fields.items() if key in allowed}
     if steam_id is not None:
@@ -103,13 +106,14 @@ class _SafeJSONFormatter(logging.Formatter):
 
 def configure_logging(level: str = "INFO") -> None:
     numeric = getattr(logging, level.upper(), logging.INFO)
-    # Own only Hyperion's standard logger; third-party raw HTTP debug logs are disabled.
+    # API/worker/server errors share one boundary; exception text is never rendered.
     handler = logging.StreamHandler(sys.stderr)
     handler.setFormatter(_SafeJSONFormatter())
-    logger = logging.getLogger("hyperion")
-    logger.handlers = [handler]
-    logger.setLevel(numeric)
-    logger.propagate = False
+    for name in ("hyperion", "uvicorn", "uvicorn.error", "uvicorn.access", "sqlalchemy.engine"):
+        logger = logging.getLogger(name)
+        logger.handlers = [handler]
+        logger.setLevel(logging.WARNING if name == "sqlalchemy.engine" else numeric)
+        logger.propagate = False
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
     structlog.configure(

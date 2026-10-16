@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Docker exec arguments are container paths; Git Bash must not rewrite them.
+export MSYS_NO_PATHCONV=1
 container=hyperion-postgres
 database=""
 dbuser=""

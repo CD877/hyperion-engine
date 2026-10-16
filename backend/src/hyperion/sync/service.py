@@ -264,6 +264,28 @@ async def get_sync_status(
             or any(stages[s].status in ("partial", "failed", "blocked") for s in STAGES)
         ):
             freshness = "partial"
+    import logging
+
+    from hyperion.observability.logging import operation_fields
+
+    logging.getLogger(__name__).info(
+        "sync.status",
+        extra=operation_fields(
+            steam_id=steam_id,
+            operation_id=str(job.id) if job else None,
+            job_id=str(job.id) if job else None,
+            version_key=snapshot.profile_version if snapshot else None,
+            terminal_status=job.status if job else "never_synced",
+            freshness=freshness,
+            error_category=job.error_code if job else None,
+            oldest_job_age_seconds=max(0, (now - job.requested_at).total_seconds())
+            if job
+            else None,
+            last_success_age_seconds=max(0, (now - library_success).total_seconds())
+            if library_success
+            else None,
+        ),
+    )
     return SyncStatusOut(
         status=cast(SyncStatus, job.status if job else "never_synced"),
         job_id=job.id if job else None,

@@ -26,4 +26,5 @@ for context in backend frontend; do
 done
 grep -qx 'src/test-fixtures/' "$root/frontend/.dockerignore"
 grep -qx 'src/\*\*/\*.test.tsx' "$root/frontend/.dockerignore"
+"$python" "$root/scripts/tests/test_build_contexts.py"
 printf 'private_package: PASS config/negative-fixtures/context-allowlists\n'

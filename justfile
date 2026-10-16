@@ -6,6 +6,7 @@
 # to be on PATH — Git for Windows ships it at C:\Program Files\Git\bin\bash.exe.
 # `just`'s own default is `sh -cu` which doesn't exist on vanilla Windows.
 set shell := ["bash", "-c"]
+set windows-shell := ["C:/Program Files/Git/bin/bash.exe", "-c"]
 
 # Default: list available recipes.
 default:
@@ -93,3 +94,26 @@ check:
     @cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy hyperion
     @cd frontend && pnpm lint && pnpm typecheck
     @gitleaks detect --source=. --verbose
+
+# Private fixed-revision package: protected PRIVATE_ENV_FILE is required.
+private-up:
+    @"$BASH" scripts/private-up.sh
+
+private-migrate:
+    @"$BASH" scripts/private-migrate.sh
+
+private-down:
+    @"$BASH" scripts/private-down.sh
+
+private-smoke:
+    @"$BASH" scripts/private-smoke.sh
+
+private-package-test:
+    @"$BASH" scripts/tests/private_package.sh
+
+# Requires explicit immutable PRIVATE_BACKEND_IMAGE; creates only strict D0 targets.
+restore-drill *args:
+    @"$BASH" scripts/restore-drill.sh {{args}}
+
+private-catalog-bootstrap:
+    @"$BASH" scripts/private-catalog-bootstrap.sh

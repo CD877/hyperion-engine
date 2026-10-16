@@ -3,6 +3,8 @@
 import argparse
 import asyncio
 import logging
+import signal
+from contextlib import suppress
 from datetime import UTC, datetime
 from time import monotonic
 from uuid import uuid4
@@ -16,6 +18,16 @@ log = logging.getLogger(__name__)
 
 
 async def run_worker(*, once: bool = False) -> None:
+    loop = asyncio.get_running_loop()
+    stopping = asyncio.Event()
+    registered_signals = []
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        try:
+            loop.add_signal_handler(sig, stopping.set)
+            registered_signals.append(sig)
+        except NotImplementedError:
+            # Windows Proactor does not implement Unix process signal handlers.
+            pass
     factory = get_sessionmaker()
     worker_id = str(uuid4())
     from hyperion.auth.session import prune_stale_sessions
@@ -26,7 +38,7 @@ async def run_worker(*, once: bool = False) -> None:
     try:
         await reconcile_erasure(factory, get_redis())
         last_summary = 0.0
-        while True:
+        while not stopping.is_set():
             now = datetime.now(UTC)
             if monotonic() - last_summary >= 30:
                 async with factory() as summary_session:
@@ -39,6 +51,8 @@ async def run_worker(*, once: bool = False) -> None:
             async with factory.begin() as session:
                 await scheduler_tick(session, now)
             async with factory.begin() as session:
+                if stopping.is_set():
+                    break
                 job = await claim_job(session, worker_id, now)
             if job:
                 try:
@@ -51,8 +65,11 @@ async def run_worker(*, once: bool = False) -> None:
             if once:
                 return
             if job is None:
-                await asyncio.sleep(2)
+                with suppress(TimeoutError):
+                    await asyncio.wait_for(stopping.wait(), timeout=2)
     finally:
+        for sig in registered_signals:
+            loop.remove_signal_handler(sig)
         await close_redis()
         await dispose_engine()
 

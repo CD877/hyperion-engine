@@ -9,3 +9,16 @@
 !migrations/
 !migrations/**
 !private_preflight.py
+**/.env*
+**/.git
+**/.git/**
+**/.cache
+**/.cache/**
+**/logs
+**/logs/**
+**/backups
+**/backups/**
+**/__pycache__
+**/__pycache__/**
+**/*.pyc
+**/*.log

@@ -77,3 +77,28 @@ def test_operation_reference_is_stable_pseudonym(monkeypatch):
     assert "123456" not in json.dumps(fields)
     assert fields["operation_id"] == "op"
     get_settings.cache_clear()
+
+
+def test_server_exception_records_use_bounded_category(monkeypatch):
+    from hyperion.observability.logging import configure_logging
+
+    stream = io.StringIO()
+    monkeypatch.setattr("sys.stderr", stream)
+    configure_logging()
+    error = ValueError("Q2_EXCEPTION_PAYLOAD_SENTINEL")
+    logging.getLogger("uvicorn.error").error(
+        "Exception in ASGI application", exc_info=(ValueError, error, None)
+    )
+    records = [json.loads(line) for line in stream.getvalue().splitlines()]
+    assert any(record.get("error_category") == "ValueError" for record in records)
+    assert "Q2_EXCEPTION_PAYLOAD_SENTINEL" not in stream.getvalue()
+
+
+def test_legacy_owner_fields_and_provider_query_do_not_emit_raw_identity():
+    secret_owner = "76561198000000001"
+    value = mask_query_string(
+        None,
+        "warning",
+        {"steam_id": int(secret_owner), "url": "https://example.test/?steamid=" + secret_owner},
+    )
+    assert secret_owner not in json.dumps(value)

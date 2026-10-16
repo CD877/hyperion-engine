@@ -43,8 +43,8 @@ def test_case_insensitive() -> None:
 
 
 def test_preserves_non_sensitive_params() -> None:
-    r = _run({"url": "https://x/?steamid=76561198000000000&format=json"})
-    assert r["url"] == "https://x/?steamid=76561198000000000&format=json"
+    r = _run({"url": "https://x/?format=json"})
+    assert r["url"] == "https://x/?format=json"
 
 
 def test_multiple_sensitive_params_in_same_string() -> None:
@@ -55,8 +55,8 @@ def test_multiple_sensitive_params_in_same_string() -> None:
 
 
 def test_non_string_fields_untouched() -> None:
-    r = _run({"count": 42, "steam_id": 76561198000000000, "flag": True})
-    assert r == {"count": 42, "steam_id": 76561198000000000, "flag": True}
+    r = _run({"count": 42, "app_id": 730, "flag": True})
+    assert r == {"count": 42, "app_id": 730, "flag": True}
 
 
 def test_string_without_query_param_untouched() -> None:

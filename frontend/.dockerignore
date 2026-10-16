@@ -15,3 +15,16 @@
 src/**/*.test.ts
 src/**/*.test.tsx
 src/test-fixtures/
+**/.env*
+**/.git
+**/.git/**
+**/.cache
+**/.cache/**
+**/logs
+**/logs/**
+**/backups
+**/backups/**
+**/__pycache__
+**/__pycache__/**
+**/*.pyc
+**/*.log

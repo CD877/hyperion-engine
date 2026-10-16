@@ -8,8 +8,9 @@ identify_archive_target
 filename="${filename:-hyperion-$(date -u +%Y%m%dT%H%M%SZ).sql.gz}"
 validate_filename "$filename"
 docker exec -e BACKUP_FILE="/backups/$filename" -e TARGET_DB="$database" -e TARGET_USER="$dbuser" "$container" bash -euo pipefail -c '
-  test -d /backups && test ! -L /backups
-  test ! -e "$BACKUP_FILE" && test ! -L "$BACKUP_FILE"
+  [[ -d /backups && ! -L /backups ]]
+  [[ ! -e "$BACKUP_FILE" && ! -L "$BACKUP_FILE" ]]
+  [[ ! -e "$BACKUP_FILE.partial" && ! -L "$BACKUP_FILE.partial" ]]
   umask 077
   set -o noclobber
   trap '\''rm -f -- "$BACKUP_FILE.partial"'\'' EXIT
