@@ -277,3 +277,7 @@ The reviewed saved-decision frontend prefix is integrated. Its scoped review clo
 ## Current U2 privacy-prefix status — 16 October 2026
 
 The reviewed U2 privacy frontend prefix is integrated. Its scoped review closes U2-P1; the targeted privacy, account-shell, DNA and saved-decision recovery tests plus typecheck pass in integration. Full U2 backend/browser parity, Q1 journal-aware browser acceptance, and M1/M2 remain pending. The integration records only the scoped prefix and does not claim private-release completion.
+
+## Current Q1 lifecycle harness status — 16 October 2026
+
+The reviewed journal-aware auth harness prefix is integrated. Its scoped review passes with no findings; the integration guard tests pass and inherited exact-D5 runs exercised the unchanged auth browser cases successfully with journal initialization/cleanup. This clears the narrow harness-prefix gate. Full Q1, actual Steam, broad CI, physical backup recovery, M1 and M2 remain pending.
