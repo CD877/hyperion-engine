@@ -531,3 +531,50 @@ def test_non_rfc3339_timestamps_are_invalid_evidence_not_readiness_or_exceptions
     result = evaluator()(report)
     assert result["validation_errors"]
     assert result["private_release_ready"] is False
+
+
+@pytest.mark.parametrize(
+    "value,valid",
+    [(10**400, True), (-(10**400), False)],
+    ids=["positive_10_pow_400", "negative_10_pow_400"],
+)
+def test_arbitrary_precision_json_integer_has_controlled_evaluation(value, valid):
+    report = complete_private_report_fixture()
+    report["test_totals"]["backend"]["passed"] = value
+    result = evaluator()(report)
+    assert bool(result["validation_errors"]) is not valid
+    assert result["private_release_ready"] is valid
+
+
+@pytest.mark.parametrize(
+    "value,expected_exit",
+    [(10**400, 0), (-(10**400), 2)],
+    ids=["positive_10_pow_400", "negative_10_pow_400"],
+)
+def test_cli_handles_large_json_integer_without_traceback_or_partial_report(
+    tmp_path, value, expected_exit
+):
+    report = complete_private_report_fixture()
+    report["test_totals"]["backend"]["passed"] = value
+    input_path = tmp_path / "large-integer-evidence.json"
+    output_path = tmp_path / "large-integer-report.json"
+    input_path.write_text(json.dumps(report), encoding="utf-8")
+    command = [
+        sys.executable,
+        str(SCRIPT),
+        "--input",
+        str(input_path),
+        "--output",
+        str(output_path),
+    ]
+    run = subprocess.run(command, capture_output=True, text=True, check=False)
+    assert run.returncode == expected_exit, run.stderr
+    assert "Traceback" not in run.stderr
+    if expected_exit == 0:
+        emitted = json.loads(output_path.read_text(encoding="utf-8"))
+        assert emitted["test_totals"]["backend"]["passed"] == value
+        assert emitted["private_release_ready"] is True
+    else:
+        assert not output_path.exists()
+        assert "report.test_totals.backend.passed: invalid number" in run.stderr
+        assert str(value) not in run.stderr

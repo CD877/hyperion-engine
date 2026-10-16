@@ -139,7 +139,10 @@ def validate_report(report):
             except ValueError:
                 errors.append(f"{path}: invalid {node['format']}")
         elif type(value) in (int, float):
-            if not math.isfinite(value) or value < node.get("minimum", -math.inf):
+            # Python integers are finite at arbitrary precision; float conversion can overflow.
+            if (type(value) is float and not math.isfinite(value)) or value < node.get(
+                "minimum", -math.inf
+            ):
                 errors.append(f"{path}: invalid number")
 
     visit(report, schema, "report")

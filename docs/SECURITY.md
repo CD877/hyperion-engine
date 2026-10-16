@@ -256,6 +256,15 @@ after accepted prerequisites. A blocker pauses private distribution; follow Q2's
 accepted image/data rollback and journal quarantine procedure. Preserve failed
 reports; issue a new version rather than rewriting evidence.
 
+### Future public-host SSH controls — unverified
+
+The pre-existing public-host requirement remains: key-only SSH authentication
+(no password), a non-default SSH port, fail2ban, and UFW restricting inbound to
+Tailscale-assigned interfaces only. Deployment and evidence for every control are
+**UNVERIFIED**. These are future public-host conditions, not a claim about the
+current Windows loopback package or an additional private M2 gate. This correction
+installs/configures no SSH server, fail2ban, UFW, firewall or host access.
+
 ## 7. Public security gate
 
 Every item needs dated final-source/runtime evidence before public signup. All
@@ -283,7 +292,10 @@ separate from overall usefulness. Readiness is informational, not deployment aut
 - [ ] Dependabot PRs older than 14 days triaged; stale local counts are insufficient.
 - [ ] Public TLS/Cloudflare proxy/WAF/bot mitigation and trusted client-IP handling
   qualified before exposure; forwarded-header forgery refused.
-- [ ] SSH hardening confirmed (key-only auth, chosen access controls and firewall).
+- [ ] Future public-host SSH hardening verified per §6: key-only authentication
+  (no password), non-default SSH port, fail2ban, and UFW restricting inbound to
+  Tailscale-assigned interfaces only. All remain unverified; no Windows/private
+  loopback deployment claim or new M2 gate is implied.
 - [ ] Off-host backup strategy and real nonproduction restore accepted, including
   latest erasure-journal provenance, independent recoverability and quarantine.
 - [ ] All deferred items reviewed with relevant stage triggers met; design-spec

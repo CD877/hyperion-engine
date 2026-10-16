@@ -137,7 +137,7 @@ Parent's latest explicit messages, not implicitly adopted code:
 - [x] Clean implementation commit supplied; scan/report-only handoff follows below. Full Q3 continues on explicit accepted refresh.
 - [ ] Accepted R6/Q2 final heads/runtime, resolved HTTP and Q1 final common proofs.
 - [ ] Autonomous runtime perimeter/origin/cookie/rotation and genuine Steam journey.
-- [ ] Fresh useful data/top20, versioned actual report and fresh combined Q3 review.
+- [ ] Fresh useful data/top 20, versioned actual report and fresh combined Q3 review.
 
 ## Commit/scan handoff
 
@@ -425,3 +425,93 @@ Parent's final image context issue is still predeployment investigation; no runt
 switch or operator flow is inferred. P1 fill remains untimed/pending. Candidate is
 ready to freeze for the explicitly conditional ONE combined implementation review,
 with later same-reviewer evidence closure, not M2/task-completion approval.
+
+
+## C receipt — frozen complete implementation candidate
+
+Exact CLEAN proposed common-source candidate:
+**9e4771a98c0b0e6334876fbd99956c3397be716c** at
+X:/Projects/Hyperion-worktrees/release-evidence, codex/hyperion-release-evidence.
+Accepted reference **adbd17e32ee676b92b4218c04654ebee6e59c42f** is included via
+merge 3f81b210f804d13c4f9f388ea4a1cc8c8e91405d. Net 15 Q3-owned paths, including
+complete validator/schema/tests/docs and explicit app-input manifest; no app-source
+COPY delta. Original Q3 base 93c8bc2 remains preserved.
+
+Owned nonmerge commits in original order:
+- d93191c6068d84442147611c30139507c8b3307d
+- 43dc11465ae64799deacc785aa31cbba8d4a8b3c
+- 50cea4dad4dc32e8a3702e38171708a66977be3a
+- 6869abc082979f103d4b18432707fc791d021b70
+- 9e4771a98c0b0e6334876fbd99956c3397be716c
+
+Final pure evaluator 72 PASS/1.18s, Ruff check PASS/format 2 unchanged, 28 links and 4 new
+P1 source/migration/test citations PASS. Existing stack/locks unchanged. Manifest
+**ac3b15b417f77d27115e48ed9883a3624ae893e5251381f89df3b7af42d06238**, 85689 B:
+163 backend+46 frontend exact Git/control/COPY input entries, actual byte arrays
+rechecked in both selected worktrees before freeze. This supports explicit adbd
+component-image mapping; no image relabel/whole-tree or runtime execution claim.
+
+Actual staged Gitleaks scan 102241 B/0 findings; verified hook repeated same scope.
+Actual literal committed **adbd17e32ee676b92b4218c04654ebee6e59c42f..9e4771a98c0b0e6334876fbd99956c3397be716c**
+scan 5 commits/271755 B/0 JSON findings/no leaks; exit 0. Binary 8.30.1 reverified SHA256
+17157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c, process-only
+config clear/PATH, no new allowlist. Actual command: gitleaks git --log-opts=<literal>
+--redact=100 --no-banner --no-color --report-format=json
+--report-path=C:/Users/owner/AppData/Local/Temp/hyperion-q3-gitleaks-20261015/q3-common-candidate-9e4771a.json
+--gitleaks-ignore-path=X:/Projects/Hyperion-worktrees/release-evidence
+X:/Projects/Hyperion-worktrees/release-evidence.
+Final adbd..9e4771a diff --check PASS, status --porcelain=v1 empty, HEAD exact above.
+
+Implementation frozen for parent's ONE conditional combined Q3 review and ONE
+later common-source Q1 run. Return safeidle now; same task resumes evidence phase
+after explicit final runtime/operator clearance. P1 final 100+100 pending, Q2 image
+context investigation ongoing, Q1/operator/report/bundle/final receipt review pending.
+No M2/task-completion/public/efficacy pass or human-auth requirement invented.
+
+
+## Review correction batch — P2 public SSH / P3 integer robustness
+
+Exact unchanged fix base 9e4771a98c0b0e6334876fbd99956c3397be716c on the same
+release-evidence checkout/branch; no upstream move. Read complete C review and
+receiving-code-review skill 7.0.0. Verified review SHA256
+cc46875c924d8428c62d3e122ec96e3bcddf1c071dfc504bab562508a29b0dcc.
+Initial reviewed source report SHA 811f14a71d361225fa9de30cdb31a1c1f474a6af8ccd09860d5da38f141bde8f
+and C receipt report SHA e681dce9d1f4de998c187356bf7dc373ae69656c8b08304a6fc179cee8e2f335
+are intentionally distinct: C appended a post-commit receipt. This batch preserves
+that receipt as history; final source and post-commit C hashes are supplied separately.
+
+P2 verified against accepted adbd SECURITY §6/§7 (lines 262/293): the rewritten
+SSH checkbox omitted the non-default port, fail2ban and UFW's specific interface
+restriction. Restored key-only/no-password SSH, non-default SSH port, fail2ban and
+UFW restricting inbound to Tailscale-assigned interfaces only in §6 and the §7
+checkbox. Deployment/evidence are explicitly UNVERIFIED future public-host
+conditions. No Windows SSH/UFW/fail2ban installation/configuration, operational
+change or new private M2 gate is introduced. No requirement was waived.
+
+P3 reproduced before the fix with valid JSON 10**400 and negative 10**400 through
+the real direct evaluator and subprocess CLI. Focused RED 4 failed/72 deselected in 0.68 s;
+both direct cases raised OverflowError in math.isfinite and both CLIs returned
+uncontrolled 1/traceback. The schema has no integer upper bound. Minimal fix checks
+finiteness only for floats; Python's arbitrary-precision integers need no float
+conversion and still undergo the existing minimum check. No new bound, schema
+keyword/type or CLI-only exception suppression. Valid positive integer survives
+exact JSON output/exit 0; negative integer returns structured validation_errors/
+readiness false and CLI 2/no output/no value echo. Existing bool/nonfinite, unknown
+schema, recomputation and exclusive no-overwrite safeguards remain unchanged.
+
+Full relevant pure command with existing explicit F1 interpreter:
+python -m pytest --noconftest <Q3>/backend/tests/test_release_report.py -q --tb=short:
+**76 passed/1.39 s**, including all 72 prior cases plus 4 meaningful direct/CLI regressions.
+Ruff check PASS; formatter 1 file reformatted/1 unchanged, final format --check 2 already
+formatted. No application/SQL/provider imports, runtime/image operation, broad
+suite, model/dependency audit, recovery drill, 900 fill or app-source fix.
+
+Final doc/link/citation checks and all 209 application COPY/build-control byte
+entries are rechecked below; manifest/pins/schema/app inputs remain unchanged.
+This correction awaits SAME Sol scoped 9e..fix closure only. Parent has separately
+cleared actual adbd runtime/schema 0013/up/smoke after this fix clean freeze; no
+auth operation was interleaved with product edits. P1 final 100+100, common Q1,
+genuine Steam/useful current data/top 20, final artifact/report/evidence review
+remain pending. M2/M3/M4/public and whole task completion are not claimed.
+
+Actual final checks: 209 application COPY/control byte hashes and manifest unchanged; 28 local Markdown links PASS; original public SSH source citations verified; stack/locks unchanged; git diff --check PASS. Final staged/committed scan, exact clean fix head and separate source/C report hashes are supplied in the post-commit receipt.
