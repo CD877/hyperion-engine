@@ -18,12 +18,22 @@ async function identity(page: Page) {
   }, API);
 }
 
-async function login(page: Page, account: "A" | "B") {
+async function loginFromAnonymousUi(page: Page, account: "A" | "B") {
   await page.goto("/");
   const connect = page.getByRole("link", { name: "Connect Steam", exact: true });
-  await expect(page.getByRole("status").first()).not.toHaveText("Checking Steam connection�");
-  if (await connect.isVisible()) await connect.click();
-  else await page.goto(`${API}/auth/steam/login`);
+  await expect(connect).toBeVisible();
+  await expect(connect).toHaveAttribute("href", `${API}/auth/steam/login`);
+  await connect.click();
+  return finishProviderLogin(page, account);
+}
+
+async function switchAccountThroughLoginRoute(page: Page, account: "A" | "B") {
+  // Intentional account switch, including while the old logout response is held.
+  await page.goto(`${API}/auth/steam/login`);
+  return finishProviderLogin(page, account);
+}
+
+async function finishProviderLogin(page: Page, account: "A" | "B") {
   await expect(page.getByRole("heading", { name: /Mock Steam provider/ })).toBeVisible();
   await page.getByRole("link", { name: `Synthetic ${account}`, exact: true }).click();
   await expect(page.getByText(`Steam connected · ${IDS[account]}`, { exact: true })).toBeVisible();
@@ -44,7 +54,7 @@ test.beforeEach(async ({ context }) => {
 });
 
 test("ordinary logout revokes the real session and the UI reconnects", async ({ page }) => {
-  const account = await login(page, "A");
+  const account = await loginFromAnonymousUi(page, "A");
   const rejected = await page.evaluate(
     async ({ api, incarnation }) =>
       (
@@ -72,7 +82,7 @@ test("two pages sharing cookies preserve B after delayed A logout headers", asyn
     headers: { "X-Test-Run-Token": process.env.HYPERION_E2E_TOKEN! },
   });
   const counts = (await baseline.json()).session_counts;
-  const a = await login(page, "A");
+  const a = await loginFromAnonymousUi(page, "A");
   const second = await context.newPage();
   expect(second.context()).toBe(context);
   expect(context.pages()).toHaveLength(2);
@@ -83,7 +93,7 @@ test("two pages sharing cookies preserve B after delayed A logout headers", asyn
   );
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect.poll(async () => (await control(request, "status")).held).toBe(true);
-  const b = await login(second, "B");
+  const b = await switchAccountThroughLoginRoute(second, "B");
   expect(b.account_incarnation).not.toBe(a.account_incarnation);
   await page.bringToFront();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -138,13 +148,13 @@ test("A assertion with shared B cookie cannot read, refresh CSRF, mutate or logo
   context,
   request,
 }) => {
-  const a = await login(page, "A");
+  const a = await loginFromAnonymousUi(page, "A");
   await page.goto("/dna");
   const draft = page.getByRole("combobox", { name: /^Traditional 2D fighters/ });
   await expect(draft).toBeVisible();
   await draft.selectOption("1.5");
   const second = await context.newPage();
-  const b = await login(second, "B");
+  const b = await switchAccountThroughLoginRoute(second, "B");
   const result = await second.evaluate(
     async ({ api, old, current }) => {
       const tokenResponse = await fetch(`${api}/api/csrf`, {
