@@ -699,6 +699,59 @@ async def get_owned_impression(
     )
 
 
+def _cited_source_features(run: RunOut) -> dict[int, str]:
+    """Collect evidence-cited (app_id, feature_hash) pairs from issued typed facts.
+
+    Only pairs the generator already verified (source_features links) qualify;
+    free-text reasons are never parsed. Bounded by the issued snapshot caps.
+    """
+    pairs: dict[int, str] = {}
+    for item in run.items:
+        facts = item.explanation.get("facts")
+        if not isinstance(facts, list):
+            continue
+        for fact in facts:
+            if not isinstance(fact, dict):
+                continue
+            detail = fact.get("detail")
+            if not isinstance(detail, dict):
+                continue
+            links = detail.get("source_features")
+            if not isinstance(links, list):
+                continue
+            for link in links:
+                if not isinstance(link, dict):
+                    continue
+                app_id, feature_hash = link.get("app_id"), link.get("feature_hash")
+                if isinstance(app_id, int) and isinstance(feature_hash, str) and app_id > 0:
+                    pairs[app_id] = feature_hash
+                if len(pairs) >= 200:
+                    return pairs
+    return pairs
+
+
+async def _cited_titles(session: AsyncSession, run: RunOut) -> dict[str, str]:
+    """Resolve display titles for cited sources from immutable catalog features.
+
+    A pair resolves only when the stored feature row still matches the linked
+    app_id exactly; anything else is silently absent and the UI falls back to
+    the issued reason text. This is a live envelope lookup, never run content.
+    """
+    pairs = _cited_source_features(run)
+    if not pairs:
+        return {}
+    rows = await session.execute(
+        select(CatalogFeature.app_id, CatalogFeature.feature_hash, CatalogFeature.name).where(
+            CatalogFeature.feature_hash.in_(set(pairs.values()))
+        )
+    )
+    titles: dict[str, str] = {}
+    for app_id, feature_hash, name in rows:
+        if pairs.get(app_id) == feature_hash and name:
+            titles[str(app_id)] = name
+    return titles
+
+
 async def build_run_response(
     session: AsyncSession,
     steam_id: int,
@@ -758,5 +811,8 @@ async def build_run_response(
         log.error("saved_run_contract_error")
         raise _error(502, "run_contract_error") from None
     return RunEnvelope(
-        run=persisted, quota=await _quota(session, steam_id, now), freshness=freshness
+        run=persisted,
+        quota=await _quota(session, steam_id, now),
+        freshness=freshness,
+        cited_titles=await _cited_titles(session, persisted),
     )

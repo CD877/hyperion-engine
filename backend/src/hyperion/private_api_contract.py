@@ -187,6 +187,10 @@ class RunEnvelope(Contract):
     run: RunOut
     quota: QuotaOut
     freshness: RunFreshnessOut
+    # Live display lookup for evidence-cited source titles (decimal app_id keys),
+    # resolved from immutable catalog features at read time. Like quota/freshness
+    # it is never immutable run content; missing entries mean no verified title.
+    cited_titles: dict[str, str] = Field(default_factory=dict)
 
 
 class QuotaExceeded(Contract):

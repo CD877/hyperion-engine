@@ -300,6 +300,7 @@
     "sync": "implemented"
   },
   "run": {
+    "cited_titles": {},
     "freshness": {
       "matches_current_inputs": true,
       "stale_reasons": []
