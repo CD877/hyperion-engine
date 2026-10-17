@@ -136,3 +136,14 @@ it("accepts equivalent referenced item JSON with a different key order", () => {
   ) as typeof value.run.lead;
   expect(() => validateRunEnvelope(value)).not.toThrow();
 });
+it("accepts optional live cited titles and rejects malformed maps", () => {
+  const envelope = structuredClone(wire.run) as Record<string, unknown>;
+  expect(
+    validateRunEnvelope({ ...envelope, cited_titles: { "17460": "Mass Effect" } }),
+  ).toBeTruthy();
+  const { cited_titles: _omitted, ...legacy } = envelope;
+  expect(validateRunEnvelope(legacy)).toBeTruthy();
+  expect(() => validateRunEnvelope({ ...envelope, cited_titles: { abc: "x" } })).toThrow();
+  expect(() => validateRunEnvelope({ ...envelope, cited_titles: { "1": 5 } })).toThrow();
+  expect(() => validateRunEnvelope({ ...envelope, cited_titles: ["x"] })).toThrow();
+});

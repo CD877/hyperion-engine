@@ -1,6 +1,19 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { ContextAssessment, DecisionContext } from "@/lib/decision-api";
+export const fieldClass =
+  "block rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50";
+export const DISCOVERY_LABELS: Record<DecisionContext["discovery"], string> = {
+  familiar: "Familiar",
+  balanced: "Balanced",
+  adventurous: "Adventurous",
+};
+export const SOCIAL_LABELS: Record<DecisionContext["social"], string> = {
+  any: "Any",
+  solo: "Solo",
+  coop: "Co-op",
+  competitive: "Competitive",
+};
 export function DecisionContextControls({
   context,
   onApply,
@@ -12,113 +25,130 @@ export function DecisionContextControls({
 }) {
   const [draft, setDraft] = useState(context);
   useEffect(() => setDraft(context), [context]);
+  const changed = draft.social !== context.social || draft.discovery !== context.discovery;
   return (
     <form
-      className="space-y-4 rounded-xl border border-slate-800 p-4"
+      className="flex flex-wrap items-end gap-x-4 gap-y-3"
       onSubmit={(e) => {
         e.preventDefault();
         onApply(draft);
       }}
     >
-      <div className="flex flex-wrap items-end gap-4">
-        <label className="space-y-1 text-sm">
-          Social preference
-          <select
-            id="decision-social"
-            className="block rounded bg-slate-900 p-2"
-            value={draft.social}
-            disabled={disabled}
-            onChange={(e) =>
-              setDraft({ ...draft, social: e.target.value as DecisionContext["social"] })
-            }
-          >
-            <option value="any">Any</option>
-            <option value="solo">Solo</option>
-            <option value="coop">Co-op</option>
-            <option value="competitive">Competitive</option>
-          </select>
-        </label>
-        <label className="space-y-1 text-sm">
-          Discovery
-          <select
-            className="block rounded bg-slate-900 p-2"
-            value={draft.discovery}
-            disabled={disabled}
-            onChange={(e) =>
-              setDraft({ ...draft, discovery: e.target.value as DecisionContext["discovery"] })
-            }
-          >
-            <option value="familiar">Familiar</option>
-            <option value="balanced">Balanced</option>
-            <option value="adventurous">Adventurous</option>
-          </select>
-        </label>
-        <button
-          type="submit"
+      <label className="space-y-1 text-sm text-slate-300">
+        <span>Discovery</span>
+        <select
+          className={fieldClass}
+          value={draft.discovery}
           disabled={disabled}
-          className="rounded bg-indigo-600 px-4 py-2 text-sm disabled:opacity-50"
+          onChange={(e) =>
+            setDraft({ ...draft, discovery: e.target.value as DecisionContext["discovery"] })
+          }
         >
-          Apply context
-        </button>
-      </div>
-      <p className="text-xs text-slate-400">
-        Social compatibility is assessed only where reliable game mode evidence is available.
+          {Object.entries(DISCOVERY_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="space-y-1 text-sm text-slate-300">
+        <span>Social preference</span>
+        <select
+          id="decision-social"
+          aria-describedby="decision-social-hint"
+          className={fieldClass}
+          value={draft.social}
+          disabled={disabled}
+          onChange={(e) =>
+            setDraft({ ...draft, social: e.target.value as DecisionContext["social"] })
+          }
+        >
+          {Object.entries(SOCIAL_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        type="submit"
+        disabled={disabled}
+        className={`rounded-lg px-4 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50 ${
+          changed ? "bg-indigo-600 text-white" : "border border-slate-700 text-slate-200"
+        }`}
+      >
+        Apply context
+      </button>
+      <p id="decision-social-hint" className="basis-full text-xs text-slate-500">
+        Social preference doesn&apos;t filter suggestions. It only flags games with a known
+        conflict.
       </p>
-      <details className="text-sm text-slate-400">
-        <summary className="cursor-pointer">Recorded preferences and limitations</summary>
-        <p className="mt-2">
-          Time and energy fit are not assessed. These preferences do not filter suggestions. You can
-          record typical available time in{" "}
-          <a href="/dna" className="underline">
-            My profile
-          </a>
-          .
-        </p>
-        <p>
-          Saved time preference:{" "}
-          {context.available_minutes === null ? "Any" : `${context.available_minutes} minutes`}.
-          Saved energy preference: {context.energy}.
-        </p>
-      </details>
     </form>
   );
 }
-const fields = {
-  available_minutes: "Time preference",
-  energy: "Energy preference",
+const FIELD_LABELS: Record<ContextAssessment["field"], string> = {
+  available_minutes: "Time available",
+  energy: "Energy",
   social: "Social preference",
   discovery: "Discovery",
 };
+// Copy keyed on typed field/status. Only conflicts carry server reasons into
+// the default view, because they ask the player to make a deliberate choice.
+const STATUS_COPY: Partial<Record<`${ContextAssessment["field"]}:${string}`, string>> = {
+  "available_minutes:not_assessed": "not checked; game data doesn't measure session length",
+  "energy:not_assessed": "not checked; game data doesn't measure energy demand",
+  "social:not_assessed": "not checked; reliable game-mode data isn't available",
+  "discovery:assessed": "applied to how widely Hyperion looked",
+};
+export function assessmentLine(a: ContextAssessment): string {
+  const copy = STATUS_COPY[`${a.field}:${a.status}`];
+  if (copy) return `${FIELD_LABELS[a.field]}: ${copy}.`;
+  if (a.status === "conflict") return `${FIELD_LABELS[a.field]} conflict: ${a.reason}`;
+  const status = a.status === "not_assessed" ? "not checked" : "applied";
+  return `${FIELD_LABELS[a.field]}: ${status}.`;
+}
 export function ContextAssessments({
   assessments,
   onChangeContext,
+  showAll = false,
 }: {
   assessments: ContextAssessment[];
   onChangeContext?: () => void;
+  showAll?: boolean;
 }) {
   const [acknowledged, setAcknowledged] = useState(false);
-  const conflict = assessments.some((a) => a.status === "conflict");
+  const conflicts = assessments.filter((a) => a.status === "conflict");
+  const shown = showAll ? assessments : conflicts;
+  if (shown.length === 0) return null;
   return (
-    <div className="space-y-2 text-sm text-slate-400">
-      <ul>
-        {assessments.map((a, index) => (
+    <div
+      className={
+        conflicts.length > 0 && !showAll
+          ? "space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-amber-100"
+          : "space-y-1 text-sm text-slate-400"
+      }
+    >
+      <ul className="space-y-1">
+        {shown.map((a, index) => (
           <li
             key={`${a.field}:${index}`}
             className={a.status === "conflict" ? "text-amber-200" : ""}
           >
-            {fields[a.field]} {a.status === "not_assessed" ? "not assessed" : a.status}: {a.reason}
+            {assessmentLine(a)}
           </li>
         ))}
       </ul>
-      {conflict && (
-        <div className="space-x-3 text-amber-200">
+      {conflicts.length > 0 && !showAll && (
+        <div className="flex flex-wrap gap-3 text-amber-200">
           {acknowledged ? (
             <p>Exploring with this context conflict. Compatibility is not confirmed.</p>
           ) : (
             <>
-              <button type="button" onClick={onChangeContext} className="underline">
-                Change context
-              </button>
+              {onChangeContext && (
+                <button type="button" onClick={onChangeContext} className="underline">
+                  Change context
+                </button>
+              )}
               <button type="button" onClick={() => setAcknowledged(true)} className="underline">
                 Explore anyway
               </button>

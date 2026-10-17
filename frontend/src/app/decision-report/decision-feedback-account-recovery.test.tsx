@@ -114,7 +114,7 @@ it("recovers interrupted feedback through actual checking with identical event I
   await waitFor(() => expect(posts).toHaveLength(2));
   expect(posts[1]).toEqual(original);
   const again = within(screen.getAllByTestId("decision-card")[0]);
-  await userEvent.click(again.getByText("Report what happened"));
+  await userEvent.click(again.getByText("More options"));
   await userEvent.click(again.getByRole("button", { name: "I started it" }));
   expect(JSON.parse(posts[2].json).kind).toBe("started_reported");
   expect(JSON.parse(posts[2].json).event_id).not.toBe(JSON.parse(original.json).event_id);
@@ -159,8 +159,8 @@ it("promotes next saved eligible item after receipt without generation and resto
     ),
   );
   const card = within(screen.getAllByTestId("decision-card")[0]);
-  await userEvent.click(card.getByText("Skip this suggestion"));
-  await userEvent.click(card.getByRole("button", { name: "Not for me tonight" }));
+  await userEvent.click(card.getByText("More options"));
+  await userEvent.click(card.getByRole("button", { name: "Skip this pick" }));
   await waitFor(() =>
     expect(screen.getAllByTestId("decision-card")[0]).toHaveAttribute(
       "data-impression-id",
@@ -202,7 +202,7 @@ it("permanent not_for_me correction triggers only free invalidation while keepin
   mount();
   await screen.findByRole("heading", { name: "Synthetic Example" });
   const card = within(screen.getAllByTestId("decision-card")[0]);
-  await userEvent.click(card.getByText("Correct game state or exclude permanently"));
+  await userEvent.click(card.getByText("Correct this game or exclude it"));
   await card.findByLabelText("Enjoyment report");
   await userEvent.selectOptions(card.getByLabelText("Enjoyment report"), "not_for_me");
   await userEvent.click(card.getByRole("button", { name: "Save game correction" }));
@@ -218,8 +218,8 @@ it("returns keyboard focus to the promoted saved card after dismissal", async ()
   mount();
   await screen.findByRole("heading", { name: "Synthetic Example" });
   const card = within(screen.getAllByTestId("decision-card")[0]);
-  await userEvent.click(card.getByText("Skip this suggestion"));
-  await userEvent.click(card.getByRole("button", { name: "Not for me tonight" }));
+  await userEvent.click(card.getByText("More options"));
+  await userEvent.click(card.getByRole("button", { name: "Skip this pick" }));
   await waitFor(() =>
     expect(screen.getByRole("heading", { name: "Next saved game" })).toHaveFocus(),
   );
@@ -239,10 +239,10 @@ it("keeps the item until dismissal receipt, uses server temporary expiry and fre
   mount();
   await screen.findByRole("heading", { name: "Synthetic Example" });
   const card = within(screen.getAllByTestId("decision-card")[0]);
-  await userEvent.click(card.getByText("Skip this suggestion"));
-  await userEvent.selectOptions(card.getByLabelText("Dismissal scope"), "until_tomorrow");
-  await userEvent.selectOptions(card.getByLabelText("Dismissal reason (optional)"), "not_tonight");
-  await userEvent.click(card.getByRole("button", { name: "Not for me tonight" }));
+  await userEvent.click(card.getByText("More options"));
+  await userEvent.selectOptions(card.getByLabelText("Hide for"), "until_tomorrow");
+  await userEvent.selectOptions(card.getByLabelText("Reason (optional)"), "not_tonight");
+  await userEvent.click(card.getByRole("button", { name: "Skip this pick" }));
   await waitFor(() => expect(posts).toHaveLength(1));
   expect(screen.getByRole("heading", { name: "Synthetic Example" })).toBeVisible();
   expect(generation).toBe(0);
@@ -260,7 +260,7 @@ it("keeps the item until dismissal receipt, uses server temporary expiry and fre
   await waitFor(() => expect(generation).toBe(1));
   expect(p).toMatchObject({ kind: "dismissed", scope: "until_tomorrow", reason: "not_tonight" });
   expect(
-    screen.getByText(/Temporary dismissal expires at 26 Oct 2026, 00:00 \(Europe\/London\)/),
+    screen.getByText(/skipped until tomorrow; back after 26 Oct 2026, 00:00 \(Europe\/London\)/),
   ).toBeVisible();
   const post = vi
     .mocked(globalThis.fetch)
@@ -287,7 +287,7 @@ it("retains state draft and revision when checking interrupts a correction, then
   mount();
   await screen.findByRole("heading", { name: "Synthetic Example" });
   let card = within(screen.getAllByTestId("decision-card")[0]);
-  await userEvent.click(card.getByText("Correct game state or exclude permanently"));
+  await userEvent.click(card.getByText("Correct this game or exclude it"));
   await card.findByLabelText("Game status");
   await userEvent.selectOptions(card.getByLabelText("Game status"), "played_elsewhere");
   await userEvent.type(card.getByLabelText("Correction note"), "Retained draft");
@@ -310,7 +310,7 @@ it("retains state draft and revision when checking interrupts a correction, then
   await act(async () => check.resolve(response(identityFixture())));
   await screen.findByRole("heading", { name: "Synthetic Example" });
   card = within(screen.getAllByTestId("decision-card")[0]);
-  await userEvent.click(card.getByText("Correct game state or exclude permanently"));
+  await userEvent.click(card.getByText("Correct this game or exclude it"));
   await card.findByLabelText("Game status");
   expect(card.getByLabelText("Game status")).toHaveValue("played_elsewhere");
   expect(card.getByLabelText("Correction note")).toHaveValue("Retained draft");
@@ -363,14 +363,14 @@ it("retains the server expiry notice and deadline when free invalidation replace
   mount();
   await screen.findByRole("heading", { name: "Synthetic Example" });
   const card = within(screen.getAllByTestId("decision-card")[0]);
-  await userEvent.click(card.getByText("Skip this suggestion"));
-  await userEvent.selectOptions(card.getByLabelText("Dismissal scope"), "until_tomorrow");
+  await userEvent.click(card.getByText("More options"));
+  await userEvent.selectOptions(card.getByLabelText("Hide for"), "until_tomorrow");
   current = async () =>
     response({
       ...saved(),
       freshness: { matches_current_inputs: false, stale_reasons: ["dismissal_changed"] },
     });
-  await userEvent.click(card.getByRole("button", { name: "Not for me tonight" }));
+  await userEvent.click(card.getByRole("button", { name: "Skip this pick" }));
   await waitFor(() =>
     expect(screen.getByTestId("run-provenance")).toHaveAttribute("data-run-id", nextId),
   );
@@ -381,7 +381,7 @@ it("retains the server expiry notice and deadline when free invalidation replace
       ),
     ).toBe(true),
   );
-  expect(screen.getByText(/Temporary dismissal expires at/)).toBeVisible();
+  expect(screen.getByText(/skipped until tomorrow/)).toBeVisible();
   expect(generation).toBe(1);
   expect(expire).toBeDefined();
   current = async () => {
@@ -394,7 +394,7 @@ it("retains the server expiry notice and deadline when free invalidation replace
   vi.spyOn(Date, "now").mockReturnValue(expiry + 30);
   await act(async () => expire!());
   await waitFor(() => expect(generation).toBe(2));
-  expect(screen.queryByText(/Temporary dismissal expires at/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/skipped until tomorrow/)).not.toBeInTheDocument();
   const requests = fetcher.mock.calls.filter(
     (c) => new URL(String(c[0])).pathname === "/recommend/runs",
   );
@@ -432,13 +432,13 @@ it.each([
     const mounted = mount();
     await screen.findByRole("heading", { name: "Synthetic Example" });
     const card = within(screen.getAllByTestId("decision-card")[0]);
-    await userEvent.click(card.getByText("Correct game state or exclude permanently"));
+    await userEvent.click(card.getByText("Correct this game or exclude it"));
     await card.findByLabelText("Enjoyment report");
     await userEvent.selectOptions(card.getByLabelText("Enjoyment report"), "not_for_me");
     await userEvent.click(card.getByRole("button", { name: "Save game correction" }));
     await waitFor(() => expect(patchBody).toMatchObject({ enjoyment: "not_for_me" }));
-    await userEvent.click(card.getByText("Skip this suggestion"));
-    await userEvent.click(card.getByRole("button", { name: "Not for me tonight" }));
+    await userEvent.click(card.getByText("More options"));
+    await userEvent.click(card.getByRole("button", { name: "Skip this pick" }));
     await waitFor(() =>
       expect(screen.queryByRole("heading", { name: "Synthetic Example" })).not.toBeInTheDocument(),
     );

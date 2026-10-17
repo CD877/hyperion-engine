@@ -6,6 +6,8 @@ export const OUTCOMES = {
   bought_reported: "I bought it",
   wishlisted_reported: "I added it to my Steam wishlist",
 } as const;
+export const chipClass =
+  "rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-200 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50 disabled:hover:bg-transparent";
 export function ReportedOutcome({
   onReport,
   disabled,
@@ -16,26 +18,25 @@ export function ReportedOutcome({
   saved: ReadonlySet<string>;
 }) {
   return (
-    <details className="space-y-2 text-sm">
-      <summary className="cursor-pointer">Report what happened</summary>
-      <p className="text-xs text-slate-400">
-        Optional self-reports. A plan or Steam link click does not confirm that you played, bought
-        or enjoyed this game.
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium text-slate-200">Report what happened</legend>
+      <p className="text-xs text-slate-500">
+        Optional. Opening Steam or saving a plan doesn&apos;t count as playing or buying.
       </p>
       <div className="flex flex-wrap gap-2">
         {Object.entries(OUTCOMES).map(([kind, label]) => (
           <button
             type="button"
-            className="rounded border border-slate-700 px-3 py-2 disabled:opacity-50"
+            className={chipClass}
             key={kind}
             disabled={disabled || saved.has(kind)}
             onClick={() => onReport(kind as EventKind)}
           >
             {label}
-            {saved.has(kind) ? " · report saved" : ""}
+            {saved.has(kind) ? " · saved" : ""}
           </button>
         ))}
       </div>
-    </details>
+    </fieldset>
   );
 }

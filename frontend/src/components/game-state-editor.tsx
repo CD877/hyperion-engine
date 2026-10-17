@@ -13,6 +13,19 @@ import {
   type GameState,
   type GameStateInput,
 } from "@/lib/game-state-api";
+const STATUS_LABELS: Record<GameState["status"], string> = {
+  unknown: "Not set",
+  unplayed: "Haven't played",
+  playing: "Playing",
+  paused: "Paused",
+  completed: "Completed",
+  dropped: "Dropped",
+  played_elsewhere: "Played elsewhere (another platform)",
+};
+const control =
+  "mt-1 block w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50";
+const button =
+  "rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-200 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50";
 interface Draft {
   input: GameStateInput;
   conflict: boolean;
@@ -149,22 +162,23 @@ export function GameStateEditor({
       </div>
     );
   return (
-    <div className="space-y-3 rounded border border-slate-800 p-3 text-sm">
-      <p className="text-xs text-slate-400">
-        Your report is separate from imported Steam history. Paused or dropped does not mean
-        disliked. Exclusion only removes future suggestions. “Not for me” also removes this title’s
-        positive affinity support after the server applies the correction.
+    <div className="space-y-3 text-sm text-slate-300">
+      <p className="max-w-prose text-xs text-slate-500">
+        Your corrections sit alongside your Steam history; they don’t change it. Paused or dropped
+        doesn’t mean disliked. Excluding only stops future suggestions. “Not for me” also stops this
+        game counting as a positive signal.
       </p>
       <label className="block">
         Game status
         <select
+          className={control}
           disabled={busy}
           value={draft.input.status}
           onChange={(e) => change({ status: e.target.value as GameState["status"] })}
         >
           {GAME_STATUSES.map((v) => (
             <option key={v} value={v}>
-              {v.replaceAll("_", " ")}
+              {STATUS_LABELS[v]}
             </option>
           ))}
         </select>
@@ -172,20 +186,22 @@ export function GameStateEditor({
       <label className="block">
         Enjoyment report
         <select
+          className={control}
           disabled={busy}
           value={draft.input.enjoyment ?? ""}
           onChange={(e) =>
             change({ enjoyment: (e.target.value || null) as GameState["enjoyment"] })
           }
         >
-          <option value="">Unknown / no report</option>
+          <option value="">No report</option>
           <option value="enjoyed">Enjoyed</option>
           <option value="not_for_me">Not for me</option>
         </select>
       </label>
-      <label className="flex gap-2">
+      <label className="flex items-center gap-2">
         <input
           type="checkbox"
+          className="h-4 w-4 accent-indigo-500"
           disabled={busy}
           checked={draft.input.excluded}
           onChange={(e) => change({ excluded: e.target.checked })}
@@ -195,6 +211,7 @@ export function GameStateEditor({
       <label className="block">
         Platform (optional)
         <input
+          className={control}
           disabled={busy}
           maxLength={40}
           value={draft.input.platform ?? ""}
@@ -204,6 +221,8 @@ export function GameStateEditor({
       <label className="block">
         Correction note
         <textarea
+          className={control}
+          rows={2}
           disabled={busy}
           maxLength={500}
           value={draft.input.note ?? ""}
@@ -211,24 +230,38 @@ export function GameStateEditor({
         />
       </label>
       {draft.conflict && (
-        <div role="alert">
+        <div role="alert" className="space-y-2 text-amber-200">
           <p>
             This game changed in another view. Your draft is retained. Reload the current revision,
             review your draft, then explicitly save to reapply.
           </p>
-          <button type="button" disabled={busy} onClick={() => void load(true)}>
+          <button
+            type="button"
+            className={`${button} mr-2`}
+            disabled={busy}
+            onClick={() => void load(true)}
+          >
             Reload revision, keep draft
           </button>
-          <button type="button" disabled={busy} onClick={() => void load(false)}>
+          <button type="button" className={button} disabled={busy} onClick={() => void load(false)}>
             Discard draft and reload
           </button>
         </div>
       )}
-      <button type="button" disabled={busy || draft.conflict} onClick={() => void save()}>
+      <button
+        type="button"
+        className={button}
+        disabled={busy || draft.conflict}
+        onClick={() => void save()}
+      >
         Save game correction
       </button>
       {error && <p role="alert">{error}</p>}
-      {saved && <p role="status">Game correction saved. Imported playtime was not changed.</p>}
+      {saved && (
+        <p role="status" className="text-emerald-300">
+          Correction saved. Your Steam playtime wasn’t changed.
+        </p>
+      )}
     </div>
   );
 }

@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { AccountShell } from "./account-shell";
 import { PrivacyControls } from "./privacy-controls";
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/dna" }));
 const fetchMock = vi.fn();
 let me = structuredClone(wire.identity);
 let exportResponse: () => Promise<Response>;

@@ -245,3 +245,13 @@ it("a pending A logout cannot leave the new B account stuck signing out", async 
   });
   expect(screen.getByText(/76561198000001002:00000000/)).toBeVisible();
 });
+it("confirms the connection without displaying the Steam identifier", async () => {
+  render(
+    <AccountShell>
+      <p>child</p>
+    </AccountShell>,
+  );
+  expect(await screen.findByText("Steam connected")).toBeVisible();
+  expect(screen.queryByText(new RegExp(me.steam_id))).toBeNull();
+  expect(document.body.textContent).not.toContain(me.steam_id);
+});

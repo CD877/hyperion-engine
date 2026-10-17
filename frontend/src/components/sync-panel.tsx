@@ -5,22 +5,76 @@ import { assertAccountScope, type AccountRequestScope } from "@/lib/api";
 import { fetchSyncStatus, startSync, type SyncStage, type SyncStatus } from "@/lib/sync-api";
 import { useAccountScope } from "./account-shell";
 import { ActionableError } from "./actionable-error";
+import { formatWhen } from "./profile-evidence";
 const active = (s: string) => s === "queued" || s === "running";
-function freshness(stage: SyncStage): string {
-  if (!stage.last_success_at) return "not yet available";
-  const stale = Date.now() - Date.parse(stage.last_success_at) > 24 * 60 * 60 * 1000;
-  return `${stale ? "stale" : "updated"} · ${new Date(stage.last_success_at).toUTCString()}`;
+type StageName = keyof SyncStatus["stages"];
+const stageOrder: readonly StageName[] = ["library", "recent", "achievements", "profile"];
+const stageNames: Record<StageName, string> = {
+  library: "Game library",
+  recent: "Recent activity",
+  achievements: "Achievements",
+  profile: "Your profile",
+};
+function headline(status: SyncStatus): string {
+  switch (status.status) {
+    case "never_synced":
+      return "Your library hasn't been synced yet";
+    case "queued":
+      return "Sync starting…";
+    case "running":
+      return "Syncing your Steam library…";
+    case "succeeded":
+      return status.freshness === "stale" ? "Synced, but now out of date" : "Up to date";
+    case "partial":
+      return "Partly updated";
+    case "blocked":
+      return "Couldn't read your Steam data";
+    case "failed":
+      return "Couldn't update";
+    default:
+      return "Sync status unavailable";
+  }
+}
+function stageSummary(name: StageName, stage: SyncStage): string {
+  const when = stage.last_success_at ? formatWhen(stage.last_success_at) : null;
+  const last = when ? ` · last updated ${when}` : "";
+  switch (stage.status) {
+    case "running":
+      if (name === "profile") return "Updating…";
+      return stage.total_count > 0
+        ? `Syncing… ${stage.completed_count} of ${stage.total_count} ${
+            name === "achievements" ? "achievement checks" : "checks"
+          }`
+        : "Syncing…";
+    case "partial":
+      return `Partly updated${last}`;
+    case "blocked":
+      return `Couldn't read from Steam${last}`;
+    case "failed":
+      return `Couldn't update${last}`;
+  }
+  if (!when) return "Not synced yet";
+  const stale = Date.now() - Date.parse(stage.last_success_at!) > 24 * 60 * 60 * 1000;
+  return stale ? `Out of date · last updated ${when}` : `Up to date · ${when}`;
+}
+function stageList(names: StageName[]): string {
+  const words = names.map((n, i) => (i === 0 ? stageNames[n] : stageNames[n].toLowerCase()));
+  return words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words[0];
 }
 const errorCopy: Record<string, string> = {
   private_or_unavailable:
-    "Some Steam data is unavailable. Game details may be private or temporarily unavailable. Check that your Steam game details and playtime are visible, then try again.",
-  malformed_response: "Steam returned incomplete data. Please try sync again.",
-  provider_rate_limited: "Steam is busy. Please wait before trying sync again.",
+    "Some Steam data is private or temporarily unavailable. Check that your game details and playtime are public in Steam, then try again.",
+  malformed_response: "Steam sent incomplete data. Please try sync again.",
+  provider_rate_limited: "Steam is busy right now. Wait a few minutes, then try sync again.",
   provider_unavailable: "Steam is temporarily unavailable. Please try sync again later.",
   credentials_unavailable: "Steam sync is unavailable right now. Please try again later.",
   worker_lease_expired: "Sync was interrupted. You can try sync again.",
-  profile_build_failed: "We could not update your profile. You can try sync again.",
+  profile_build_failed: "We couldn't update your profile. You can try sync again.",
 };
+const fallbackErrorCopy = "Something went wrong while updating from Steam. You can try sync again.";
+const focusRing =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950";
+const linkClass = `rounded text-indigo-300 underline underline-offset-4 hover:text-indigo-200 ${focusRing}`;
 function keepSuccess(previous: SyncStatus | null, next: SyncStatus): SyncStatus {
   if (!previous) return next;
   const stages = { ...next.stages };
@@ -36,7 +90,15 @@ function keepSuccess(previous: SyncStatus | null, next: SyncStatus): SyncStatus 
     profile_version: next.profile_version ?? previous.profile_version,
   };
 }
-export function SyncPanel({ onReady }: { onReady?: () => void }) {
+// `context` only changes presentation: "profile" is the compact variant shown on
+// the profile page, which already links to itself.
+export function SyncPanel({
+  onReady,
+  context = "home",
+}: {
+  onReady?: () => void;
+  context?: "home" | "profile";
+}) {
   const account = useAccountScope();
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -163,59 +225,50 @@ export function SyncPanel({ onReady }: { onReady?: () => void }) {
         status.stages.library.last_success_at &&
         status.stages.library.total_count === 0));
   return (
-    <section aria-labelledby="sync-title" className="space-y-4 rounded-xl border border-border p-6">
-      <h2 id="sync-title" className="text-xl font-semibold">
-        Your Steam library
+    <section
+      aria-labelledby="sync-title"
+      className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-6"
+    >
+      <h2 id="sync-title" className="text-xl font-semibold text-slate-100">
+        {context === "profile" ? "Steam sync" : "Your Steam library"}
       </h2>
-      <div role="status" aria-live="polite" className="space-y-2">
-        <p>
-          {status
-            ? `Sync: ${status.status.replace("never_synced", "not started")}`
-            : "Loading sync status…"}
+      <div role="status" aria-live="polite" className="space-y-3">
+        <p className="font-medium text-slate-100">
+          {status ? headline(status) : "Loading sync status…"}
         </p>
         {status && (
           <>
-            <p>
-              Library: {freshness(status.stages.library)} ·{" "}
-              {status.stages.library.status.replaceAll("_", " ")}
-            </p>
-            <p>
-              Achievements: {freshness(status.stages.achievements)} ·{" "}
-              {status.stages.achievements.status.replaceAll("_", " ")}
-            </p>
-            <p>Profile: {status.stages.profile.status.replaceAll("_", " ")}</p>
-            {Object.entries(status.stages)
-              .filter(([, stage]) => stage.status === "running")
-              .map(([name, stage]) => (
-                <p key={name}>
-                  {name}: working
-                  {stage.total_count > 0
-                    ? ` · ${stage.completed_count} of ${stage.total_count} checks completed`
-                    : ""}
-                </p>
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
+              {stageOrder.map((name) => (
+                <div key={name} className="contents">
+                  <dt className="text-slate-400">{stageNames[name]}</dt>
+                  <dd className="mb-2 text-slate-200 sm:mb-0">
+                    {stageSummary(name, status.stages[name])}
+                  </dd>
+                </div>
               ))}
+            </dl>
             {status.last_success_at && (
-              <p>
-                Last successful sync: {new Date(status.last_success_at).toUTCString()}. Saved data
-                remains available.
+              <p className="text-sm text-slate-400">
+                Last successful sync: {formatWhen(status.last_success_at)}.
               </p>
             )}
             {usable &&
               (status.freshness !== "fresh" ||
                 status.status === "failed" ||
                 status.status === "blocked") && (
-                <p>Your saved profile is available; some evidence may be stale or incomplete.</p>
+                <p className="text-sm text-slate-300">
+                  Your saved profile is still available, but some of it may be out of date or
+                  incomplete.
+                </p>
               )}
           </>
         )}
       </div>
       {stageErrors.map((code) => (
-        <p key={code}>
-          {Object.entries(status!.stages)
-            .filter(([, stage]) => stage.error_code === code)
-            .map(([name]) => (name === "recent" ? "recent games" : name))
-            .join(", ")}
-          : {errorCopy[code]}
+        <p key={code} className="max-w-[70ch] text-sm text-amber-200">
+          {stageList(stageOrder.filter((name) => status!.stages[name].error_code === code))}:{" "}
+          {errorCopy[code] ?? fallbackErrorCopy}
         </p>
       ))}
       {stageErrors.includes("private_or_unavailable") && (
@@ -223,19 +276,19 @@ export function SyncPanel({ onReady }: { onReady?: () => void }) {
           href="https://steamcommunity.com/my/edit/settings"
           target="_blank"
           rel="noopener noreferrer"
-          className="underline"
+          className={`inline-block text-sm ${linkClass}`}
         >
           Steam privacy settings
         </a>
       )}
       {error && <ActionableError message={error} onRetry={() => setRevision((n) => n + 1)} />}
-      <div className="flex flex-wrap gap-4">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         {!isActive && (
           <button
             type="button"
             disabled={busy || account.checking || !status}
             onClick={() => void sync()}
-            className="rounded-full bg-indigo-600 px-5 py-2 text-white"
+            className={`rounded-full bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50 ${focusRing}`}
           >
             {busy
               ? "Starting sync…"
@@ -248,25 +301,42 @@ export function SyncPanel({ onReady }: { onReady?: () => void }) {
         )}
         {usable && (
           <>
-            <Link href="/dna" className="underline">
-              Review my profile
-            </Link>
-            <Link href="/decision-report" className="underline">
+            {context !== "profile" && (
+              <Link href="/dna" className={`text-sm ${linkClass}`}>
+                Review my profile
+              </Link>
+            )}
+            <Link href="/decision-report" className={`text-sm ${linkClass}`}>
               Help me choose
             </Link>
           </>
         )}
         {limited && (
-          <Link href="/dna#preferences" className="underline">
+          <Link href="/dna#preferences" className={`text-sm ${linkClass}`}>
             Continue with preferences
           </Link>
         )}
       </div>
       {limited && (
-        <p>
-          You can choose your interests and continue with limited data. Library membership may be
-          unknown until a complete import.
+        <p className="max-w-[70ch] text-sm text-slate-400">
+          You can set your interests and continue with limited data. Until a full import finishes,
+          Hyperion may not know which games you own.
         </p>
+      )}
+      {status && (
+        <details className="text-xs text-slate-500">
+          <summary className={`cursor-pointer rounded ${focusRing}`}>Technical details</summary>
+          <p className="mt-2 break-all">
+            Status: {status.status} ·{" "}
+            {stageOrder
+              .map((name) => {
+                const stage = status.stages[name];
+                return `${name}: ${stage.status}${stage.error_code ? ` (${stage.error_code})` : ""}`;
+              })
+              .join(" · ")}{" "}
+            · Profile version: {status.profile_version ?? "none"}
+          </p>
+        </details>
       )}
     </section>
   );

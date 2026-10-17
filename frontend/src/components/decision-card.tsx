@@ -3,11 +3,21 @@
 import { useState } from "react";
 import type { AccountRequestScope } from "@/lib/api";
 import type { DismissalScope, EventReceipt, RunEvent } from "@/lib/feedback-api";
+import {
+  citedTitlesFor,
+  coveragePercent,
+  primaryReason,
+  reportedState,
+  strengthLabel,
+  type CitedTitles,
+} from "@/lib/evidence-display";
 import { DecisionFeedback } from "./decision-feedback";
 import { GameStateEditor } from "./game-state-editor";
 import { useImpressionEvents } from "./use-impression-events";
 import type { RunItem } from "@/lib/decision-api";
 import { ContextAssessments } from "./decision-context";
+import { POOL_LABELS } from "./decision-options";
+export type DecisionCardVariant = "lead" | "alternative" | "compact";
 export interface DecisionCardProps {
   item: RunItem;
   runId: string;
@@ -15,7 +25,19 @@ export interface DecisionCardProps {
   scope?: AccountRequestScope;
   events?: readonly RunEvent[];
   onDismiss?: (impressionId: string, scope: DismissalScope, receipt: EventReceipt) => void;
+  citedTitles?: CitedTitles;
+  variant?: DecisionCardVariant;
 }
+const STATE_CHIPS: Record<string, string> = {
+  playing: "You're playing this",
+  paused: "You paused this",
+  dropped: "You dropped this",
+};
+const POOL_CHIP: Record<RunItem["pool"], string> = {
+  owned: "bg-emerald-500/10 text-emerald-300 ring-emerald-500/30",
+  unowned: "bg-sky-500/10 text-sky-300 ring-sky-500/30",
+  unknown: "bg-slate-500/10 text-slate-300 ring-slate-500/30",
+};
 export function DecisionCard({
   item,
   runId,
@@ -23,6 +45,8 @@ export function DecisionCard({
   events = [],
   onDismiss,
   onInputsChanged,
+  citedTitles = {},
+  variant = "alternative",
 }: DecisionCardProps) {
   const { card, track, telemetryError } = useImpressionEvents(
     runId,
@@ -31,133 +55,169 @@ export function DecisionCard({
     events,
   );
   const [editing, setEditing] = useState(false);
-  const [broken, setBroken] = useState(false);
+  // Lead cards try Steam's portrait capsule on wide screens, then the landscape
+  // header, then a text fallback. Not every app publishes the portrait asset.
+  const [art, setArt] = useState<"portrait" | "header" | "broken">(
+    variant === "lead" ? "portrait" : "header",
+  );
   const valid = Number.isSafeInteger(item.app_id) && item.app_id > 0;
   const store = valid ? `https://store.steampowered.com/app/${item.app_id}` : null;
   const e = item.explanation;
-  const coverage =
-    typeof e.coverage === "number" &&
-    Number.isFinite(e.coverage) &&
-    e.coverage >= 0 &&
-    e.coverage <= 1
-      ? e.coverage
-      : null;
+  const lead = variant === "lead";
+  const reason = primaryReason(item, citedTitles);
+  const extraReasons = item.reasons.filter((r) => r !== item.shown_reason);
+  const titles = citedTitlesFor(item, citedTitles);
+  const strength = strengthLabel(item);
+  const coverage = coveragePercent(item);
+  const state = reportedState(item);
+  const stateChip = state ? STATE_CHIPS[state.status] : undefined;
+  const assets = `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${item.app_id}`;
+  const image = (
+    <img
+      src={`${assets}/header.jpg`}
+      alt={item.name}
+      onError={() => setArt((current) => (current === "portrait" ? "header" : "broken"))}
+      loading={lead ? "eager" : "lazy"}
+      className={`aspect-[460/215] w-full object-cover ${lead ? "md:aspect-auto md:h-full" : ""}`}
+    />
+  );
   const cover =
-    broken || !valid ? (
-      <div className="flex aspect-[460/215] items-center justify-center bg-slate-900 p-4 text-slate-400">
+    art === "broken" || !valid ? (
+      <div className="flex aspect-[460/215] h-full w-full items-center justify-center bg-slate-900 p-4 text-center text-sm text-slate-400">
         {item.name} · cover unavailable
       </div>
+    ) : art === "portrait" ? (
+      <picture>
+        <source media="(min-width: 768px)" srcSet={`${assets}/library_600x900.jpg`} />
+        {image}
+      </picture>
     ) : (
-      <img
-        src={`https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${item.app_id}/header.jpg`}
-        alt={item.name}
-        onError={() => setBroken(true)}
-        loading="lazy"
-        className="aspect-[460/215] w-full object-cover"
-      />
+      image
     );
+  const steamButton = store ? (
+    <a
+      href={store}
+      onClick={() => track("store_opened")}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+    >
+      Check on Steam
+    </a>
+  ) : null;
   return (
     <article
       ref={card}
       data-testid="decision-card"
       data-run-id={runId}
       data-impression-id={item.impression_id}
-      className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-950"
+      data-variant={variant}
+      className={`overflow-hidden rounded-2xl border bg-slate-950 ${
+        lead
+          ? "border-indigo-500/40 shadow-lg shadow-indigo-950/40 md:grid md:grid-cols-[13rem_minmax(0,1fr)]"
+          : "border-slate-800"
+      }`}
     >
-      {/* eslint-disable @next/next/no-img-element */}
-      {store ? (
-        <a
-          href={store}
-          onClick={() => track("store_opened")}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`Check ${item.name} on Steam`}
-        >
-          {cover}
-        </a>
-      ) : (
-        cover
-      )}
-      <div className="space-y-3 p-5">
-        <p className="text-xs text-indigo-300">{item.ownership_label}</p>
-        <h3 tabIndex={-1} className="text-xl font-semibold text-white">
-          {item.name}
-        </h3>
-        <p className="text-sm text-slate-200">{item.shown_reason}</p>
-        {typeof e.risk === "string" && e.risk && (
-          <p className="text-sm text-amber-200">Consider: {e.risk}</p>
-        )}
-        <p className="text-xs text-slate-400">
-          {coverage === null
-            ? "Source coverage unknown."
-            : `Source coverage: ${Math.round(coverage * 100)}%.`}{" "}
-          Coverage describes available evidence, not your chance of enjoying the game.
-        </p>
-        {typeof e.strength === "string" &&
-          ["supported", "limited", "unknown"].includes(e.strength) && (
-            <p className="text-xs text-slate-400">Evidence support: {e.strength}.</p>
-          )}
-        <details
-          className="text-sm text-slate-400"
-          onToggle={(event) => {
-            if (event.currentTarget.open) track("why_opened");
-          }}
-        >
-          <summary className="cursor-pointer">Why this suggestion</summary>
-          <ul className="mt-2 space-y-1">
-            {item.reasons.map((reason, index) => (
-              <li key={index}>{reason}</li>
-            ))}
-          </ul>
-          {typeof e.source_count === "number" && (
-            <p>
-              {e.source_count} supporting sources;{" "}
-              {typeof e.observed_title_count === "number" ? e.observed_title_count : "unknown"}{" "}
-              observed titles.
-            </p>
-          )}
-          <ContextAssessments assessments={item.context_assessments} />
-        </details>
-        {store && (
+      <div className={lead ? "bg-slate-900 md:min-h-[19.5rem]" : ""}>
+        {store ? (
           <a
             href={store}
             onClick={() => track("store_opened")}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-block rounded bg-slate-800 px-3 py-2 text-sm text-white"
+            tabIndex={-1}
+            aria-hidden="true"
+            className="block h-full [&>picture]:block [&>picture]:h-full"
           >
-            Check on Steam
+            {cover}
           </a>
+        ) : (
+          cover
+        )}
+      </div>
+      <div className={`space-y-4 ${lead ? "p-5 md:p-6" : "p-4"}`}>
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className={`rounded-full px-2 py-0.5 ring-1 ring-inset ${POOL_CHIP[item.pool]}`}>
+              {POOL_LABELS[item.pool]}
+            </span>
+            {stateChip && (
+              <span className="rounded-full bg-slate-800 px-2 py-0.5 text-slate-300">
+                {stateChip}
+              </span>
+            )}
+          </div>
+          <h3
+            tabIndex={-1}
+            className={`font-semibold text-white focus:outline-none ${
+              lead ? "text-2xl md:text-3xl" : variant === "compact" ? "text-base" : "text-lg"
+            }`}
+          >
+            {item.name}
+          </h3>
+          <p className={`max-w-prose text-slate-200 ${lead ? "text-base" : "text-sm"}`}>{reason}</p>
+          {typeof e.risk === "string" && e.risk && (
+            <p className="text-sm text-amber-200">Consider: {e.risk}</p>
+          )}
+        </div>
+        <ContextAssessments assessments={item.context_assessments} />
+        <details
+          className="group/why text-sm text-slate-400"
+          onToggle={(event) => {
+            if (event.currentTarget.open) track("why_opened");
+          }}
+        >
+          <summary className="w-fit cursor-pointer list-none rounded text-slate-300 underline-offset-4 before:mr-2 before:inline-block before:transition-transform before:content-['›'] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 group-open/why:before:rotate-90 [&::-webkit-details-marker]:hidden">
+            Why this pick
+          </summary>
+          <div className="mt-2 max-w-prose space-y-2">
+            {extraReasons.length > 0 && (
+              <ul className="list-disc space-y-1 pl-5">
+                {extraReasons.map((r, index) => (
+                  <li key={index}>{r}</li>
+                ))}
+              </ul>
+            )}
+            {titles.length > 0 && <p>Based on: {titles.join(", ")}.</p>}
+            {strength && <p>{strength}</p>}
+            {coverage !== null && <p>Catalog data covers {coverage}% of this evidence.</p>}
+          </div>
+        </details>
+        {scope && valid ? (
+          <DecisionFeedback
+            runId={runId}
+            impressionId={item.impression_id}
+            appId={item.app_id}
+            ownership={item.pool}
+            scope={scope}
+            events={events}
+            onDismiss={onDismiss}
+            leadingAction={steamButton}
+            moreOptions={
+              <details
+                className="group/correct text-sm"
+                onToggle={(event) => {
+                  if (event.currentTarget.open) setEditing(true);
+                }}
+              >
+                <summary className="cursor-pointer list-none font-medium text-slate-200 before:mr-2 before:inline-block before:transition-transform before:content-['›'] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 group-open/correct:before:rotate-90 [&::-webkit-details-marker]:hidden">
+                  Correct this game or exclude it
+                </summary>
+                {editing && (
+                  <div className="mt-2">
+                    <GameStateEditor appId={item.app_id} scope={scope} onSaved={onInputsChanged} />
+                  </div>
+                )}
+              </details>
+            }
+          />
+        ) : (
+          steamButton && <div>{steamButton}</div>
         )}
         {telemetryError && (
-          <p className="text-xs text-slate-400">
-            Interaction recording is unavailable. Steam links still work.
+          <p className="text-xs text-slate-500">
+            Some interactions couldn&apos;t be recorded. Steam links still work.
           </p>
-        )}
-        {scope && valid && (
-          <>
-            <DecisionFeedback
-              runId={runId}
-              impressionId={item.impression_id}
-              appId={item.app_id}
-              ownership={item.pool}
-              scope={scope}
-              events={events}
-              onDismiss={onDismiss}
-            />
-            <details
-              onToggle={(event) => {
-                if (event.currentTarget.open) setEditing(true);
-              }}
-            >
-              <summary className="cursor-pointer text-sm text-slate-300">
-                Correct game state or exclude permanently
-              </summary>
-              {editing && (
-                <GameStateEditor appId={item.app_id} scope={scope} onSaved={onInputsChanged} />
-              )}
-            </details>
-          </>
         )}
       </div>
     </article>

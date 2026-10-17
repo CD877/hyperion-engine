@@ -22,11 +22,11 @@ for (const width of [375, 1280]) {
       await login(page);
       await ready(page, request);
       const social = page.getByRole("combobox", { name: /^Social preference/ });
-      await social.focus();
+      await page.getByRole("combobox", { name: /^Discovery/ }).focus();
+      await page.keyboard.press("Tab");
+      await expect(social).toBeFocused();
       await page.keyboard.press("Home");
       await page.keyboard.press("ArrowDown");
-      await page.keyboard.press("Tab");
-      await expect(page.getByRole("combobox", { name: /^Discovery/ })).toBeFocused();
       await page.keyboard.press("Tab");
       await expect(page.getByRole("button", { name: "Apply context", exact: true })).toBeFocused();
       await page.keyboard.press("Enter");
@@ -72,7 +72,7 @@ for (const width of [375, 1280]) {
       await expect(
         page.getByRole("heading", { name: "Your evidence profile", exact: true }),
       ).toBeVisible();
-      await expect(page.getByText("Loading your evidence profile�", { exact: true })).toHaveCount(
+      await expect(page.getByText("Loading your evidence profile…", { exact: true })).toHaveCount(
         0,
       );
       await screenshot(page, `profile-${width}-synthetic`);
@@ -97,7 +97,7 @@ test("hostile Unicode title renders as text and never creates script/image HTML"
   const run = await ready(page, request);
   const hostile = run.run.items.find((item) => item.name.includes("window.__q1_xss"));
   expect(hostile).toBeDefined();
-  await page.getByText("More candidates and evidence", { exact: true }).click();
+  await page.getByText(/^More to consider/).click();
   await expect(page.getByText(hostile!.name, { exact: true }).first()).toBeVisible();
   expect(await page.evaluate(() => "__q1_xss" in window)).toBe(false);
   await expect(page.locator("[onerror], a[href^='javascript:']")).toHaveCount(0);
@@ -124,10 +124,10 @@ test("until-tomorrow expiry uses confirmed zone and restores eligible choices wi
   ).toBeEnabled();
   const before = await current(page);
   const card = page.getByTestId("decision-card").first();
-  await card.getByText("Skip this suggestion", { exact: true }).click();
-  await card.getByRole("combobox", { name: /^Dismissal scope/ }).selectOption("until_tomorrow");
-  await card.getByRole("button", { name: "Not for me tonight", exact: true }).click();
-  await expect(page.getByText(/Temporary dismissal expires at/).first()).toBeVisible();
+  await card.getByText("More options", { exact: true }).click();
+  await card.getByRole("combobox", { name: /^Hide for/ }).selectOption("until_tomorrow");
+  await card.getByRole("button", { name: "Skip this pick", exact: true }).click();
+  await expect(page.getByText(/skipped until tomorrow/).first()).toBeVisible();
   const events = await privateApi<{ events: { kind: string; expires_at: string | null }[] }>(
     page,
     `/recommend/runs/${before.run.run_id}/events`,

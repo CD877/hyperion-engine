@@ -86,7 +86,6 @@ it.each(["scope", "context", "mode"] as const)(
       await userEvent.click(screen.getByRole("button", { name: "Apply context" }));
     }
     if (field === "mode") {
-      await userEvent.click(screen.getByText("How suggestions are ranked"));
       await userEvent.click(screen.getByRole("button", { name: "Recent games" }));
     }
     await screen.findByRole("alert");
@@ -224,7 +223,6 @@ it("adopts a genuine server current selection on same-account focus when no unre
   fireEvent.focus(window);
   await waitFor(() => expect(screen.getByLabelText("Choose from")).toHaveValue("either"));
   await waitFor(() => expect(screen.getByLabelText("Social preference")).toHaveValue("solo"));
-  await userEvent.click(screen.getByText("How suggestions are ranked"));
   expect(screen.getByRole("button", { name: "Recent games" })).toHaveAttribute(
     "aria-pressed",
     "true",

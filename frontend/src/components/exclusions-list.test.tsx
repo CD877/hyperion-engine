@@ -69,3 +69,23 @@ it("lists exclusions with explicit account scope and corrects D2 state without d
   ]);
   expect(fetcher.mock.calls.some((c) => c[1]?.method === "DELETE")).toBe(false);
 });
+it("never shows a raw app ID for an unnamed excluded game", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+    const path = new URL(String(url)).pathname;
+    if (path === "/me") return response(wire.identity);
+    if (path === "/exclusions")
+      return response({ exclusions: [{ app_id: 4242, name: null, platform: null }] });
+    throw new Error(path);
+  });
+  render(
+    <AccountShell>
+      <ExclusionsList />
+    </AccountShell>,
+  );
+  expect(await screen.findByText("Unnamed game")).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Review correction for Unnamed game" }),
+  ).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByText(/4242/)).toBeNull();
+  expect(screen.getByRole("heading", { level: 2, name: "Excluded games" })).toBeVisible();
+});

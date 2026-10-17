@@ -79,7 +79,7 @@ it("reuses current run with truthful ownership, unknown coverage and fewer than 
   expect(screen.getByTestId("run-provenance")).toHaveAttribute("data-run-id", wire.run.run.run_id);
   expect(screen.getAllByTestId("decision-card")).toHaveLength(1);
   expect(posts).toHaveLength(0);
-  expect(screen.getByText(/source coverage unknown/i)).toBeVisible();
+  expect(screen.queryByText(/source coverage|evidence support/i)).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Check on Steam" })).toHaveAttribute(
     "href",
     "https://store.steampowered.com/app/10",
@@ -117,7 +117,6 @@ it("applies social/context, scope and literal secondary modes freely; only expli
   });
   await userEvent.selectOptions(screen.getByLabelText("Choose from"), "either");
   await waitFor(() => expect(posts).toHaveLength(2));
-  await userEvent.click(screen.getByText("How suggestions are ranked"));
   await userEvent.click(screen.getByRole("button", { name: "Recent games" }));
   await waitFor(() => expect(posts).toHaveLength(3));
   expect(posts[2]).toMatchObject({ mode: "mood", scope: "either", force_refresh: false });
@@ -177,7 +176,7 @@ it("applies producer 429 live quota/reset/retry while preserving the immutable r
   await userEvent.click(screen.getByRole("button", { name: "Refresh suggestions" }));
   await screen.findByRole("alert");
   expect(screen.getByText(/0 refreshes remaining/)).toBeVisible();
-  expect(screen.getByText(/43200 seconds/)).toBeVisible();
+  expect(screen.getByText(/Try again in about 12 hours/)).toBeVisible();
   expect(screen.getByTestId("run-provenance")).toHaveAttribute("data-run-id", wire.run.run.run_id);
   expect(screen.queryByText(/upgrade/i)).not.toBeInTheDocument();
 });
@@ -221,7 +220,6 @@ it("ignores late current GET after a newer explicit mode selection", async () =>
       finish = r;
     });
   render(<DecisionReportClient />);
-  await userEvent.click(screen.getByText("How suggestions are ranked"));
   await userEvent.click(screen.getByRole("button", { name: "Recent games" }));
   await waitFor(() => expect(posts).toHaveLength(1));
   await screen.findByRole("heading", { name: "Synthetic Example" });
@@ -417,7 +415,7 @@ it("renders supplied lead and two alternatives in producer order with separate o
   expect(
     screen.getAllByTestId("decision-card").map((c) => c.getAttribute("data-impression-id")),
   ).toEqual([wire.run.run.items[0].impression_id, a.impression_id, b.impression_id]);
-  expect(screen.getByText("Library membership unknown")).toBeVisible();
+  expect(screen.getByText("Library status unknown")).toBeVisible();
 });
 it("labels retained cards as the previous report when a new scope cannot generate", async () => {
   render(<DecisionReportClient />);

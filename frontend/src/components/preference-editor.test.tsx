@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AccountShell } from "./account-shell";
 import { PreferenceEditor } from "./preference-editor";
@@ -67,7 +67,8 @@ it("saves the full replacement using actual revision and reloads persisted value
   view.unmount();
   mount();
   expect(await screen.findByLabelText("Traditional 2D fighters")).toHaveValue("0.5");
-  expect(screen.getByText(/Preference revision: 4 · Declaration revision: 4/)).toBeVisible();
+  expect(screen.getByText(/Preference revision: 4 · Declaration revision: 4/)).toBeInTheDocument();
+  expect(screen.getByText(/Preference revision: 4/)).not.toBeVisible();
 });
 it("retains the user's draft after a failed save and uses safe actionable copy", async () => {
   failStatus = 503;
@@ -87,8 +88,14 @@ it("retains conflicts and requires deliberate reapply against the newly read rev
   expect(screen.getByLabelText("Traditional 2D fighters")).toHaveValue("0.5");
   expect(screen.getByRole("button", { name: "Save corrections" })).toBeDisabled();
   expect(await screen.findByText(/Timezone: Not confirmed → UTC/)).toBeVisible();
+  expect(screen.getByText("JRPGs: No preference → Prefer more (custom)")).toBeVisible();
+  expect(
+    within(screen.getByRole("region", { name: "Review revision conflict" })).queryByText(
+      /revision|2/i,
+    ),
+  ).toBeNull();
   expect(patches).toHaveLength(1);
-  fireEvent.click(screen.getByRole("button", { name: "Reapply my draft to revision 4" }));
+  fireEvent.click(screen.getByRole("button", { name: "Keep my edits" }));
   failStatus = 0;
   fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
   await screen.findByText(/Corrections saved/);
@@ -100,7 +107,7 @@ it("resets facet overrides to a genuinely neutral empty map without guessing tim
   mount();
   await screen.findByLabelText("JRPGs");
   expect(screen.getByLabelText("JRPGs")).toHaveValue("1.6");
-  fireEvent.click(screen.getByRole("button", { name: "Reset facet overrides" }));
+  fireEvent.click(screen.getByRole("button", { name: "Clear all genre preferences" }));
   fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
   await screen.findByText(/Corrections saved/);
   expect(patches[0]).toMatchObject({ expected_revision: 8, facet_weights: {}, timezone: null });
@@ -124,7 +131,8 @@ it("disables saves during checking and discards an A save result after switching
   await waitFor(() => expect(screen.getByLabelText("Traditional 2D fighters")).toHaveValue(""));
   await act(async () => finish(reply(preferencesFixture({ revision: 99 }))));
   expect(screen.queryByText(/Corrections saved/)).toBeNull();
-  expect(screen.getByText(/Preference revision: 3/)).toBeVisible();
+  expect(screen.getByText(/Preference revision: 3/)).toBeInTheDocument();
+  expect(screen.queryByText(/revision: 99/)).toBeNull();
 });
 it("allows a fresh save after a pending save is cancelled during same-account checking", async () => {
   mount();
@@ -181,12 +189,12 @@ it("keeps invalid timezone drafts local and records time only as an explicit dec
   expect(screen.getByLabelText("Confirmed IANA timezone")).toHaveValue("Not/AZone");
   expect(patches).toHaveLength(0);
   fireEvent.change(screen.getByLabelText("Confirmed IANA timezone"), { target: { value: "UTC" } });
-  fireEvent.click(screen.getByText("Available time declaration and limits"));
-  fireEvent.change(screen.getByLabelText("Typical available minutes"), { target: { value: "30" } });
+  fireEvent.click(screen.getByText("How much time you usually have"));
+  fireEvent.change(screen.getByLabelText("Typical time available"), { target: { value: "30" } });
   fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
   await screen.findByText(/Corrections saved/);
   expect(patches[0]).toMatchObject({ timezone: "UTC", typical_available_minutes: 30 });
-  expect(screen.getByText(/not an active recommendation filter/)).toBeVisible();
+  expect(screen.getByText(/does not use it to filter suggestions/)).toBeVisible();
 });
 it("retains a latest-only unknown facet across reapply until a deliberate reset", async () => {
   failStatus = 409;
@@ -194,12 +202,12 @@ it("retains a latest-only unknown facet across reapply until a deliberate reset"
   await edit();
   stored = preferencesFixture({ revision: 4, facet_weights: { future_facet: 1.3 } });
   fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Reapply my draft to revision 4" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Keep my edits" }));
   expect(screen.getByLabelText("Traditional 2D fighters")).toHaveValue("0.5");
   expect(screen.getByRole("button", { name: "Save corrections" })).toBeDisabled();
   expect(screen.getByRole("alert")).toHaveTextContent(/future_facet.*retained/i);
   expect(patches).toHaveLength(1);
-  fireEvent.click(screen.getByRole("button", { name: "Reset facet overrides" }));
+  fireEvent.click(screen.getByRole("button", { name: "Clear all genre preferences" }));
   expect(screen.getByRole("button", { name: "Save corrections" })).toBeEnabled();
   failStatus = 0;
   fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));

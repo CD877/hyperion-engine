@@ -39,9 +39,9 @@ test("midnight overlap diagnostic checks explicit post-settle focus recovery", a
   );
   try {
     const card = page.getByTestId("decision-card").first();
-    await card.getByText("Skip this suggestion", { exact: true }).click();
-    await card.getByRole("combobox", { name: /^Dismissal scope/ }).selectOption("until_tomorrow");
-    await card.getByRole("button", { name: "Not for me tonight", exact: true }).click();
+    await card.getByText("More options", { exact: true }).click();
+    await card.getByRole("combobox", { name: /^Hide for/ }).selectOption("until_tomorrow");
+    await card.getByRole("button", { name: "Skip this pick", exact: true }).click();
     await expect.poll(async () => (await waitControl(request, "run", "status")).held).toBe(true);
     await control(request, "clock", { seconds: 86400 });
     await waitControl(request, "me", "arm");

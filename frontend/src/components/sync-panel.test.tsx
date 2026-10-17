@@ -30,12 +30,16 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
+const stage = (label: string) => screen.getByText(label, { selector: "dt" }).nextElementSibling;
+const RAW = /never_synced|not_started|succeeded|running|partial|blocked|failed|_/;
 it("observes automatic first sync without enqueuing on mount or showing 0/0", async () => {
   mocks.fetch.mockResolvedValue(syncFixture({ status: "running" }));
   render(<SyncPanel />);
-  expect(await screen.findByText(/Sync: running/)).toBeVisible();
+  expect(await screen.findByText("Syncing your Steam library…")).toBeVisible();
   expect(mocks.start).not.toHaveBeenCalled();
   expect(screen.queryByText(/0\s*\/\s*0|0%/)).toBeNull();
+  expect(screen.queryByText(/of 0/)).toBeNull();
+  expect(screen.getByRole("status").textContent).not.toMatch(RAW);
 });
 it("keeps last successful data and privacy uncertainty with a fallback", async () => {
   const old = syncFixture();
@@ -56,7 +60,12 @@ it("keeps last successful data and privacy uncertainty with a fallback", async (
     }),
   );
   render(<SyncPanel />);
-  expect(await screen.findByText(/last successful sync/i)).toBeVisible();
+  expect(await screen.findByText(/last successful sync: .*11 May/i)).toBeVisible();
+  expect(stage("Game library")).toHaveTextContent(
+    /Couldn't read from Steam · last updated .*11 May/,
+  );
+  expect(screen.getByRole("status").textContent).not.toMatch(RAW);
+  expect(screen.queryByText(/GMT|2026-05-11/)).toBeNull();
   expect(screen.getByRole("link", { name: /steam privacy settings/i })).toHaveAttribute(
     "href",
     "https://steamcommunity.com/my/edit/settings",
@@ -92,8 +101,10 @@ it("labels source freshness separately and offers deliberate retry on provider f
   mocks.start.mockResolvedValue({ job_id: "job", status: "queued", coalesced: false });
   render(<SyncPanel />);
   expect(await screen.findByText(/Steam is temporarily unavailable/i)).toBeVisible();
-  expect(screen.getByText(/Library: stale/i)).toBeVisible();
-  expect(screen.getByText(/Achievements: not yet available/i)).toBeVisible();
+  expect(stage("Game library")).toHaveTextContent(/^Out of date · last updated .*11 May/);
+  expect(stage("Achievements")).toHaveTextContent("Not synced yet");
+  expect(screen.getByText(/Recent activity: Steam is temporarily unavailable/)).toBeVisible();
+  expect(screen.queryByText(/provider_unavailable/)).not.toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: /try sync again/i }));
   await waitFor(() => expect(mocks.start).toHaveBeenCalledTimes(1));
   expect(mocks.start.mock.calls[0][1]).toMatch(/^[a-f0-9-]{36}$/);
@@ -135,11 +146,11 @@ it("ignores a delayed hidden-tab poll after a newer visible response", async () 
   fireEvent(document, new Event("visibilitychange"));
   Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
   fireEvent(document, new Event("visibilitychange"));
-  await screen.findByText("Sync: succeeded");
+  await screen.findByText("Up to date");
   await act(async () => {
     resolveOld(syncFixture({ status: "running" }));
   });
-  expect(screen.getByText("Sync: succeeded")).toBeVisible();
+  expect(screen.getByText("Up to date")).toBeVisible();
 });
 it("pauses while hidden and slows active polling after one minute", async () => {
   vi.useFakeTimers();
@@ -187,7 +198,7 @@ it("retains usable profile and per-stage success after a later failed refresh", 
     await vi.advanceTimersByTimeAsync(2000);
   });
   expect(screen.getByRole("link", { name: /review my profile/i })).toBeVisible();
-  expect(screen.getByText(/Library: stale/)).toBeVisible();
+  expect(stage("Game library")).toHaveTextContent(/Out of date/);
   expect(onReady).toHaveBeenCalledTimes(1);
 });
 it("calls onReady once per published successful version while enrichment continues", async () => {
@@ -218,7 +229,7 @@ it("shows defensible positive check counts without a guessed percentage", async 
   };
   mocks.fetch.mockResolvedValue(f);
   render(<SyncPanel />);
-  expect(await screen.findByText(/3 of 12 checks completed/)).toBeVisible();
+  expect(await screen.findByText("Syncing… 3 of 12 achievement checks")).toBeVisible();
   expect(screen.queryByText(/25%/)).toBeNull();
 });
 it("keeps a status fetch failure actionable and focuses it", async () => {
@@ -227,5 +238,23 @@ it("keeps a status fetch failure actionable and focuses it", async () => {
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveFocus();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  expect(await screen.findByText("Sync: not started")).toBeVisible();
+  expect(await screen.findByText("Your library hasn't been synced yet")).toBeVisible();
+});
+it("keeps raw codes, versions and the Steam ID out of the default view", async () => {
+  const f = syncFixture({ status: "partial", freshness: "partial", profile_version: "pv-123" });
+  f.stages.profile.status = "succeeded";
+  f.stages.achievements.status = "partial";
+  f.stages.achievements.error_code = "malformed_response";
+  mocks.fetch.mockResolvedValue(f);
+  render(<SyncPanel context="profile" />);
+  expect(await screen.findByText("Partly updated", { selector: "p" })).toBeVisible();
+  expect(stage("Achievements")).toHaveTextContent("Partly updated");
+  expect(screen.getByRole("status").textContent).not.toMatch(RAW);
+  expect(screen.getByText(/Achievements: Steam sent incomplete data/)).toBeVisible();
+  expect(screen.getByText(/pv-123/)).not.toBeVisible();
+  expect(screen.getByText(/malformed_response/)).not.toBeVisible();
+  expect(screen.queryByText(/76561198000000001/)).toBeNull();
+  expect(screen.getByRole("heading", { name: "Steam sync" })).toBeVisible();
+  expect(screen.queryByRole("link", { name: /review my profile/i })).toBeNull();
+  expect(screen.getByRole("link", { name: /help me choose/i })).toBeVisible();
 });

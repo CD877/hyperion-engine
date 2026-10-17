@@ -103,7 +103,7 @@ it("uses only explicit why/store actions, leaves Steam link usable when telemetr
   });
   mount();
   expect(sent).toHaveLength(0);
-  const why = screen.getByText("Why this suggestion").parentElement as HTMLDetailsElement;
+  const why = screen.getByText("Why this pick").parentElement as HTMLDetailsElement;
   why.open = true;
   fireEvent(why, new Event("toggle"));
   await act(async () => {});

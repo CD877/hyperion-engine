@@ -1,0 +1,170 @@
+// Display-only projections of issued typed evidence. These helpers never parse
+// human-readable reason strings and never invent claims: every sentence is built
+// from allowlisted fact kinds, with the issued text as the fallback. Unknown
+// evidence stays described as unknown.
+import type { RunItem } from "./decision-api";
+
+export type CitedTitles = Readonly<Record<string, string>>;
+
+interface DisplayFact {
+  kind: string;
+  appIds: number[];
+  facet: string | null;
+}
+
+function record(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function facts(item: RunItem): DisplayFact[] {
+  const raw = item.explanation.facts;
+  if (!Array.isArray(raw)) return [];
+  const result: DisplayFact[] = [];
+  for (const value of raw) {
+    const fact = record(value);
+    if (!fact || typeof fact.kind !== "string") continue;
+    const detail = record(fact.detail);
+    const appIds = Array.isArray(fact.app_ids)
+      ? fact.app_ids.filter((id): id is number => Number.isSafeInteger(id) && id > 0)
+      : [];
+    const facet = detail && typeof detail.facet === "string" && detail.facet ? detail.facet : null;
+    result.push({ kind: fact.kind, appIds, facet });
+  }
+  return result;
+}
+
+export function citedTitlesFor(item: RunItem, titles: CitedTitles, limit = 5): string[] {
+  const names: string[] = [];
+  for (const fact of facts(item))
+    for (const id of fact.appIds) {
+      const name = titles[String(id)];
+      if (name && !names.includes(name)) names.push(name);
+      if (names.length >= limit) return names;
+    }
+  return names;
+}
+
+function listNames(names: string[], total: number): string {
+  const shown = names.slice(0, 2);
+  const extra = total - shown.length;
+  const joined = shown.length === 2 ? `${shown[0]} and ${shown[1]}` : shown[0];
+  return extra > 0 ? `${joined} and ${extra} more` : joined;
+}
+
+// One friendly sentence for the card header. Falls back to the issued reason
+// whenever the typed facts do not carry an allowlisted claim.
+export function primaryReason(item: RunItem, titles: CitedTitles): string {
+  for (const fact of facts(item)) {
+    if (fact.kind === "explicit_interest" && fact.facet)
+      return `Matches your declared interest in ${fact.facet}.`;
+    if (fact.kind === "played_tag_overlap" && fact.facet) {
+      const names = fact.appIds
+        .map((id) => titles[String(id)])
+        .filter((name): name is string => !!name);
+      if (names.length)
+        return `Shares ${fact.facet} with games you've played, like ${listNames(names, fact.appIds.length)}.`;
+      if (fact.appIds.length)
+        return `Shares ${fact.facet} with ${fact.appIds.length} ${
+          fact.appIds.length === 1 ? "game" : "games"
+        } you've played.`;
+      return `Shares ${fact.facet} with games you've played.`;
+    }
+    if (fact.kind === "aggregate_similarity")
+      return "Similar overall to games you've spent time in. The evidence is limited.";
+  }
+  return item.shown_reason;
+}
+
+const STRENGTH_LABELS: Record<string, string> = {
+  supported: "Good supporting evidence from your play history.",
+  limited: "Limited evidence; treat this as a lead, not a sure thing.",
+  unknown: "An exploratory pick with little direct evidence.",
+};
+
+export function strengthLabel(item: RunItem): string | null {
+  const strength = item.explanation.strength;
+  return typeof strength === "string" ? (STRENGTH_LABELS[strength] ?? null) : null;
+}
+
+export interface ReportedState {
+  status: string;
+  enjoyment: string | null;
+}
+
+export function reportedState(item: RunItem): ReportedState | null {
+  const state = record(item.explanation.reported_state);
+  if (!state || typeof state.status !== "string") return null;
+  return {
+    status: state.status,
+    enjoyment: typeof state.enjoyment === "string" ? state.enjoyment : null,
+  };
+}
+
+export function coveragePercent(item: RunItem): number | null {
+  const coverage = item.explanation.coverage;
+  return typeof coverage === "number" && Number.isFinite(coverage) && coverage >= 0 && coverage <= 1
+    ? Math.round(coverage * 100)
+    : null;
+}
+
+// Stable retrieval note codes → concise product language. Unknown codes collapse
+// into one generic line here; the raw codes stay readable in Report details.
+const NOTE_LABELS: Record<string, string> = {
+  recent_unavailable:
+    "Recent-activity data isn't available, so these picks lean on your longer play history.",
+  recent_stale:
+    "Recent-activity data is out of date, so these picks lean on your longer play history. Sync to update it.",
+  unsupported_interest_vocabulary:
+    "Some of your declared interests aren't recognised yet and couldn't influence these picks.",
+  verified_encoder_unavailable_tag_fallback:
+    "Similarity matching is limited right now, so these picks rely on catalog tags.",
+  compatible_observables_unavailable:
+    "Not enough overlapping tag data was available, so broader evidence was used.",
+  catalog_only_fallback:
+    "There isn't enough play history yet, so these picks come from the catalog alone.",
+  no_usable_evidence:
+    "There isn't enough usable evidence yet. Sync your library or add interests to improve picks.",
+};
+const BUDGET_NOTE =
+  "Some candidate searches hit their limit, so parts of the catalog weren't considered this time.";
+const EMPTY_CHANNEL_NOTE = "Some suggestion sources had no eligible games this time.";
+const GENERIC_NOTE = "Some data sources were limited for this report.";
+
+export function noteMessages(notes: readonly string[]): string[] {
+  const messages: string[] = [];
+  const push = (text: string) => {
+    if (!messages.includes(text)) messages.push(text);
+  };
+  for (const code of notes) {
+    if (NOTE_LABELS[code]) push(NOTE_LABELS[code]);
+    else if (code.endsWith("_retrieval_budget_exhausted")) push(BUDGET_NOTE);
+    else if (code.endsWith("_no_candidates")) push(EMPTY_CHANNEL_NOTE);
+    else push(GENERIC_NOTE);
+  }
+  return messages;
+}
+
+export function durationLabel(seconds: number): string {
+  if (seconds < 90) return `${Math.max(1, Math.round(seconds))} seconds`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 90) return `about ${minutes} minutes`;
+  const hours = Math.round(seconds / 3600);
+  return `about ${hours} ${hours === 1 ? "hour" : "hours"}`;
+}
+
+// Localized boundary display only; the server's canonical accounting is unchanged.
+export function timeLabel(timestamp: string, timezone: string | null): string {
+  let zone = timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC";
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: zone });
+  } catch {
+    zone = "UTC";
+  }
+  return `${new Intl.DateTimeFormat("en-GB", {
+    timeZone: zone,
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(timestamp))} (${zone})`;
+}

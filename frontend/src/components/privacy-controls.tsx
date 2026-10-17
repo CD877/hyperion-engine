@@ -6,6 +6,8 @@ import { deleteMyData, exportMyData } from "@/lib/privacy-api";
 import { useAccountScope } from "./account-shell";
 import { ActionableError } from "./actionable-error";
 const EXPORT_FILENAME = "hyperion-owner-export.json";
+const focusRing =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950";
 export function PrivacyControls() {
   const account = useAccountScope();
   const router = useRouter();
@@ -89,13 +91,13 @@ export function PrivacyControls() {
         anchor.remove();
       }
       revokeTimer.current = setTimeout(releaseDownload, 1000);
-      setStatus("Export download started. Keep the downloaded JSON private.");
+      setStatus("Export download started. Keep the file somewhere private.");
     } catch (failure) {
       if (alive.current && !own.signal.aborted) {
         releaseDownload();
         setError(
           failure instanceof ApiError && failure.code === "export_busy"
-            ? "Another private export is running. Please wait and try Download my data again."
+            ? "Another private export is running. Please wait a moment and try Download my data again."
             : "We could not download your complete export. Check your connection and try Download my data again.",
         );
       }
@@ -121,7 +123,7 @@ export function PrivacyControls() {
     } catch {
       if (alive.current && !own.signal.aborted)
         setError(
-          "Deletion completion could not be confirmed. The request may already have revoked this Hyperion account. Check your connection and retry the confirmed deletion. If a sign-in prompt appears, the old session is no longer valid; contact the private instance operator if you need help checking completion.",
+          "Deletion could not be confirmed. The request may already have revoked this Hyperion account. Check your connection and try the deletion again. If you are asked to sign in, the old session has ended. Contact whoever runs this Hyperion instance if you need help checking.",
         );
     } finally {
       if (alive.current && controller.current === own) {
@@ -134,69 +136,81 @@ export function PrivacyControls() {
   return (
     <section
       aria-labelledby="privacy-title"
-      className="space-y-4 rounded-2xl border border-slate-700 bg-slate-900/50 p-6"
+      className="space-y-4 rounded-2xl border border-slate-800 p-5 sm:p-6"
     >
-      <h2 id="privacy-title" className="text-xl font-semibold">
-        Your private data
-      </h2>
-      <p className="text-sm text-slate-300">
-        Download your Hyperion data as private JSON, including retained history, preferences, saved
-        recommendations and feedback. The file can contain personal data; keep it somewhere private.
-      </p>
+      <div className="space-y-1">
+        <h2 id="privacy-title" className="text-lg font-semibold text-slate-200">
+          Your data
+        </h2>
+        <p className="max-w-[70ch] text-sm text-slate-400">
+          Download a copy of what Hyperion stores about you (history, preferences, saved suggestions
+          and feedback) as a JSON file. It contains personal data, so keep it private.
+        </p>
+      </div>
       {error && <ActionableError message={error} />}
-      {status && <p role="status">{status}</p>}
+      {status && (
+        <p role="status" className="text-sm text-slate-200">
+          {status}
+        </p>
+      )}
       {busy === "delete" && (
-        <p role="status">Deleting your Hyperion data. Waiting for confirmation…</p>
+        <p role="status" className="text-sm text-slate-200">
+          Deleting your Hyperion data. Waiting for confirmation…
+        </p>
       )}
       <fieldset disabled={account.checking || busy !== null} className="space-y-4">
         <legend className="sr-only">Privacy actions</legend>
-        <button
-          type="button"
-          onClick={() => void download()}
-          className="rounded-md border border-slate-600 px-4 py-2 text-sm"
-        >
-          {busy === "export" ? "Preparing private download…" : "Download my data"}
-        </button>
-        {!confirming ? (
+        <div className="flex flex-wrap gap-3">
           <button
-            ref={deletionOpener}
             type="button"
-            onClick={() => {
-              setConfirming(true);
-              setConfirmed(false);
-              setError(null);
-              setStatus(null);
-            }}
-            className="ml-3 rounded-md border border-rose-500/60 px-4 py-2 text-sm text-rose-200"
+            onClick={() => void download()}
+            className={`rounded-md border border-slate-700 px-4 py-2 text-sm text-slate-200 hover:bg-slate-800 disabled:opacity-50 ${focusRing}`}
           >
-            Delete my Hyperion data
+            {busy === "export" ? "Preparing private download…" : "Download my data"}
           </button>
-        ) : (
+          {!confirming && (
+            <button
+              ref={deletionOpener}
+              type="button"
+              onClick={() => {
+                setConfirming(true);
+                setConfirmed(false);
+                setError(null);
+                setStatus(null);
+              }}
+              className={`rounded-md border border-rose-500/50 px-4 py-2 text-sm text-rose-200 hover:bg-rose-950/40 disabled:opacity-50 ${focusRing}`}
+            >
+              Delete my Hyperion data
+            </button>
+          )}
+        </div>
+        {confirming && (
           <section
             aria-labelledby="delete-confirm-title"
-            className="space-y-3 rounded-xl border border-rose-500/40 p-4"
+            className="space-y-3 rounded-xl border border-rose-500/40 bg-rose-950/20 p-4"
           >
-            <h3 id="delete-confirm-title" className="font-semibold">
+            <h3 id="delete-confirm-title" className="font-semibold text-rose-200">
               Confirm Hyperion data deletion
             </h3>
-            <p className="text-sm">
+            <p className="max-w-[70ch] text-sm text-slate-200">
               This removes your active Hyperion account data: imported history, profile,
-              preferences, game corrections, saved recommendations and feedback. It signs you out of
-              Hyperion.
+              preferences, game corrections, saved recommendations and feedback. It also signs you
+              out of Hyperion.
             </p>
-            <p className="text-sm">
+            <p className="max-w-[70ch] text-sm text-slate-200">
               Your Steam account and games are not deleted. Shared game catalog data is kept.
             </p>
-            <p className="text-sm">
-              Existing offline backups are not immediately erased. They may retain copies until the
-              operator&rsquo;s backup retention expires. A minimal deletion record is kept for at
-              least the lifetime of restorable backups to prevent recovery from reactivating erased
-              data.
+            <p className="max-w-[70ch] text-sm text-slate-400">
+              Existing offline backups are not immediately erased. They may keep copies until the
+              operator&rsquo;s backup retention period ends. A minimal deletion record is kept for
+              at least as long as backups can be restored, so a restore cannot bring erased data
+              back.
             </p>
-            <label className="flex items-start gap-2 text-sm">
+            <label className="flex items-start gap-2 text-sm text-slate-200">
               <input
                 ref={confirmationInput}
                 type="checkbox"
+                className={`mt-0.5 ${focusRing}`}
                 checked={confirmed}
                 onChange={(e) => setConfirmed(e.target.checked)}
               />
@@ -207,7 +221,7 @@ export function PrivacyControls() {
                 type="button"
                 disabled={!confirmed}
                 onClick={() => void erase()}
-                className="rounded-md bg-rose-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                className={`rounded-md bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-600 disabled:opacity-50 ${focusRing}`}
               >
                 Permanently delete my Hyperion data
               </button>
@@ -220,7 +234,7 @@ export function PrivacyControls() {
                   setConfirmed(false);
                   setError(null);
                 }}
-                className="rounded-md border border-slate-600 px-4 py-2 text-sm"
+                className={`rounded-md border border-slate-700 px-4 py-2 text-sm text-slate-200 hover:bg-slate-800 ${focusRing}`}
               >
                 Cancel deletion
               </button>

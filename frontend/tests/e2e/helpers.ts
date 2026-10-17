@@ -74,7 +74,7 @@ export async function identity(page: Page): Promise<Identity> {
 async function completeLogin(page: Page, account: "A" | "B") {
   await expect(page.getByRole("heading", { name: /Mock Steam provider/ })).toBeVisible();
   await page.getByRole("link", { name: `Synthetic ${account}`, exact: true }).click();
-  await expect(page.getByText(`Steam connected · ${IDS[account]}`, { exact: true })).toBeVisible();
+  await expect(page.getByTestId("account-status")).toHaveAttribute("data-steam-id", IDS[account]);
   return identity(page);
 }
 export async function login(page: Page, account: "A" | "B" = "A") {

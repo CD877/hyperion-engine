@@ -84,6 +84,9 @@ export interface RunEnvelope {
   run: SavedRun;
   quota: QuotaOut;
   freshness: { matches_current_inputs: boolean; stale_reasons: (typeof STALE_REASONS)[number][] };
+  // Live display lookup of evidence-cited titles (decimal app_id keys). Optional:
+  // older responses omit it, and a missing entry means no verified title exists.
+  cited_titles?: Record<string, string>;
 }
 export const DEFAULT_SELECTION: RunSelection = {
   mode: "playstyle",
@@ -181,6 +184,16 @@ export function validateRunEnvelope(value: unknown): RunEnvelope {
     )
   )
     throw new Error("Invalid saved decision versions");
+  if (e.cited_titles !== undefined) {
+    const titles = object(e.cited_titles);
+    if (
+      Object.keys(titles).length > 500 ||
+      !Object.entries(titles).every(
+        ([key, name]) => /^[0-9]{1,12}$/.test(key) && typeof name === "string",
+      )
+    )
+      throw new Error("Invalid cited titles");
+  }
   assessments(r.context_assessments);
   if (!Array.isArray(r.items) || r.items.length > 24)
     throw new Error("Invalid saved decision items");

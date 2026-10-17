@@ -1,11 +1,16 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { DecisionCard } from "@/components/decision-card";
+import { DecisionCard, type DecisionCardVariant } from "@/components/decision-card";
 import { useAccountScope } from "@/components/account-shell";
-import { ContextAssessments, DecisionContextControls } from "@/components/decision-context";
-import { CandidateDetails, DecisionOptions } from "@/components/decision-options";
+import {
+  ContextAssessments,
+  DecisionContextControls,
+  fieldClass,
+} from "@/components/decision-context";
+import { CandidateDetails, DecisionOptions, MODE_LABELS } from "@/components/decision-options";
 import { RunProvenance } from "@/components/run-provenance";
+import { durationLabel, noteMessages, timeLabel } from "@/lib/evidence-display";
 import { fetchPreferences } from "@/lib/preferences-api";
 import { ApiError, subscribeClientSession, type AccountRequestScope } from "@/lib/api";
 import {
@@ -16,6 +21,7 @@ import {
   runOperation,
   selectionKey,
   type RunEnvelope,
+  type RunItem,
   type RunOperation,
   type RunSelection,
   type QuotaOut,
@@ -29,6 +35,11 @@ import {
   type EventReceipt,
 } from "@/lib/feedback-api";
 const scopeLabels = { library: "My library", discovery: "Discover", either: "Either" };
+const scopeHints = {
+  library: "Only games already in your Steam library.",
+  discovery: "Only games you don't own yet.",
+  either: "Both; ownership may be unknown for some.",
+};
 const freshnessLabels = {
   account_changed: "Account changed",
   profile_changed: "Profile changed",
@@ -456,97 +467,64 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
     return <p role="status">Checking your current account before showing saved suggestions…</p>;
   const stale = data && !data.freshness.matches_current_inputs;
   const waitingForRefresh = !!pending.current?.request.force_refresh && (busy || needsRecovery);
+  const citedTitles = data?.cited_titles ?? {};
+  const activeDismissals = temporaryDismissals.filter((e) => Date.parse(e.expiresAt) > clock);
+  const nextReturn = activeDismissals
+    .map((e) => e.expiresAt)
+    .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+  const notes = data ? noteMessages(data.run.notes) : [];
+  const card = (item: RunItem, variant: DecisionCardVariant) => (
+    <DecisionCard
+      key={item.impression_id}
+      item={item}
+      runId={data!.run.run_id}
+      scope={originatingScope!}
+      events={events}
+      onDismiss={onDismiss}
+      onInputsChanged={onInputsChanged}
+      citedTitles={citedTitles}
+      variant={variant}
+    />
+  );
   return (
     <>
-      <header className="space-y-3">
-        <p className="text-xs uppercase tracking-widest text-indigo-400">
-          Hyperion · Help me choose
-        </p>
-        <h1 className="text-3xl font-bold text-white">
-          Choose from your Steam history and preferences
+      <header className="space-y-2">
+        <h1 className="text-3xl font-bold tracking-tight text-white md:text-4xl">
+          What should you play next?
         </h1>
-        <p className="text-sm text-slate-400">
-          A suggested next game, with alternatives and the evidence behind them.
+        <p className="max-w-prose text-slate-400">
+          One pick from your Steam history and preferences, two alternatives, and the reasons behind
+          them.
         </p>
       </header>
       {historical && (
-        <div className="rounded-xl border border-indigo-500/30 p-4">
-          <p>
-            You are viewing a saved report. Its original choices, context and evidence stay as
-            issued. Dismissals hide items in this view.
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-4 text-sm text-slate-200">
+          <p className="max-w-prose">
+            You&apos;re viewing a saved report. Its picks and evidence stay as they were issued;
+            skipping only hides games in this view.
           </p>
           <button
             type="button"
             onClick={useCurrentProfile}
             disabled={busy}
-            className="mt-2 underline"
+            className="rounded-lg border border-indigo-400/50 px-3 py-1.5 text-indigo-200 hover:bg-indigo-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50"
           >
             Use current profile
           </button>
         </div>
       )}
-      <label className="w-fit space-y-2 text-sm">
-        Choose from
-        <select
-          className="block rounded bg-slate-900 p-2"
-          value={selection.scope}
-          disabled={!!historical || waitingForRefresh}
-          onChange={(e) =>
-            apply({ ...selected.current, scope: e.target.value as RunSelection["scope"] })
-          }
-        >
-          {Object.entries(scopeLabels).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <DecisionContextControls
-        context={selection.context}
-        onApply={(context) => apply({ ...selected.current, context })}
-        disabled={!!historical || waitingForRefresh}
-      />
-      <DecisionOptions
-        mode={selection.mode}
-        onModeChange={(mode) => apply({ ...selected.current, mode })}
-        disabled={!!historical || waitingForRefresh}
-      />
-      <div className="flex flex-wrap items-center gap-4">
-        {!historical && (
-          <button
-            type="button"
-            disabled={busy || !!pending.current}
-            onClick={() => apply(selected.current, true)}
-            className="rounded-full bg-indigo-600 px-5 py-2 text-sm disabled:opacity-50"
-          >
-            Refresh suggestions
-          </button>
-        )}
-        {quota && (
-          <p className="text-sm text-slate-400">
-            {quota.remaining} {quota.remaining === 1 ? "refresh" : "refreshes"} remaining of{" "}
-            {quota.limit}. Resets at{" "}
-            {new Date(quota.resets_at).toISOString().replace("T", " ").replace(".000Z", " UTC")}.
-          </p>
-        )}
-      </div>
-      <p className="text-xs text-slate-400">
-        Viewing saved reports and applying corrections or context is free. Only a successful
-        explicit refresh uses a refresh.
-      </p>
       {busy && (
-        <p role="status">
+        <p role="status" className="text-sm text-slate-300">
           {data
-            ? "Updating suggestions… Your previous report remains below."
-            : "Loading your saved suggestions…"}
+            ? "Updating suggestions… your previous picks stay visible until the new ones arrive."
+            : "Loading your suggestions…"}
         </p>
       )}
       {stale && (
-        <div className="rounded-xl border border-amber-500/30 p-4 text-sm text-amber-200">
+        <div className="space-y-1 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-amber-200">
           <p>
-            This report uses earlier inputs:{" "}
-            {data.freshness.stale_reasons.map((reason) => freshnessLabels[reason]).join(", ")}.
+            These picks use earlier inputs (
+            {data.freshness.stale_reasons.map((reason) => freshnessLabels[reason]).join(", ")}).
           </p>
           {historical ? (
             <p>Use current profile when you want new suggestions.</p>
@@ -562,7 +540,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
       {error && (
         <div
           role="alert"
-          className="space-y-2 rounded-xl border border-rose-500/30 p-4 text-sm text-rose-200"
+          className="space-y-2 rounded-xl border border-rose-500/30 bg-rose-500/5 p-4 text-sm text-rose-200"
         >
           <p>
             {error instanceof ApiError && error.noEligible
@@ -572,29 +550,33 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
                 : "Could not load suggestions. Check your connection and retry."}
           </p>
           {error instanceof ApiError && error.retryAfterSeconds !== undefined && (
-            <p>Try again after {error.retryAfterSeconds} seconds.</p>
+            <p>Try again in {durationLabel(error.retryAfterSeconds)}.</p>
           )}
-          {error instanceof ApiError && error.status === 401 ? (
-            <Link href="/">Reconnect Steam</Link>
-          ) : (
-            <button type="button" onClick={retry} disabled={busy} className="underline">
-              Retry
-            </button>
-          )}
-          {error instanceof ApiError && error.noEligible?.suggested_scope && (
-            <button
-              type="button"
-              className="ml-4 underline"
-              onClick={() =>
-                apply({ ...selected.current, scope: error.noEligible!.suggested_scope! })
-              }
-            >
-              Try {scopeLabels[error.noEligible.suggested_scope]}
-            </button>
-          )}
-          <a href="/dna" className="ml-4 underline">
-            Review profile and sync Steam
-          </a>
+          <div className="flex flex-wrap gap-4">
+            {error instanceof ApiError && error.status === 401 ? (
+              <Link href="/" className="underline">
+                Reconnect Steam
+              </Link>
+            ) : (
+              <button type="button" onClick={retry} disabled={busy} className="underline">
+                Retry
+              </button>
+            )}
+            {error instanceof ApiError && error.noEligible?.suggested_scope && (
+              <button
+                type="button"
+                className="underline"
+                onClick={() =>
+                  apply({ ...selected.current, scope: error.noEligible!.suggested_scope! })
+                }
+              >
+                Try {scopeLabels[error.noEligible.suggested_scope]}
+              </button>
+            )}
+            <a href="/dna" className="underline">
+              Review profile and sync Steam
+            </a>
+          </div>
         </div>
       )}
       {data && selectionKey(data.run) !== selectionKey(selection) && (
@@ -603,102 +585,158 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
           has not replaced it.
         </p>
       )}
-      {!data && error instanceof ApiError && error.noEligible && <p>No supported lead yet.</p>}
       {eventError && (
         <p className="text-sm text-amber-200">
-          Could not restore feedback history. Saved suggestions may include a dismissed game.{" "}
-          <button type="button" onClick={() => reloadEvents((v) => v + 1)}>
+          Couldn&apos;t restore your feedback history, so a game you skipped may reappear.{" "}
+          <button type="button" className="underline" onClick={() => reloadEvents((v) => v + 1)}>
             Retry feedback history
           </button>
         </p>
       )}
-      {temporaryDismissals
-        .filter((e) => Date.parse(e.expiresAt) > clock)
-        .map((e) => (
-          <p className="text-xs text-slate-400" key={e.eventId}>
-            Temporary dismissal expires at {expiryLabel(e.expiresAt, timezone)}. The server uses
-            midnight in your saved timezone, or UTC when it is unknown.
-          </p>
-        ))}
-      {data && visibleRun && (
-        <>
-          {data.run.notes.length > 0 && (
-            <div className="space-y-2 rounded-xl border border-amber-500/20 p-4 text-sm text-amber-200">
-              <ul data-testid="notes-banner">
-                {data.run.notes.map((note, index) => (
-                  <li key={index}>{note}</li>
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start">
+        <div className="min-w-0 space-y-8">
+          {!data && error instanceof ApiError && error.noEligible && (
+            <p className="text-slate-300">No supported lead yet.</p>
+          )}
+          {data && visibleRun && (
+            <>
+              <ContextAssessments
+                key={data.run.run_id}
+                assessments={data.run.context_assessments}
+                onChangeContext={() => document.getElementById("decision-social")?.focus()}
+              />
+              <section className="space-y-3" aria-label="Suggested next">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <h2
+                    id="suggested-next-heading"
+                    tabIndex={-1}
+                    className="text-sm font-semibold uppercase tracking-wider text-indigo-300 focus:outline-none"
+                  >
+                    Suggested next
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    {scopeLabels[data.run.scope]} · {MODE_LABELS[data.run.mode]}
+                  </p>
+                </div>
+                {visibleRun.lead ? (
+                  card(visibleRun.lead, "lead")
+                ) : (
+                  <p className="text-slate-300">
+                    No supported lead yet. Review your profile, sync Steam, or deliberately choose
+                    another scope.
+                  </p>
+                )}
+              </section>
+              {visibleRun.alternatives.length > 0 && (
+                <section className="space-y-3" aria-label="Alternatives">
+                  <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
+                    Or try
+                  </h2>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {visibleRun.alternatives.slice(0, 2).map((item) => card(item, "alternative"))}
+                  </div>
+                </section>
+              )}
+              {nextReturn && (
+                <p className="text-xs text-slate-400">
+                  {activeDismissals.length === 1
+                    ? "1 game skipped until tomorrow"
+                    : `${activeDismissals.length} games skipped until tomorrow`}
+                  ; back after {expiryLabel(nextReturn, timezone)}.
+                </p>
+              )}
+              <CandidateDetails run={visibleRun} renderItem={(item) => card(item, "compact")} />
+              <RunProvenance run={data.run} historical={!!historical} timezone={timezone} />
+            </>
+          )}
+        </div>
+        <aside className="space-y-4 lg:sticky lg:top-4">
+          <section
+            aria-label="Suggestion settings"
+            className="space-y-5 rounded-2xl border border-slate-800 bg-slate-950/60 p-4"
+          >
+            <h2 className="text-sm font-semibold text-slate-200">Adjust suggestions</h2>
+            <div className="space-y-1 text-sm text-slate-300">
+              <label htmlFor="decision-scope" className="block">
+                Choose from
+              </label>
+              <select
+                id="decision-scope"
+                aria-describedby="decision-scope-hint"
+                className={fieldClass}
+                value={selection.scope}
+                disabled={!!historical || waitingForRefresh}
+                onChange={(e) =>
+                  apply({ ...selected.current, scope: e.target.value as RunSelection["scope"] })
+                }
+              >
+                {Object.entries(scopeLabels).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <p id="decision-scope-hint" className="text-xs text-slate-500">
+                {scopeHints[selection.scope]}
+              </p>
+            </div>
+            <DecisionOptions
+              mode={selection.mode}
+              onModeChange={(mode) => apply({ ...selected.current, mode })}
+              disabled={!!historical || waitingForRefresh}
+            />
+            <DecisionContextControls
+              context={selection.context}
+              onApply={(context) => apply({ ...selected.current, context })}
+              disabled={!!historical || waitingForRefresh}
+            />
+            {(!historical || quota) && (
+              <div className="space-y-2 border-t border-slate-800 pt-4">
+                {!historical && (
+                  <button
+                    type="button"
+                    disabled={busy || !!pending.current}
+                    onClick={() => apply(selected.current, true)}
+                    className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 disabled:opacity-50"
+                  >
+                    Refresh suggestions
+                  </button>
+                )}
+                <div className="space-y-0.5 text-xs text-slate-400">
+                  {quota && (
+                    <p>
+                      {quota.remaining} {quota.remaining === 1 ? "refresh" : "refreshes"} remaining
+                      today · resets {timeLabel(quota.resets_at, timezone)}
+                    </p>
+                  )}
+                  <p className="text-slate-500">
+                    Changing settings is free. Only a successful refresh uses one.
+                  </p>
+                </div>
+              </div>
+            )}
+          </section>
+          {data && notes.length > 0 && (
+            <div
+              data-testid="notes-banner"
+              className="space-y-2 rounded-2xl border border-slate-800 p-4 text-sm text-slate-400"
+            >
+              <h2 className="font-medium text-slate-200">About the data behind these picks</h2>
+              <ul className="list-disc space-y-1 pl-5">
+                {notes.map((note) => (
+                  <li key={note}>{note}</li>
                 ))}
               </ul>
-              <a href="/dna" className="inline-block underline">
-                Review source status and sync Steam
+              <a
+                href="/dna"
+                className="inline-block text-indigo-300 underline-offset-4 hover:underline"
+              >
+                Check sync status
               </a>
             </div>
           )}
-          <ContextAssessments
-            key={data.run.run_id}
-            assessments={data.run.context_assessments}
-            onChangeContext={() => document.getElementById("decision-social")?.focus()}
-          />
-          <section className="space-y-4" aria-label="Suggested next">
-            <h2
-              id="suggested-next-heading"
-              tabIndex={-1}
-              className="text-xl font-semibold text-white"
-            >
-              Suggested next
-            </h2>
-            {visibleRun.lead ? (
-              <DecisionCard
-                key={visibleRun.lead.impression_id}
-                item={visibleRun.lead}
-                runId={data.run.run_id}
-                scope={originatingScope!}
-                events={events}
-                onDismiss={onDismiss}
-                onInputsChanged={onInputsChanged}
-              />
-            ) : (
-              <p>
-                No supported lead yet. Review your profile, sync Steam, or deliberately choose
-                another scope.
-              </p>
-            )}
-          </section>
-          {visibleRun.alternatives.length > 0 && (
-            <section className="space-y-4" aria-label="Alternatives">
-              <h2 className="text-xl font-semibold text-white">Alternatives</h2>
-              <div className="grid gap-4 sm:grid-cols-2">
-                {visibleRun.alternatives.slice(0, 2).map((item) => (
-                  <DecisionCard
-                    key={item.impression_id}
-                    item={item}
-                    runId={data.run.run_id}
-                    scope={originatingScope!}
-                    events={events}
-                    onDismiss={onDismiss}
-                    onInputsChanged={onInputsChanged}
-                  />
-                ))}
-              </div>
-            </section>
-          )}
-          <CandidateDetails
-            run={visibleRun}
-            renderItem={(item) => (
-              <DecisionCard
-                key={item.impression_id}
-                item={item}
-                runId={data.run.run_id}
-                scope={originatingScope!}
-                events={events}
-                onDismiss={onDismiss}
-                onInputsChanged={onInputsChanged}
-              />
-            )}
-          />
-          <RunProvenance run={data.run} historical={!!historical} />
-        </>
-      )}
+        </aside>
+      </div>
     </>
   );
 }

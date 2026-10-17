@@ -4,29 +4,83 @@ import { runFixture } from "@/test-fixtures/private-api";
 import type { RunItem } from "@/lib/decision-api";
 import { DecisionCard } from "./decision-card";
 const item = () => runFixture().run.items[0] as RunItem;
-it("renders persisted impression identity and truthful source coverage with fixed Steam CTA", () => {
+it("renders persisted impression identity, plain ownership and a fixed Steam CTA without diagnostics", () => {
   const i = item();
   render(<DecisionCard item={i} runId={runFixture().run.run_id} />);
   expect(screen.getByTestId("decision-card")).toHaveAttribute(
     "data-impression-id",
     i.impression_id,
   );
-  expect(screen.getByText("In imported library")).toBeVisible();
-  expect(screen.getByText(/source coverage unknown/i)).toBeVisible();
+  expect(screen.getByText("In your library")).toBeVisible();
   expect(screen.getByRole("link", { name: "Check on Steam" })).toHaveAttribute(
     "href",
     "https://store.steampowered.com/app/10",
   );
   expect(screen.queryByText(/confidence|\d+%|HIGH/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/coverage|Evidence support|not assessed/i)).not.toBeInTheDocument();
 });
 it("keeps unknown membership separate from discovery and has a useful broken-cover fallback", () => {
   const i = { ...item(), pool: "unknown" as const, ownership_label: "Library membership unknown" };
   render(<DecisionCard item={i} runId={runFixture().run.run_id} />);
-  expect(screen.getByText("Library membership unknown")).toBeVisible();
+  expect(screen.getByText("Library status unknown")).toBeVisible();
   fireEvent.error(screen.getByAltText(i.name));
   expect(screen.getByText(`${i.name} · cover unavailable`)).toBeVisible();
 });
 it("omits external action for an invalid app ID", () => {
   render(<DecisionCard item={{ ...item(), app_id: NaN }} runId={runFixture().run.run_id} />);
   expect(screen.queryByRole("link")).not.toBeInTheDocument();
+});
+const overlap = (appIds: number[]): RunItem => ({
+  ...item(),
+  shown_reason: `Shares roguelike catalog tags or facets with played titles: ${appIds
+    .map((id) => `Steam app ${id}`)
+    .join(", ")}.`,
+  reasons: [
+    `Shares roguelike catalog tags or facets with played titles: ${appIds
+      .map((id) => `Steam app ${id}`)
+      .join(", ")}.`,
+  ],
+  explanation: {
+    strength: "supported",
+    facts: [
+      {
+        kind: "played_tag_overlap",
+        source: "observed_play",
+        app_ids: appIds,
+        detail: { facet: "roguelike" },
+      },
+    ],
+  },
+});
+it("names cited played games from verified titles instead of numeric app IDs", () => {
+  render(
+    <DecisionCard
+      item={overlap([17460, 620])}
+      runId={runFixture().run.run_id}
+      citedTitles={{ "17460": "Mass Effect", "620": "Portal 2" }}
+    />,
+  );
+  expect(
+    screen.getAllByText(
+      "Shares roguelike with games you've played, like Mass Effect and Portal 2.",
+    )[0],
+  ).toBeVisible();
+  expect(document.body.textContent).not.toMatch(/Steam app \d+/);
+});
+it("falls back to a count, never invented names, when titles are unavailable", () => {
+  render(<DecisionCard item={overlap([17460, 620, 400])} runId={runFixture().run.run_id} />);
+  expect(screen.getAllByText("Shares roguelike with 3 games you've played.")[0]).toBeVisible();
+  expect(document.body.textContent).not.toMatch(/Steam app \d+|17460/);
+});
+it("falls back from the lead portrait capsule to the header before the text placeholder", () => {
+  const i = item();
+  const { container } = render(
+    <DecisionCard item={i} runId={runFixture().run.run_id} variant="lead" />,
+  );
+  expect(container.querySelector("source")?.getAttribute("srcset")).toMatch(/library_600x900/);
+  fireEvent.error(screen.getByAltText(i.name));
+  expect(container.querySelector("source")).toBeNull();
+  expect(screen.getByAltText(i.name)).toHaveAttribute("src", expect.stringMatching(/header\.jpg$/));
+  fireEvent.error(screen.getByAltText(i.name));
+  expect(screen.getByText(`${i.name} · cover unavailable`)).toBeVisible();
 });

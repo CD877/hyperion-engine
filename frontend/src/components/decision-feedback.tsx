@@ -11,6 +11,7 @@ import {
   type EventReceipt,
   type RunEvent,
 } from "@/lib/feedback-api";
+import { fieldClass } from "./decision-context";
 import { ReportedOutcome } from "./reported-outcome";
 export interface DecisionFeedbackProps {
   runId: string;
@@ -20,6 +21,8 @@ export interface DecisionFeedbackProps {
   scope: AccountRequestScope;
   events?: readonly RunEvent[];
   onDismiss?: (impressionId: string, scope: DismissalScope, receipt: EventReceipt) => void;
+  leadingAction?: React.ReactNode;
+  moreOptions?: React.ReactNode;
 }
 export function DecisionFeedback({
   runId,
@@ -28,6 +31,8 @@ export function DecisionFeedback({
   scope,
   events = [],
   onDismiss,
+  leadingAction,
+  moreOptions,
 }: DecisionFeedbackProps) {
   const [busy, setBusy] = useState(false);
   const locked = useRef(false);
@@ -88,15 +93,15 @@ export function DecisionFeedback({
           : kind.startsWith("intended_")
             ? "Plan saved. Tell us after you try it."
             : kind === "dismissed"
-              ? "Dismissal saved. This does not mark the game as disliked."
-              : "Your self-report was saved.",
+              ? "Skipped. This doesn't mark the game as disliked."
+              : "Thanks, your report was saved.",
       );
       if (kind === "dismissed") onDismiss?.(impressionId, op.payload.scope ?? "this_run", receipt);
     } catch {
       try {
         assertAccountScope(scope);
         setError(
-          "We could not confirm this action. Retry the same action to check or save it once.",
+          "We couldn't confirm this action. Retry the same action to check or save it once.",
         );
       } catch {
         /* A later account owns its own view. */
@@ -112,100 +117,120 @@ export function DecisionFeedback({
       }
     }
   }
+  const actionClass =
+    "rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-100 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50 disabled:hover:bg-transparent";
+  const intents = (
+    ownership === "unowned"
+      ? [
+          ["intended_buy", "Plan to buy"],
+          ["intended_wishlist", "Save for later"],
+        ]
+      : [
+          ["intended_play", "Playing tonight"],
+          ["intended_wishlist", "Save for later"],
+        ]
+  ) as [EventKind, string][];
   return (
-    <div className="space-y-3 border-t border-slate-800 pt-3">
-      <p className="text-xs text-slate-400">
-        Plans are saved in Hyperion. Steam changes happen on Steam.
-      </p>
-      {ownership === "unknown" && (
-        <p className="text-xs text-slate-400">
-          Ownership is unknown. Check Steam before deciding to buy.
-        </p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        {(ownership === "unowned"
-          ? [
-              ["intended_buy", "Plan to buy"],
-              ["intended_wishlist", "Save wishlist plan"],
-            ]
-          : [
-              ["intended_play", "Playing tonight"],
-              ["intended_wishlist", "Save wishlist plan"],
-            ]
-        ).map(([kind, label]) => (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        {leadingAction}
+        {intents.map(([kind, label]) => (
           <button
             type="button"
             key={kind}
-            className="rounded border border-slate-700 px-3 py-2 text-sm disabled:opacity-50"
-            disabled={busy || !!retry || saved.has(kind as EventKind)}
-            onClick={() => void submit(kind as EventKind)}
+            className={actionClass}
+            disabled={busy || !!retry || saved.has(kind)}
+            onClick={() => void submit(kind)}
           >
             {label}
-            {saved.has(kind as EventKind) ? " · plan saved" : ""}
+            {saved.has(kind) ? " · saved" : ""}
           </button>
         ))}
       </div>
-      <ReportedOutcome
-        onReport={(kind) => void submit(kind)}
-        disabled={busy || !!retry}
-        saved={saved}
-      />
-      <details className="text-sm">
-        <summary className="cursor-pointer">Skip this suggestion</summary>
-        <p className="my-2 text-xs text-slate-400">
-          This dismissal does not change genre preferences or enjoyment. Use the separate game
-          correction for a permanent exclusion or “Not for me”.
-        </p>
-        <label className="block">
-          Dismissal reason (optional)
-          <select
-            disabled={busy || !!retry}
-            value={reason}
-            onChange={(e) => setReason(e.target.value as typeof reason)}
-          >
-            <option value="">No reason</option>
-            {Object.entries(DISMISSAL_REASONS).map(([v, l]) => (
-              <option value={v} key={v}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block">
-          Dismissal scope
-          <select
-            disabled={busy || !!retry}
-            value={dismissalScope}
-            onChange={(e) => setScope(e.target.value as DismissalScope)}
-          >
-            <option value="this_run">Just this list</option>
-            <option value="until_tomorrow">Until tomorrow</option>
-          </select>
-        </label>
-        <button
-          type="button"
-          className="my-2 rounded border px-3 py-2 disabled:opacity-50"
-          disabled={busy || !!retry || saved.has("dismissed")}
-          onClick={() => void submit("dismissed")}
-        >
-          Not for me tonight
-        </button>
-      </details>
+      <p className="text-xs text-slate-500">
+        {ownership === "unknown"
+          ? "Hyperion can't tell whether you own this. Check Steam before buying. "
+          : ""}
+        Plans stay in Hyperion; nothing changes on Steam.
+      </p>
       {message && (
-        <p role="status" className="text-xs text-emerald-300">
+        <p role="status" className="text-sm text-emerald-300">
           {message}
         </p>
       )}
       {(error || retry) && (
-        <div role="alert" className="text-xs text-amber-200">
-          <p>{error || "An earlier action is unconfirmed. Retry it using the same event ID."}</p>
+        <div role="alert" className="space-y-1 text-sm text-amber-200">
+          <p>{error || "An earlier action wasn't confirmed. Retry it to check or save it once."}</p>
           {retry && (
-            <button type="button" disabled={busy} onClick={() => void submit(retry!)}>
+            <button
+              type="button"
+              className="underline"
+              disabled={busy}
+              onClick={() => void submit(retry!)}
+            >
               Retry feedback
             </button>
           )}
         </div>
       )}
+      <details className="group/more rounded-lg border border-slate-800">
+        <summary className="cursor-pointer list-none rounded-lg px-3 py-2 text-sm text-slate-300 before:mr-2 before:inline-block before:transition-transform before:content-['›'] hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 group-open/more:before:rotate-90 [&::-webkit-details-marker]:hidden">
+          More options
+        </summary>
+        <div className="space-y-5 border-t border-slate-800 p-3">
+          <ReportedOutcome
+            onReport={(kind) => void submit(kind)}
+            disabled={busy || !!retry}
+            saved={saved}
+          />
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium text-slate-200">Skip for now</legend>
+            <p className="text-xs text-slate-500">
+              Skipping doesn&apos;t mark the game as disliked or change your interests. To rule it
+              out for good, use the correction below.
+            </p>
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="space-y-1 text-sm text-slate-300">
+                <span>Reason (optional)</span>
+                <select
+                  className={fieldClass}
+                  disabled={busy || !!retry}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value as typeof reason)}
+                >
+                  <option value="">No reason</option>
+                  {Object.entries(DISMISSAL_REASONS).map(([v, l]) => (
+                    <option value={v} key={v}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1 text-sm text-slate-300">
+                <span>Hide for</span>
+                <select
+                  className={fieldClass}
+                  disabled={busy || !!retry}
+                  value={dismissalScope}
+                  onChange={(e) => setScope(e.target.value as DismissalScope)}
+                >
+                  <option value="this_run">This list only</option>
+                  <option value="until_tomorrow">Until tomorrow</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                className={actionClass}
+                disabled={busy || !!retry || saved.has("dismissed")}
+                onClick={() => void submit("dismissed")}
+              >
+                Skip this pick
+              </button>
+            </div>
+          </fieldset>
+          {moreOptions}
+        </div>
+      </details>
     </div>
   );
 }

@@ -137,8 +137,9 @@ test("explicit library/discovery/either scopes and unsupported context remain tr
   }
   await page.getByRole("combobox", { name: /^Choose from/ }).selectOption("either");
   await expect.poll(async () => (await current(page)).run.scope).toBe("either");
-  await page.getByText("Recorded preferences and limitations", { exact: true }).click();
-  await expect(page.getByText(/Time and energy fit are not assessed/)).toBeVisible();
+  await page.getByTestId("run-provenance").locator("summary").first().click();
+  await expect(page.getByText(/Time available: not checked/)).toBeVisible();
+  await expect(page.getByText(/Energy: not checked/)).toBeVisible();
   await expect(page.getByRole("combobox", { name: /available minutes|energy/i })).toHaveCount(0);
   const unsupported = await privateApi<import("../../src/lib/decision-api").RunEnvelope>(
     page,
@@ -310,7 +311,7 @@ test("preference revision conflict retains draft and explicit review causes one 
     page.getByRole("region", { name: "Review revision conflict", exact: true }),
   ).toBeVisible();
   await expect(facet).toHaveValue("0.5");
-  await page.getByRole("button", { name: "Reapply my draft to revision 1", exact: true }).click();
+  await page.getByRole("button", { name: "Keep my edits", exact: true }).click();
   await page.getByRole("button", { name: "Save corrections", exact: true }).click();
   await expect(page.getByText(/corrections saved/i)).toBeVisible();
   const stored = (await evidence(request)).preferences.A;

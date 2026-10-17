@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ApiError, nextAccountEpoch, setAccountSession, subscribeClientSession } from "@/lib/api";
 import { getMe, logout, steamLoginUrl } from "@/lib/account-api";
@@ -17,6 +18,7 @@ export function useAccountScope(): AccountScope {
 }
 export function AccountShell({ children }: { children: React.ReactNode }) {
   const [scope, setScope] = useState<AccountScope>(initial);
+  const pathname = usePathname();
   const current = useRef(scope);
   const [error, setError] = useState<string | null>(null);
   const [authFailed, setAuthFailed] = useState(false);
@@ -118,32 +120,71 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
       if (current.current.epoch === originating.epoch) setBusy(false);
     }
   }
+  const navClass = (href: string) =>
+    `rounded-md px-3 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+      pathname === href ? "bg-slate-800 text-white" : "text-slate-300 hover:text-white"
+    }`;
   return (
     <Context.Provider value={scope}>
-      <header className="container flex flex-wrap items-center justify-between gap-4 py-4">
-        <Link href="/" className="font-semibold">
-          Hyperion
-        </Link>
-        <nav aria-label="Main navigation" className="flex flex-wrap items-center gap-4 text-sm">
-          <Link href="/decision-report">Help me choose</Link>
-          <Link href="/dna">My profile</Link>
-          {scope.accountIncarnation && (
-            <button type="button" disabled={scope.checking || busy} onClick={() => void signOut()}>
-              {busy ? "Signing out…" : "Sign out"}
-            </button>
-          )}
-        </nav>
+      <header className="border-b border-slate-900">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3">
+          <Link
+            href="/"
+            className="rounded font-semibold tracking-tight text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+          >
+            Hyperion
+          </Link>
+          <nav aria-label="Main navigation" className="flex flex-wrap items-center gap-1 text-sm">
+            <Link
+              href="/decision-report"
+              aria-current={pathname === "/decision-report" ? "page" : undefined}
+              className={navClass("/decision-report")}
+            >
+              Help me choose
+            </Link>
+            <Link
+              href="/dna"
+              aria-current={pathname === "/dna" ? "page" : undefined}
+              className={navClass("/dna")}
+            >
+              My profile
+            </Link>
+            {scope.accountIncarnation && (
+              <button
+                type="button"
+                disabled={scope.checking || busy}
+                onClick={() => void signOut()}
+                className="ml-2 rounded-md border border-slate-800 px-3 py-1.5 text-slate-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50"
+              >
+                {busy ? "Signing out…" : "Sign out"}
+              </button>
+            )}
+          </nav>
+        </div>
       </header>
-      <div className="container space-y-4 py-4">
-        <p role="status" aria-live="polite">
-          {scope.checking
-            ? "Checking Steam connection…"
-            : scope.steamId
-              ? `Steam connected · ${scope.steamId}`
-              : "Connect Steam to get started."}
+      <div className="mx-auto max-w-5xl space-y-3 px-4 pt-3">
+        <p
+          role="status"
+          aria-live="polite"
+          data-testid="account-status"
+          data-steam-id={!scope.checking && scope.steamId ? scope.steamId : undefined}
+          className="text-xs text-slate-500"
+        >
+          {scope.checking ? (
+            "Checking Steam connection…"
+          ) : scope.steamId ? (
+            <span className="inline-flex items-center gap-1.5">
+              <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              Steam connected
+            </span>
+          ) : (
+            "Connect Steam to get started."
+          )}
         </p>
         {authFailed && !scope.accountIncarnation && (
-          <p>We could not connect your Steam account. Please try connecting again.</p>
+          <p className="text-sm text-rose-200">
+            We could not connect your Steam account. Please try connecting again.
+          </p>
         )}
         {error && (
           <ActionableError
@@ -155,7 +196,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
         {!scope.checking && !scope.accountIncarnation && (
           <a
             href={steamLoginUrl()}
-            className="inline-block rounded-full bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white"
+            className="inline-block rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
           >
             Connect Steam
           </a>

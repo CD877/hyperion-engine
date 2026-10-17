@@ -15,34 +15,42 @@ it("stages social/discovery changes and applies once without active unavailable 
   fireEvent.click(screen.getByRole("button", { name: "Apply context" }));
   expect(apply).toHaveBeenCalledWith({ ...context, social: "solo" });
   expect(screen.queryByLabelText("Time available")).not.toBeInTheDocument();
-  expect(screen.getByText(/time and energy fit are not assessed/i)).toBeInTheDocument();
-});
-it("renders returned unassessed social evidence and conflict as a limitation with deliberate choices", () => {
-  render(
-    <ContextAssessments
-      assessments={[
-        {
-          field: "social",
-          requested_value: "coop",
-          status: "not_assessed",
-          reason: "No reliable mode evidence.",
-          evidence_ids: [],
-        },
-        {
-          field: "discovery",
-          requested_value: "familiar",
-          status: "conflict",
-          reason: "No familiar candidates.",
-          evidence_ids: [],
-        },
-      ]}
-      onChangeContext={() => {}}
-    />,
+  expect(screen.queryByLabelText(/energy/i)).not.toBeInTheDocument();
+  // The unsupported declaration must not look like a filter.
+  expect(screen.getByLabelText("Social preference")).toHaveAccessibleDescription(
+    /doesn't filter suggestions/i,
   );
-  expect(
-    screen.getByText(/Social preference not assessed: No reliable mode evidence/),
-  ).toBeVisible();
+});
+const assessments = [
+  {
+    field: "social" as const,
+    requested_value: "coop",
+    status: "not_assessed" as const,
+    reason: "No reliable mode evidence.",
+    evidence_ids: [],
+  },
+  {
+    field: "discovery" as const,
+    requested_value: "familiar",
+    status: "conflict" as const,
+    reason: "No familiar candidates.",
+    evidence_ids: [],
+  },
+];
+it("shows only conflicts by default, with deliberate choices", () => {
+  render(<ContextAssessments assessments={assessments} onChangeContext={() => {}} />);
   expect(screen.getByText(/Discovery conflict: No familiar candidates/)).toBeVisible();
+  expect(screen.queryByText(/Social preference/)).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Change context" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Explore anyway" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Explore anyway" }));
+  expect(screen.getByText(/Compatibility is not confirmed/)).toBeVisible();
+});
+it("renders nothing when nothing conflicts", () => {
+  const { container } = render(<ContextAssessments assessments={[assessments[0]]} />);
+  expect(container).toBeEmptyDOMElement();
+});
+it("lists every assessment in plain language for report details, never as fit", () => {
+  render(<ContextAssessments assessments={assessments} showAll />);
+  expect(screen.getByText(/Social preference: not checked/)).toBeVisible();
+  expect(screen.queryByText(/not_assessed|versioned|quota/i)).not.toBeInTheDocument();
 });

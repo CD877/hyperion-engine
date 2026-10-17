@@ -36,7 +36,7 @@ it("records play intent only, permits independent started/enjoyed reports and la
   await userEvent.click(screen.getByRole("button", { name: "Playing tonight" }));
   expect(sent.map((x) => x.kind)).toEqual(["intended_play"]);
   expect(await screen.findByText(/Plan saved.*tell us after/i)).toBeVisible();
-  await userEvent.click(screen.getByText("Report what happened"));
+  await userEvent.click(screen.getByText("More options"));
   await userEvent.click(screen.getByRole("button", { name: "I started it" }));
   await userEvent.click(screen.getByRole("button", { name: "I enjoyed it" }));
   expect(sent.map((x) => x.kind)).toEqual([
@@ -44,7 +44,7 @@ it("records play intent only, permits independent started/enjoyed reports and la
     "started_reported",
     "enjoyed_reported",
   ]);
-  await userEvent.click(screen.getByRole("button", { name: "Save wishlist plan" }));
+  await userEvent.click(screen.getByRole("button", { name: "Save for later" }));
   expect(await screen.findByText(/Your Steam wishlist has not changed/)).toBeVisible();
   expect(
     sent.every((x) => !("reason" in x) && !("scope" in x) && !("rank" in x) && !("score" in x)),
@@ -53,13 +53,13 @@ it("records play intent only, permits independent started/enjoyed reports and la
 it("does not claim known absence or purchase intent for unknown ownership", () => {
   render(<DecisionFeedback {...props} ownership="unknown" />);
   expect(screen.queryByRole("button", { name: "Plan to buy" })).not.toBeInTheDocument();
-  expect(screen.getByText(/ownership is unknown/i)).toBeVisible();
+  expect(screen.getByText(/can't tell whether you own this/i)).toBeVisible();
 });
 it("dismisses only after receipt with explicit scope, without a negative enjoyment report", async () => {
   const dismissed = vi.fn();
   render(<DecisionFeedback {...props} onDismiss={dismissed} />);
-  await userEvent.selectOptions(screen.getByLabelText("Dismissal scope"), "until_tomorrow");
-  await userEvent.click(screen.getByRole("button", { name: "Not for me tonight" }));
+  await userEvent.selectOptions(screen.getByLabelText("Hide for"), "until_tomorrow");
+  await userEvent.click(screen.getByRole("button", { name: "Skip this pick" }));
   expect(sent[0]).toMatchObject({ kind: "dismissed", scope: "until_tomorrow" });
   expect(dismissed).toHaveBeenCalledWith(props.impressionId, "until_tomorrow", expect.any(Object));
   expect(sent).toHaveLength(1);
@@ -80,8 +80,8 @@ it("allows a new temporary dismissal after the server expiry without reusing the
     scope: "until_tomorrow" as const,
   };
   render(<DecisionFeedback {...props} events={[original]} />);
-  await userEvent.click(screen.getByText("Skip this suggestion"));
-  const button = screen.getByRole("button", { name: "Not for me tonight" });
+  await userEvent.click(screen.getByText("More options"));
+  const button = screen.getByRole("button", { name: "Skip this pick" });
   expect(button).toBeEnabled();
   await userEvent.click(button);
   expect(sent[0].event_id).not.toBe(original.event_id);

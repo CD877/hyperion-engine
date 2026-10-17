@@ -13,14 +13,13 @@ export function GamerDNACard({
 }) {
   return (
     <section
+      aria-label="What Hyperion understands about you"
       className={cn(
-        "w-full rounded-2xl bg-gradient-to-br from-indigo-500/30 via-violet-500/20 to-transparent p-px shadow-2xl shadow-indigo-950/50",
+        "w-full rounded-2xl border border-slate-800 bg-slate-900 p-5 sm:p-6",
         className,
       )}
     >
-      <div className="rounded-2xl bg-gradient-to-br from-slate-900 to-slate-950 p-6">
-        <ProfileEvidence profile={profile} timezone={timezone} />
-      </div>
+      <ProfileEvidence profile={profile} timezone={timezone} />
     </section>
   );
 }

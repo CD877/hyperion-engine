@@ -36,7 +36,7 @@ async function switchAccountThroughLoginRoute(page: Page, account: "A" | "B") {
 async function finishProviderLogin(page: Page, account: "A" | "B") {
   await expect(page.getByRole("heading", { name: /Mock Steam provider/ })).toBeVisible();
   await page.getByRole("link", { name: `Synthetic ${account}`, exact: true }).click();
-  await expect(page.getByText(`Steam connected · ${IDS[account]}`, { exact: true })).toBeVisible();
+  await expect(page.getByTestId("account-status")).toHaveAttribute("data-steam-id", IDS[account]);
   const result = await identity(page);
   expect(result.status).toBe(200);
   expect(result.body.steam_id).toBe(IDS[account]);
@@ -97,7 +97,7 @@ test("two pages sharing cookies preserve B after delayed A logout headers", asyn
   expect(b.account_incarnation).not.toBe(a.account_incarnation);
   await page.bringToFront();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(page.getByText(`Steam connected · ${IDS.B}`, { exact: true })).toBeVisible();
+  await expect(page.getByTestId("account-status")).toHaveAttribute("data-steam-id", IDS.B);
   expect((await identity(page)).status).toBe(200);
   const before = await second.evaluate(
     async ({ api, incarnation }) =>
@@ -204,7 +204,7 @@ test("A assertion with shared B cookie cannot read, refresh CSRF, mutate or logo
   ]);
   await page.bringToFront();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(page.getByText(`Steam connected · ${IDS.B}`, { exact: true })).toBeVisible();
+  await expect(page.getByTestId("account-status")).toHaveAttribute("data-steam-id", IDS.B);
   await expect(page.getByRole("combobox", { name: /^Traditional 2D fighters/ })).toHaveValue("");
   expect((await identity(second)).body).toEqual(b);
   const evidence = await request.get(`${API}/__test/evidence`, {

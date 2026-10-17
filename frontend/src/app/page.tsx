@@ -1,9 +1,16 @@
 import { SyncPanel } from "@/components/sync-panel";
 export default function HomePage() {
   return (
-    <main className="container flex min-h-screen max-w-3xl flex-col gap-6 py-12">
-      <h1 className="text-4xl font-semibold tracking-tight">Choose what to play next</h1>
-      <p className="text-muted-foreground">Choose from your Steam history and preferences.</p>
+    <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-8 px-4 py-12">
+      <header className="space-y-3">
+        <h1 className="text-3xl font-semibold tracking-tight text-slate-100 sm:text-4xl">
+          Choose what to play next
+        </h1>
+        <p className="max-w-[70ch] text-slate-400">
+          Hyperion reads your Steam library and play history, then suggests what to play next. Your
+          preferences refine the picks.
+        </p>
+      </header>
       <SyncPanel />
     </main>
   );

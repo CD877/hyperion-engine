@@ -4,7 +4,10 @@ import { AccountShell } from "@/components/account-shell";
 import { DnaClient } from "./dna-client";
 import { preferencesFixture, profileFixture, richProfileFixture } from "@/test-fixtures/profile";
 import wire from "../../../../docs/contracts/fixtures/private-api-v1.json";
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn() }),
+  usePathname: () => "/dna",
+}));
 const fetchMock = vi.fn();
 let me = structuredClone(wire.identity);
 const reply = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
@@ -37,6 +40,23 @@ it("loads the strict profile envelope and the real preferences destination", asy
     "id",
     "preferences",
   );
+  const page = screen
+    .getByRole("heading", { level: 1, name: "Your evidence profile" })
+    .closest("header")!.parentElement!;
+  expect(page.textContent).not.toContain(me.steam_id);
+  expect(screen.getByText(/Profile version:/)).not.toBeVisible();
+  expect(screen.getByText(/Preference revision:/)).not.toBeVisible();
+  const order = [
+    screen.getByRole("region", { name: "What Hyperion understands about you" }),
+    screen.getByRole("heading", { name: "Your preferences" }),
+    screen.getByRole("heading", { name: "Your data" }),
+  ];
+  expect(
+    order[0].compareDocumentPosition(order[1]) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    order[1].compareDocumentPosition(order[2]) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
   const calls = fetchMock.mock.calls.filter(
     ([url]) => url.endsWith("/profile") || url.endsWith("/preferences"),
   );
@@ -79,7 +99,7 @@ it("hides a delayed A profile read after same-ID new-incarnation switch", async 
   await waitFor(() => expect(finish).toBeTypeOf("function"));
   me = { ...me, account_incarnation: "00000000-0000-0000-0000-000000000002" };
   fireEvent.focus(window);
-  await screen.findByText(/No observations are available yet/);
+  await screen.findByText(/No Steam history is available yet/);
   await act(async () => finish(reply(richProfileFixture())));
   expect(screen.queryByRole("heading", { name: "Session duration · Not known" })).toBeNull();
 });
@@ -166,7 +186,7 @@ it("adopts reloaded persisted timezone and declarations in DNA without another P
   expect(
     await screen.findByRole("heading", { name: "Declared typical available time · You told us" }),
   ).toBeVisible();
-  expect(screen.getByText("30 minutes")).toBeVisible();
+  expect(screen.getByText("30 minutes", { selector: "p" })).toBeVisible();
   expect(screen.getAllByText(/Europe\/London/).length).toBeGreaterThan(0);
   expect(profileReads).toBe(2);
   expect(patches).toBe(1);
@@ -184,7 +204,7 @@ it("offers real privacy controls alongside a zero-history preferences/skip route
       <DnaClient />
     </AccountShell>,
   );
-  expect(await screen.findByText(/No observations are available yet/)).toBeVisible();
+  expect(await screen.findByText(/No Steam history is available yet/)).toBeVisible();
   expect(screen.getByLabelText("Traditional 2D fighters")).toHaveValue("");
   expect(screen.getByRole("link", { name: /Skip corrections/ })).toHaveAttribute(
     "href",

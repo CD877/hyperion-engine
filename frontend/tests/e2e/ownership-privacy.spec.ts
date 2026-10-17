@@ -45,9 +45,9 @@ test("plans, visibility and store telemetry are not reported outcomes; exact eve
   );
   expect(replay.status).toBe(200);
   expect((await evidence(request)).workflow.A.events.intended_play).toBe(1);
-  await lead.getByText("Report what happened", { exact: true }).click();
+  await lead.getByText("More options", { exact: true }).click();
   await lead.getByRole("button", { name: "I started it", exact: true }).click();
-  await expect(lead.getByText(/self-report was saved/).first()).toBeVisible();
+  await expect(lead.getByText(/report was saved/).first()).toBeVisible();
   proof = (await evidence(request)).workflow.A;
   expect(proof.events.started_reported).toBe(1);
   expect(proof.events.enjoyed_reported ?? 0).toBe(0);
@@ -62,8 +62,8 @@ test("this-run dismissal promotes an issued alternative and reloads without rank
   const initial = await ready(page, request);
   const before = (await evidence(request)).workflow.A.runs.length;
   const first = page.getByTestId("decision-card").first();
-  await first.getByText("Skip this suggestion", { exact: true }).click();
-  await first.getByRole("button", { name: "Not for me tonight", exact: true }).click();
+  await first.getByText("More options", { exact: true }).click();
+  await first.getByRole("button", { name: "Skip this pick", exact: true }).click();
   await expect(page.getByTestId("decision-card").first()).toHaveAttribute(
     "data-impression-id",
     initial.run.alternatives[0].impression_id,
@@ -86,7 +86,8 @@ test("game-state revision conflict retains the actual draft and explicit reapply
   const initial = await ready(page, request);
   const app = initial.run.lead!.app_id;
   const editor = page.getByTestId("decision-card").first();
-  await editor.getByText("Correct game state or exclude permanently", { exact: true }).click();
+  await editor.getByText("More options", { exact: true }).click();
+  await editor.getByText("Correct this game or exclude it", { exact: true }).click();
   await editor.getByRole("combobox", { name: /^Enjoyment report/ }).selectOption("not_for_me");
   const concurrent = await privateApi(page, `/library/games/${app}/state`, "PATCH", {
     expected_revision: 0,
@@ -249,15 +250,15 @@ test("held permanent correction survives this-run dismissal unmount and regenera
   const app = initial.run.lead!.app_id;
   const count = (await evidence(request)).workflow.A.runs.length;
   const card = page.getByTestId("decision-card").first();
-  await card.getByText("Correct game state or exclude permanently", { exact: true }).click();
+  await card.getByText("More options", { exact: true }).click();
+  await card.getByText("Correct this game or exclude it", { exact: true }).click();
   await card
     .getByRole("checkbox", { name: "Exclude from future suggestions", exact: true })
     .check();
   await waitControl(request, "state", "arm", { app_id: app });
   await card.getByRole("button", { name: "Save game correction", exact: true }).click();
   await expect.poll(async () => (await waitControl(request, "state", "status")).held).toBe(true);
-  await card.getByText("Skip this suggestion", { exact: true }).click();
-  await card.getByRole("button", { name: "Not for me tonight", exact: true }).click();
+  await card.getByRole("button", { name: "Skip this pick", exact: true }).click();
   await expect(page.getByTestId("decision-card").first()).not.toHaveAttribute(
     "data-impression-id",
     initial.run.lead!.impression_id,
