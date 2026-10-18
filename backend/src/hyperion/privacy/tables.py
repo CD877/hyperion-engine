@@ -10,6 +10,37 @@ LEGACY_OWNERS = {
     "recommendation_feedback": "user_steam_id",
 }
 EXPORT_COLUMNS = {
+    "psn_connections": (
+        "id",
+        "steam_id",
+        "auth_generation",
+        "account_id",
+        "online_id",
+        "created_at",
+    ),
+    "psn_streams": (
+        "id",
+        "steam_id",
+        "auth_generation",
+        "connection_id",
+        "kind",
+        "status",
+        "checkpoint",
+        "error_code",
+        "available_at",
+        "last_success_at",
+        "attempts",
+    ),
+    "psn_evidence": (
+        "id",
+        "steam_id",
+        "auth_generation",
+        "connection_id",
+        "kind",
+        "source_key",
+        "data",
+        "observed_at",
+    ),
     "achievement_sync_coverage": (
         "steam_id",
         "auth_generation",
@@ -290,6 +321,9 @@ EXPORT_COLUMNS = {
     "users": ("auth_generation", "last_active_at", "steam_id", "created_at", "last_login_at"),
 }
 EXPORT_KEYS = {
+    "psn_connections": ("id",),
+    "psn_streams": ("id",),
+    "psn_evidence": ("id",),
     "users": ("steam_id",),
     "excluded_games": ("steam_id", "app_id"),
     "owned_games": ("steam_id", "app_id"),

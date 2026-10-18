@@ -16,6 +16,7 @@ from hyperion.models.player_summary import PlayerSummary
 from hyperion.models.player_unlock import PlayerUnlock
 from hyperion.models.playtime_snapshot import PlaytimeSnapshot
 from hyperion.models.profile_snapshot import ProfileSnapshotRow, ProfileSourceFeature
+from hyperion.models.psn import PsnConnection, PsnEvidence, PsnStream
 from hyperion.models.recommendation_event import ActivityObservation, RecommendationObservationLink
 from hyperion.models.recommendation_feedback import RecommendationFeedback
 from hyperion.models.sync_job import SyncJob, SyncRequest
@@ -43,6 +44,24 @@ async def test_all_owned_tables_export_erase_and_other_owner_unchanged(
                 select(ProfileSnapshotRow).where(ProfileSnapshotRow.steam_id == owner)
             )
             common = {"steam_id": owner, "auth_generation": generation}
+            psn = PsnConnection(
+                **common, id=uuid4(), account_id=str(owner), credentials=b"PSN-SECRET-SENTINEL"
+            )
+            db.add(psn)
+            await db.flush()
+            db.add_all(
+                [
+                    PsnStream(**common, connection_id=psn.id, kind="games", available_at=now),
+                    PsnEvidence(
+                        **common,
+                        connection_id=psn.id,
+                        kind="game",
+                        source_key="PPSA1",
+                        data={"name": "Private game"},
+                        observed_at=now,
+                    ),
+                ]
+            )
             job = SyncJob(
                 **common,
                 id=uuid4(),
@@ -175,6 +194,7 @@ async def test_all_owned_tables_export_erase_and_other_owner_unchanged(
     assert all(export[table] for table in EXPORT_COLUMNS)
     assert len(export["catalog_features"]) == 1
     assert b"PROVIDER-SECRET-SENTINEL" not in raw
+    assert b"PSN-SECRET-SENTINEL" not in raw
     assert b"private-owner-202" not in raw and b"legacy-202" not in raw
     assert export["recommendation_feedback"][0]["provenance"] == "legacy_client_report"
     assert export["playtime_snapshots"][0]["playtime_forever"] == 100

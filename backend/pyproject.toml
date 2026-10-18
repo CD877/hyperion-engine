@@ -23,6 +23,7 @@ dependencies = [
     "numpy>=1.26",
     "tzdata==2026.5",
     "anthropic>=0.101.0",
+    "cryptography>=46.0.3",
 ]
 
 [dependency-groups]

@@ -10,6 +10,7 @@ from hyperion.config import get_settings
 from hyperion.db import dispose_engine
 from hyperion.observability.logging import configure_logging
 from hyperion.observability.middleware import AccessLogMiddleware
+from hyperion.psn.routes import router as psn_router
 from hyperion.redis_client import close_redis, get_redis
 from hyperion.routes.decision import router as decision_router
 from hyperion.routes.exclusions import router as exclusions_router
@@ -61,6 +62,7 @@ def create_app() -> FastAPI:
     app.include_router(recommend_router)
     app.include_router(profile_router)
     app.include_router(sync_router)
+    app.include_router(psn_router)
     app.include_router(recommendation_runs_router)
     app.include_router(recommendation_events_router)
     app.include_router(preferences_router)

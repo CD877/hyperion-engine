@@ -63,7 +63,16 @@ async def run_worker(*, once: bool = False) -> None:
                         extra={"job_id": str(job.job_id), "error_class": type(exc).__name__},
                     )
             if once:
+                from hyperion.psn.worker import run_one
+
+                await run_one(factory)
                 return
+            from hyperion.psn.worker import run_one
+
+            try:
+                await run_one(factory)
+            except Exception as exc:
+                log.error("psn.worker_failed", extra={"error_class": type(exc).__name__})
             if job is None:
                 with suppress(TimeoutError):
                     await asyncio.wait_for(stopping.wait(), timeout=2)

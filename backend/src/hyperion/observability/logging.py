@@ -13,11 +13,11 @@ from typing import Any
 import structlog
 
 SENSITIVE_QUERY_PARAM = re.compile(
-    r"""([?&](?:key|password|token|secret|sig|code|api[_-]?key|nonce|steamids?|cookie|return_to|callback|openid\.[^=&]+|csrf[^=&]*|access_token)=)[^&\s"']+""",
+    r"""([?&](?:npsso|key|password|token|secret|sig|code|api[_-]?key|nonce|steamids?|cookie|return_to|callback|openid\.[^=&]+|csrf[^=&]*|access_token)=)[^&\s"']+""",
     re.IGNORECASE,
 )
 _SENSITIVE_KEYS = re.compile(
-    r"(?:cookie|authorization|csrf|password|secret|api.?key|token|nonce|callback|return.?to|note|feedback.?text|payload|settings|exc_info|exception|steam.?ids?)",
+    r"(?:npsso|credentials|cookie|authorization|csrf|password|secret|api.?key|token|nonce|callback|return.?to|note|feedback.?text|payload|settings|exc_info|exception|steam.?ids?)",
     re.IGNORECASE,
 )
 _CREDENTIAL_URL = re.compile(r"(://[^:/\s]+:)[^@/\s]+(@)")

@@ -64,6 +64,8 @@ class Settings(BaseSettings):
     steam_http_timeout_read_s: float = 30.0
 
     sync_scheduler_enabled: bool = True
+    # Dedicated Fernet key; empty disables PSN linking without affecting Steam.
+    psn_token_key: SecretStr = SecretStr("")
     encoder_directory: str | None = None
     erasure_journal_path: str | None = None
     erasure_journal_copy_path: str | None = None

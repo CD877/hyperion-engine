@@ -28,6 +28,7 @@ from hyperion.models.catalog_feature import CatalogFeature
 from hyperion.models.data_version import CatalogVersion, UserDataVersion
 from hyperion.models.library_membership import CurrentLibraryMembership, LibraryMembershipSnapshot
 from hyperion.models.profile_snapshot import ProfileSnapshotRow, ProfileSourceFeature
+from hyperion.models.psn import PsnConnection, PsnEvidence, PsnStream
 from hyperion.models.recommendation_event import (
     ActivityObservation,
     RecommendationEvent,
@@ -45,6 +46,9 @@ from hyperion.models.user_game_state import UserGameStateRow
 from hyperion.models.user_preference import UserPreference
 
 __all__ += [
+    "PsnConnection",
+    "PsnEvidence",
+    "PsnStream",
     "User",
     "AchievementSyncCoverage",
     "CatalogFeature",

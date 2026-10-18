@@ -13,6 +13,11 @@ from hyperion.privacy.journal import check_generation
 # victim discovery and deletion. No input-supplied SQL identifiers.
 POLICIES = (
     (
+        "psn_evidence",
+        "observed_at",
+        "kind='timepoint' AND observed_at < CAST(:now AS timestamptz) - interval '90 days'",
+    ),
+    (
         "sync_jobs",
         "finished_at",
         """status NOT IN ('queued','running')
