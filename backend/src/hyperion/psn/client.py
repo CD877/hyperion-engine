@@ -11,6 +11,7 @@ from typing import Any, TypedDict
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
+import structlog
 
 AUTH = "https://ca.account.sony.com/api/authz/v3/oauth"
 API = "https://m.np.playstation.com/api"
@@ -19,6 +20,46 @@ CLIENT_ID = "09515159-7237-4370-9b40-3806e67c0891"
 CLIENT_AUTH = "Basic MDk1MTUxNTktNzIzNy00MzcwLTliNDAtMzgwNmU2N2MwODkxOnVjUGprYTV0bnRCMktxc1A="
 SCOPE = "psn:mobile.v2.core psn:clientapp"
 Data = dict[str, Any]  # Provider JSON is validated at the boundary below.
+_log = structlog.get_logger("hyperion.psn")
+
+
+def _connection_diagnostic(response: httpx.Response, stage: str) -> None:
+    """Record only fixed field names/types and numeric status, never response values."""
+    body: Any = None
+    kind = "oversized"
+    if len(response.content) <= 8_000_000:
+        try:
+            body = response.json()
+            kind = "object" if isinstance(body, dict) else "non_object"
+        except ValueError:
+            kind = "non_json"
+    fields = []
+    error_code = None
+    if isinstance(body, dict):
+        for name in (
+            "access_token",
+            "refresh_token",
+            "expires_in",
+            "refresh_token_expires_in",
+            "onlineId",
+            "accountId",
+            "profile",
+            "profiles",
+            "error",
+        ):
+            fields.append(name + ":" + (type(body[name]).__name__ if name in body else "missing"))
+        error = body.get("error")
+        candidate = error.get("code") if isinstance(error, dict) else body.get("error_code")
+        if type(candidate) is int and 0 <= candidate <= 2**32:
+            error_code = candidate
+    _log.info(
+        "psn.provider.response",
+        stage=stage,
+        http_status=response.status_code,
+        response_kind=kind,
+        field_types=fields,
+        provider_error_code=error_code,
+    )
 
 
 class Tokens(TypedDict):
@@ -41,12 +82,20 @@ class PsnClient:
         self.http = http
 
     async def request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
+        stage = {
+            AUTH + "/authorize": "authorize",
+            AUTH + "/token": "exchange",
+            API + "/userProfile/v1/internal/users/me/profiles": "profile",
+            API + "/trophy/v1/users/me/trophySummary": "trophy_summary",
+        }.get(url)
         try:
             response = await self.http.request(
                 method, url, follow_redirects=False, timeout=20, **kwargs
             )
         except httpx.HTTPError:
             raise PsnError("provider_unavailable") from None
+        if stage is not None:
+            _connection_diagnostic(response, stage)
         if response.status_code == 429:
             raise PsnError("provider_rate_limited")
         if response.status_code == 401:

@@ -47,7 +47,7 @@ const messages: Record<string, string> = {
   provider_rate_limited: "Sony is limiting requests. Hyperion will retry after a pause.",
   provider_unavailable: "PlayStation is temporarily unavailable. Try again shortly.",
   malformed_response:
-    "Sony returned an unexpected response. Existing imported data is still available.",
+    "Hyperion could not read Sony’s response. The connection or update did not complete. Please try again.",
   different_psn_account:
     "This is a different PlayStation account. Disconnect the current one before switching.",
   connection_busy: "A sync is finishing. Please wait a moment, then connect again.",

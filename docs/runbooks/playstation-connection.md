@@ -30,3 +30,10 @@ Disconnect removes this provider's current records and encrypted credentials. Ac
 ## Verification
 
 Run `tests/psn` using the disposable test database runbook, plus the new frontend panel tests and typecheck. A synthetic test does not establish live Sony availability. Record real counts and stream status after the owner signs in; never save credentials in the verification record.
+
+Connection attempts emit `psn.provider.response` with an allowlisted stage, HTTP status,
+JSON shape, types of fixed expected fields, and numeric provider error code when present.
+They never log request headers, query strings, response bodies, field values or credentials.
+Use these events to distinguish authorization, exchange, profile and trophy-summary failures.
+The first real connection attempt returned `malformed_response` before this diagnostic
+was available; that response alone does not establish which stage failed or prove an import.

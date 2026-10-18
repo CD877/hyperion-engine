@@ -1,5 +1,6 @@
 import httpx
 import pytest
+from structlog.testing import capture_logs
 
 from hyperion.psn.client import PsnClient, PsnError, normalize, page_offset
 
@@ -127,3 +128,54 @@ async def test_provider_error_body_is_not_exposed():
         with pytest.raises(PsnError, match="private_or_unavailable") as error:
             await PsnClient(http).get("token", "/gamelist/v2/users/me/titles")
         assert "private-token" not in str(error.value)
+
+
+async def test_connection_diagnostics_identify_failing_stage_without_private_values():
+    private = "sensitive-response-value"
+
+    def handler(request):
+        if request.url.path.endswith("authorize"):
+            return httpx.Response(
+                302,
+                headers={"location": "com.scee.psxandroid.scecompcall://redirect?code=" + private},
+            )
+        if request.url.path.endswith("token"):
+            return httpx.Response(
+                200,
+                json={
+                    "access_token": private,
+                    "refresh_token": private,
+                    "expires_in": 3600,
+                    "refresh_token_expires_in": 86400,
+                },
+            )
+        return httpx.Response(200, json={"error": {"code": 123, "message": private}})
+
+    with capture_logs() as logs:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            client = PsnClient(http)
+            tokens = await client.authenticate("a" * 64)
+            with pytest.raises(PsnError, match="malformed_response"):
+                await client.identity(tokens["access_token"])
+    diagnostics = [entry for entry in logs if entry["event"] == "psn.provider.response"]
+    assert [entry["stage"] for entry in diagnostics] == ["authorize", "exchange", "profile"]
+    assert diagnostics[-1]["http_status"] == 200
+    assert diagnostics[-1]["response_kind"] == "object"
+    assert diagnostics[-1]["provider_error_code"] == 123
+    assert private not in str(logs) and "a" * 64 not in str(logs)
+    assert "Cookie" not in str(logs) and "Bearer" not in str(logs)
+
+
+async def test_non_json_diagnostics_never_record_provider_html_or_headers():
+    with capture_logs() as logs:
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(
+                lambda r: httpx.Response(
+                    200, text="<html>private-detail</html>", headers={"set-cookie": "secret"}
+                )
+            )
+        ) as http:
+            with pytest.raises(PsnError, match="malformed_response"):
+                await PsnClient(http).identity("private-credential")
+    assert logs[-1]["response_kind"] == "non_json"
+    assert "private" not in str(logs) and "secret" not in str(logs)
