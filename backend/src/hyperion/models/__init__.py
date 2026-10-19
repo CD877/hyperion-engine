@@ -44,6 +44,7 @@ from hyperion.models.recommendation_run import (
 from hyperion.models.sync_job import SyncJob, SyncRequest
 from hyperion.models.user_game_state import UserGameStateRow
 from hyperion.models.user_preference import UserPreference
+from hyperion.models.xbox import XboxConnection, XboxEvidence, XboxStream
 
 __all__ += [
     "PsnConnection",
@@ -70,4 +71,7 @@ __all__ += [
     "ActivityObservation",
     "RecommendationEvent",
     "RecommendationObservationLink",
+    "XboxConnection",
+    "XboxEvidence",
+    "XboxStream",
 ]

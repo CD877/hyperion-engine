@@ -22,6 +22,7 @@ from hyperion.models.recommendation_feedback import RecommendationFeedback
 from hyperion.models.sync_job import SyncJob, SyncRequest
 from hyperion.models.user_game_state import UserGameStateRow
 from hyperion.models.user_preference import UserPreference
+from hyperion.models.xbox import XboxConnection, XboxEvidence, XboxStream
 from hyperion.privacy.service import erase_user_data, export_user_data
 from hyperion.privacy.tables import EXPORT_COLUMNS, LEGACY_OWNERS
 from hyperion.private_api_contract import EventCreate
@@ -47,7 +48,10 @@ async def test_all_owned_tables_export_erase_and_other_owner_unchanged(
             psn = PsnConnection(
                 **common, id=uuid4(), account_id=str(owner), credentials=b"PSN-SECRET-SENTINEL"
             )
-            db.add(psn)
+            xbox = XboxConnection(
+                **common, id=uuid4(), account_id=str(owner), credentials=b"XBOX-SECRET-SENTINEL"
+            )
+            db.add_all([psn, xbox])
             await db.flush()
             db.add_all(
                 [
@@ -58,6 +62,15 @@ async def test_all_owned_tables_export_erase_and_other_owner_unchanged(
                         kind="game",
                         source_key="PPSA1",
                         data={"name": "Private game"},
+                        observed_at=now,
+                    ),
+                    XboxStream(**common, connection_id=xbox.id, kind="titles", available_at=now),
+                    XboxEvidence(
+                        **common,
+                        connection_id=xbox.id,
+                        kind="title",
+                        source_key="1",
+                        data={"name": "Private title"},
                         observed_at=now,
                     ),
                 ]
@@ -195,6 +208,7 @@ async def test_all_owned_tables_export_erase_and_other_owner_unchanged(
     assert len(export["catalog_features"]) == 1
     assert b"PROVIDER-SECRET-SENTINEL" not in raw
     assert b"PSN-SECRET-SENTINEL" not in raw
+    assert b"XBOX-SECRET-SENTINEL" not in raw
     assert b"private-owner-202" not in raw and b"legacy-202" not in raw
     assert export["recommendation_feedback"][0]["provenance"] == "legacy_client_report"
     assert export["playtime_snapshots"][0]["playtime_forever"] == 100

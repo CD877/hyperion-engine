@@ -68,6 +68,13 @@ class Settings(BaseSettings):
     sync_scheduler_enabled: bool = True
     # Dedicated Fernet key; empty disables PSN linking without affecting Steam.
     psn_token_key: SecretStr = SecretStr("")
+    # ---- Xbox Live (self-brokered Microsoft OAuth; Entra app, personal accounts only) ----
+    # Dedicated Fernet key; empty disables Xbox linking without affecting Steam or PSN.
+    xbox_token_key: SecretStr = SecretStr("")
+    xbox_client_id: SecretStr = SecretStr("")
+    xbox_client_secret: SecretStr = SecretStr("")
+    # Must match a redirect URI registered on the Entra app; the backend hosts the callback.
+    xbox_redirect_uri: str = "http://localhost:8000/connections/xbox/callback"
     encoder_directory: str | None = None
     erasure_journal_path: str | None = None
     erasure_journal_copy_path: str | None = None
