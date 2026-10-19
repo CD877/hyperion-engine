@@ -1,0 +1,55 @@
+{
+  "page": 1,
+  "limit": 3,
+  "pages": 2,
+  "total": 4,
+  "_links": {
+    "self": { "href": "https://www.gog.com/u/example_player/games/stats?page=1" },
+    "first": { "href": "https://www.gog.com/u/example_player/games/stats?page=1" },
+    "last": { "href": "https://www.gog.com/u/example_player/games/stats?page=2" },
+    "next": { "href": "https://www.gog.com/u/example_player/games/stats?page=2" }
+  },
+  "_embedded": {
+    "items": [
+      {
+        "game": {
+          "id": "1207658930",
+          "title": "The Witcher 3: Wild Hunt",
+          "url": "/game/the_witcher_3_wild_hunt",
+          "achievementSupport": true,
+          "image": "//images-1.gog-statics.com/5c1d7d1f9f4a3f1b7b1e0a3d3d6a8f1c9a3c2b5e4f7a9b1c2d3e4f5a6b7c8d9e.png"
+        },
+        "stats": {
+          "49273858123456": {
+            "playtime": 6150,
+            "lastSession": "2026-09-28T21:14:05+02:00"
+          }
+        }
+      },
+      {
+        "game": {
+          "id": "1207664643",
+          "title": "Baldur's Gate II: Enhanced Edition",
+          "url": "/game/baldurs_gate_2_enhanced_edition",
+          "achievementSupport": true,
+          "image": "//images-2.gog-statics.com/b8c1c6b7f0e6d2a9a0d5a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5.png"
+        },
+        "stats": {
+          "49273858123456": {
+            "lastSession": "2015-03-02T18:40:11+01:00"
+          }
+        }
+      },
+      {
+        "game": {
+          "id": "1435830261",
+          "title": "Stardew Valley",
+          "url": "/game/stardew_valley",
+          "achievementSupport": false,
+          "image": "//images-3.gog-statics.com/0f1e2d3c4b5a69788796a5b4c3d2e1f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.png"
+        },
+        "stats": []
+      }
+    ]
+  }
+}
