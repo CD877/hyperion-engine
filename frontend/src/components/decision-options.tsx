@@ -10,8 +10,8 @@ const MODE_HINTS: Record<Mode, string> = {
   mood: "Follows what you've played recently, when that data is available.",
 };
 export const POOL_LABELS: Record<SavedRun["items"][number]["pool"], string> = {
-  owned: "In your library",
-  unowned: "Not in your library",
+  owned: "In connected library or history",
+  unowned: "Not found in connected library or history",
   unknown: "Library status unknown",
 };
 export function DecisionOptions({

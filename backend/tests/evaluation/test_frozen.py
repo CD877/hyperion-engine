@@ -90,7 +90,9 @@ async def test_real_offline_generator_uses_all_catalog_inputs_and_serialized_iss
         repo, 101, request(scope="discovery"), frozen.ranking, expected_encoder_version=None
     )
     assert generated.items and all(i.app_id in {2, 99} for i in generated.items)
-    assert generated.policy_version == "evidence-v1"
+    from hyperion.recommender.version import EVIDENCE_POLICY_VERSION
+
+    assert generated.policy_version == EVIDENCE_POLICY_VERSION
     payload = TypeAdapter(GeneratedRun).dump_json(generated)
     changed = replace(
         frozen.ranking,

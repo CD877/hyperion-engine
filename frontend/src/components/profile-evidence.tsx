@@ -14,6 +14,7 @@ const sourceNames: Record<string, string> = {
   steam_unlock: "Steam achievement unlock times",
   steam_achievement: "Steam achievements",
   steam_global_achievement_percent: "Steam global achievement rates",
+  playstation_history: "PlayStation played-game history",
   user_report: "Your answers",
   none: "No source available",
 };
@@ -24,9 +25,10 @@ const unavailableNames: Record<string, string> = {
 };
 const freshnessCopy: Record<EvidenceProfile["freshness"], string | null> = {
   fresh: null,
-  stale: "Some of this is out of date. Sync your Steam library to refresh it.",
-  partial: "Some Steam data is missing, so this picture is incomplete.",
-  missing: "No Steam data has been imported yet.",
+  stale: "Some of this is out of date. Check your connected account syncs to refresh it.",
+  partial: "Some connected data is missing, so this picture is incomplete.",
+  missing:
+    "Steam coverage is not available yet. Other connected history may still contribute below.",
 };
 const link =
   "rounded text-indigo-300 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400";
@@ -220,7 +222,7 @@ export function ProfileEvidence({
     <div className="space-y-8">
       <div className="space-y-1 text-sm text-slate-400">
         <p>
-          Updated {evidenceDate(profile.computed_at, timezone)} · Latest Steam data:{" "}
+          Updated {evidenceDate(profile.computed_at, timezone)} · Latest connected data:{" "}
           {evidenceDate(last, timezone)}
         </p>
         <p>
@@ -232,8 +234,8 @@ export function ProfileEvidence({
       </div>
       {evidence.observations.length === 0 && (
         <p className="max-w-[70ch] text-slate-200">
-          No Steam history is available yet. You can still add preferences or explore with limited
-          data.
+          No usable connected history is available yet. You can still add preferences or explore
+          with limited data.
         </p>
       )}
       {known.length > 0 && (

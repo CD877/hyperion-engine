@@ -63,6 +63,16 @@ export function DecisionCard({
   const valid = Number.isSafeInteger(item.app_id) && item.app_id > 0;
   const store = valid ? `https://store.steampowered.com/app/${item.app_id}` : null;
   const e = item.explanation;
+  const sources = Array.isArray(e.library_sources) ? e.library_sources : [];
+  const psnHistory = item.pool === "owned" && sources.includes("playstation");
+  const steamLibrary = item.pool === "owned" && sources.includes("steam");
+  const libraryLabel = psnHistory
+    ? steamLibrary
+      ? "Steam library · Played on PlayStation"
+      : "Played on PlayStation"
+    : steamLibrary
+      ? "In Steam library"
+      : POOL_LABELS[item.pool];
   const lead = variant === "lead";
   const reason = primaryReason(item, citedTitles);
   const extraReasons = item.reasons.filter((r) => r !== item.shown_reason);
@@ -139,7 +149,7 @@ export function DecisionCard({
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className={`rounded-full px-2 py-0.5 ring-1 ring-inset ${POOL_CHIP[item.pool]}`}>
-              {POOL_LABELS[item.pool]}
+              {libraryLabel}
             </span>
             {stateChip && (
               <span className="rounded-full bg-slate-800 px-2 py-0.5 text-slate-300">
@@ -147,6 +157,12 @@ export function DecisionCard({
               </span>
             )}
           </div>
+          {psnHistory && !steamLibrary && (
+            <p className="text-xs text-slate-400">
+              Current access on PlayStation isn&apos;t verified. The Steam link is for the PC
+              edition.
+            </p>
+          )}
           <h3
             tabIndex={-1}
             className={`font-semibold text-white focus:outline-none ${

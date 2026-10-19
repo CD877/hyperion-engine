@@ -10,7 +10,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from hyperion.data_versions import AccountChanged, lock_account
+from hyperion.data_versions import AccountChanged, bump_ingestion_revision, lock_account
 from hyperion.models.psn import PsnConnection, PsnEvidence, PsnStream
 from hyperion.psn.client import Data, PsnClient, PsnError, Tokens, normalize, page_offset
 from hyperion.psn.service import seal, unseal
@@ -181,6 +181,10 @@ async def fetch_slice(
 
 
 async def store_rows(session: AsyncSession, job: Job, rows: Rows, now: datetime) -> None:
+    if rows:
+        await bump_ingestion_revision(
+            session, job["owner"], expected_auth_generation=job["generation"]
+        )
     for kind, key, data in rows:
         observations = [(kind, key)]
         if kind == "game":

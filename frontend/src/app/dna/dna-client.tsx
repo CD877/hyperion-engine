@@ -86,7 +86,8 @@ export function DnaClient({ children }: { children?: ReactNode } = {}) {
           Your evidence profile
         </h1>
         <p className="max-w-[70ch] text-slate-400">
-          What Hyperion has learned from your Steam history and what you&rsquo;ve told it.
+          What Hyperion has learned from your connected gaming history and what you&rsquo;ve told
+          it.
         </p>
       </header>
       {profileLoading && (

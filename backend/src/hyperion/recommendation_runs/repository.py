@@ -24,7 +24,13 @@ from hyperion.models.recommendation_run import (
     RecommendationRequest,
     RecommendationRun,
 )
-from hyperion.private_api_contract import OWNERSHIP_LABELS, ItemOut, RunCreate, RunOut, VersionsOut
+from hyperion.private_api_contract import (
+    ItemOut,
+    RunCreate,
+    RunOut,
+    VersionsOut,
+    issued_ownership_label,
+)
 from hyperion.recommender.contracts import (
     CandidateTrace,
     GeneratedItem,
@@ -146,7 +152,7 @@ def read_content(row: RecommendationRun) -> StoredContent:
             or public.verdict != private.verdict
             or public.section != private.section
             or public.context_assessments != private.context_assessments
-            or public.ownership_label != OWNERSHIP_LABELS[private.pool]
+            or public.ownership_label != issued_ownership_label(private.pool, private.explanation)
         ):
             raise ContractError("issued impression evidence")
     if len({item.impression_id for item in run.items}) != len(run.items):
@@ -382,7 +388,7 @@ async def prepare(
             name=features[by_trace[item.app_id].feature_hash].name,
             rank=item.rank,
             pool=item.pool,
-            ownership_label=OWNERSHIP_LABELS[item.pool],
+            ownership_label=issued_ownership_label(item.pool, item.explanation),
             verdict=item.verdict,
             shown_reason=item.shown_reason,
             reasons=list(item.reasons),

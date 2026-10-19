@@ -112,6 +112,8 @@ export function coveragePercent(item: RunItem): number | null {
 // Stable retrieval note codes → concise product language. Unknown codes collapse
 // into one generic line here; the raw codes stay readable in Report details.
 const NOTE_LABELS: Record<string, string> = {
+  refresh_limited_alternatives:
+    "There aren't enough new supported alternatives in this pool, so some previous suggestions remain. Try another scope or match setting.",
   recent_unavailable:
     "Recent-activity data isn't available, so these picks lean on your longer play history.",
   recent_stale:

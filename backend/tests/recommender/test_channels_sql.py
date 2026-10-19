@@ -68,6 +68,26 @@ async def test_sql_scope_and_exclusions_are_applied_before_limit(db_session):
     )
 
 
+async def test_sql_connected_history_matches_pure_scope_with_unknown_or_empty_steam(db_session):
+    db_session.add_all([game(1, {"RPG": 1}), game(2, {"RPG": 1})])
+    await db_session.flush()
+    data = replace(inputs(), playstation_app_ids=frozenset({1}))
+    repo = retrieval.SQLCandidateRepository(db_session, data, request(scope="library"), None)
+    assert [f.app_id for f in await repo.fetch(RetrievalQuery("backlog", "backlog", 10))] == [1]
+    repo = retrieval.SQLCandidateRepository(db_session, data, request(scope="discovery"), None)
+    assert not await repo.fetch(RetrievalQuery("interest", "attributes", 10, tags=("RPG",)))
+    repo = retrieval.SQLCandidateRepository(
+        db_session,
+        replace(data, current_owned_app_ids=frozenset()),
+        request(scope="discovery"),
+        None,
+    )
+    assert [
+        f.app_id
+        for f in await repo.fetch(RetrievalQuery("interest", "attributes", 10, tags=("RPG",)))
+    ] == [2]
+
+
 @pytest.mark.parametrize("facet", ALL_FACETS)
 async def test_sql_facet_predicates_match_authoritative_extractor_including_names(
     db_session, facet

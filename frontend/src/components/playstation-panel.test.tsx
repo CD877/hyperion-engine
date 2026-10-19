@@ -22,6 +22,30 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it("shows matching coverage and separates apps from games", async () => {
+  mocks.request.mockResolvedValue({
+    connected: true,
+    configured: true,
+    online_id: "Example",
+    streams: [],
+    games: [],
+    counts: {
+      game: 5,
+      game_history: 4,
+      matched_games: 2,
+      matched_game_records: 3,
+      excluded_game_records: 1,
+      earned: 8,
+    },
+  });
+  render(<PlaystationPanel />);
+  expect(
+    await screen.findByText(/2 catalog games matched from 3 of 4 PlayStation game records/),
+  ).toBeVisible();
+  expect(screen.getByText(/1 media or unclassified records excluded/)).toBeVisible();
+  expect(screen.queryByText(/scoring still uses the existing profile/)).not.toBeInTheDocument();
+});
+
 it("keeps the token masked and clears it immediately on submission", async () => {
   render(<PlaystationPanel />);
   const token = await screen.findByLabelText("PlayStation session token");
@@ -37,6 +61,22 @@ it("keeps the token masked and clears it immediately on submission", async () =>
     }),
     expect.objectContaining({ accountIncarnation: "account-a" }),
   );
+});
+
+it("shows unmatched history even outside the recent games preview", async () => {
+  mocks.request.mockResolvedValue({
+    connected: true,
+    configured: true,
+    online_id: "Example",
+    streams: [],
+    counts: {},
+    games: [{ source_key: "new", name: "Recent game", catalog_app_id: 10 }],
+    unmatched_games: [{ source_key: "old", name: "Older console exclusive" }],
+  });
+  render(<PlaystationPanel />);
+  expect(await screen.findByText("Matched to recommendations")).toBeVisible();
+  fireEvent.click(screen.getByText("Games without a catalog match"));
+  expect(screen.getByText("Older console exclusive")).toBeVisible();
 });
 
 it("clears private input and history when the account changes", async () => {

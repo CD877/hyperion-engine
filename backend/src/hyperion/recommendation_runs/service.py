@@ -389,13 +389,21 @@ async def _generate(
                 reason_code = "no_eligible_in_scope"
                 reason = "Review your scope or preferences and try again."
                 suggested_scope = None
-                if internal.scope != "either" and owned is None:
+                if (
+                    internal.scope != "either"
+                    and owned is None
+                    and (internal.scope == "discovery" or not captured.ranking.library_app_ids)
+                ):
                     reason_code = "membership_unknown"
                     reason = (
                         "Library membership is unknown. Sync or explicitly explore with Either."
                     )
                     suggested_scope = "either"
-                elif internal.scope == "library" and owned == frozenset():
+                elif (
+                    internal.scope == "library"
+                    and owned == frozenset()
+                    and not captured.ranking.library_app_ids
+                ):
                     reason_code = "empty_library"
                     reason = "The imported library is empty. Choose Either to explore."
                     suggested_scope = "either"
@@ -482,7 +490,16 @@ async def _finalize(
         current_request = replace(internal, as_of=now)
         current = await _capture(loader, session, steam_id, current_request, generation)
         key = _key(captured, internal)
-        if _key(current, current_request).normalized_key != key.normalized_key:
+        if (
+            _key(current, current_request).normalized_key != key.normalized_key
+            or current.ranking.profile_snapshot.source_contributions
+            != captured.ranking.profile_snapshot.source_contributions
+            or (
+                request.force_refresh
+                and current.ranking.previous_suggested_app_ids
+                != captured.ranking.previous_suggested_app_ids
+            )
+        ):
             row.status = "failed"
             return None
         if not request.force_refresh:

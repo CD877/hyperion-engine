@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from math import isfinite, log1p
 
 from sqlalchemy import select
@@ -18,6 +18,7 @@ from hyperion.models.owned_game import OwnedGame
 from hyperion.models.player_unlock import PlayerUnlock
 from hyperion.preferences.contracts import PreferencesOut
 from hyperion.profile.affinity import project_affinity
+from hyperion.profile.connected import current_recent_sources, load_connected_history
 from hyperion.profile.contracts import ProfileBuildResult, ProfileSourceContribution
 from hyperion.profile.evidence import (
     describe_unlock_bursts,
@@ -28,7 +29,7 @@ from hyperion.profile.evidence import (
 from hyperion.profile.models import PlayerProfile
 from hyperion.recommender.tag_idf import get_tag_idf
 
-BUILDER_VERSION = "evidence-v1.0.0"
+BUILDER_VERSION = "evidence-v1.1.0-connected"
 
 
 def _public_feature(game: CatalogGame) -> CatalogFeatureData:
@@ -319,7 +320,8 @@ async def build_evidence_profile(
             )
         ).scalars()
     )
-    app_ids = {g.app_id for g in games}
+    connected = await load_connected_history(session, steam_id)
+    app_ids = {g.app_id for g in games} | connected.app_ids
     catalog = list(
         (
             await session.execute(select(CatalogGame).where(CatalogGame.app_id.in_(app_ids)))
@@ -335,7 +337,8 @@ async def build_evidence_profile(
             )
         ).scalars()
     )
-    return build_profile_from_data(
+    tag_idf = await get_tag_idf(session)
+    result = build_profile_from_data(
         steam_id,
         games,
         achievements,
@@ -345,8 +348,99 @@ async def build_evidence_profile(
         declared_inputs=declared_inputs,
         expected_encoder_version=expected_encoder_version,
         current_owned_app_ids=current_owned_app_ids,
-        tag_idf=await get_tag_idf(session),
+        tag_idf=tag_idf,
     )
+    if not connected.game_records:
+        return result
+    sources = {source.app_id: source for source in result.source_contributions}
+    features = {feature.app_id: feature for feature in result.public_features}
+    catalog_by_id = {game.app_id: game for game in catalog}
+    steam_by_id = {game.app_id: game for game in games}
+    for game in connected.games:
+        if game.playtime_minutes <= 0:
+            continue
+        feature = _public_feature(catalog_by_id[game.app_id])
+        features[game.app_id] = feature
+        steam = steam_by_id.get(game.app_id)
+        # Max avoids double counting PlayStation PC telemetry with Steam minutes.
+        weight = log1p(max(game.playtime_minutes, steam.playtime_forever if steam else 0))
+        recent = game.recent_weight(as_of)
+        if (
+            steam
+            and steam.updated_at
+            and timedelta(0) <= as_of - steam.updated_at <= timedelta(hours=24)
+        ):
+            recent = max(recent, log1p(max(0, steam.playtime_2weeks or 0)))
+        sources[game.app_id] = ProfileSourceContribution(
+            game.app_id,
+            weight,
+            tuple((t, weight) for t, _ in feature.tags),
+            tuple((f, weight) for f in feature.facets),
+            feature.feature_hash,
+            recent,
+        )
+    ordered = current_recent_sources(
+        tuple(sources[app] for app in sorted(sources)), games, connected, as_of
+    )
+    affinity = project_affinity(
+        ordered,
+        {f.feature_hash: f for f in features.values()},
+        game_states={},
+        preferences=PreferencesOut(),
+        expected_encoder_version=expected_encoder_version,
+        tag_idf=tag_idf,
+    )
+    refs = [r for r in result.profile.evidence if r.kind != "observed_play"]
+    by_psn = {g.app_id: g for g in connected.games}
+    for ref in affinity.evidence:
+        psn = by_psn.get(ref.app_ids[0]) if ref.app_ids else None
+        refs.append(
+            replace(
+                ref,
+                detail={
+                    **ref.detail,
+                    "platforms": tuple(
+                        p
+                        for p, present in (
+                            ("steam", bool(ref.app_ids and ref.app_ids[0] in steam_by_id)),
+                            ("playstation", psn is not None),
+                        )
+                        if present
+                    ),
+                    "psn_last_played_at": psn.last_played_at.isoformat()
+                    if psn and psn.last_played_at
+                    else None,
+                    "psn_reported_minutes": psn.playtime_minutes if psn else None,
+                },
+            )
+        )
+    refs.append(
+        observation(
+            "playstation_catalog_matches",
+            "PlayStation games matched to the recommendation catalog",
+            len(connected.games),
+            unit="games",
+            source="playstation_history",
+            sample_size=connected.matched_records,
+            eligible_count=connected.game_records,
+            coverage=connected.matched_records / connected.game_records,
+            observed_at=max((g.observed_at for g in connected.games), default=None),
+            limitations=(
+                "Unmatched titles do not affect recommendations. Media apps are excluded.",
+                "Played history does not confirm current ownership or access.",
+                "Overlapping platform playtime uses the largest reported value, not a sum.",
+            ),
+        )
+    )
+    profile = replace(
+        result.profile,
+        taste_embedding=affinity.taste_embedding,
+        recent_taste_embedding=affinity.recent_taste_embedding,
+        genre_fingerprint=affinity.genre_fingerprint,
+        interest_anchors=affinity.anchors,
+        evidence=tuple(refs),
+    )
+    return ProfileBuildResult(profile, ordered, tuple(features[a] for a in sorted(features)))
 
 
 async def build_profile(session: AsyncSession, steam_id: int) -> PlayerProfile:

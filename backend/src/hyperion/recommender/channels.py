@@ -114,8 +114,9 @@ class RetrievalResult:
 
 
 def ownership(app_id: int, inputs: RankingInputs) -> Ownership:
-    owned = inputs.current_owned_app_ids
-    return "unknown" if owned is None else "owned" if app_id in owned else "unowned"
+    if app_id in inputs.library_app_ids:
+        return "owned"
+    return "unknown" if inputs.current_owned_app_ids is None else "unowned"
 
 
 def excluded_app_ids(inputs: RankingInputs) -> frozenset[int]:
@@ -283,7 +284,7 @@ async def retrieve_from_repository(
         transfer("compatible", "interest" if explicit else "familiar" if anchors else "explore")
     if not explicit:
         transfer("interest", "familiar" if anchors else "explore")
-    if not inputs.current_owned_app_ids or request.scope == "discovery":
+    if not inputs.library_app_ids or request.scope == "discovery":
         quotas["backlog"] = 0
     quotas["explore"] = min(120, quotas["explore"])
     candidates: dict[Channel, list[Candidate]] = {c: [] for c in CHANNEL_ORDER}

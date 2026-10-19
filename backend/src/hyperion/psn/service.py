@@ -9,8 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from hyperion.config import get_settings
-from hyperion.data_versions import lock_account
+from hyperion.data_versions import bump_ingestion_revision, lock_account
 from hyperion.models.psn import PsnConnection, PsnEvidence, PsnStream
+from hyperion.profile.connected import GAME_CATEGORIES, load_connected_history
 from hyperion.psn.client import Data, PsnError, Tokens
 
 
@@ -121,6 +122,7 @@ async def disconnect(session: AsyncSession, owner: int, generation: UUID) -> Non
     connection = await owned(session, owner, generation, lock=True)
     if connection:
         await session.delete(connection)
+        await bump_ingestion_revision(session, owner, expected_auth_generation=generation)
 
 
 async def status(session: AsyncSession, owner: int, generation: UUID) -> Data:
@@ -161,15 +163,40 @@ async def status(session: AsyncSession, owner: int, generation: UUID) -> Data:
             PsnEvidence.data["earned"].astext == "true",
         )
     )
+    history = await load_connected_history(session, owner, generation)
+    matches = {key: game.app_id for game in history.games for key in game.source_keys}
+    counts.update(
+        game_history=history.game_records,
+        matched_games=len(history.games),
+        matched_game_records=history.matched_records,
+        excluded_game_records=history.excluded_records,
+    )
     games = (
         await session.scalars(
             select(PsnEvidence)
-            .where(PsnEvidence.connection_id == connection.id, PsnEvidence.kind == "game")
+            .where(
+                PsnEvidence.connection_id == connection.id,
+                PsnEvidence.kind == "game",
+                PsnEvidence.data["category"].astext.in_(GAME_CATEGORIES),
+            )
             .order_by(
                 PsnEvidence.data["lastPlayedDateTime"].astext.desc().nullslast(),
                 PsnEvidence.source_key,
             )
             .limit(50)
+        )
+    ).all()
+    unmatched = (
+        await session.scalars(
+            select(PsnEvidence)
+            .where(
+                PsnEvidence.connection_id == connection.id,
+                PsnEvidence.kind == "game",
+                PsnEvidence.data["category"].astext.in_(GAME_CATEGORIES),
+                PsnEvidence.source_key.not_in(tuple(matches)),
+            )
+            .order_by(PsnEvidence.source_key)
+            .limit(100)
         )
     ).all()
     definition = aliased(PsnEvidence)
@@ -212,8 +239,15 @@ async def status(session: AsyncSession, owner: int, generation: UUID) -> Data:
             {**(d.data if d else {}), **e.data, "source_key": e.source_key} for e, d in trophies
         ],
         "games": [
-            {"source_key": g.source_key, "observed_at": g.observed_at, **g.data} for g in games
+            {
+                **g.data,
+                "source_key": g.source_key,
+                "observed_at": g.observed_at,
+                "catalog_app_id": matches.get(g.source_key),
+            }
+            for g in games
         ],
+        "unmatched_games": [{**g.data, "source_key": g.source_key} for g in unmatched],
     }
 
 

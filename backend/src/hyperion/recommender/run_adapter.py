@@ -151,6 +151,17 @@ def _item(
         "risk": None,
         "best_time_to_play": None,
         "external_action": "Check on Steam",
+        "library_sources": tuple(
+            platform
+            for platform, present in (
+                ("steam", trace.app_id in (inputs.current_owned_app_ids or ())),
+                ("playstation", trace.app_id in inputs.playstation_app_ids),
+            )
+            if present
+        ),
+        "playstation_basis": "played_history"
+        if trace.app_id in inputs.playstation_app_ids
+        else None,
         "actionable": assessment.actionable,
         "limitations": (
             "Relative ordering is not confidence or a probability of enjoyment.",
@@ -211,6 +222,10 @@ def build_generated_run(
         items.append(item)
         counts[trace.pool] += 1
     exclusions = Counter(code for trace in traces for code in trace.exclusion_codes)
+    if request.force_refresh and any(
+        item.app_id in inputs.previous_suggested_app_ids for item in items[:3]
+    ):
+        notes += ("refresh_limited_alternatives",)
     assessments = list(context_assessments(None, request))
     conflicts = tuple(
         a

@@ -117,6 +117,39 @@ def eligible_ids(traces):
     return [t.app_id for t in traces if t.eligible]
 
 
+def test_psn_positive_membership_survives_unknown_steam_and_never_becomes_discovery():
+    from hyperion.recommender.channels import ownership
+
+    original = data()
+    inputs = replace(original, playstation_app_ids=frozenset({10}))
+    assert ownership(10, inputs) == "owned"
+    assert ownership(11, inputs) == "unknown"
+    assert eligible_ids(rank([cand(10), cand(11)], inputs, req(scope="library"))) == [10]
+    known_empty = replace(inputs, current_owned_app_ids=frozenset())
+    assert eligible_ids(rank([cand(10), cand(11)], known_empty, req(scope="discovery"))) == [11]
+    generated = build_generated_run(
+        rank([cand(10)], inputs), inputs, req(), notes=(), sampling_seed="s"
+    )
+    assert generated.items[0].explanation["library_sources"] == ("playstation",)
+
+
+def test_forced_refresh_prioritizes_supported_alternatives_but_keeps_stable_normal_ranking():
+    features = (feature(1),)
+    inputs = replace(data(features), previous_suggested_app_ids=frozenset({10, 11, 12}))
+    candidates = [cand(i) for i in range(10, 16)] + [cand(20, tags=("Unrelated",))]
+    ordinary = rank(candidates, inputs, req(), features)
+    refreshed = rank(candidates, inputs, req(force_refresh=True), features)
+    assert eligible_ids(ordinary)[:3] == [10, 11, 12]
+    assert eligible_ids(refreshed)[:3] == [13, 14, 15]
+    assert eligible_ids(refreshed).index(20) > eligible_ids(refreshed).index(10)
+    assert refreshed == rank(candidates, inputs, req(force_refresh=True), features)
+    exhausted = rank(candidates[:2], inputs, req(force_refresh=True), features)
+    run = build_generated_run(
+        exhausted, inputs, req(force_refresh=True), notes=(), sampling_seed="s"
+    )
+    assert "refresh_limited_alternatives" in run.notes
+
+
 def test_correction_removes_mixed_anchor_support_without_mutating_observations():
     sources = (feature(1, ("JRPG",), V1), feature(2, ("RTS",), V2))
     original = data(sources)
@@ -408,7 +441,12 @@ async def test_real_retrieval_generator_public_commit_retained_feature_and_priva
         assert (
             feature.app_id == 10 and stored.generation_key.auth_generation == inputs.auth_generation
         )
-        assert stored.generated.sampling_seed and stored.generated.policy_version == "evidence-v1"
+        from hyperion.recommender.version import EVIDENCE_POLICY_VERSION
+
+        assert (
+            stored.generated.sampling_seed
+            and stored.generated.policy_version == EVIDENCE_POLICY_VERSION
+        )
         assert stored.generated.retrieval_metadata["diagnostics"]["retrieval_queries"] > 0
         assert "retrieval_metadata" not in result.run.model_dump()
         assert await count_successful_forced_runs(session, 101, NOW.date()) == 1

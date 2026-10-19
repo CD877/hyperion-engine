@@ -13,6 +13,7 @@ type Feed = {
 };
 type Game = {
   source_key: string;
+  catalog_app_id?: number | null;
   name?: string;
   category?: string;
   playtime_seconds: number | null;
@@ -35,6 +36,7 @@ type Status = {
   counts: Record<string, number>;
   streams: Feed[];
   games: Game[];
+  unmatched_games?: Game[];
   recent_trophies?: Trophy[];
 };
 
@@ -274,7 +276,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
         <>
           <div className="mt-5 grid grid-cols-3 gap-3 text-center">
             {[
-              [status.counts.game ?? 0, "games observed"],
+              [status.counts.game_history ?? status.counts.game ?? 0, "game records"],
               [status.counts.earned ?? 0, "trophies imported"],
               [status.counts.title ?? 0, "trophy sets"],
             ].map(([value, label]) => (
@@ -284,6 +286,14 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
               </div>
             ))}
           </div>
+          {status.counts.matched_games !== undefined && (
+            <p className="mt-4 text-sm text-slate-300">
+              {status.counts.matched_games} catalog games matched from{" "}
+              {status.counts.matched_game_records} of {status.counts.game_history} PlayStation game
+              records. {status.counts.excluded_game_records} media or unclassified records excluded
+              from recommendations.
+            </p>
+          )}
           <div aria-live="polite" className="mt-4 space-y-3 text-sm">
             {status.streams.map((feed) => (
               <div key={feed.kind}>
@@ -312,7 +322,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
               Renew connection
             </button>
             <button className={button} disabled={busy} onClick={() => void mutate("disconnect")}>
-              Disconnect & remove PlayStation data
+              Disconnect & remove imported PlayStation data
             </button>
           </div>
           {status.games.length > 0 && (
@@ -340,6 +350,11 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                           <span className="block text-xs text-slate-500">
                             {game.category?.replaceAll("_", " ")}
                           </span>
+                          <span className="block text-xs text-slate-400">
+                            {game.catalog_app_id
+                              ? "Matched to recommendations"
+                              : "No catalog match yet"}
+                          </span>
                         </td>
                         <td className="whitespace-nowrap px-2">
                           {game.playtime_seconds == null
@@ -352,6 +367,22 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                   </tbody>
                 </table>
               </div>
+            </details>
+          )}
+          {!!status.unmatched_games?.length && (
+            <details className="mt-4">
+              <summary className="cursor-pointer text-sm font-medium text-slate-100">
+                Games without a catalog match
+              </summary>
+              <p className="mt-2 text-xs text-slate-400">
+                These imports are retained, but do not influence suggestions or library filtering
+                yet. Showing up to 100 records, including games outside the recent preview.
+              </p>
+              <ul className="mt-2 space-y-1 text-sm text-slate-300">
+                {status.unmatched_games.map((game) => (
+                  <li key={game.source_key}>{game.name ?? game.source_key}</li>
+                ))}
+              </ul>
             </details>
           )}
           {!!status.recent_trophies?.length && (
@@ -378,8 +409,11 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
           )}
           <p className="mt-4 text-xs leading-relaxed text-slate-500">
             Playtime comes from Sony and may be incomplete. Trophy dates are unlock events; they do
-            not establish play sessions. This import is stored in your evidence history;
-            recommendation scoring still uses the existing profile.
+            not establish play sessions. This import is stored in your evidence history; matched
+            game history now informs your interests and suggestions. Titles without a confident
+            catalog match remain in your history. Played history does not confirm current access.
+            Disconnecting removes the import from future suggestions; previously saved reports are
+            retained as historical records.
           </p>
         </>
       )}

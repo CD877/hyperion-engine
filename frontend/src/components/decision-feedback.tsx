@@ -149,7 +149,7 @@ export function DecisionFeedback({
       </div>
       <p className="text-xs text-slate-500">
         {ownership === "unknown"
-          ? "Hyperion can't tell whether you own this. Check Steam before buying. "
+          ? "Hyperion can't tell whether you own this. Check your libraries before buying. "
           : ""}
         Plans stay in Hyperion; nothing changes on Steam.
       </p>

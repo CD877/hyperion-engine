@@ -4,6 +4,25 @@ import { runFixture } from "@/test-fixtures/private-api";
 import type { RunItem } from "@/lib/decision-api";
 import { DecisionCard } from "./decision-card";
 const item = () => runFixture().run.items[0] as RunItem;
+it("labels PlayStation history without claiming Steam ownership or purchase need", () => {
+  render(
+    <DecisionCard
+      item={{
+        ...item(),
+        explanation: { library_sources: ["playstation"], playstation_basis: "played_history" },
+      }}
+      runId="psn-run"
+    />,
+  );
+  expect(screen.getByText("Played on PlayStation")).toBeVisible();
+  expect(screen.queryByText("In your library")).not.toBeInTheDocument();
+  expect(screen.getByText(/Current access on PlayStation isn't verified/)).toBeVisible();
+});
+it("does not claim a discovery is unowned everywhere", () => {
+  render(<DecisionCard item={{ ...item(), pool: "unowned" }} runId="discovery-run" />);
+  expect(screen.getByText("Not found in connected library or history")).toBeVisible();
+  expect(screen.queryByText("Not in your library")).not.toBeInTheDocument();
+});
 it("renders persisted impression identity, plain ownership and a fixed Steam CTA without diagnostics", () => {
   const i = item();
   render(<DecisionCard item={i} runId={runFixture().run.run_id} />);
@@ -11,7 +30,7 @@ it("renders persisted impression identity, plain ownership and a fixed Steam CTA
     "data-impression-id",
     i.impression_id,
   );
-  expect(screen.getByText("In your library")).toBeVisible();
+  expect(screen.getByText("In connected library or history")).toBeVisible();
   expect(screen.getByRole("link", { name: "Check on Steam" })).toHaveAttribute(
     "href",
     "https://store.steampowered.com/app/10",

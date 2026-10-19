@@ -36,9 +36,10 @@ import {
 } from "@/lib/feedback-api";
 const scopeLabels = { library: "My library", discovery: "Discover", either: "Either" };
 const scopeHints = {
-  library: "Only games already in your Steam library.",
-  discovery: "Only games you don't own yet.",
-  either: "Both; ownership may be unknown for some.",
+  library: "Games found in your connected library or played history.",
+  discovery:
+    "Games not found in connected data. Unmatched titles or other libraries may still contain them.",
+  either: "Connected library, played history, and discoveries; current access may be unknown.",
 };
 const freshnessLabels = {
   account_changed: "Account changed",
@@ -493,8 +494,8 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
           What should you play next?
         </h1>
         <p className="max-w-prose text-slate-400">
-          One pick from your Steam history and preferences, two alternatives, and the reasons behind
-          them.
+          One pick from your connected gaming history and preferences, two alternatives, and the
+          reasons behind them.
         </p>
       </header>
       {historical && (

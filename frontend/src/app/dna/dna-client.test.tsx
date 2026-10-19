@@ -99,7 +99,7 @@ it("hides a delayed A profile read after same-ID new-incarnation switch", async 
   await waitFor(() => expect(finish).toBeTypeOf("function"));
   me = { ...me, account_incarnation: "00000000-0000-0000-0000-000000000002" };
   fireEvent.focus(window);
-  await screen.findByText(/No Steam history is available yet/);
+  await screen.findByText(/No usable connected history is available yet/);
   await act(async () => finish(reply(richProfileFixture())));
   expect(screen.queryByRole("heading", { name: "Session duration · Not known" })).toBeNull();
 });
@@ -204,7 +204,7 @@ it("offers real privacy controls alongside a zero-history preferences/skip route
       <DnaClient />
     </AccountShell>,
   );
-  expect(await screen.findByText(/No Steam history is available yet/)).toBeVisible();
+  expect(await screen.findByText(/No usable connected history is available yet/)).toBeVisible();
   expect(screen.getByLabelText("Traditional 2D fighters")).toHaveValue("");
   expect(screen.getByRole("link", { name: /Skip corrections/ })).toHaveAttribute(
     "href",

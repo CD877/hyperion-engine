@@ -74,13 +74,13 @@ describe("server evidence", () => {
   });
   it("makes the producer's empty profile useful without generating traits", () => {
     render(<ProfileEvidence profile={profileFixture()} />);
-    expect(screen.getByText(/No Steam history is available yet/)).toBeVisible();
+    expect(screen.getByText(/No usable connected history is available yet/)).toBeVisible();
     expect(screen.getByRole("link", { name: /Explore with limited data/ })).toBeVisible();
     expect(screen.getByRole("link", { name: /Add preferences/ })).toHaveAttribute(
       "href",
       "#preferences",
     );
-    expect(screen.getByText(/Latest Steam data: Not known/)).toBeVisible();
+    expect(screen.getByText(/Latest connected data: Not known/)).toBeVisible();
     expect(screen.queryByRole("progressbar")).toBeNull();
   });
 });

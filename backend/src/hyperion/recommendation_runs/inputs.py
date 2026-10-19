@@ -1,12 +1,17 @@
 """The trusted real input loader, plus the same metadata identity for live reads."""
 
+from dataclasses import replace
 from datetime import datetime
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from hyperion.models.owned_game import OwnedGame
+from hyperion.models.recommendation_run import RecommendationImpression, RecommendationRun
 from hyperion.preferences.service import list_game_states
 from hyperion.profile import service as profiles
+from hyperion.profile.connected import current_recent_sources, load_connected_history
 from hyperion.recommendation_events.service import get_active_dismissals
 from hyperion.recommendation_runs.service import CapturedInputs, ProfilePreparationRequired
 from hyperion.recommender.contracts import GenerationKey, RankingInputs, RunRequest
@@ -62,9 +67,49 @@ async def load_inputs(
     status = await get_sync_status(
         session, steam_id, request.as_of, expected_auth_generation=expected_auth_generation
     )
+    connected = await load_connected_history(session, steam_id, expected_auth_generation)
+    steam_games = (
+        await session.scalars(select(OwnedGame).where(OwnedGame.steam_id == steam_id))
+    ).all()
+    # Daily snapshots remain immutable; source freshness is checked at request time.
+    snapshot = replace(
+        current.snapshot,
+        source_contributions=current_recent_sources(
+            current.snapshot.source_contributions, steam_games, connected, request.as_of
+        ),
+    )
+    previous: frozenset[int] = frozenset()
+    if request.force_refresh:
+        last_id = await session.scalar(
+            select(RecommendationRun.id)
+            .where(
+                RecommendationRun.steam_id == steam_id,
+                RecommendationRun.auth_generation == expected_auth_generation,
+                RecommendationRun.mode == request.mode,
+                RecommendationRun.scope == request.scope,
+            )
+            .order_by(RecommendationRun.created_at.desc(), RecommendationRun.id.desc())
+            .limit(1)
+        )
+        if last_id is not None:
+            previous = frozenset(
+                (
+                    await session.scalars(
+                        select(RecommendationImpression.app_id).where(
+                            RecommendationImpression.run_id == last_id,
+                            RecommendationImpression.steam_id == steam_id,
+                            RecommendationImpression.auth_generation == expected_auth_generation,
+                        )
+                    )
+                ).all()
+            )
+    captures = [g.observed_at for g in connected.games if g.recent_weight(request.as_of) > 0]
+    steam_capture = status.stages["library"].last_success_at
+    if steam_capture is not None:
+        captures.append(steam_capture)
     ranking = RankingInputs(
         expected_auth_generation,
-        current.snapshot,
+        snapshot,
         identity.preferences,
         await list_game_states(
             session, steam_id, expected_auth_generation=expected_auth_generation
@@ -75,9 +120,11 @@ async def load_inputs(
         identity.feedback_revision,
         dismissed.app_ids,
         dismissed.digest,
-        status.stages["library"].last_success_at,
+        max(captures, default=None),
         status.stages["achievements"].last_success_at,
         await profiles.current_membership(session, steam_id, expected_auth_generation),
+        connected.app_ids,
+        previous,
     )
     return CapturedInputs(ranking, EVIDENCE_POLICY_VERSION)
 

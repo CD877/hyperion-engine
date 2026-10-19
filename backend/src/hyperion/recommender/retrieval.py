@@ -114,14 +114,16 @@ class SQLCandidateRepository:
         if not 1 <= query.limit <= 300 or not 0 <= query.offset <= 1200:
             raise ValueError("bounded catalog query required")
         statement = select(CatalogGame)
-        owned = self.inputs.current_owned_app_ids
+        owned = self.inputs.library_app_ids
         if self.blocked:
             statement = statement.where(CatalogGame.app_id.not_in(self.blocked))
         if self.request.scope == "library":
             statement = statement.where(CatalogGame.app_id.in_(owned or ()))
         elif self.request.scope == "discovery":
             statement = statement.where(
-                false() if owned is None else CatalogGame.app_id.not_in(owned)
+                false()
+                if self.inputs.current_owned_app_ids is None
+                else CatalogGame.app_id.not_in(owned)
             )
         attributes = or_(_tag_filter(*query.tags), *(facet_predicate(f) for f in query.facets))
         if query.kind == "vector":

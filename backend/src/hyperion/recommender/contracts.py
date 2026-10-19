@@ -93,6 +93,13 @@ class RankingInputs:
     library_synced_at: datetime | None
     achievement_synced_at: datetime | None
     current_owned_app_ids: frozenset[int] | None
+    playstation_app_ids: frozenset[int] = frozenset()
+    previous_suggested_app_ids: frozenset[int] = frozenset()
+
+    @property
+    def library_app_ids(self) -> frozenset[int]:
+        """Positive library/history evidence; absence remains independently unknown."""
+        return (self.current_owned_app_ids or frozenset()) | self.playstation_app_ids
 
     def __post_init__(self) -> None:
         # UserGameState is frozen and contains scalar values only.

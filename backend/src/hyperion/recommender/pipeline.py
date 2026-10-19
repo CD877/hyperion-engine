@@ -332,8 +332,23 @@ def rank_candidates(
     selected: list[int] = []
     penalties: dict[int, float] = defaultdict(float)
     relevance = {app: 1.0 / (1 + tiers[orders[app]]) for app in remaining}
+
+    def refresh_priority(app: int) -> int:
+        # Prefer supported alternatives, never unrelated zero-evidence filler.
+        return int(
+            not (
+                request.force_refresh
+                and inputs.previous_suggested_app_ids
+                and app not in inputs.previous_suggested_app_ids
+                and max(orders[app]) > 0
+            )
+        )
+
     while remaining:
-        app = min(remaining, key=lambda a: (-(0.7 * relevance[a] - 0.3 * penalties[a]), a))
+        app = min(
+            remaining,
+            key=lambda a: (refresh_priority(a), -(0.7 * relevance[a] - 0.3 * penalties[a]), a),
+        )
         trace = traces[app]
         traces[app] = replace(
             trace,
@@ -342,6 +357,7 @@ def rank_candidates(
                 **trace.features,
                 "ordinal_relevance": relevance[app],
                 "diversity_penalty": penalties[app],
+                "previously_suggested": float(app in inputs.previous_suggested_app_ids),
             },
         )
         selected.append(app)

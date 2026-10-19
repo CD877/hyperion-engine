@@ -272,13 +272,13 @@ class FrozenRepository:
             rows = [f for f in rows if attributes(f)]
             rows.sort(key=lambda f: (-f.reviews, f.app_id))
         elif query.kind == "backlog":
-            rows = [f for f in rows if f.app_id in (self.inputs.current_owned_app_ids or ())]
+            rows = [f for f in rows if f.app_id in self.inputs.library_app_ids]
             rows.sort(key=lambda f: (not attributes(f), self.playtime.get(f.app_id, 0), f.app_id))
         else:
             rows = [
                 f
                 for f in rows
-                if f.app_id not in (self.inputs.current_owned_app_ids or ())
+                if f.app_id not in self.inputs.library_app_ids
                 and f.app_id not in query.omit_app_ids
             ]
             rows.sort(

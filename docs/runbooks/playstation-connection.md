@@ -15,7 +15,7 @@ The server requires a dedicated random Fernet key in `PSN_TOKEN_KEY` in the exis
 - Trophy definitions and earnings: bronze/silver/gold/platinum, names, descriptions, group identifiers, hidden status, rarity/earned rate, progress fields and unlock timestamps when supplied.
 - One dated cumulative playtime observation per title per day, retained for 90 days. Current evidence remains until disconnect or account deletion.
 
-Sony's reporting can be incomplete. A played title does not prove ownership. Play counts and trophy timestamps do not reconstruct session lengths or precise playing frequency. PS4/PS5 editions and trophy sets remain distinct. Canonical matching and recommendation scoring are follow-up work; this release does not falsely claim that existing recommendations already use PSN.
+Sony's reporting can be incomplete. A played title does not prove ownership. Play counts and trophy timestamps do not reconstruct session lengths or precise playing frequency. Raw PS4/PS5 editions and trophy sets remain distinct; matched game history now contributes to recommendations as described below.
 
 ## Operations and failure handling
 
@@ -45,3 +45,39 @@ not recorded in diagnostic logs. The owner retry connected successfully and impo
 `progress` field: individual earnings may report strings while title summary progress is
 numeric. Earnings preserve that bounded provider representation without treating it as an
 inferred percentage. Regression tests cover both adapter validation and durable import.
+
+## Connected recommendation integration (19 October 2026)
+
+Matched PlayStation game history now contributes to profile interests and recent
+last-played support. Recommendations use the union of positive Steam library and
+PlayStation history evidence. `owned` remains an internal grouping name; the
+public label identifies Steam library membership or prior PlayStation play and
+does not promise a Sony license or access to the Steam edition.
+
+Matching uses unique Unicode/case/trademark/punctuation-normalized catalog names
+and explicit edition aliases in `profile/connected.py`, versioned with the profile
+builder. It never performs fuzzy/sequel matching. Unmatched games remain available
+in the import; media/unknown-category records are excluded from gaming interests.
+The connection panel reports matched catalog games, matched provider records,
+total game records and excluded records. Regional/console/PC duplicates use the
+maximum reported playtime for a matched title, not a sum. Last-played timestamps
+support recency without being presented as recent minutes or session measurements.
+The panel marks recent games as matched/unmatched and separately lists up to 100
+unmatched game records, including older games outside the recent-50 preview.
+Source recency is rechecked per game at request time, even within a cached profile's
+day. Missing Sony playtime cannot preserve stale Steam recent minutes.
+The PS4 original of Until Dawn is explicitly excluded from the same-named PC
+rebuild match ([Sony's edition description](https://www.playstation.com/en-us/games/until-dawn/)).
+
+Provider writes and disconnect bump the existing ingestion revision transactionally.
+Builder/policy version changes invalidate previously saved current recommendations
+without requiring another Sony sign-in or import. Disconnect removes the provider
+import and invalidates current suggestions; existing historical reports and
+profiles are retained under the normal privacy retention policy, as disclosed in
+the UI. No historical deletion is performed by this change.
+
+Explicit refresh prioritizes supported candidates absent from the latest report
+in the same mode/scope, then falls back with an explanatory note if alternatives
+are insufficient. Normal reads remain stable. Simultaneous refreshes recheck the
+previous report before persistence/quota consumption; exact request retries replay
+the same saved result. Store actions remain clearly labeled for Steam.

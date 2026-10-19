@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, Self, cast, get_args
@@ -332,6 +333,25 @@ OWNERSHIP_LABELS = {
     "unowned": "Not in imported library",
     "unknown": "Library membership unknown",
 }
+
+
+def issued_ownership_label(pool: Ownership, explanation: Mapping[str, object]) -> str:
+    """Historical items retain their issued labels; new items identify their source."""
+    if "library_sources" not in explanation:
+        return OWNERSHIP_LABELS[pool]
+    sources = explanation.get("library_sources")
+    sources = sources if isinstance(sources, (list, tuple)) else ()
+    if pool == "owned":
+        if "playstation" in sources:
+            return (
+                "Steam library · Played on PlayStation"
+                if "steam" in sources
+                else "Played on PlayStation"
+            )
+        return "In Steam library" if "steam" in sources else "In connected library or history"
+    if pool == "unowned":
+        return "Not found in connected library or history"
+    return OWNERSHIP_LABELS[pool]
 
 
 def build_fixture() -> dict[str, object]:
