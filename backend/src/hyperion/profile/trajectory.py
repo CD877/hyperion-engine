@@ -100,9 +100,10 @@ class GameTrajectory:
     burst_starts: tuple[datetime, ...]  # 3h same-game bursts; never sessions
     mode_label_counts: ImmutableMapping[str, int]
     percentiles_in_order: tuple[float | None, ...]
+    unlock_times: tuple[datetime, ...] = ()  # parallel to percentiles_in_order
 
     def __post_init__(self) -> None:
-        for name in ("facets", "sources", "burst_starts", "percentiles_in_order"):
+        for name in ("facets", "sources", "burst_starts", "percentiles_in_order", "unlock_times"):
             object.__setattr__(self, name, tuple(getattr(self, name)))
         for name in (
             "defined_by_source",
@@ -259,4 +260,150 @@ def game_trajectory(
         burst_starts=tuple(b.started_at for b in cluster_sessions([(0, e.at) for e in ordered])),
         mode_label_counts=dict(Counter(label for e in ordered for label in e.labels)),
         percentiles_in_order=percentiles,
+        unlock_times=tuple(e.at for e in ordered),
     )
+
+
+# --- archetypes ---------------------------------------------------------------
+
+ARCHETYPES: tuple[str, ...] = (
+    "front_loaded_long_tail",
+    "return_deepening",
+    "linear_paced",
+    "slow_burn",
+    "single_touch",
+    "unknown",
+)
+
+# Rule constants. Each comment names the real-library value that motivated it
+# (author's Steam/PSN history, read 2026-10-19). Order of evaluation is the
+# order of ARCHETYPES; the first rule that fires wins.
+_RULES: dict[str, float | int] = {
+    "front_loaded_ratio": 0.5,  # Tekken 7 90%, Guilty Gear Strive 56%, SFV 87%
+    "front_loaded_span_days": 60,  # Tekken 7 14 d, Strive 12 d; SFV 140 d is the known miss
+    "front_loaded_tail_days": 180,  # Strive 1,530 d, Tekken 7 1,933 d, SFV 767 d
+    "front_loaded_hours": 40,  # Strive 108 h, Tekken 7 125 h
+    "front_loaded_sessions": 40,  # SF6 270 PSN sessions
+    "return_gap_days": 365,  # Civ VI: launch Oct 2016, return Oct 2022
+    "return_cluster_min_rated": 3,
+    "linear_rank_corr": -0.8,  # Telltale Game of Thrones rho = -1.0
+    "linear_ratio": 0.8,  # Game of Thrones 98%, Walking Dead S2 100%
+    "linear_min_bursts": 4,  # six episodes, one sitting each
+    "linear_burst_gap_days": 7,  # episodes released months apart
+    "slow_burn_hours_per_main": 2,  # Baldur's Gate 3 at 5.9x main
+    "slow_burn_ratio": 0.5,  # BG3 37%
+    "slow_burn_span_days": 90,  # BG3 280 d
+    "single_touch_earned": 2,
+    "single_touch_hours": 2,
+}
+
+
+@dataclass(frozen=True)
+class ArchetypeCall:
+    label: str
+    rule_id: str
+    fired: ImmutableMapping[str, float | int | None]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "fired", freeze_mapping(dict(self.fired)))
+
+
+def _year_clusters(t: GameTrajectory) -> list[list[float]]:
+    """Rated percentiles grouped wherever consecutive unlocks are more than a year apart."""
+    clusters: list[list[float]] = []
+    previous: datetime | None = None
+    for stamp, percentile in zip(t.unlock_times, t.percentiles_in_order, strict=True):
+        if previous is None or (stamp - previous).days > _RULES["return_gap_days"]:
+            clusters.append([])
+        if percentile is not None:
+            clusters[-1].append(percentile)
+        previous = stamp
+    return clusters
+
+
+def trajectory_archetype(t: GameTrajectory) -> ArchetypeCall:
+    """First matching rule wins; `fired` lists every field the winning rule read."""
+    ratios = tuple(t.earn_ratio_by_source.values())
+    earned = sum(t.earned_by_source.values())
+    if (
+        ratios
+        and max(ratios) >= _RULES["front_loaded_ratio"]
+        and t.unlock_span_days is not None
+        and t.unlock_span_days <= _RULES["front_loaded_span_days"]
+        and t.tail_days is not None
+        and t.tail_days >= _RULES["front_loaded_tail_days"]
+        and (
+            (t.hours_total is not None and t.hours_total >= _RULES["front_loaded_hours"])
+            or (t.session_count is not None and t.session_count >= _RULES["front_loaded_sessions"])
+        )
+    ):
+        return ArchetypeCall(
+            "front_loaded_long_tail",
+            "front_loaded",
+            {
+                "earn_ratio_max": max(ratios),
+                "unlock_span_days": t.unlock_span_days,
+                "tail_days": t.tail_days,
+                "hours_total": t.hours_total,
+                "session_count": t.session_count,
+            },
+        )
+    clusters = [c for c in _year_clusters(t) if len(c) >= _RULES["return_cluster_min_rated"]]
+    if len(clusters) >= 2:
+        first, last = statistics.median(clusters[0]), statistics.median(clusters[-1])
+        if last < first:
+            return ArchetypeCall(
+                "return_deepening",
+                "return_deepening",
+                {
+                    "cluster_count": len(clusters),
+                    "first_cluster_median_percentile": first,
+                    "last_cluster_median_percentile": last,
+                },
+            )
+    gaps = [(b - a).days for a, b in zip(t.burst_starts, t.burst_starts[1:], strict=False)]
+    if (
+        t.rarity_rank_corr is not None
+        and t.rarity_rank_corr <= _RULES["linear_rank_corr"]
+        and ratios
+        and max(ratios) >= _RULES["linear_ratio"]
+        and len(t.burst_starts) >= _RULES["linear_min_bursts"]
+        and gaps
+        and statistics.median(gaps) >= _RULES["linear_burst_gap_days"]
+    ):
+        return ArchetypeCall(
+            "linear_paced",
+            "linear_paced",
+            {
+                "rarity_rank_corr": t.rarity_rank_corr,
+                "earn_ratio_max": max(ratios),
+                "burst_count": len(t.burst_starts),
+                "median_burst_gap_days": statistics.median(gaps),
+            },
+        )
+    if (
+        t.hours_per_main is not None
+        and t.hours_per_main >= _RULES["slow_burn_hours_per_main"]
+        and ratios
+        and max(ratios) < _RULES["slow_burn_ratio"]
+        and t.unlock_span_days is not None
+        and t.unlock_span_days >= _RULES["slow_burn_span_days"]
+    ):
+        return ArchetypeCall(
+            "slow_burn",
+            "slow_burn",
+            {
+                "hours_per_main": t.hours_per_main,
+                "earn_ratio_max": max(ratios),
+                "unlock_span_days": t.unlock_span_days,
+            },
+        )
+    if (
+        earned <= _RULES["single_touch_earned"]
+        and t.hours_total is not None
+        and t.hours_total < _RULES["single_touch_hours"]
+    ):
+        return ArchetypeCall(
+            "single_touch", "single_touch", {"earned": earned, "hours_total": t.hours_total}
+        )
+    return ArchetypeCall("unknown", "none", {})

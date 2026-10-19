@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 from hyperion.profile.trajectory import (
+    ARCHETYPES,
     DefinedAchievement,
     GameFacts,
     MeasuredPlay,
@@ -10,6 +11,7 @@ from hyperion.profile.trajectory import (
     game_trajectory,
     rarity_percentile,
     spearman,
+    trajectory_archetype,
     valid_events,
 )
 
@@ -103,3 +105,83 @@ def test_two_sources_keep_ratios_apart_and_hours_max():
 def test_spearman_needs_five_points():
     assert spearman([1, 2, 3, 4], [4, 3, 2, 1]) is None
     assert spearman([1, 2, 3, 4, 5], [5, 4, 3, 2, 1]) == -1.0
+
+
+# --- archetypes (shapes from the spec, section 2.1) ---
+
+
+def build(events, defined, hours=100.0, hltb=10.0, last_played=NOW, measured=()):
+    return game_trajectory(
+        facts(hours_by_source={"steam": hours}, hltb_main_hours=hltb, last_played=last_played),
+        events,
+        defined,
+        list(measured),
+        as_of=NOW,
+    )
+
+
+def test_tekken_shape_is_front_loaded_long_tail():
+    rates = list(range(95, 5, -2))[:42]  # 42 defined
+    events = [
+        ev("app:1", NOW - 1947 * D + timedelta(hours=8 * i), r) for i, r in enumerate(rates[:38])
+    ]
+    call = trajectory_archetype(
+        build(events, [DefinedAchievement("steam", "app:1", r) for r in rates], hours=124.8)
+    )
+    assert call.label == "front_loaded_long_tail"
+    assert call.fired["tail_days"] >= 180 and call.fired["unlock_span_days"] <= 60
+
+
+def test_telltale_shape_is_linear_paced():
+    rates = [90 - i for i in range(48)]
+    events = [
+        ev("app:1", NOW - 353 * D + (i // 8) * 60 * D + timedelta(minutes=10 * (i % 8)), rates[i])
+        for i in range(47)
+    ]
+    call = trajectory_archetype(
+        build(
+            events,
+            [DefinedAchievement("steam", "app:1", r) for r in rates],
+            hours=20.0,
+            hltb=12.0,
+            last_played=NOW - 1 * D,
+        )
+    )
+    assert call.label == "linear_paced"
+
+
+def test_civ_vi_shape_is_return_deepening():
+    launch = [
+        ev("app:1", NOW - 2500 * D + i * D, r) for i, r in enumerate([74, 73, 69, 64, 60, 49])
+    ]
+    comeback = [ev("app:1", NOW - 300 * D + i * D, r) for i, r in enumerate([8, 7, 4, 3, 2, 10])]
+    defined = [DefinedAchievement("steam", "app:1", i * 100 / 320) for i in range(1, 321)]
+    call = trajectory_archetype(build(launch + comeback, defined, hours=732.6, hltb=None))
+    assert call.label == "return_deepening"
+
+
+def test_bg3_shape_is_slow_burn():
+    rates = [60 - i for i in range(54)]
+    events = [ev("app:1", NOW - 280 * D + i * 14 * D, rates[i]) for i in range(20)]
+    call = trajectory_archetype(
+        build(
+            events,
+            [DefinedAchievement("steam", "app:1", r) for r in rates],
+            hours=427.0,
+            hltb=73.0,
+        )
+    )
+    assert call.label == "slow_burn"
+
+
+def test_single_touch_requires_known_low_hours():
+    t = build([ev("app:1", NOW - D)], [DefinedAchievement("steam", "app:1", 50)], hours=1.0)
+    assert trajectory_archetype(t).label == "single_touch"
+    unknown_hours = build(
+        [ev("app:1", NOW - D)], [DefinedAchievement("steam", "app:1", 50)], hours=0.0
+    )
+    assert trajectory_archetype(unknown_hours).label == "unknown"
+
+
+def test_no_forbidden_archetype_names():
+    assert not {"dropped", "bounced", "abandoned"} & set(ARCHETYPES)
