@@ -149,6 +149,8 @@ async def test_connection_diagnostics_identify_failing_stage_without_private_val
                     "refresh_token_expires_in": 86400,
                 },
             )
+        if request.url.path.endswith("trophySummary"):
+            return httpx.Response(200, json={"accountId": "1234567890123456789"})
         return httpx.Response(200, json={"error": {"code": 123, "message": private}})
 
     with capture_logs() as logs:
@@ -158,12 +160,44 @@ async def test_connection_diagnostics_identify_failing_stage_without_private_val
             with pytest.raises(PsnError, match="malformed_response"):
                 await client.identity(tokens["access_token"])
     diagnostics = [entry for entry in logs if entry["event"] == "psn.provider.response"]
-    assert [entry["stage"] for entry in diagnostics] == ["authorize", "exchange", "profile"]
+    assert [entry["stage"] for entry in diagnostics] == [
+        "authorize",
+        "exchange",
+        "trophy_summary",
+        "profile",
+    ]
     assert diagnostics[-1]["http_status"] == 200
     assert diagnostics[-1]["response_kind"] == "object"
     assert diagnostics[-1]["provider_error_code"] == 123
     assert private not in str(logs) and "a" * 64 not in str(logs)
     assert "Cookie" not in str(logs) and "Bearer" not in str(logs)
+    assert "1234567890123456789" not in str(logs)
+
+
+async def test_identity_uses_verified_numeric_account_id_for_profile_lookup():
+    def handler(request):
+        assert request.headers["authorization"] == "Bearer account-access"
+        if request.url.path == "/api/trophy/v1/users/me/trophySummary":
+            return httpx.Response(200, json={"accountId": "1234567890123456789"})
+        if request.url.path == "/api/userProfile/v1/internal/users/1234567890123456789/profiles":
+            return httpx.Response(200, json={"onlineId": "ExamplePlayer"})
+        # Sony rejects the unsupported 'me' alias on this profile endpoint.
+        return httpx.Response(400, json={"error": {"code": 2281473}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        identity = await PsnClient(http).identity("account-access")
+    assert identity == {"account_id": "1234567890123456789", "online_id": "ExamplePlayer"}
+
+
+@pytest.mark.parametrize("account_id", [None, "me", "../other", "1?query=other", "1" * 21])
+async def test_identity_rejects_unverified_account_id_before_profile_request(account_id):
+    def handler(request):
+        assert request.url.path == "/api/trophy/v1/users/me/trophySummary"
+        return httpx.Response(200, json={"accountId": account_id})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        with pytest.raises(PsnError, match="malformed_response"):
+            await PsnClient(http).identity("account-access")
 
 
 async def test_non_json_diagnostics_never_record_provider_html_or_headers():

@@ -35,5 +35,9 @@ Connection attempts emit `psn.provider.response` with an allowlisted stage, HTTP
 JSON shape, types of fixed expected fields, and numeric provider error code when present.
 They never log request headers, query strings, response bodies, field values or credentials.
 Use these events to distinguish authorization, exchange, profile and trophy-summary failures.
-The first real connection attempt returned `malformed_response` before this diagnostic
-was available; that response alone does not establish which stage failed or prove an import.
+Live diagnostics on 2026-10-19 confirmed authorization (302) and credential exchange (200)
+succeeded, followed by profile lookup failing with HTTP 400 / provider code 2281473.
+The profile endpoint does not accept `me`. Identity resolution now obtains the numeric
+account ID from the authenticated `me` trophy summary, validates it, then requests that
+profile. The numeric ID comes only from Sony, never from caller-supplied input, and is
+not recorded in diagnostic logs. A successful live import still requires an owner retry.

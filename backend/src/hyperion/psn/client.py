@@ -88,6 +88,10 @@ class PsnClient:
             API + "/userProfile/v1/internal/users/me/profiles": "profile",
             API + "/trophy/v1/users/me/trophySummary": "trophy_summary",
         }.get(url)
+        if re.fullmatch(
+            re.escape(API) + r"/userProfile/v1/internal/users/[0-9]{1,20}/profiles", url
+        ):
+            stage = "profile"
         try:
             response = await self.http.request(
                 method, url, follow_redirects=False, timeout=20, **kwargs
@@ -200,10 +204,14 @@ class PsnClient:
         )
 
     async def identity(self, token: str) -> dict[str, str]:
-        profile = await self.get(token, "/userProfile/v1/internal/users/me/profiles")
+        # Trophy summary supports 'me'; profile lookup requires a numeric account ID.
+        # Resolve it from Sony using this credential, never from caller-supplied input.
         summary = await self.get(token, "/trophy/v1/users/me/trophySummary")
         account_id = str(summary.get("accountId", ""))
-        if not re.fullmatch(r"[0-9]{1,20}", account_id) or not profile.get("onlineId"):
+        if not re.fullmatch(r"[0-9]{1,20}", account_id):
+            raise PsnError("malformed_response")
+        profile = await self.get(token, f"/userProfile/v1/internal/users/{account_id}/profiles")
+        if not profile.get("onlineId"):
             raise PsnError("malformed_response")
         return {"account_id": account_id, "online_id": str(profile["onlineId"])[:128]}
 
