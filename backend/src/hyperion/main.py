@@ -24,6 +24,7 @@ from hyperion.routes.recommendation_events import router as recommendation_event
 from hyperion.routes.recommendation_runs import router as recommendation_runs_router
 from hyperion.routes.sync import router as sync_router
 from hyperion.security.csrf import router as csrf_router
+from hyperion.xbox.routes import router as xbox_router
 
 configure_logging()
 
@@ -63,6 +64,7 @@ def create_app() -> FastAPI:
     app.include_router(profile_router)
     app.include_router(sync_router)
     app.include_router(psn_router)
+    app.include_router(xbox_router)
     app.include_router(recommendation_runs_router)
     app.include_router(recommendation_events_router)
     app.include_router(preferences_router)

@@ -62,17 +62,20 @@ async def run_worker(*, once: bool = False) -> None:
                         "worker slice failed",
                         extra={"job_id": str(job.job_id), "error_class": type(exc).__name__},
                     )
+            from hyperion.psn.worker import run_one as run_psn
+            from hyperion.xbox.worker import run_one as run_xbox
+
             if once:
-                from hyperion.psn.worker import run_one
-
-                await run_one(factory)
+                await run_psn(factory)
+                await run_xbox(factory)
                 return
-            from hyperion.psn.worker import run_one
-
-            try:
-                await run_one(factory)
-            except Exception as exc:
-                log.error("psn.worker_failed", extra={"error_class": type(exc).__name__})
+            for name, run_provider in (("psn", run_psn), ("xbox", run_xbox)):
+                try:
+                    await run_provider(factory)
+                except Exception as exc:
+                    log.error(
+                        f"{name}.worker_failed", extra={"error_class": type(exc).__name__}
+                    )
             if job is None:
                 with suppress(TimeoutError):
                     await asyncio.wait_for(stopping.wait(), timeout=2)

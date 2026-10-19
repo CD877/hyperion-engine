@@ -25,7 +25,8 @@ def test_xbox_tables_register_with_generation_scoped_foreign_keys():
     )
     evidence = Base.metadata.tables["xbox_evidence"]
     assert any(
-        c.name == "uq_xbox_evidence" and set(c.columns.keys()) == {"connection_id", "kind", "source_key"}
+        c.name == "uq_xbox_evidence"
+        and set(c.columns.keys()) == {"connection_id", "kind", "source_key"}
         for c in evidence.constraints
         if hasattr(c, "columns") and c.name
     )
