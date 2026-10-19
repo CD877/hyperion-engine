@@ -205,3 +205,39 @@ async def test_source_identities_are_account_scoped_and_leave_with_the_connectio
         await disconnect(session, 101, account_sessions[101])
     assert await source_ids(db_factory, 101) == {}
     assert await source_ids(db_factory, 202) == theirs
+
+
+async def test_identity_failure_never_blocks_evidence_and_heals_on_the_next_import(
+    db_factory, account_sessions, monkeypatch
+):
+    from hyperion.psn import worker
+
+    real = worker.mint_source_identities
+
+    async def broken(*args, **kwargs):
+        raise RuntimeError("identity derivation failed")
+
+    await seed_catalog(db_factory)
+    await link(db_factory, account_sessions)
+    monkeypatch.setattr(worker, "mint_source_identities", broken)
+    await drain(db_factory, Library())
+    async with db_factory() as session:
+        stored = {row.source_key for row in await session.scalars(select(PsnEvidence))}
+        result = await status(session, 101, account_sessions[101])
+    # Provider evidence is committed even though identity derivation failed.
+    assert {"CUSA13801_00", "CUSA77777_00", "trophy:NPWR00003_00"} <= stored
+    assert {s["status"] for s in result["streams"]} == {"succeeded"}
+    assert await source_ids(db_factory, 101) == {}
+    monkeypatch.setattr(worker, "mint_source_identities", real)
+    async with db_factory.begin() as session:
+        from hyperion.models.psn import PsnStream
+
+        for stream in await session.scalars(select(PsnStream)):
+            stream.status = "queued"
+            stream.available_at = datetime.now(UTC) - timedelta(minutes=1)
+    await drain(db_factory, Library())
+    assert set(await source_ids(db_factory, 101)) == {
+        ("game", "CUSA13801_00"),
+        ("game", "CUSA77777_00"),
+        ("title", "trophy:NPWR00003_00"),
+    }

@@ -1,6 +1,7 @@
 """One bounded provider page per durable lease; account locks never span network I/O."""
 
 import asyncio
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol, TypedDict
 from uuid import UUID, uuid4
@@ -18,6 +19,7 @@ from hyperion.psn.service import seal, unseal
 
 Factory = async_sessionmaker[AsyncSession]
 Rows = list[tuple[str, str, Data]]
+log = logging.getLogger(__name__)
 
 
 class Provider(Protocol):
@@ -211,8 +213,15 @@ async def store_rows(session: AsyncSession, job: Job, rows: Rows, now: datetime)
                 )
             )
     if any(kind in ("game", "title") for kind, _, _ in rows):
-        # Same fenced transaction: new provider records get stable source identities.
-        await mint_source_identities(session, job["owner"], job["generation"], job["connection_id"])
+        # Same fenced transaction behind a savepoint: provider evidence always commits,
+        # and a failed derivation is retried by the next import or explicit backfill.
+        try:
+            async with session.begin_nested():
+                await mint_source_identities(
+                    session, job["owner"], job["generation"], job["connection_id"]
+                )
+        except Exception as error:
+            log.error("psn.source_identity_failed", extra={"error_class": type(error).__name__})
 
 
 async def execute(factory: Factory, provider: Provider, job: Job, now: datetime) -> None:

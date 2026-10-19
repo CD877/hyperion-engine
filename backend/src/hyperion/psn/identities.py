@@ -46,12 +46,13 @@ class SourceBinding:
 def _game_binding(decision: RowDecision | None) -> SourceBinding:
     if decision is None or decision.outcome == "excluded":
         return SourceBinding("excluded", decision.basis if decision else "not_game")
+    if decision.candidates:
+        # A contradicted reviewed release or same-named catalog rows: never forced.
+        return SourceBinding("uncertain", decision.basis, candidates=decision.candidates)
     if decision.outcome == "joined":
         status = _JOINED[decision.basis]
         platform = decision.platform if status == "release" else None
         return SourceBinding(status, decision.basis, decision.app_id, platform)
-    if decision.candidate is not None:
-        return SourceBinding("uncertain", decision.basis, candidates=(decision.candidate,))
     return SourceBinding("unmatched", decision.basis)
 
 

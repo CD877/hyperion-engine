@@ -29,6 +29,16 @@ GAME_CATEGORIES = frozenset({"ps4_game", "ps5_native_game", "pspc_game"})
 _TITLE_PLATFORMS = {"CUSA": "PS4", "PPSA": "PS5"}
 
 
+def _listed_platforms(row: PsnEvidence) -> set[str]:
+    """Every platform a trophy set lists, including PC and Vita (identity evidence)."""
+    platform = row.data.get("trophyTitlePlatform")
+    return (
+        {p.strip().upper() for p in platform.split(",") if p.strip()}
+        if isinstance(platform, str)
+        else set()
+    )
+
+
 def title_key(name: str) -> str:
     # Preserve non-Latin letters: unrelated names must never match an empty key.
     value = unicodedata.normalize("NFKD", name.replace("™", "").replace("®", "")).casefold()
@@ -91,8 +101,10 @@ class RowDecision:
     """Why one game row joined, stayed native or was excluded (identity provenance).
 
     Recording a decision never changes the projection. joined bases: reviewed_release
-    (reviewed entry plus one positive platform), reviewed_game, edition_alias and
-    exact_title. A native row with a candidate had a reviewed entry it cannot prove.
+    (reviewed entry plus one positive platform), reviewed_game, platform_conflict
+    (taste joins, but Sony's title ID contradicts the reviewed platforms), edition_alias
+    and exact_title. Candidates name the catalog rows a record could be but is not
+    proven to be: a reviewed entry it cannot prove, or same-named catalog rows.
     """
 
     source_key: str
@@ -100,7 +112,7 @@ class RowDecision:
     basis: str
     app_id: int | None = None
     platform: str | None = None
-    candidate: int | None = None
+    candidates: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -134,7 +146,7 @@ def project_history(
 ) -> ConnectedHistory:
     from hyperion.catalog.playstation_registry import lookup_playstation_catalog
 
-    def decide(row: PsnEvidence, outcome: str, basis: str, **detail: int | str | None) -> None:
+    def decide(row: PsnEvidence, outcome: str, basis: str, **detail: object) -> None:
         if decisions is not None:
             decisions.append(RowDecision(row.source_key, outcome, basis, **detail))  # type: ignore[arg-type]
 
@@ -216,15 +228,22 @@ def project_history(
             ):
                 native_hit = published_id
                 hits = {native_hit}
-                # A release needs one positive platform: the category, a single
-                # trophy platform, or (unknown category) Sony's title ID prefix.
+                # Identity provenance only (taste keeps the join above). A release
+                # needs one positive platform: the category, a trophy set listing
+                # exactly one platform, or (unknown category) Sony's title ID prefix.
                 evidence = platforms if platforms <= set(entry.platforms) else set()
+                if trophy_only and evidence != _listed_platforms(row):
+                    evidence = set()  # The set is shared with another release (PC/Vita/PS3).
+                prefix = None
                 if unknown_equivalent and not evidence:
                     title_id = str(row.data.get("titleId", row.source_key))
                     prefix = _TITLE_PLATFORMS.get(title_id[:4])
                     evidence = {prefix} if prefix in entry.platforms else set()
                 evidence_platform = next(iter(evidence)) if len(evidence) == 1 else None
                 basis = "reviewed_release" if evidence_platform else "reviewed_game"
+                if prefix is not None and prefix not in entry.platforms:
+                    # Sony's own title ID contradicts the reviewed release platforms.
+                    basis = "platform_conflict"
             elif entry.catalog_id == "playstation:until-dawn-2015" and (
                 category in {"ps5_native_game", "pspc_game"} or platforms == {"PS5"}
             ):
@@ -240,17 +259,32 @@ def project_history(
             if trophy_only:
                 eligible += 1
                 supplemental -= 1
-            decide(row, "joined", basis, app_id=next(iter(hits)), platform=evidence_platform)
+            joined = next(iter(hits))
+            decide(
+                row,
+                "joined",
+                basis,
+                app_id=joined,
+                platform=evidence_platform,
+                candidates=(joined,) if basis == "platform_conflict" else (),
+            )
         else:
             # An exact reviewed title still contradicts a claim that this game
             # is absent from history, even when its release cannot safely join.
             if entry is not None and playstation_ids and entry.catalog_id in playstation_ids:
                 uncertain.add(playstation_ids[entry.catalog_id])
                 decide(
-                    row, "native", "uncertain_release", candidate=playstation_ids[entry.catalog_id]
+                    row,
+                    "native",
+                    "uncertain_release",
+                    candidates=(playstation_ids[entry.catalog_id],),
                 )
+            elif original_until_dawn and hits:
+                decide(row, "native", "original_guard")  # Never the same-named remake.
+            elif len(hits) > 1:
+                decide(row, "native", "ambiguous_title", candidates=tuple(sorted(hits)))
             else:
-                decide(row, "native", "ambiguous_title" if len(hits) > 1 else "no_match")
+                decide(row, "native", "no_match")
             metadata = lookup_playstation_metadata(name) or entry
             identity = title_key(metadata.name if metadata else name)
             if original_until_dawn:
