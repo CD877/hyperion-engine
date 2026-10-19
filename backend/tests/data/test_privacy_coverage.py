@@ -9,6 +9,7 @@ from sqlalchemy import select, text
 from hyperion.db import Base
 from hyperion.models.achievement_sync_coverage import AchievementSyncCoverage
 from hyperion.models.excluded_game import ExcludedGame
+from hyperion.models.gog import GogConnection, GogEvidence, GogStream
 from hyperion.models.library_membership import CurrentLibraryMembership, LibraryMembershipSnapshot
 from hyperion.models.owned_game import OwnedGame
 from hyperion.models.platform_identity import PlatformIdentity
@@ -51,7 +52,14 @@ async def test_all_owned_tables_export_erase_and_other_owner_unchanged(
             xbox = XboxConnection(
                 **common, id=uuid4(), account_id=str(owner), credentials=b"XBOX-SECRET-SENTINEL"
             )
-            db.add_all([psn, xbox])
+            gog = GogConnection(
+                **common,
+                id=uuid4(),
+                account_id=str(owner),
+                online_id="gog-" + str(owner),
+                credentials=b"GOG-SECRET-SENTINEL",
+            )
+            db.add_all([psn, xbox, gog])
             await db.flush()
             db.add_all(
                 [
@@ -71,6 +79,15 @@ async def test_all_owned_tables_export_erase_and_other_owner_unchanged(
                         kind="title",
                         source_key="1",
                         data={"name": "Private title"},
+                        observed_at=now,
+                    ),
+                    GogStream(**common, connection_id=gog.id, kind="games", available_at=now),
+                    GogEvidence(
+                        **common,
+                        connection_id=gog.id,
+                        kind="game",
+                        source_key="1207658930",
+                        data={"title": "Private GOG game"},
                         observed_at=now,
                     ),
                 ]
@@ -215,6 +232,7 @@ async def test_all_owned_tables_export_erase_and_other_owner_unchanged(
     assert b"PROVIDER-SECRET-SENTINEL" not in raw
     assert b"PSN-SECRET-SENTINEL" not in raw
     assert b"XBOX-SECRET-SENTINEL" not in raw
+    assert b"GOG-SECRET-SENTINEL" not in raw
     assert b"private-owner-202" not in raw and b"legacy-202" not in raw
     assert export["recommendation_feedback"][0]["provenance"] == "legacy_client_report"
     assert export["playtime_snapshots"][0]["playtime_forever"] == 100

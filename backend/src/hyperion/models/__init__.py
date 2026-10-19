@@ -26,6 +26,7 @@ __all__ = [
 from hyperion.models.achievement_sync_coverage import AchievementSyncCoverage
 from hyperion.models.catalog_feature import CatalogFeature
 from hyperion.models.data_version import CatalogVersion, UserDataVersion
+from hyperion.models.gog import GogConnection, GogEvidence, GogStream
 from hyperion.models.game_identity import (
     CatalogGameIdentity,
     HyperionGame,
@@ -85,4 +86,7 @@ __all__ += [
     "XboxConnection",
     "XboxEvidence",
     "XboxStream",
+    "GogConnection",
+    "GogEvidence",
+    "GogStream",
 ]

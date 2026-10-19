@@ -43,13 +43,13 @@ def test_xbox_settings_default_to_disabled_without_affecting_other_connectors():
     assert "xbox" not in repr(settings).lower() or "**********" in repr(settings)
 
 
-def test_xbox_migration_follows_the_current_head():
+def test_xbox_migration_follows_the_game_identity_revision_on_a_single_chain():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
 
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    heads = script.get_heads()
-    assert len(heads) == 1
-    revision = script.get_revision(heads[0])
+    assert len(script.get_heads()) == 1
+    revision = script.get_revision("0017")
     assert revision is not None
+    assert revision.down_revision == "0016"
     assert "xbox" in (revision.doc or "").lower()

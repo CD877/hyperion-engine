@@ -75,6 +75,10 @@ class Settings(BaseSettings):
     xbox_client_secret: SecretStr = SecretStr("")
     # Must match a redirect URI registered on the Entra app; the backend hosts the callback.
     xbox_redirect_uri: str = "http://localhost:8000/connections/xbox/callback"
+    # ---- GOG (public profile; username only, nothing stored) ----
+    # Reserved for the private-profile fallback (sealed gog.com website-session cookie).
+    # Empty keeps the public route fully working and only disables that fallback.
+    gog_token_key: SecretStr = SecretStr("")
     encoder_directory: str | None = None
     erasure_journal_path: str | None = None
     erasure_journal_copy_path: str | None = None
