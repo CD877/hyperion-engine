@@ -40,4 +40,8 @@ succeeded, followed by profile lookup failing with HTTP 400 / provider code 2281
 The profile endpoint does not accept `me`. Identity resolution now obtains the numeric
 account ID from the authenticated `me` trophy summary, validates it, then requests that
 profile. The numeric ID comes only from Sony, never from caller-supplied input, and is
-not recorded in diagnostic logs. A successful live import still requires an owner retry.
+not recorded in diagnostic logs. The owner retry connected successfully and imported
+111 played titles and 85 trophy sets. The first unlock page then exposed Sony's textual
+`progress` field: individual earnings may report strings while title summary progress is
+numeric. Earnings preserve that bounded provider representation without treating it as an
+inferred percentage. Regression tests cover both adapter validation and durable import.

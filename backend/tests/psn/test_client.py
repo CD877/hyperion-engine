@@ -52,6 +52,28 @@ def test_trophy_definitions_keep_grade_group_rarity_and_description():
     assert data["trophyDetail"] == "Find all ruins"
 
 
+@pytest.mark.parametrize("progress", ["0", "100", "12.5", 0, 100])
+def test_trophy_unlocks_preserve_provider_progress_representation(progress):
+    key, data = normalize(
+        "earning",
+        {"trophyId": 7, "earned": True, "progress": progress},
+        "trophy:NPWR12345_00",
+    )
+    assert key == "trophy:NPWR12345_00:7"
+    assert data["earned"] is True and data["progress"] == progress
+
+
+@pytest.mark.parametrize("progress", [{"value": 1}, True, -1, "a" * 4001])
+def test_trophy_unlocks_reject_invalid_progress(progress):
+    with pytest.raises(PsnError, match="malformed_response"):
+        normalize("earning", {"trophyId": 7, "progress": progress}, "trophy:NPWR12345_00")
+
+
+def test_title_summary_progress_still_requires_a_number():
+    with pytest.raises(PsnError, match="malformed_response"):
+        normalize("title", {"npCommunicationId": "NPWR12345_00", "progress": "100"})
+
+
 def test_pagination_detects_missing_and_repeated_pages():
     assert page_offset({"totalItemCount": 3, "nextOffset": 2}, 0, 2) == 2
     assert page_offset({"totalItemCount": 3}, 2, 1) is None

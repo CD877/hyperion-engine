@@ -268,6 +268,11 @@ def normalize(kind: str, item: Data, namespace: str = "") -> tuple[str, Data]:
                 for grade in ("bronze", "silver", "gold", "platinum")
                 if grade in value
             }
+        elif kind == "earning" and field == "progress" and isinstance(value, str):
+            # Individual unlocks may report textual progress; title summaries use integers.
+            # Preserve the provider representation rather than inventing a percentage.
+            if len(value) > 4000:
+                raise PsnError("malformed_response")
         elif field in integers:
             if type(value) is not int or value < 0:
                 raise PsnError("malformed_response")

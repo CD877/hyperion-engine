@@ -68,7 +68,12 @@ class Provider:
         if "/users/" in path:
             return {
                 "trophies": [
-                    {"trophyId": 1, "earned": True, "earnedDateTime": "2026-10-18T01:00:00Z"}
+                    {
+                        "trophyId": 1,
+                        "earned": True,
+                        "earnedDateTime": "2026-10-18T01:00:00Z",
+                        "progress": "100",
+                    }
                 ],
                 "totalItemCount": 1,
             }
