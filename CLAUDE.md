@@ -13,7 +13,7 @@ local MiniLM 384-dimensional encoder, and Next.js 15/React 19/Tailwind. Keep exi
 stack and locks. API and durable worker are separate processes in one application;
 there is no new queue/broker. Development can run host processes; the private
 package and immutable image identities are qualified separately by Q2. Schema
-migrations through 0013 are explicit and never run automatically at startup.
+migrations through 0016 are explicit and never run automatically at startup.
 Do not infer a deployed schema or runtime from repository migration files.
 
 Steam imports enter the guarded durable sync worker. Library/recent stages publish
@@ -90,6 +90,33 @@ or run data. Saved-run response creation retains both full owner/candidate/diges
 validation boundaries and reuses only the immediately returned local StoredContent
 for generation_key, eliminating the redundant third parse. Final 100+100 real HTTP
 acceptance remains pending; a 30-sample preliminary pass is not that gate.
+
+## Xbox provider lane (2026-10-19 handoff)
+
+`backend/src/hyperion/xbox/{client,service,worker,routes}.py` and
+`models/xbox.py` (migration 0016) mirror the PlayStation lane: Fernet-sealed
+credentials under `XBOX_TOKEN_KEY`, lease-fenced durable streams `titles`
+(history then MinutesPlayed; absent means unknown, never zero) and `achievements`
+(v2, v1 for Xbox 360), evidence rows `(kind, source_key, data, observed_at)`, and
+`/connections/xbox` routes with the PSN rate limits. Connecting is a Microsoft
+OAuth redirect: `POST` returns the sign-in URL carrying a signed one-time
+session-bound state, `GET /callback` consumes it and exchanges server-side.
+Unlock times that are future, pre-2005-11-22, epoch-zero, missing or unparseable
+are stored as `null` with a quarantine reason so they never reach session
+inference. The frontend card is `components/xbox-panel.tsx` on `/dna`.
+See `docs/runbooks/xbox-connection.md`.
+
+Human dependencies before live sign-in: Entra app registration (personal
+Microsoft accounts only, redirect URI = `XBOX_REDIRECT_URI`, scopes
+`XboxLive.signin XboxLive.offline_access`) giving `XBOX_CLIENT_ID` and
+`XBOX_CLIENT_SECRET`, or an OpenXBL (xbl.io) API key for a not-yet-written
+alternate `Provider`; a dedicated Fernet `XBOX_TOKEN_KEY`; an adult Xbox gamertag
+to test with. Everything up to the live exchange is proven with a fake provider.
+
+Deliberately not done here (second PR after the game-identity layer merges):
+generalise `profile/connected.py` beyond PSN and extend the platform filter in
+`recommender/retrieval.py` (plus any catalog cross-platform columns for Xbox).
+Xbox evidence is stored and displayed but does not yet influence suggestions.
 
 ## Rules that protect factual output
 
