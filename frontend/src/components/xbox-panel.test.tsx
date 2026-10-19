@@ -1,0 +1,209 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { XboxPanel } from "./xbox-panel";
+
+const mocks = vi.hoisted(() => ({
+  request: vi.fn(),
+  navigate: vi.fn(),
+  account: { accountIncarnation: "account-a", epoch: 1, checking: false },
+}));
+vi.mock("./account-shell", () => ({ useAccountScope: () => mocks.account }));
+vi.mock("@/lib/navigation", () => ({ navigateTo: mocks.navigate }));
+vi.mock("@/lib/api", () => ({
+  jsonRequest: mocks.request,
+  assertAccountScope: (scope: { epoch: number }) => {
+    if (scope.epoch !== mocks.account.epoch) throw new Error("account changed");
+  },
+  ApiError: class extends Error {
+    constructor(
+      public status: number,
+      message: string,
+      public code?: string,
+    ) {
+      super(message);
+    }
+  },
+}));
+const disconnected = {
+  connected: false,
+  configured: true,
+  online_id: null,
+  streams: [],
+  counts: {},
+  titles: [],
+  recent_achievements: [],
+};
+beforeEach(() => {
+  mocks.account = { accountIncarnation: "account-a", epoch: 1, checking: false };
+  mocks.navigate.mockReset();
+  mocks.request.mockReset().mockResolvedValue(disconnected);
+  window.history.replaceState({}, "", "/dna");
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+it("starts Microsoft sign-in only from the server-issued Microsoft URL", async () => {
+  mocks.request.mockImplementation(async (_url: string, init: RequestInit) =>
+    init.method === "POST"
+      ? { authorize_url: "https://login.live.com/oauth20_authorize.srf?state=signed" }
+      : disconnected,
+  );
+  render(<XboxPanel />);
+  fireEvent.click(await screen.findByRole("button", { name: "Connect Xbox" }));
+  await waitFor(() =>
+    expect(mocks.navigate).toHaveBeenCalledWith(
+      "https://login.live.com/oauth20_authorize.srf?state=signed",
+    ),
+  );
+  expect(mocks.request).toHaveBeenCalledWith(
+    "/connections/xbox",
+    expect.objectContaining({ method: "POST" }),
+    expect.objectContaining({ accountIncarnation: "account-a" }),
+  );
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("refuses to navigate anywhere but Microsoft even if the server says so", async () => {
+  mocks.request.mockImplementation(async (_url: string, init: RequestInit) =>
+    init.method === "POST" ? { authorize_url: "https://evil.example/login" } : disconnected,
+  );
+  render(<XboxPanel />);
+  fireEvent.click(await screen.findByRole("button", { name: "Connect Xbox" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Could not start Xbox sign-in/);
+  expect(mocks.navigate).not.toHaveBeenCalled();
+});
+
+it("shows the sign-in outcome carried back in the URL once and then clears it", async () => {
+  window.history.replaceState({}, "", "/dna?xbox_error=xbox_adult_account_required&other=1");
+  render(<XboxPanel />);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/adult/i);
+  expect(window.location.search).toBe("?other=1");
+});
+
+it("explains that linking is unavailable until the server is configured", async () => {
+  mocks.request.mockResolvedValue({ ...disconnected, configured: false });
+  render(<XboxPanel />);
+  expect(await screen.findByText(/needs its Microsoft app registration/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Connect Xbox" })).toBeNull();
+});
+
+it("keeps history collapsed, never invents playtime, and flags quarantined unlock times", async () => {
+  mocks.request.mockResolvedValue({
+    connected: true,
+    configured: true,
+    online_id: "Gamer",
+    streams: [],
+    counts: { title: 2, unlocked: 3, quarantined_unlocks: 1 },
+    titles: [
+      {
+        source_key: "1",
+        title_id: "1",
+        name: "Halo Infinite",
+        platform: "XboxOne",
+        minutes_played: 754,
+        last_unlock: "2026-10-01T10:00:00+00:00",
+      },
+      {
+        source_key: "2",
+        title_id: "2",
+        name: "Old 360 Game",
+        platform: "Xbox360",
+        minutes_played: null,
+        last_unlock: null,
+      },
+    ],
+    recent_achievements: [
+      {
+        source_key: "1:a",
+        name: "First Blood",
+        title_name: "Halo Infinite",
+        gamerscore: 10,
+        time_unlocked: "2026-10-01T10:00:00+00:00",
+        time_unlocked_quarantine: null,
+      },
+      {
+        source_key: "1:b",
+        name: "Corrupt Clock",
+        title_name: "Halo Infinite",
+        gamerscore: 20,
+        time_unlocked: null,
+        time_unlocked_quarantine: "future",
+      },
+    ],
+  });
+  render(<XboxPanel />);
+  expect(await screen.findByText("2 games in your Xbox history")).toBeVisible();
+  expect(screen.getByText("3 achievements unlocked")).toBeVisible();
+  expect(screen.getByText("Gamer")).toBeVisible();
+  expect(screen.getByRole("cell", { name: /Halo Infinite/ })).not.toBeVisible();
+  fireEvent.click(screen.getByText(/Recently played games/));
+  expect(screen.getByRole("cell", { name: /Halo Infinite/ })).toBeVisible();
+  expect(screen.getByText("12.6 h")).toBeVisible();
+  expect(screen.getAllByText("Unavailable").length).toBeGreaterThan(0);
+  expect(screen.queryByText("0 h")).toBeNull();
+  fireEvent.click(screen.getByText(/Latest achievements/));
+  expect(screen.getByText("Corrupt Clock")).toBeVisible();
+  expect(screen.getByText(/Unlock time withheld/)).toBeVisible();
+  fireEvent.click(screen.getByText("Advanced details"));
+  expect(screen.getByText(/1 unlock time was withheld/)).toBeVisible();
+});
+
+it("keeps update failures actionable outside advanced details", async () => {
+  mocks.request.mockResolvedValue({
+    connected: true,
+    configured: true,
+    online_id: "Gamer",
+    counts: {},
+    titles: [],
+    recent_achievements: [],
+    streams: [
+      {
+        kind: "achievements",
+        status: "blocked",
+        error_code: "private_or_unavailable",
+        last_success_at: null,
+      },
+    ],
+  });
+  render(<XboxPanel />);
+  expect(await screen.findByText(/Check your Xbox privacy settings/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Sync now" })).toBeEnabled();
+});
+
+it("retries a failed status read without reloading the page", async () => {
+  mocks.request.mockRejectedValueOnce(new Error("offline")).mockResolvedValue(disconnected);
+  render(<XboxPanel />);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Could not load Xbox status/);
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("button", { name: "Connect Xbox" })).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("disconnects from the manage section and clears imported history", async () => {
+  const connected = {
+    connected: true,
+    configured: true,
+    online_id: "Gamer",
+    counts: {},
+    streams: [],
+    titles: [{ source_key: "1", title_id: "1", name: "Halo Infinite", minutes_played: 10 }],
+    recent_achievements: [],
+  };
+  mocks.request.mockImplementation(async (_url: string, init: RequestInit) => {
+    if (init.method === "DELETE") return undefined;
+    return connected;
+  });
+  render(<XboxPanel />);
+  expect(await screen.findByText("Gamer")).toBeVisible();
+  fireEvent.click(screen.getByText("Manage connection"));
+  fireEvent.click(screen.getByRole("button", { name: /Disconnect & remove/ }));
+  await waitFor(() =>
+    expect(mocks.request).toHaveBeenCalledWith(
+      "/connections/xbox",
+      expect.objectContaining({ method: "DELETE" }),
+      expect.anything(),
+    ),
+  );
+});
