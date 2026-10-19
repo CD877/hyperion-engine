@@ -11,8 +11,8 @@ from sqlalchemy.orm import aliased
 from hyperion.config import get_settings
 from hyperion.data_versions import bump_ingestion_revision, lock_account
 from hyperion.models.psn import PsnConnection, PsnEvidence, PsnStream
-from hyperion.profile.connected import load_connected_history
 from hyperion.psn.client import Data, PsnError, Tokens
+from hyperion.psn.identities import IdentityAnnotations, load_identity_annotations
 
 
 def cipher() -> Fernet:
@@ -163,7 +163,8 @@ async def status(session: AsyncSession, owner: int, generation: UUID) -> Data:
             PsnEvidence.data["earned"].astext == "true",
         )
     )
-    history = await load_connected_history(session, owner, generation)
+    identity = await load_identity_annotations(session, owner, generation, connection.id)
+    history = identity.projection.history
     matches = {key: game.app_id for game in history.games for key in game.source_keys}
     counts.update(
         game_history=history.game_records,
@@ -240,8 +241,15 @@ async def status(session: AsyncSession, owner: int, generation: UUID) -> Data:
             }
             for s in streams
         ],
+        # Account-scoped identity annotations sit beside, never inside, raw provider data.
         "recent_trophies": [
-            {**(d.data if d else {}), **e.data, "source_key": e.source_key} for e, d in trophies
+            {
+                **(d.data if d else {}),
+                **e.data,
+                "source_key": e.source_key,
+                **identity.get("title", str(e.data.get("title_key", ""))),
+            }
+            for e, d in trophies
         ],
         "games": [
             {
@@ -250,6 +258,7 @@ async def status(session: AsyncSession, owner: int, generation: UUID) -> Data:
                 "observed_at": g.observed_at,
                 "catalog_app_id": matches.get(g.source_key),
                 "profile_included": g.source_key in history.source_keys,
+                **identity.get("game", g.source_key),
             }
             for g in games
         ],
@@ -263,15 +272,35 @@ async def status(session: AsyncSession, owner: int, generation: UUID) -> Data:
                 "catalog_app_id": None,
                 "profile_included": True,
                 "history_source": "trophies",
+                **identity.get("title", game.source_keys[0].removeprefix("trophy-title:")),
             }
             for game in history.native_games
             if all(key.startswith("trophy-title:") for key in game.source_keys)
         ]
         + [
-            {**g.data, "source_key": g.source_key, "catalog_app_id": None, "profile_included": True}
+            {
+                **g.data,
+                "source_key": g.source_key,
+                "catalog_app_id": None,
+                "profile_included": True,
+                **identity.get("game", g.source_key),
+            }
             for g in unmatched
         ],
     }
+
+
+def _evidence_identity(
+    identity: IdentityAnnotations, kind: str, key: str, data: Data
+) -> dict[str, object]:
+    if kind == "game":
+        return identity.get("game", key)
+    if kind == "timepoint":
+        return identity.get("game", key.rsplit(":", 1)[0])
+    if kind == "title":
+        return identity.get("title", key)
+    # Trophy definitions and earnings carry their trophy-set namespace.
+    return identity.get("title", str(data.get("title_key", "")))
 
 
 async def evidence_page(
@@ -280,6 +309,7 @@ async def evidence_page(
     connection = await owned(session, owner, generation)
     if connection is None:
         return {"items": [], "next": None}
+    identity = await load_identity_annotations(session, owner, generation, connection.id)
     rows = (
         await session.scalars(
             select(PsnEvidence)
@@ -294,7 +324,12 @@ async def evidence_page(
     ).all()
     return {
         "items": [
-            {"source_key": r.source_key, "observed_at": r.observed_at, "data": r.data}
+            {
+                "source_key": r.source_key,
+                "observed_at": r.observed_at,
+                "data": r.data,
+                **_evidence_identity(identity, kind, r.source_key, r.data),
+            }
             for r in rows[:100]
         ],
         "next": rows[99].source_key if len(rows) > 100 else None,

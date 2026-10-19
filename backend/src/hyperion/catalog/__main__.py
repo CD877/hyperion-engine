@@ -6,6 +6,7 @@ Usage:
     python -m hyperion.catalog embed [--batch-size N]
     python -m hyperion.catalog tag-details [--batch-size N] [--limit N]
     python -m hyperion.catalog canonical-ids [--batch-size N] [--limit N]
+    python -m hyperion.catalog assign-identities [--check]
 
 All commands require POSTGRES_* env vars (or database_url in settings).
 The `canonical-ids` command additionally requires IGDB_CLIENT_ID and
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import logging
 import sys
 
@@ -131,12 +133,35 @@ async def _run_playstation() -> None:
         await dispose_engine()
 
 
+async def _run_assign_identities(check: bool) -> None:
+    from hyperion.catalog.identity_backfill import backfill_identities, identity_report
+
+    try:
+        factory = get_sessionmaker()
+        if check:
+            async with factory() as session:
+                result = await identity_report(session)
+        else:
+            result = await backfill_identities(factory)
+        # Aggregate counts only: no names, provider IDs or account identifiers.
+        print(json.dumps(result, sort_keys=True))
+    finally:
+        await dispose_engine()
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m hyperion.catalog")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser(
         "publish-playstation",
         help="Publish reviewed PlayStation catalog using verified local encoder",
+    )
+    identities_p = sub.add_parser(
+        "assign-identities",
+        help="Assign permanent Hyperion identities (idempotent; aggregate output only)",
+    )
+    identities_p.add_argument(
+        "--check", action="store_true", help="Report coverage read-only without assigning"
     )
     seed_p = sub.add_parser("seed", help="Seed catalog from SteamSpy")
     seed_p.add_argument(
@@ -198,6 +223,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "publish-playstation":
         asyncio.run(_run_playstation())
+    elif args.command == "assign-identities":
+        asyncio.run(_run_assign_identities(check=args.check))
     elif args.command == "seed":
         asyncio.run(_run_seed(limit=args.limit, delay=args.delay, max_pages=args.max_pages))
     elif args.command == "enrich":

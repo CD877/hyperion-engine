@@ -17,6 +17,7 @@ from hyperion.catalog.feature_contracts import (
     StoreLink,
     make_encoder_input,
 )
+from hyperion.catalog.identities import assign_catalog_identities
 from hyperion.catalog.schemas import SteamSpyApp
 from hyperion.data_versions import bump_catalog_version
 from hyperion.models.catalog_feature import CatalogFeature
@@ -84,6 +85,8 @@ async def upsert_catalog_batch(session: AsyncSession, apps: list[SteamSpyApp]) -
         }
         # publish helper bumps only a meaningful change, preserving missing tags.
         changed += int(await publish_catalog_changes(session, app.app_id, updates, bump=False))
+    # Same transaction: inserted rows never exist without a Hyperion identity.
+    await assign_catalog_identities(session, [app.app_id for app in apps])
     if any(app.app_id for app in apps) and changed:
         # Publish all meaningful inserts/updates as one transaction generation.
         # A batch version is opaque; consumers only rely on equality.

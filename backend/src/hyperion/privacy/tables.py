@@ -41,6 +41,16 @@ EXPORT_COLUMNS = {
         "data",
         "observed_at",
     ),
+    # Stable Hyperion identities of the owner's imported PSN records; erased with them.
+    "psn_source_identities": (
+        "id",
+        "steam_id",
+        "auth_generation",
+        "connection_id",
+        "source_kind",
+        "source_key",
+        "created_at",
+    ),
     "achievement_sync_coverage": (
         "steam_id",
         "auth_generation",
@@ -328,6 +338,7 @@ EXPORT_KEYS = {
     "psn_connections": ("id",),
     "psn_streams": ("id",),
     "psn_evidence": ("id",),
+    "psn_source_identities": ("id",),
     "users": ("steam_id",),
     "excluded_games": ("steam_id", "app_id"),
     "owned_games": ("steam_id", "app_id"),

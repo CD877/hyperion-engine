@@ -3,6 +3,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    CheckConstraint,
     DateTime,
     ForeignKeyConstraint,
     Index,
@@ -78,3 +79,31 @@ class PsnEvidence(AccountOwned, Base):
     source_key: Mapped[str] = mapped_column(Text)
     data: Mapped[dict[str, Any]] = mapped_column(JSONB)
     observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PsnSourceIdentity(AccountOwned, Base):
+    """Stable account-scoped identity of one imported PSN game record or trophy set.
+
+    Created once and never rotated. It exists only while its evidence and
+    connection exist, so disconnect and erasure remove it with that history.
+    """
+
+    __tablename__ = "psn_source_identities"
+    __table_args__ = (
+        connection_fk("fk_psn_source_identity_connection"),
+        ForeignKeyConstraint(
+            ["connection_id", "source_kind", "source_key"],
+            ["psn_evidence.connection_id", "psn_evidence.kind", "psn_evidence.source_key"],
+            ondelete="CASCADE",
+            name="fk_psn_source_identity_evidence",
+        ),
+        UniqueConstraint(
+            "connection_id", "source_kind", "source_key", name="uq_psn_source_identity"
+        ),
+        CheckConstraint("source_kind IN ('game','title')", name="ck_psn_source_identity_kind"),
+    )
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    connection_id: Mapped[UUID] = mapped_column(Uuid)
+    source_kind: Mapped[str] = mapped_column(Text)
+    source_key: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
