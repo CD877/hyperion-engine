@@ -5,10 +5,19 @@ import { ActionableError } from "@/components/actionable-error";
 import { GamerDNACard } from "@/components/dna-card";
 import { PreferenceEditor } from "@/components/preference-editor";
 import { PrivacyControls } from "@/components/privacy-controls";
-import { CONNECTED_HISTORY_CHANGED } from "@/lib/connected-history";
+import {
+  CONNECTED_HISTORY_CHANGED,
+  CONNECTOR_COMPLETED,
+  type ConnectorCompletion,
+} from "@/lib/connected-history";
 import { assertAccountScope } from "@/lib/api";
 import { fetchEvidenceProfile, type EvidenceProfile } from "@/lib/profile-api";
 import { fetchPreferences, type Preferences } from "@/lib/preferences-api";
+const platformNames: Record<ConnectorCompletion["platform"], string> = {
+  steam: "Steam",
+  playstation: "PlayStation",
+  xbox: "Xbox",
+};
 // `children` renders between preferences and the privacy controls, so the page
 // can order sections without moving any of the fenced reads in this component.
 export function DnaClient({ children }: { children?: ReactNode } = {}) {
@@ -22,6 +31,7 @@ export function DnaClient({ children }: { children?: ReactNode } = {}) {
   const [profileRefresh, setProfileRefresh] = useState(0);
   const preferenceRead = useRef(0);
   const profileRead = useRef(0);
+  const [completed, setCompleted] = useState<ConnectorCompletion[]>([]);
   useEffect(() => {
     function refresh(event: Event) {
       const detail = (event as CustomEvent).detail;
@@ -41,8 +51,24 @@ export function DnaClient({ children }: { children?: ReactNode } = {}) {
         /* Discard a response from an obsolete account. */
       }
     }
+    function acknowledge(event: Event) {
+      const detail = (event as CustomEvent<ConnectorCompletion>).detail;
+      if (
+        account.checking ||
+        !detail ||
+        detail.accountIncarnation !== account.accountIncarnation ||
+        detail.epoch !== account.epoch
+      )
+        return;
+      setCompleted((list) => [...list.filter((c) => c.platform !== detail.platform), detail]);
+    }
+    setCompleted([]);
     window.addEventListener(CONNECTED_HISTORY_CHANGED, refresh);
-    return () => window.removeEventListener(CONNECTED_HISTORY_CHANGED, refresh);
+    window.addEventListener(CONNECTOR_COMPLETED, acknowledge);
+    return () => {
+      window.removeEventListener(CONNECTED_HISTORY_CHANGED, refresh);
+      window.removeEventListener(CONNECTOR_COMPLETED, acknowledge);
+    };
   }, [account.accountIncarnation, account.epoch, account.checking]);
   useEffect(() => {
     if (!account.accountIncarnation || account.checking) return;
@@ -113,6 +139,12 @@ export function DnaClient({ children }: { children?: ReactNode } = {}) {
         <p className="max-w-[70ch] text-slate-400">
           Your games, your interests, and the accounts that keep them up to date.
         </p>
+        {completed.map((c) => (
+          <p key={c.platform} className="text-sm text-emerald-200/90">
+            {platformNames[c.platform]} connected · {c.games.toLocaleString("en-GB")}{" "}
+            {c.games === 1 ? "game" : "games"} added
+          </p>
+        ))}
       </header>
       {profileLoading && (
         <p role="status" className="text-slate-400">

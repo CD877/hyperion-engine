@@ -6,6 +6,7 @@ import { fetchSyncStatus, startSync, type SyncStage, type SyncStatus } from "@/l
 import { notifyConnectedHistoryChanged } from "@/lib/connected-history";
 import { useAccountScope } from "./account-shell";
 import { ActionableError } from "./actionable-error";
+import { ConnectorCard, type ConnectorStatus } from "./connector-card";
 import { formatWhen } from "./profile-evidence";
 const active = (s: string) => s === "queued" || s === "running";
 type StageName = keyof SyncStatus["stages"];
@@ -57,6 +58,17 @@ function stageSummary(name: StageName, stage: SyncStage): string {
   if (!when) return "Not synced yet";
   const stale = Date.now() - Date.parse(stage.last_success_at!) > 24 * 60 * 60 * 1000;
   return stale ? `Out of date · last updated ${when}` : `Up to date · ${when}`;
+}
+function connectorStatus(status: SyncStatus | null, failed: boolean): ConnectorStatus {
+  if (failed) return { kind: "unavailable" };
+  if (!status || status.status === "never_synced") return { kind: "loading" };
+  if (active(status.status)) return { kind: "importing" };
+  if (status.status === "succeeded")
+    return status.freshness === "stale"
+      ? { kind: "stale", at: status.last_success_at }
+      : { kind: "up_to_date", at: status.last_success_at };
+  if (status.status === "partial") return { kind: "partial" };
+  return { kind: "attention" };
 }
 function stageList(names: StageName[]): string {
   const words = names.map((n, i) => (i === 0 ? stageNames[n] : stageNames[n].toLowerCase()));
@@ -226,37 +238,71 @@ export function SyncPanel({
       (status.stages.library.status === "succeeded" &&
         status.stages.library.last_success_at &&
         status.stages.library.total_count === 0));
-  return (
-    <section
-      aria-labelledby="sync-title"
-      className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-6"
-    >
-      <h2 id="sync-title" className="text-xl font-semibold text-slate-100">
-        {context === "profile" ? "Steam" : "Your Steam library"}
-      </h2>
-      <div role="status" aria-live="polite" className="space-y-3">
-        <p className="font-medium text-slate-100">
-          {status ? headline(status) : "Loading sync status…"}
-        </p>
-        {status && (
-          <>
-            {status.last_success_at && (
-              <p className="text-sm text-slate-400">
-                Last successful sync: {formatWhen(status.last_success_at)}.
+  const statusBlock = (
+    <div role="status" aria-live="polite" className="space-y-3">
+      {context === "profile" && <p className="text-slate-300">Your library and playtime.</p>}
+      <p className="font-medium text-slate-100">
+        {status ? headline(status) : "Loading sync status…"}
+      </p>
+      {status && (
+        <>
+          {status.last_success_at && (
+            <p className="text-sm text-slate-400">
+              Last successful sync: {formatWhen(status.last_success_at)}.
+            </p>
+          )}
+          {usable &&
+            (status.freshness !== "fresh" ||
+              status.status === "failed" ||
+              status.status === "blocked") && (
+              <p className="text-sm text-slate-300">
+                Your saved profile is still available, but some of it may be out of date or
+                incomplete.
               </p>
             )}
-            {usable &&
-              (status.freshness !== "fresh" ||
-                status.status === "failed" ||
-                status.status === "blocked") && (
-                <p className="text-sm text-slate-300">
-                  Your saved profile is still available, but some of it may be out of date or
-                  incomplete.
-                </p>
-              )}
-          </>
-        )}
-      </div>
+        </>
+      )}
+    </div>
+  );
+  const actions = (
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+      {!isActive && (
+        <button
+          type="button"
+          disabled={busy || account.checking || !status}
+          onClick={() => void sync()}
+          className={`rounded-full bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50 ${focusRing}`}
+        >
+          {busy
+            ? "Starting sync…"
+            : status?.status === "never_synced"
+              ? "Sync my library"
+              : status?.status === "succeeded"
+                ? "Sync my library again"
+                : "Try sync again"}
+        </button>
+      )}
+      {usable && (
+        <>
+          {context !== "profile" && (
+            <Link href="/dna" className={`text-sm ${linkClass}`}>
+              Review my profile
+            </Link>
+          )}
+          <Link href="/decision-report" className={`text-sm ${linkClass}`}>
+            Help me choose
+          </Link>
+        </>
+      )}
+      {limited && (
+        <Link href="/dna#preferences" className={`text-sm ${linkClass}`}>
+          Continue with preferences
+        </Link>
+      )}
+    </div>
+  );
+  const notes = (
+    <>
       {stageErrors.map((code) => (
         <p key={code} className="max-w-[70ch] text-sm text-amber-200">
           {stageList(stageOrder.filter((name) => status!.stages[name].error_code === code))}:{" "}
@@ -274,41 +320,10 @@ export function SyncPanel({
         </a>
       )}
       {error && <ActionableError message={error} onRetry={() => setRevision((n) => n + 1)} />}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        {!isActive && (
-          <button
-            type="button"
-            disabled={busy || account.checking || !status}
-            onClick={() => void sync()}
-            className={`rounded-full bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50 ${focusRing}`}
-          >
-            {busy
-              ? "Starting sync…"
-              : status?.status === "never_synced"
-                ? "Sync my library"
-                : status?.status === "succeeded"
-                  ? "Sync my library again"
-                  : "Try sync again"}
-          </button>
-        )}
-        {usable && (
-          <>
-            {context !== "profile" && (
-              <Link href="/dna" className={`text-sm ${linkClass}`}>
-                Review my profile
-              </Link>
-            )}
-            <Link href="/decision-report" className={`text-sm ${linkClass}`}>
-              Help me choose
-            </Link>
-          </>
-        )}
-        {limited && (
-          <Link href="/dna#preferences" className={`text-sm ${linkClass}`}>
-            Continue with preferences
-          </Link>
-        )}
-      </div>
+    </>
+  );
+  const details = status && (
+    <>
       {limited && (
         <p className="max-w-[70ch] text-sm text-slate-400">
           You can set your interests and continue with limited data. Until a full import finishes,
@@ -340,6 +355,36 @@ export function SyncPanel({
           </p>
         </details>
       )}
+    </>
+  );
+  if (context === "profile")
+    return (
+      <ConnectorCard
+        id="steam"
+        tone="steam"
+        title="Steam"
+        status={connectorStatus(status, Boolean(error))}
+        body={statusBlock}
+        action={actions}
+      >
+        <div className="mt-4 space-y-4">
+          {notes}
+          {details}
+        </div>
+      </ConnectorCard>
+    );
+  return (
+    <section
+      aria-labelledby="sync-title"
+      className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-6"
+    >
+      <h2 id="sync-title" className="text-xl font-semibold text-slate-100">
+        Your Steam library
+      </h2>
+      {statusBlock}
+      {notes}
+      {actions}
+      {details}
     </section>
   );
 }

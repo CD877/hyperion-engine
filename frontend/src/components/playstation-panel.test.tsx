@@ -314,3 +314,69 @@ it("shows record identities only inside advanced details and keeps uncertainty e
   // The uncertain candidate is never presented as the record's identity.
   expect(screen.queryByText(/000000000005/)).toBeNull();
 });
+
+it("guides the token step as three numbered actions inside the same card", async () => {
+  render(<PlaystationPanel />);
+  const region = await screen.findByRole("region", { name: "PlayStation" });
+  expect(region).toHaveAttribute("id", "playstation");
+  expect(screen.getByText("Not connected")).toBeVisible();
+  expect(screen.getByRole("link", { name: /Open PlayStation sign-in/ })).toHaveAttribute(
+    "href",
+    "https://www.playstation.com/",
+  );
+  expect(screen.getByRole("link", { name: /Open Sony’s session page/ })).toHaveAttribute(
+    "href",
+    "https://ca.account.sony.com/api/v1/ssocookie",
+  );
+  const steps = screen.getAllByRole("listitem");
+  expect(steps).toHaveLength(3);
+  expect(steps[2]).toContainElement(screen.getByLabelText("PlayStation session token"));
+});
+
+it("rewards a completed import with what now shapes the profile and links to it", async () => {
+  vi.useFakeTimers();
+  const completions: unknown[] = [];
+  const completed = (event: Event) => completions.push((event as CustomEvent).detail);
+  window.addEventListener("hyperion:connector-completed", completed);
+  const importing = {
+    connected: true,
+    configured: true,
+    online_id: "Example",
+    counts: { profile_games: 0, earned: 0 },
+    games: [],
+    streams: [
+      { kind: "games", status: "running", error_code: null, last_success_at: null },
+      { kind: "trophies", status: "queued", error_code: null, last_success_at: null },
+    ],
+  };
+  const settled = {
+    ...importing,
+    counts: { profile_games: 112, earned: 1340 },
+    streams: importing.streams.map((s) => ({
+      ...s,
+      status: "succeeded",
+      last_success_at: "2026-10-19T14:05:00Z",
+    })),
+  };
+  mocks.request.mockResolvedValueOnce(importing).mockResolvedValue(settled);
+  render(<PlaystationPanel />);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(screen.getByText("Importing")).toBeVisible();
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+  const reward = screen.getByRole("status");
+  expect(reward).toHaveTextContent("+112 games and 1,340 trophies now shape your profile.");
+  expect(screen.getByRole("link", { name: "See what changed" })).toHaveAttribute(
+    "href",
+    "#dna-card",
+  );
+  expect(completions).toEqual([
+    {
+      accountIncarnation: "account-a",
+      epoch: 1,
+      platform: "playstation",
+      games: 112,
+      unlocks: 1340,
+    },
+  ]);
+  window.removeEventListener("hyperion:connector-completed", completed);
+});

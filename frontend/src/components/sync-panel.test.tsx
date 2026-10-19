@@ -260,3 +260,18 @@ it("keeps raw codes, versions and the Steam ID out of the default view", async (
   expect(screen.queryByRole("link", { name: /review my profile/i })).toBeNull();
   expect(screen.getByRole("link", { name: /help me choose/i })).toBeVisible();
 });
+
+it("presents the profile-page Steam card in the shared connector frame", async () => {
+  const f = syncFixture({
+    status: "succeeded",
+    freshness: "fresh",
+    profile_version: "pv-1",
+    last_success_at: "2026-10-19T14:05:00Z",
+  });
+  mocks.fetch.mockResolvedValue(f);
+  render(<SyncPanel context="profile" />);
+  expect(await screen.findByText(/^Up to date · /)).toBeVisible();
+  expect(screen.getByRole("region", { name: "Steam" })).toHaveAttribute("id", "steam");
+  expect(screen.getByRole("button", { name: /Sync my library again/ })).toBeVisible();
+  expect(screen.getByText("Your library and playtime.")).toBeVisible();
+});

@@ -321,3 +321,41 @@ it("does not restore a pre-disconnect profile when its read races the history re
   expect(screen.queryByText("Action", { selector: "p" })).toBeNull();
   expect(screen.queryByText(/Showing the last profile/)).toBeNull();
 });
+
+it("acknowledges a completed connector import once in the profile header", async () => {
+  let scope: ReturnType<typeof useAccountScope>;
+  function CaptureScope() {
+    scope = useAccountScope();
+    return null;
+  }
+  render(
+    <AccountShell>
+      <DnaClient>
+        <CaptureScope />
+      </DnaClient>
+    </AccountShell>,
+  );
+  await screen.findByText("Strongest interests");
+  act(() =>
+    window.dispatchEvent(
+      new CustomEvent("hyperion:connector-completed", {
+        detail: { ...scope!, platform: "playstation", games: 112, unlocks: 1340 },
+      }),
+    ),
+  );
+  expect(screen.getByText("PlayStation connected · 112 games added")).toBeVisible();
+  act(() =>
+    window.dispatchEvent(
+      new CustomEvent("hyperion:connector-completed", {
+        detail: {
+          accountIncarnation: "another-account",
+          epoch: -1,
+          platform: "xbox",
+          games: 5,
+          unlocks: 0,
+        },
+      }),
+    ),
+  );
+  expect(screen.queryByText(/Xbox connected/)).toBeNull();
+});

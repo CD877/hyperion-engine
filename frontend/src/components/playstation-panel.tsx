@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ApiError, assertAccountScope, jsonRequest, type AccountRequestScope } from "@/lib/api";
-import { notifyConnectedHistoryChanged } from "@/lib/connected-history";
+import { notifyConnectedHistoryChanged, notifyConnectorCompleted } from "@/lib/connected-history";
 import { HYPERION_GAME_ID, HYPERION_RELEASE_ID, HYPERION_SOURCE_ID } from "@/lib/hyperion-ids";
 import { useAccountScope } from "./account-shell";
+import { ConnectorCard, type ConnectorStatus, rewardLine } from "./connector-card";
 
 type Feed = {
   kind: string;
@@ -66,7 +67,11 @@ const messages: Record<string, string> = {
   connection_busy: "A sync is finishing. Please wait a moment, then connect again.",
   connection_changed: "The connection changed. Refresh this page before trying again.",
 };
-const names: Record<string, string> = {
+const feedNames: Record<string, string> = {
+  games: "Playtime & game history",
+  trophies: "Trophies & descriptions",
+};
+const feedStates: Record<string, string> = {
   queued: "Waiting to sync",
   running: "Importing…",
   succeeded: "Up to date",
@@ -76,6 +81,9 @@ const names: Record<string, string> = {
 };
 const button =
   "rounded-lg border border-slate-600 px-3 py-2 text-sm text-slate-100 hover:bg-slate-800 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400";
+const stepLink =
+  "inline-block rounded-lg border border-blue-400/40 px-3 py-1.5 text-sm text-blue-200 hover:bg-blue-400/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400";
+const busyFeed = (feed: Feed) => feed.status === "queued" || feed.status === "running";
 // One concise line per record. Uncertain records never show a candidate as theirs.
 function identityLine(record: RecordIdentity): string | null {
   const game = HYPERION_GAME_ID.test(record.hyperion_game_id ?? "") && record.hyperion_game_id;
@@ -106,6 +114,25 @@ function date(value?: string | null) {
     year: "numeric",
   });
 }
+function connectorStatus(status: Status | null, failed: boolean): ConnectorStatus {
+  if (failed) return { kind: "unavailable" };
+  if (!status) return { kind: "loading" };
+  if (!status.connected) return { kind: "not_connected" };
+  if (status.streams.some(busyFeed)) return { kind: "importing" };
+  if (status.streams.some((s) => s.status === "blocked" || s.status === "failed"))
+    return { kind: "attention" };
+  if (status.streams.some((s) => s.status === "partial")) return { kind: "partial" };
+  const at = status.streams
+    .map((s) => s.last_success_at)
+    .filter((v): v is string => Boolean(v))
+    .sort()
+    .at(-1);
+  return { kind: "up_to_date", at };
+}
+const tally = (status: Status) => ({
+  games: status.counts.profile_games ?? status.counts.game ?? 0,
+  unlocks: status.counts.earned ?? 0,
+});
 
 export function PlaystationPanel() {
   const account = useAccountScope();
@@ -125,7 +152,9 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [reward, setReward] = useState<string | null>(null);
   const previousData = useRef<string | null>(null);
+  const baseline = useRef<{ games: number; unlocks: number } | null>(null);
   const statusRead = useRef(0);
   const [revision, setRevision] = useState(0);
   const [renew, setRenew] = useState(false);
@@ -165,7 +194,24 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
         if (previousData.current !== null && previousData.current !== fingerprint)
           notifyConnectedHistoryChanged(scope);
         previousData.current = fingerprint;
-        const syncing = result.streams.some((s) => ["queued", "running"].includes(s.status));
+        const syncing = result.streams.some(busyFeed);
+        // Reward rule: counts at the first active poll, then the delta once it settles.
+        if (syncing) {
+          baseline.current ??= tally(result);
+          setReward(null);
+        } else if (baseline.current) {
+          const now = tally(result);
+          const delta = {
+            games: Math.max(0, now.games - baseline.current.games),
+            unlocks: Math.max(0, now.unlocks - baseline.current.unlocks),
+          };
+          baseline.current = null;
+          const line = rewardLine(delta, "game", "trophy");
+          if (line) {
+            setReward(`${line} now shape your profile.`);
+            notifyConnectorCompleted(scope, { platform: "playstation", ...delta });
+          }
+        }
         if (active) timer = setTimeout(load, syncing ? 3000 : 30000);
       } catch {
         if (!active || ownController.signal.aborted || ownRead !== statusRead.current) return;
@@ -213,6 +259,8 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
       if (alive.current) {
         ++statusRead.current;
         setRenew(false);
+        setReward(null);
+        baseline.current = null;
         if (action === "disconnect") setStatus(null);
         notifyConnectedHistoryChanged(scope);
         setRevision((n) => n + 1);
@@ -235,51 +283,49 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
     }
   }
 
+  const syncing = status?.streams.some(busyFeed) ?? false;
+  const feedError = status?.streams.find((s) => s.error_code)?.error_code ?? null;
+  const showForm = Boolean(status?.configured && (!status?.connected || renew));
+  const alert = error ? (
+    error
+  ) : loadError ? (
+    <>
+      Could not load PlayStation status. Please try again.{" "}
+      <button className={button} onClick={() => setRevision((n) => n + 1)}>
+        Try again
+      </button>
+    </>
+  ) : feedError ? (
+    (messages[feedError] ?? "Some data could not be updated.")
+  ) : null;
+  const action =
+    status?.connected && !showForm ? (
+      <button className={button} disabled={busy || syncing} onClick={() => void mutate("sync")}>
+        {syncing ? "Updating…" : "Sync now"}
+      </button>
+    ) : null;
   return (
-    <section
+    <ConnectorCard
       id="playstation"
-      aria-labelledby="playstation-title"
-      className="rounded-2xl border border-blue-400/25 bg-blue-950/15 p-5"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 id="playstation-title" className="mt-1 text-xl font-semibold text-slate-100">
-            PlayStation
-          </h2>
-        </div>
-        {status?.connected && (
-          <span className="rounded-full bg-blue-400/10 px-3 py-1 text-sm text-blue-200">
-            {status.online_id}
-          </span>
-        )}
-      </div>
-      <p className="mt-3 text-sm leading-relaxed text-slate-300">
-        {status?.connected
+      tone="psn"
+      title="PlayStation"
+      identity={status?.connected ? status.online_id : null}
+      status={connectorStatus(status, loadError)}
+      body={
+        status?.connected
           ? "Your played games help shape your profile and suggestions. Updates run daily."
-          : "Connect your played games and trophies to improve your suggestions."}
-      </p>
-      {error && (
-        <p role="alert" className="mt-3 text-sm text-amber-200">
-          {error}
-        </p>
-      )}
-      {loadError && (
-        <div role="alert" className="mt-3 space-y-2 text-sm text-amber-200">
-          <p>Could not load PlayStation status. Please try again.</p>
-          <button className={button} onClick={() => setRevision((n) => n + 1)}>
-            Try again
-          </button>
-        </div>
-      )}
-      {!status && !loadError && (
-        <p role="status" className="mt-4 text-sm text-slate-400">
-          Loading PlayStation connection…
-        </p>
-      )}
+          : "Adds your played games and trophies to your profile. Nothing to install."
+      }
+      alert={alert}
+      reward={
+        reward ? { text: reward, link: { href: "#dna-card", label: "See what changed" } } : null
+      }
+      action={action}
+    >
       {status && !status.configured && (
         <p className="mt-4 text-sm text-amber-200">{messages.connector_not_configured}</p>
       )}
-      {status?.configured && (!status.connected || renew) && (
+      {showForm && (
         <form
           className="mt-5 space-y-3"
           onSubmit={(e) => {
@@ -287,53 +333,62 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
             void mutate("connect");
           }}
         >
-          <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-300">
-            <li>
-              <a
-                className="text-blue-300 underline"
-                href="https://www.playstation.com/"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Sign in to PlayStation
-              </a>{" "}
-              in your browser.
+          <ol className="space-y-3 text-sm text-slate-300">
+            <li className="flex gap-3">
+              <span className="font-mono text-xs text-blue-300">1</span>
+              <span>
+                <a
+                  className={stepLink}
+                  href="https://www.playstation.com/"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open PlayStation sign-in
+                </a>
+                <span className="mt-1 block text-slate-400">Sign in there in your browser.</span>
+              </span>
             </li>
-            <li>
-              In that same browser,{" "}
-              <a
-                className="text-blue-300 underline"
-                href="https://ca.account.sony.com/api/v1/ssocookie"
-                target="_blank"
-                rel="noreferrer"
-              >
-                open Sony’s session page
-              </a>{" "}
-              and copy the value beside “npsso”.
+            <li className="flex gap-3">
+              <span className="font-mono text-xs text-blue-300">2</span>
+              <span>
+                <a
+                  className={stepLink}
+                  href="https://ca.account.sony.com/api/v1/ssocookie"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open Sony’s session page
+                </a>
+                <span className="mt-1 block text-slate-400">
+                  In the same browser, copy the value beside “npsso”.
+                </span>
+              </span>
             </li>
-            <li>
-              Paste it below. It gives Hyperion access to your PlayStation data. Keep it private.
+            <li className="flex gap-3">
+              <span className="font-mono text-xs text-blue-300">3</span>
+              <span className="min-w-0 flex-1 space-y-2">
+                <label htmlFor="psn-token" className="block font-medium text-slate-200">
+                  PlayStation session token
+                </label>
+                <input
+                  id="psn-token"
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                  maxLength={128}
+                  disabled={busy}
+                  className="w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2 text-slate-100 focus:border-blue-400 focus:outline-none"
+                />
+                <span className="block text-xs leading-relaxed text-slate-400">
+                  Sony offers no sign-in button for apps, so this token stands in for one. Hyperion
+                  exchanges it, encrypts the renewable credentials and discards what you pasted.
+                  Keep it private.
+                </span>
+              </span>
             </li>
           </ol>
-          <label htmlFor="psn-token" className="block text-sm font-medium text-slate-200">
-            PlayStation session token
-          </label>
-          <input
-            id="psn-token"
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            maxLength={128}
-            disabled={busy}
-            className="w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2 text-slate-100 focus:border-blue-400 focus:outline-none"
-          />
-          <p className="text-xs leading-relaxed text-slate-400">
-            This private connector uses the community PlayStation API. Hyperion exchanges the token,
-            encrypts the renewable credentials and discards the token you pasted. Sony may require
-            you to reconnect later.
-          </p>
           <button className={button} disabled={busy || token.trim().length !== 64}>
             {busy ? "Connecting…" : "Connect PlayStation"}
           </button>
@@ -351,39 +406,6 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
             {status.counts.earned !== undefined && (
               <p>{status.counts.earned.toLocaleString()} trophies imported</p>
             )}
-          </div>
-          <div aria-live="polite" className="mt-4 space-y-3 text-sm">
-            {status.streams.map((feed) => (
-              <div key={feed.kind}>
-                <p className="text-slate-200">
-                  {feed.kind === "games" ? "Playtime & game history" : "Trophies & descriptions"}:{" "}
-                  {names[feed.status] ?? "Checking…"}
-                </p>
-                {feed.last_success_at && (
-                  <p className="text-xs text-slate-400">
-                    Last complete update: {date(feed.last_success_at)}
-                  </p>
-                )}
-                {feed.error_code && (
-                  <p role="alert" className="text-sm text-amber-200">
-                    {messages[feed.error_code] ?? "Some data could not be updated."}
-                  </p>
-                )}
-              </div>
-            ))}
-          </div>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button
-              className={button}
-              disabled={
-                busy || status.streams.some((s) => ["queued", "running"].includes(s.status))
-              }
-              onClick={() => void mutate("sync")}
-            >
-              {status.streams.some((s) => ["queued", "running"].includes(s.status))
-                ? "Updating…"
-                : "Sync now"}
-            </button>
           </div>
           {status.games.length > 0 && (
             <details className="mt-5">
@@ -455,6 +477,18 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
               Advanced details
             </summary>
             <div className="mt-3 space-y-3">
+              <div aria-live="polite" className="space-y-2">
+                {status.streams.map((feed) => (
+                  <p key={feed.kind} className="text-slate-300">
+                    {feedNames[feed.kind] ?? feed.kind}: {feedStates[feed.status] ?? "Checking…"}
+                    {feed.last_success_at && (
+                      <span className="block text-xs text-slate-500">
+                        Last complete update: {date(feed.last_success_at)}
+                      </span>
+                    )}
+                  </p>
+                ))}
+              </div>
               {status.counts.profile_game_records !== undefined && (
                 <p>
                   {status.counts.profile_game_records} game records contribute to your profile.{" "}
@@ -555,6 +589,6 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
           </details>
         </>
       )}
-    </section>
+    </ConnectorCard>
   );
 }

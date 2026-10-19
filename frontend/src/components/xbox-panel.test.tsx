@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { XboxPanel } from "./xbox-panel";
 
@@ -206,4 +206,65 @@ it("disconnects from the manage section and clears imported history", async () =
       expect.anything(),
     ),
   );
+});
+
+const importing = {
+  connected: true,
+  configured: true,
+  online_id: "Gamer",
+  counts: { title: 0, unlocked: 0 },
+  titles: [],
+  recent_achievements: [],
+  streams: [
+    { kind: "achievements", status: "queued", error_code: null, last_success_at: null },
+    { kind: "titles", status: "running", error_code: null, last_success_at: null },
+  ],
+};
+const settled = {
+  ...importing,
+  counts: { title: 112, unlocked: 1340 },
+  streams: importing.streams.map((s) => ({
+    ...s,
+    status: "succeeded",
+    last_success_at: "2026-10-19T14:05:00Z",
+  })),
+};
+
+it("rewards a completed import once with the real delta, then stays quiet", async () => {
+  vi.useFakeTimers();
+  const completions: unknown[] = [];
+  const completed = (event: Event) => completions.push((event as CustomEvent).detail);
+  window.addEventListener("hyperion:connector-completed", completed);
+  mocks.request.mockResolvedValueOnce(importing).mockResolvedValue(settled);
+  render(<XboxPanel />);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(screen.getByText("Importing")).toBeVisible();
+  expect(screen.queryByRole("status")).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "+112 games and 1,340 achievements imported from Xbox.",
+  );
+  expect(screen.getByText(/^Up to date · /)).toBeVisible();
+  await act(() => vi.advanceTimersByTimeAsync(30000));
+  expect(screen.getAllByRole("status")).toHaveLength(1);
+  expect(completions).toEqual([
+    { accountIncarnation: "account-a", epoch: 1, platform: "xbox", games: 112, unlocks: 1340 },
+  ]);
+  window.removeEventListener("hyperion:connector-completed", completed);
+});
+
+it("shows the quiet steady state on a fresh load, with no reward to re-announce", async () => {
+  mocks.request.mockResolvedValue(settled);
+  render(<XboxPanel />);
+  expect(await screen.findByText(/^Up to date · /)).toBeVisible();
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.getByRole("button", { name: "Sync now" })).toBeEnabled();
+});
+
+it("uses the shared frame: region named by the platform, pill, one primary action", async () => {
+  render(<XboxPanel />);
+  const region = await screen.findByRole("region", { name: "Xbox" });
+  expect(region).toHaveAttribute("id", "xbox");
+  expect(screen.getByText("Not connected")).toBeVisible();
+  expect(screen.getAllByRole("button")).toHaveLength(1);
 });

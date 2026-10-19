@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ApiError, assertAccountScope, jsonRequest, type AccountRequestScope } from "@/lib/api";
-import { notifyConnectedHistoryChanged } from "@/lib/connected-history";
+import { notifyConnectedHistoryChanged, notifyConnectorCompleted } from "@/lib/connected-history";
 import { navigateTo } from "@/lib/navigation";
 import { useAccountScope } from "./account-shell";
+import { ConnectorCard, type ConnectorStatus, rewardLine } from "./connector-card";
 
 type Feed = {
   kind: string;
@@ -66,7 +67,11 @@ const messages: Record<string, string> = {
   connection_changed: "The sign-in could not be matched to this session. Please try again.",
   account_context_changed: "Your account changed. Please try again from the current page.",
 };
-const names: Record<string, string> = {
+const feedNames: Record<string, string> = {
+  titles: "Game history & playtime",
+  achievements: "Achievements",
+};
+const feedStates: Record<string, string> = {
   queued: "Waiting to sync",
   running: "Importing…",
   succeeded: "Up to date",
@@ -76,6 +81,7 @@ const names: Record<string, string> = {
 };
 const button =
   "rounded-lg border border-slate-600 px-3 py-2 text-sm text-slate-100 hover:bg-slate-800 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-400";
+const busyFeed = (feed: Feed) => feed.status === "queued" || feed.status === "running";
 function date(value?: string | null) {
   if (!value || !Number.isFinite(Date.parse(value))) return "Unavailable";
   return new Date(value).toLocaleDateString(undefined, {
@@ -88,6 +94,25 @@ function hours(minutes: number | null | undefined) {
   if (minutes == null) return "Unavailable";
   return `${(minutes / 60).toLocaleString(undefined, { maximumFractionDigits: 1 })} h`;
 }
+function connectorStatus(status: Status | null, failed: boolean): ConnectorStatus {
+  if (failed) return { kind: "unavailable" };
+  if (!status) return { kind: "loading" };
+  if (!status.connected) return { kind: "not_connected" };
+  if (status.streams.some(busyFeed)) return { kind: "importing" };
+  if (status.streams.some((s) => s.status === "blocked" || s.status === "failed"))
+    return { kind: "attention" };
+  if (status.streams.some((s) => s.status === "partial")) return { kind: "partial" };
+  const at = status.streams
+    .map((s) => s.last_success_at)
+    .filter((v): v is string => Boolean(v))
+    .sort()
+    .at(-1);
+  return { kind: "up_to_date", at };
+}
+const tally = (status: Status) => ({
+  games: status.counts.title ?? 0,
+  unlocks: status.counts.unlocked ?? 0,
+});
 // The callback lands on this page with ?xbox=connected or ?xbox_error=<code>; read it once.
 function takeSignInOutcome(): string | null {
   const params = new URLSearchParams(window.location.search);
@@ -121,7 +146,9 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [reward, setReward] = useState<string | null>(null);
   const previousData = useRef<string | null>(null);
+  const baseline = useRef<{ games: number; unlocks: number } | null>(null);
   const statusRead = useRef(0);
   const [revision, setRevision] = useState(0);
   const alive = useRef(true);
@@ -162,7 +189,24 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
         if (previousData.current !== null && previousData.current !== fingerprint)
           notifyConnectedHistoryChanged(scope);
         previousData.current = fingerprint;
-        const syncing = result.streams.some((s) => ["queued", "running"].includes(s.status));
+        const syncing = result.streams.some(busyFeed);
+        // Reward rule: counts at the first active poll, then the delta once it settles.
+        if (syncing) {
+          baseline.current ??= tally(result);
+          setReward(null);
+        } else if (baseline.current) {
+          const now = tally(result);
+          const delta = {
+            games: Math.max(0, now.games - baseline.current.games),
+            unlocks: Math.max(0, now.unlocks - baseline.current.unlocks),
+          };
+          baseline.current = null;
+          const line = rewardLine(delta, "game", "achievement");
+          if (line) {
+            setReward(`${line} imported from Xbox.`);
+            notifyConnectorCompleted(scope, { platform: "xbox", ...delta });
+          }
+        }
         if (active) timer = setTimeout(load, syncing ? 3000 : 30000);
       } catch {
         if (!active || ownController.signal.aborted || ownRead !== statusRead.current) return;
@@ -223,6 +267,8 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
       }
       ++statusRead.current;
       if (action === "disconnect") setStatus(null);
+      setReward(null);
+      baseline.current = null;
       notifyConnectedHistoryChanged(scope);
       setRevision((n) => n + 1);
     } catch (failure) {
@@ -243,68 +289,55 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
     }
   }
 
-  const syncing = status?.streams.some((s) => ["queued", "running"].includes(s.status)) ?? false;
+  const syncing = status?.streams.some(busyFeed) ?? false;
+  const feedError = status?.streams.find((s) => s.error_code)?.error_code ?? null;
   const withheld = status?.counts.quarantined_unlocks ?? 0;
+  const alert = error ? (
+    error
+  ) : loadError ? (
+    <>
+      Could not load Xbox status. Please try again.{" "}
+      <button className={button} onClick={() => setRevision((n) => n + 1)}>
+        Try again
+      </button>
+    </>
+  ) : feedError ? (
+    (messages[feedError] ?? "Some data could not be updated.")
+  ) : null;
+  const action = !status ? null : !status.configured ? null : !status.connected ? (
+    <button className={button} disabled={busy} onClick={() => void mutate("connect")}>
+      {busy ? "Starting sign-in…" : "Connect Xbox"}
+    </button>
+  ) : (
+    <button className={button} disabled={busy || syncing} onClick={() => void mutate("sync")}>
+      {syncing ? "Updating…" : "Sync now"}
+    </button>
+  );
   return (
-    <section
+    <ConnectorCard
       id="xbox"
-      aria-labelledby="xbox-title"
-      className="rounded-2xl border border-green-400/25 bg-green-950/15 p-5"
+      tone="xbox"
+      title="Xbox"
+      identity={status?.connected ? status.online_id : null}
+      status={connectorStatus(status, loadError)}
+      body={
+        status?.connected
+          ? "Your Xbox game history and achievements are imported. Updates run daily."
+          : "Adds your Xbox games and achievements to your profile. Nothing to install."
+      }
+      alert={alert}
+      reward={reward ? { text: reward } : null}
+      action={action}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 id="xbox-title" className="mt-1 text-xl font-semibold text-slate-100">
-            Xbox
-          </h2>
-        </div>
-        {status?.connected && (
-          <span className="rounded-full bg-green-400/10 px-3 py-1 text-sm text-green-200">
-            {status.online_id}
-          </span>
-        )}
-      </div>
-      <p className="mt-3 text-sm leading-relaxed text-slate-300">
-        {status?.connected
-          ? "Your Xbox game history and achievements help shape your profile and suggestions. Updates run daily."
-          : "Connect your Xbox game history and achievements to improve your suggestions."}
-      </p>
-      {error && (
-        <p role="alert" className="mt-3 text-sm text-amber-200">
-          {error}
-        </p>
-      )}
-      {loadError && (
-        <div role="alert" className="mt-3 space-y-2 text-sm text-amber-200">
-          <p>Could not load Xbox status. Please try again.</p>
-          <button className={button} onClick={() => setRevision((n) => n + 1)}>
-            Try again
-          </button>
-        </div>
-      )}
-      {!status && !loadError && (
-        <p role="status" className="mt-4 text-sm text-slate-400">
-          Loading Xbox connection…
-        </p>
-      )}
       {status && !status.configured && (
         <p className="mt-4 text-sm text-amber-200">{messages.connector_not_configured}</p>
       )}
       {status?.configured && !status.connected && (
-        <div className="mt-5 space-y-3">
-          <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-300">
-            <li>Press Connect Xbox. You will be sent to Microsoft’s sign-in page.</li>
-            <li>Sign in with the Microsoft account you play on and allow Hyperion to read it.</li>
-            <li>You will return here and the import starts automatically.</li>
-          </ol>
-          <p className="text-xs leading-relaxed text-slate-400">
-            Hyperion never sees your Microsoft password. It stores only an encrypted, renewable Xbox
-            credential and derives short-lived access on demand. Microsoft may ask you to sign in
-            again later.
-          </p>
-          <button className={button} disabled={busy} onClick={() => void mutate("connect")}>
-            {busy ? "Starting sign-in…" : "Connect Xbox"}
-          </button>
-        </div>
+        <p className="mt-3 text-xs leading-relaxed text-slate-400">
+          You will sign in at Microsoft, approve once, and return here with the import already
+          running. Hyperion never sees your Microsoft password and stores only an encrypted,
+          renewable Xbox credential.
+        </p>
       )}
       {status?.connected && (
         <>
@@ -321,35 +354,6 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                 {status.counts.unlocked === 1 ? "achievement" : "achievements"} unlocked
               </p>
             )}
-          </div>
-          <div aria-live="polite" className="mt-4 space-y-3 text-sm">
-            {status.streams.map((feed) => (
-              <div key={feed.kind}>
-                <p className="text-slate-200">
-                  {feed.kind === "titles" ? "Game history & playtime" : "Achievements"}:{" "}
-                  {names[feed.status] ?? "Checking…"}
-                </p>
-                {feed.last_success_at && (
-                  <p className="text-xs text-slate-400">
-                    Last complete update: {date(feed.last_success_at)}
-                  </p>
-                )}
-                {feed.error_code && (
-                  <p role="alert" className="text-sm text-amber-200">
-                    {messages[feed.error_code] ?? "Some data could not be updated."}
-                  </p>
-                )}
-              </div>
-            ))}
-          </div>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button
-              className={button}
-              disabled={busy || syncing}
-              onClick={() => void mutate("sync")}
-            >
-              {syncing ? "Updating…" : "Sync now"}
-            </button>
           </div>
           {status.titles.length > 0 && (
             <details className="mt-5">
@@ -418,6 +422,18 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
               Advanced details
             </summary>
             <div className="mt-3 space-y-3">
+              <div aria-live="polite" className="space-y-2">
+                {status.streams.map((feed) => (
+                  <p key={feed.kind} className="text-slate-300">
+                    {feedNames[feed.kind] ?? feed.kind}: {feedStates[feed.status] ?? "Checking…"}
+                    {feed.last_success_at && (
+                      <span className="block text-xs text-slate-500">
+                        Last complete update: {date(feed.last_success_at)}
+                      </span>
+                    )}
+                  </p>
+                ))}
+              </div>
               {status.counts.achievement !== undefined && (
                 <p>
                   {status.counts.achievement} achievement records imported across{" "}
@@ -467,6 +483,6 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
           </details>
         </>
       )}
-    </section>
+    </ConnectorCard>
   );
 }
