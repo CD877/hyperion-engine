@@ -97,6 +97,12 @@ def observation(
     limitations: tuple[str, ...] = (),
     app_ids: tuple[int, ...] = (),
 ) -> EvidenceRef:
+    """One scalar public observation.
+
+    `source_class` is observed, declared, inferred, unknown or measured; "measured"
+    is reserved for provider-reported counts and durations (PSN play counts, Steam
+    sync deltas), never for anything derived from unlock timestamps.
+    """
     return EvidenceRef(
         identifier,
         "observation",
@@ -126,6 +132,7 @@ def unlock_distribution_evidence(
     events: list[tuple[int, datetime]],
     *,
     timezone: str | None,
+    source: str = "steam_unlock",
 ) -> tuple[EvidenceRef, ...]:
     """Counts describe unlock timestamps; never a preferred playing schedule."""
     if not events:
@@ -164,7 +171,7 @@ def unlock_distribution_evidence(
                         f"Observed unlock {label} {bucket} ({name})",
                         count,
                         unit="unlocks",
-                        source="steam_unlock",
+                        source=source,
                         sample_size=len(stamps),
                         from_time=min(stamps),
                         to_time=max(stamps),
@@ -255,10 +262,17 @@ def profile_evidence_out(
         for ref in interest_refs
         if ref.kind == "interest" and ref.source == "explicit"
     )
+    measured_session = any(
+        row["id"] == "measured_mean_session_minutes" and row["value"] is not None
+        for row in observations
+    )
     return {
         "schema_version": profile.profile_schema_version,
         "profile_version": profile_version,
         "observations": observations,
         "interests": interests,
-        "unavailable": ["session_duration", "difficulty_preference"],
+        "unavailable": [
+            *(() if measured_session else ("session_duration",)),
+            "difficulty_preference",
+        ],
     }

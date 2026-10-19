@@ -350,6 +350,35 @@ def test_invalid_timezone_does_not_invent_local_time_or_fail_profile():
     assert all(":UTC:" in r.evidence_id for r in refs if r.detail["value"] is not None)
 
 
+def test_measured_session_observation_removes_session_duration_from_unavailable():
+    from dataclasses import replace
+
+    from hyperion.profile.evidence import observation
+
+    base = make_build(2).profile
+    measured = observation(
+        "measured_mean_session_minutes",
+        "Typical session",
+        81.0,
+        unit="minutes",
+        source="playstation_play_history",
+        sample_size=12,
+        source_class="measured",
+    )
+    out = profile_evidence_out(replace(base, evidence=(*base.evidence, measured)), "v")
+    assert out["unavailable"] == ["difficulty_preference"]
+    row = next(o for o in out["observations"] if o["id"] == "measured_mean_session_minutes")
+    assert row["source_class"] == "measured"
+    assert "session_duration" in profile_evidence_out(base, "v")["unavailable"]
+
+
+def test_distribution_source_is_parameterised():
+    from hyperion.profile.evidence import unlock_distribution_evidence
+
+    refs = unlock_distribution_evidence([(1, NOW)], timezone=None, source="connected_unlock")
+    assert {r.source for r in refs} == {"connected_unlock"}
+
+
 def test_captured_result_serializes_hydrates_and_cannot_be_mutated():
     from hyperion.profile.contracts import ProfileBuildResult
 
