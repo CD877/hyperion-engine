@@ -380,6 +380,37 @@ async def test_token_endpoint_rejection_never_echoes_provider_body():
     assert "private" not in str(error.value)
 
 
+async def test_token_rejection_logs_allowlisted_oauth_error_and_aadsts_code_only():
+    body = {
+        "error": "invalid_client",
+        "error_description": "AADSTS7000215: Invalid client secret private-detail. Trace ID: t1",
+    }
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda r: httpx.Response(401, json=body))
+    ) as http:
+        with capture_logs() as logs, pytest.raises(XboxError, match="reauth_required"):
+            await XboxClient(http).exchange("auth-code")
+    entries = [e for e in logs if e["event"] == "xbox.provider.response"]
+    assert entries[0]["stage"] == "exchange"
+    assert entries[0]["oauth_error"] == "invalid_client"
+    assert entries[0]["aadsts_code"] == 7000215
+    assert "private-detail" not in str(logs)
+
+
+async def test_unknown_oauth_error_name_is_logged_as_other_never_verbatim():
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(
+            lambda r: httpx.Response(400, json={"error": "private-error-name-with-user-data"})
+        )
+    ) as http:
+        with capture_logs() as logs, pytest.raises(XboxError, match="reauth_required"):
+            await XboxClient(http).exchange("auth-code")
+    entry = [e for e in logs if e["event"] == "xbox.provider.response"][0]
+    assert entry["oauth_error"] == "other"
+    assert entry["aadsts_code"] is None
+    assert "private-error-name" not in str(logs)
+
+
 async def test_provider_error_body_is_not_exposed():
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(

@@ -34,6 +34,25 @@ Data = dict[str, Any]  # Provider JSON is validated at the boundary below.
 _log = structlog.get_logger("hyperion.xbox")
 _XUID = re.compile(r"[0-9]{1,20}")
 _SCID = re.compile(r"[A-Za-z0-9-]{1,64}")
+# Fixed OAuth 2.0 / Microsoft error enums that are safe to log; anything else is "other".
+_OAUTH_ERRORS = frozenset(
+    {
+        "invalid_request",
+        "invalid_client",
+        "invalid_grant",
+        "unauthorized_client",
+        "unsupported_grant_type",
+        "invalid_scope",
+        "invalid_resource",
+        "access_denied",
+        "consent_required",
+        "interaction_required",
+        "login_required",
+        "temporarily_unavailable",
+        "server_error",
+    }
+)
+_AADSTS = re.compile(r"\bAADSTS([0-9]{4,7})\b")
 
 
 def _connection_diagnostic(response: httpx.Response, stage: str) -> None:
@@ -48,6 +67,8 @@ def _connection_diagnostic(response: httpx.Response, stage: str) -> None:
             kind = "non_json"
     fields = []
     error_code = None
+    oauth_error: str | None = None
+    aadsts_code: int | None = None
     if isinstance(body, dict):
         for name in (
             "access_token",
@@ -63,6 +84,13 @@ def _connection_diagnostic(response: httpx.Response, stage: str) -> None:
         candidate = body.get("XErr")
         if type(candidate) is int and 0 <= candidate <= 2**32:
             error_code = candidate
+        raw_error = body.get("error")
+        if isinstance(raw_error, str):
+            oauth_error = raw_error if raw_error in _OAUTH_ERRORS else "other"
+        description = body.get("error_description")
+        if isinstance(description, str):
+            found = _AADSTS.search(description[:2000])
+            aadsts_code = int(found.group(1)) if found else None
     _log.info(
         "xbox.provider.response",
         stage=stage,
@@ -70,6 +98,8 @@ def _connection_diagnostic(response: httpx.Response, stage: str) -> None:
         response_kind=kind,
         field_types=fields,
         provider_error_code=error_code,
+        oauth_error=oauth_error,
+        aadsts_code=aadsts_code,
     )
 
 
