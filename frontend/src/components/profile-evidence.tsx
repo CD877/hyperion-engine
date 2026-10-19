@@ -8,13 +8,19 @@ const sourceLabels: Record<Observation["source_class"], string> = {
   declared: "You told us",
   inferred: "Estimated",
   unknown: "Not known",
+  measured: "Measured",
 };
 const sourceNames: Record<string, string> = {
   steam_library: "Steam library and playtime",
   steam_unlock: "Steam achievement unlock times",
   steam_achievement: "Steam achievements",
   steam_global_achievement_percent: "Steam global achievement rates",
+  steam_activity: "Steam playtime changes between syncs",
+  connected_unlock: "Steam and PlayStation unlock times",
   playstation_history: "PlayStation played-game history",
+  playstation_play_history: "PlayStation play counts and durations",
+  playstation_trophy: "PlayStation trophies",
+  trajectory: "Patterns across your unlock history",
   user_report: "Your answers",
   none: "No source available",
 };
@@ -206,6 +212,118 @@ function InterestList({ label, interests }: { label: string; interests: Interest
     </section>
   );
 }
+// Platform tokens the backend may use in first_plays:<year>:<source> ids.
+const playstationTokens = new Set(["psn", "playstation"]);
+function HowYouPlay({ observations }: { observations: Observation[] }) {
+  const byId = new Map(observations.map((o) => [o.id, o]));
+  const rows: { key: string; text: string }[] = [];
+  const session = byId.get("measured_mean_session_minutes");
+  if (session && typeof session.value === "number") {
+    const duration =
+      session.value >= 60
+        ? `${number(session.value / 60)} hours`
+        : `${number(session.value)} minutes`;
+    rows.push({
+      key: session.id,
+      text: `Typical PlayStation session: ${duration} (${plural(session.sample_size, "game", "games")})`,
+    });
+  }
+  const sessions = byId.get("measured_session_count");
+  if (sessions && typeof sessions.value === "number") {
+    rows.push({
+      key: sessions.id,
+      text: `PlayStation sessions recorded: ${number(sessions.value)}`,
+    });
+  }
+  const windowMedian = byId.get("steam_play_window_median_minutes");
+  if (windowMedian && typeof windowMedian.value === "number") {
+    rows.push({
+      key: windowMedian.id,
+      text: `Steam play between syncs (median): ${number(windowMedian.value)} minutes`,
+    });
+  }
+  const bestByFacet = new Map<string, Observation>();
+  for (const o of observations) {
+    const match = /^archetype_mix:(.+):([^:]+)$/.exec(o.id);
+    if (!match || match[1] === "all" || typeof o.value !== "number") continue;
+    const current = bestByFacet.get(match[1]);
+    if (!current || o.value > (current.value as number)) bestByFacet.set(match[1], o);
+  }
+  [...bestByFacet.values()]
+    .sort((a, b) => (b.value as number) - (a.value as number))
+    .slice(0, 6)
+    .forEach((o) =>
+      rows.push({ key: o.id, text: `${o.label} (${plural(o.value as number, "game", "games")})` }),
+    );
+  observations
+    .filter((o) => o.id.startsWith("franchise_run:") && o.value !== null)
+    .slice(0, 4)
+    .forEach((o) => rows.push({ key: o.id, text: o.label }));
+  observations
+    .filter(
+      (o) =>
+        o.id.startsWith("mode_lift:") &&
+        typeof o.value === "number" &&
+        o.value >= 1.5 &&
+        o.sample_size >= 10,
+    )
+    .forEach((o) =>
+      rows.push({
+        key: o.id,
+        text: `${o.label.split(":")[0]}: ${number(o.value as number)}× your share of what's available`,
+      }),
+    );
+  const years = new Map<number, { steam: number; playstation: number }>();
+  for (const o of observations) {
+    const match = /^first_plays:(\d{4}):(\w+)$/.exec(o.id);
+    if (!match || typeof o.value !== "number") continue;
+    const year = Number(match[1]);
+    const entry = years.get(year) ?? { steam: 0, playstation: 0 };
+    if (match[2] === "steam") entry.steam += o.value;
+    else if (playstationTokens.has(match[2])) entry.playstation += o.value;
+    else continue;
+    years.set(year, entry);
+  }
+  const timeline = [...years.entries()].sort((a, b) => b[0] - a[0]).slice(0, 12);
+  if (rows.length === 0 && timeline.length === 0) return null;
+  return (
+    <section aria-label="How you play" className="space-y-3">
+      <h2 className="text-lg font-semibold text-slate-100">How you play</h2>
+      {rows.length > 0 && (
+        <ul className="space-y-1 text-slate-200">
+          {rows.map((row) => (
+            <li key={row.key}>{row.text}</li>
+          ))}
+        </ul>
+      )}
+      {timeline.length > 0 && (
+        <table className="text-sm text-slate-300">
+          <caption className="sr-only">New games started per year</caption>
+          <thead>
+            <tr className="text-left text-xs text-slate-400">
+              <th scope="col" className="pr-4">
+                Year
+              </th>
+              <th scope="col" className="pr-4">
+                Steam
+              </th>
+              <th scope="col">PlayStation</th>
+            </tr>
+          </thead>
+          <tbody>
+            {timeline.map(([year, counts]) => (
+              <tr key={year}>
+                <td className="pr-4">{year}</td>
+                <td className="pr-4">{counts.steam}</td>
+                <td>{counts.playstation}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
 export function ProfileEvidence({
   profile,
   timezone = null,
@@ -259,6 +377,7 @@ export function ProfileEvidence({
           </dl>
         </section>
       )}
+      <HowYouPlay observations={known} />
       <section aria-label="Strongest interests" className="space-y-3">
         <h2 className="text-lg font-semibold text-slate-100">Strongest interests</h2>
         {strongest.length > 0 ? (

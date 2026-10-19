@@ -4,7 +4,7 @@ export interface Observation {
   label: string;
   value: number | string | null;
   unit: string | null;
-  source_class: "observed" | "declared" | "inferred" | "unknown";
+  source_class: "observed" | "declared" | "inferred" | "unknown" | "measured";
   sample_size: number;
   eligible_count: number | null;
   coverage: number | null;
@@ -66,7 +66,9 @@ export function validateEvidenceProfile(value: unknown): EvidenceProfile {
     const time = object(o.time_coverage);
     if (
       !["id", "label", "source", "computation_version"].every((k) => typeof o[k] === "string") ||
-      !["observed", "declared", "inferred", "unknown"].includes(o.source_class as string) ||
+      !["observed", "declared", "inferred", "unknown", "measured"].includes(
+        o.source_class as string,
+      ) ||
       !(
         o.value === null ||
         typeof o.value === "string" ||

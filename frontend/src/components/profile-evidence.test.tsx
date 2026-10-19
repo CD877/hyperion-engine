@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ProfileEvidence } from "./profile-evidence";
+import { validateEvidenceProfile } from "@/lib/profile-api";
 import { profileFixture, richProfileFixture } from "@/test-fixtures/profile";
 
 function connectedProfile() {
@@ -147,5 +148,125 @@ describe("gaming profile summary", () => {
     );
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(screen.queryByText("0 games")).toBeNull();
+  });
+});
+
+function trajectoryProfile() {
+  const p = richProfileFixture();
+  const sample = p.evidence.observations.find((o) => o.id === "library_engagement_breadth")!;
+  p.evidence.observations.push(
+    {
+      ...sample,
+      id: "measured_mean_session_minutes",
+      label: "Typical PlayStation session",
+      value: 100.9,
+      unit: "minutes",
+      source: "playstation_play_history",
+      source_class: "measured",
+      sample_size: 12,
+    },
+    {
+      ...sample,
+      id: "measured_session_count",
+      label: "PlayStation sessions recorded",
+      value: 2314,
+      unit: "sessions",
+      source: "playstation_play_history",
+      source_class: "measured",
+      sample_size: 12,
+    },
+    {
+      ...sample,
+      id: "archetype_mix:traditional_2d_fighter:front_loaded_long_tail",
+      label: "Traditional 2D fighters: finished the list fast, kept playing for years",
+      value: 6,
+      unit: "games",
+      source: "trajectory",
+      source_class: "inferred",
+      sample_size: 8,
+    },
+    {
+      ...sample,
+      id: "archetype_mix:traditional_2d_fighter:slow_burn",
+      label: "Traditional 2D fighters: long slow burn",
+      value: 1,
+      unit: "games",
+      source: "trajectory",
+      source_class: "inferred",
+      sample_size: 8,
+    },
+    {
+      ...sample,
+      id: "franchise_run:1",
+      label: "Resident Evil: 5 games between Aug 2016 and Feb 2017",
+      value: 5,
+      unit: "games",
+      source: "trajectory",
+      source_class: "observed",
+      sample_size: 5,
+    },
+    {
+      ...sample,
+      id: "mode_lift:online-competitive",
+      label: "Online competitive trophies: share earned vs share available",
+      value: 2.1,
+      unit: "ratio",
+      source: "playstation_trophy",
+      source_class: "observed",
+      sample_size: 40,
+    },
+    {
+      ...sample,
+      id: "first_plays:2018:playstation",
+      label: "New games started in 2018 on playstation",
+      value: 9,
+      unit: "games",
+      source: "trajectory",
+      source_class: "observed",
+      sample_size: 9,
+    },
+    {
+      ...sample,
+      id: "first_plays:2018:steam",
+      label: "New games started in 2018 on steam",
+      value: 2,
+      unit: "games",
+      source: "trajectory",
+      source_class: "observed",
+      sample_size: 2,
+    },
+  );
+  return p;
+}
+
+describe("how you play", () => {
+  it("shows measured, archetype, run, lift and timeline rows and hides unknowns", () => {
+    render(<ProfileEvidence profile={trajectoryProfile()} />);
+    const section = screen.getByRole("region", { name: "How you play" });
+    expect(
+      within(section).getByText(/Typical PlayStation session: 1.7 hours \(12 games\)/),
+    ).toBeVisible();
+    expect(within(section).getByText(/PlayStation sessions recorded: 2,314/)).toBeVisible();
+    expect(
+      within(section).getByText(
+        /Traditional 2D fighters: finished the list fast, kept playing for years \(6 games\)/,
+      ),
+    ).toBeVisible();
+    expect(within(section).queryByText(/long slow burn/)).toBeNull();
+    expect(
+      within(section).getByText("Resident Evil: 5 games between Aug 2016 and Feb 2017"),
+    ).toBeVisible();
+    expect(within(section).getByText(/Online competitive trophies: 2.1× your share/)).toBeVisible();
+    expect(within(section).getByText("2018")).toBeVisible();
+  });
+  it("renders no section when every trajectory value is unknown", () => {
+    render(<ProfileEvidence profile={richProfileFixture()} />);
+    expect(screen.queryByRole("region", { name: "How you play" })).toBeNull();
+  });
+  it("accepts the measured source class", () => {
+    const p = trajectoryProfile();
+    expect(
+      validateEvidenceProfile(p).evidence.observations.some((o) => o.source_class === "measured"),
+    ).toBe(true);
   });
 });
