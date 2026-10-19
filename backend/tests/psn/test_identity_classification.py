@@ -141,3 +141,48 @@ def test_classification_reuses_the_profile_projection_unchanged():
     assert set(classified()) == {("game", g.source_key) for g in GAMES} | {
         ("title", t.source_key) for t in TITLES
     }
+
+
+def bind(rows, catalog):
+    return classify_sources(project_connected(rows, catalog))
+
+
+def test_contradicting_sony_title_platform_stays_uncertain_even_when_taste_joins():
+    catalog = [CATALOG[4]]  # Legacy of Thieves: reviewed PS5-only, merged with Steam.
+    record = game("CUSA00918_00", "UNCHARTED: Legacy of Thieves Collection", "unknown")
+    projection = project_connected([record], catalog)
+    # Taste keeps the reviewed Steam-name join; identity claims less than taste.
+    assert projection.history.app_ids == {1659420}
+    assert summary(classify_sources(projection)[("game", "CUSA00918_00")]) == (
+        "uncertain",
+        None,
+        None,
+        (1659420,),
+    )
+
+
+def test_same_name_catalog_rows_are_explicitly_ambiguous_not_unmatched():
+    catalog = [(3837340, "FINAL FANTASY VII", None), (39140, "FINAL FANTASY VII", None)]
+    bindings = bind([game("CUSA88888_00", "FINAL FANTASY VII", "ps4_game")], catalog)
+    assert summary(bindings[("game", "CUSA88888_00")]) == (
+        "uncertain",
+        None,
+        None,
+        (39140, 3837340),
+    )
+
+
+def test_trophy_only_sets_shared_with_other_platforms_bind_only_the_game():
+    catalog = [
+        (1649240, "Returnal", "playstation:returnal"),
+        (-40, "Tearaway Unfolded", "playstation:tearaway-unfolded"),
+    ]
+    bindings = bind(
+        [
+            trophy_set("trophy2:NPWR20000_00", "Returnal", "PS5,PSPC"),
+            trophy_set("trophy:NPWR20001_00", "Tearaway Unfolded", "PS4,PSVITA"),
+        ],
+        catalog,
+    )
+    assert summary(bindings[("title", "trophy2:NPWR20000_00")]) == ("game", 1649240, None, ())
+    assert summary(bindings[("title", "trophy:NPWR20001_00")]) == ("game", -40, None, ())
