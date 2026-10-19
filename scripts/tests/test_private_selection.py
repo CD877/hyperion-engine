@@ -29,7 +29,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 CATALOG = load("private_catalog_operator", ROOT / "scripts/private_catalog_operator.py")
 
 
-class CanonicalSelectionTests(unittest.TestCase):
+class SelectionFixture(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="hyperion-private-selection-")
         self.addCleanup(self.temp.cleanup)
@@ -135,6 +135,8 @@ fi
             Q2_MUTATIONS=str(self.calls),
         )
 
+
+class CanonicalSelectionTests(SelectionFixture):
     def test_conflicting_exports_cannot_reach_up_migrate_or_catalog_run(self):
         for key in self.values:
             env = {**self.env, key: "Q2_R1_CONFLICT_SENTINEL"}
@@ -345,6 +347,113 @@ fi
         changed["services"]["redis"]["command"][2] = "other-credential"
         with self.assertRaises(ValueError):
             CHECK.validate_resolved_selection(changed, self.values)
+
+
+class LanBindHostTests(SelectionFixture):
+    """Explicit private-LAN exposure is an opt-in that must stay internally consistent."""
+
+    LAN = "192.168.1.50"
+
+    def lan_env(self, bind, api_host=None, frontend_host=None):
+        api_host = api_host or bind
+        frontend_host = frontend_host or bind
+        runtime = self.folder / "runtime.env"
+        lines = []
+        for line in runtime.read_text().splitlines():
+            key = line.split("=", 1)[0]
+            replacement = {
+                "FRONTEND_URL": f"http://{frontend_host}:3000",
+                "STEAM_OPENID_REALM": f"http://{api_host}:8000",
+                "STEAM_OPENID_RETURN_TO": f"http://{api_host}:8000/auth/steam/callback",
+            }.get(key)
+            lines.append(f"{key}={replacement}" if replacement else line)
+        runtime.write_text("\n".join(lines) + "\n")
+        values = dict(self.values)
+        values["PRIVATE_BIND_HOST"] = bind
+        values["PRIVATE_API_URL"] = f"http://{api_host}:8000"
+        self.env_file.write_text("".join(k + "=" + v + "\n" for k, v in values.items()))
+        return CHECK.fields(self.env_file)
+
+    def compose_config(self, values):
+        result = subprocess.run(
+            [
+                self.real_docker,
+                "compose",
+                "--env-file",
+                str(self.env_file),
+                "-p",
+                values["PRIVATE_PROJECT"],
+                "-f",
+                str(ROOT / "infra/docker-compose.yml"),
+                "-f",
+                str(ROOT / "infra/docker-compose.private.yml"),
+                "--profile",
+                "ops",
+                "config",
+                "--format",
+                "json",
+            ],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return json.loads(result.stdout)
+
+    def test_default_bind_host_is_loopback_and_exported_to_compose(self):
+        canonical = CHECK.canonical_values(self.env_file)
+        self.assertEqual(canonical["PRIVATE_BIND_HOST"], "127.0.0.1")
+        with self.assertRaises(ValueError):
+            CHECK.check_exports(canonical, {"PRIVATE_BIND_HOST": "0.0.0.0"})
+        for service in ("api", "web"):
+            self.assertEqual(self.config["services"][service]["ports"][0]["host_ip"], "127.0.0.1")
+
+    def test_private_lan_bind_host_resolves_ports_and_urls_consistently(self):
+        values = self.lan_env(self.LAN)
+        CHECK.validate_prerequisites(values)
+        resolved = self.compose_config(values)
+        for service in ("api", "web"):
+            self.assertEqual(resolved["services"][service]["ports"][0]["host_ip"], self.LAN)
+        for service in ("postgres", "redis", "worker", "migrate"):
+            self.assertFalse(resolved["services"][service].get("ports"))
+        self.assertEqual(
+            resolved["services"]["web"]["build"]["args"]["NEXT_PUBLIC_API_URL"],
+            f"http://{self.LAN}:8000",
+        )
+        CHECK.validate_resolved_selection(resolved, values)
+        # A loopback-only resolved config no longer matches a LAN selection, and vice versa.
+        with self.assertRaises(ValueError):
+            CHECK.validate_resolved_selection(self.config, values)
+        loopback = dict(values, PRIVATE_BIND_HOST="127.0.0.1", PRIVATE_API_URL="http://127.0.0.1:8000")
+        with self.assertRaises(ValueError):
+            CHECK.validate_resolved_selection(resolved, loopback)
+
+    def test_bind_host_must_be_private_ipv4_never_wildcard_or_public(self):
+        for bad in ("0.0.0.0", "8.8.8.8", "::", "localhost", "hyperion.lan", "192.168.1.50:8000"):
+            with self.assertRaises(ValueError, msg=bad):
+                CHECK.validate_prerequisites(self.lan_env(bad))
+
+    def test_lan_bind_requires_matching_api_and_frontend_hosts(self):
+        with self.assertRaises(ValueError):
+            CHECK.validate_prerequisites(self.lan_env(self.LAN, api_host="127.0.0.1"))
+        with self.assertRaises(ValueError):
+            CHECK.validate_prerequisites(self.lan_env(self.LAN, frontend_host="127.0.0.1"))
+        with self.assertRaises(ValueError):
+            CHECK.validate_prerequisites(self.lan_env("127.0.0.1", api_host=self.LAN))
+
+    def test_xbox_redirect_uri_when_present_must_sit_on_the_api_origin(self):
+        values = self.lan_env(self.LAN)
+        runtime = self.folder / "runtime.env"
+        good = f"XBOX_REDIRECT_URI=http://{self.LAN}:8000/connections/xbox/callback\n"
+        runtime.write_text(runtime.read_text() + good)
+        CHECK.validate_prerequisites(values)
+        runtime.write_text(
+            runtime.read_text().replace(
+                good, "XBOX_REDIRECT_URI=http://localhost:8000/connections/xbox/callback\n"
+            )
+        )
+        with self.assertRaises(ValueError):
+            CHECK.validate_prerequisites(values)
 
 
 if __name__ == "__main__":

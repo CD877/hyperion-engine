@@ -1,6 +1,7 @@
 """Validate explicit private files without printing their contents."""
 
 import argparse
+import ipaddress
 import json
 import os
 import re
@@ -17,6 +18,24 @@ def fields(path):
         for line in Path(path).read_text().splitlines()
         if line and not line.startswith("#")
     )
+
+
+def bind_host(values):
+    """Loopback by default; otherwise one explicit private LAN IPv4 (never wildcard/public)."""
+    host = values.get("PRIVATE_BIND_HOST", "127.0.0.1")
+    if host == "127.0.0.1":
+        return host
+    address = ipaddress.ip_address(host)  # ValueError for names, ports or malformed input
+    if (
+        address.version != 4
+        or not address.is_private
+        or address.is_loopback
+        or address.is_unspecified
+        or address.is_link_local
+        or address.is_multicast
+    ):
+        raise ValueError("explicit_private_bind_host_required")
+    return host
 
 
 def validate_prerequisites(values):
@@ -76,11 +95,16 @@ def validate_prerequisites(values):
         == Path(values["PRIVATE_JOURNAL_RECOVERY"]).resolve()
     ):
         raise ValueError("journal_alias")
+    host = bind_host(values)
     api = values.get("PRIVATE_API_URL", "http://127.0.0.1:8000")
     frontend = app.get("FRONTEND_URL", "")
     for url in (api, frontend):
-        if urlsplit(url).hostname != "127.0.0.1" or urlsplit(url).scheme != "http":
+        if urlsplit(url).hostname != host or urlsplit(url).scheme != "http":
             raise ValueError("explicit_endpoint_review_required")
+    if app.get("XBOX_REDIRECT_URI") and app["XBOX_REDIRECT_URI"] != (
+        api + "/connections/xbox/callback"
+    ):
+        raise ValueError("xbox_redirect_origin")
     if (
         app.get("STEAM_OPENID_REALM") != api
         or app.get("STEAM_OPENID_RETURN_TO") != api + "/auth/steam/callback"
@@ -103,6 +127,7 @@ COMPOSE_FILES = (
     ROOT / "infra/docker-compose.private.yml",
 )
 DEFAULTS = {
+    "PRIVATE_BIND_HOST": "127.0.0.1",
     "PRIVATE_API_URL": "http://127.0.0.1:8000",
     "PRIVATE_API_PORT": "8000",
     "PRIVATE_WEB_PORT": "3000",
@@ -129,8 +154,9 @@ def check_exports(values, environment=None):
 
 def validate_resolved_selection(config, values):
     # This existing validator emits no expanded configuration; compare in memory only.
+    host = bind_host(values)
     runpy.run_path(str(ROOT / "scripts/tests/assert_private_config.py"))["validate"](
-        config, ROOT
+        config, ROOT, host
     )
     services = config["services"]
     images = {
@@ -177,6 +203,8 @@ def validate_resolved_selection(config, values):
         binding = services[service]["ports"][0]
         if str(binding["published"]) != values[key] or binding["target"] != port:
             raise ValueError("resolved_port_differs_from_canonical")
+        if binding.get("host_ip") != host:
+            raise ValueError("resolved_bind_host_differs_from_canonical")
     for key in ("POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB"):
         if services["postgres"]["environment"][key] != values[key]:
             raise ValueError("resolved_database_differs_from_canonical")

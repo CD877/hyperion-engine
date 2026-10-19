@@ -11,7 +11,7 @@ def require(ok, name):
         raise ValueError(name)
 
 
-def validate(config, root):
+def validate(config, root, bind_host="127.0.0.1"):
     services = config.get("services", {})
     require(
         all(
@@ -32,7 +32,8 @@ def validate(config, root):
     for name in ("api", "web"):
         ports = services[name].get("ports", [])
         require(
-            len(ports) == 1 and ports[0].get("host_ip") == "127.0.0.1", "loopback_only"
+            len(ports) == 1 and ports[0].get("host_ip") == bind_host,
+            "loopback_only" if bind_host == "127.0.0.1" else "explicit_bind_host",
         )
     require(
         services["worker"].get("command")

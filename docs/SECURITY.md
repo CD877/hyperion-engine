@@ -38,6 +38,9 @@ images do not certify it. Do not change original/baseline/D0 resources.
 Before M2, prove expected local/Tailnet web/API reachability, no public API/datastore
 ports, Redis unauthenticated refusal plus protected authenticated success, readiness,
 origin/CORS/cookies and rotation from examples. Never use command-line passwords.
+An explicit home-LAN opt-in exists (`PRIVATE_BIND_HOST`, `docs/runbooks/lan-access.md`):
+one private IPv4 bind for the web/API ports, plain HTTP, validator-enforced URL
+consistency, loopback by default; it is not a public perimeter and keeps every §7 gate.
 Tailnet access, if later chosen, needs ACL/reachability/TLS qualification. A private
 perimeter does not eliminate local abuse, XSS, CSRF, cross-user or supply-chain risk.
 Single-host local HTTP loopback is an explicit private qualification, not host-loss

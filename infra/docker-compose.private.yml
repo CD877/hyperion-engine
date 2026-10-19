@@ -48,7 +48,7 @@ services:
   api:
     <<: *app
     restart: unless-stopped
-    ports: ["127.0.0.1:${PRIVATE_API_PORT:-8000}:8000"]
+    ports: ["${PRIVATE_BIND_HOST:-127.0.0.1}:${PRIVATE_API_PORT:-8000}:8000"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=4).read()"]
       interval: 5s
@@ -81,7 +81,7 @@ services:
     networks: [hyperion]
     depends_on:
       api: {condition: service_healthy}
-    ports: ["127.0.0.1:${PRIVATE_WEB_PORT:-3000}:3000"]
+    ports: ["${PRIVATE_BIND_HOST:-127.0.0.1}:${PRIVATE_WEB_PORT:-3000}:3000"]
     labels:
       org.opencontainers.image.revision: ${PRIVATE_REVISION}
       io.hyperion.purpose: private-release

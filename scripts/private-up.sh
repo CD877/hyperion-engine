@@ -10,4 +10,5 @@ if ! "${compose[@]}" run --rm --no-deps --entrypoint python api /opt/hyperion/pr
   exit 1
 fi
 "${compose[@]}" up -d --wait --wait-timeout 180 api worker web
-printf 'private: API http://127.0.0.1:%s Web http://127.0.0.1:%s\n' "$(private_value PRIVATE_API_PORT)" "$(private_value PRIVATE_WEB_PORT)"
+bind="$(private_value PRIVATE_BIND_HOST)"
+printf 'private: API http://%s:%s Web http://%s:%s\n' "$bind" "$(private_value PRIVATE_API_PORT)" "$bind" "$(private_value PRIVATE_WEB_PORT)"

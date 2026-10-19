@@ -148,6 +148,7 @@ def main():
         "PRIVATE_RUNTIME_ENV": str(runtime_path).replace("\\", "/"),
         "PRIVATE_JOURNAL_PRIMARY": roots["primary"].replace("\\", "/"),
         "PRIVATE_JOURNAL_RECOVERY": roots["recovery"].replace("\\", "/"),
+        "PRIVATE_BIND_HOST": "127.0.0.1",
         "PRIVATE_API_URL": "http://127.0.0.1:8000",
         "PRIVATE_API_PORT": "8000",
         "PRIVATE_WEB_PORT": "3000",

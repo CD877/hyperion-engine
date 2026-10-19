@@ -7,7 +7,10 @@ This private connector imports Xbox Live evidence into the existing Hyperion acc
 1. **Entra application** (preferred; Hyperion holds the sealed token, same posture as PSN). In the Azure portal register an app with *Personal Microsoft accounts only*, add a Web redirect URI equal to `XBOX_REDIRECT_URI` (default `http://localhost:8000/connections/xbox/callback`, the backend origin, not the frontend), and create a client secret. Scopes requested at sign-in are `XboxLive.signin XboxLive.offline_access`. Write `XBOX_CLIENT_ID` and `XBOX_CLIENT_SECRET` into the protected runtime environment without printing them.
 2. **`XBOX_TOKEN_KEY`**: a dedicated random Fernet key, generated with `cryptography.fernet.Fernet.generate_key()` and written directly to the protected file. Empty disables Xbox linking without affecting Steam or PSN. Changing it requires reconnecting accounts.
 3. **A gamertag to test with**, on an adult Microsoft account that has an Xbox profile. XSTS refuses child accounts (`xbox_adult_account_required`) and accounts with no Xbox profile (`xbox_profile_required`).
-4. Apply migration 0017 (after the game-identity migration 0016) explicitly using the private deployment backup/stop/migrate procedure, then restart API and worker.
+4. Entra accepts `http://` redirect URIs only for `localhost`/`127.0.0.1`; if the package is
+   bound to a LAN address (`docs/runbooks/lan-access.md`), do the one-time Xbox connect on the
+   PC with the loopback configuration or add TLS.
+5. Apply migration 0017 (after the game-identity migration 0016) explicitly using the private deployment backup/stop/migrate procedure, then restart API and worker.
 
 Alternative if the Entra registration is not available: an [OpenXBL](https://xbl.io) API key (`X-Authorization` header, 150 requests/hour free tier). The worker only talks to a `Provider` protocol (`refresh`, `titles`, `achievements`, `stats`), so an OpenXBL provider can be swapped in behind it; its `refresh` is a no-op and connect becomes a pasted-key flow like PSN's. That provider is not written yet.
 
