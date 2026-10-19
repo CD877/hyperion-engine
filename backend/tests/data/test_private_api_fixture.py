@@ -16,9 +16,19 @@ def test_shared_fixture_is_backend_generated_and_has_string_identity():
     assert build_fixture() == expected
     assert expected["identity"]["steam_id"] == "76561198000000001"
     assert expected["run"]["run"]["scope"] == "library"
-    assert set(expected["run"]) == {"run", "quota", "freshness", "cited_titles"}
+    assert set(expected["run"]) == {
+        "run",
+        "quota",
+        "freshness",
+        "cited_titles",
+        "catalog_identities",
+    }
     assert "quota" not in expected["run"]["run"]
     assert "cited_titles" not in expected["run"]["run"]
+    assert "catalog_identities" not in expected["run"]["run"]
+    identity = expected["catalog_identity"]
+    assert identity["hyperion_game_id"].startswith("hyp_g_")
+    assert [r["platforms"] for r in identity["releases"]] == [["PC"], ["PS5"]]
     assert expected["preferences"]["revision"] == 0
     assert expected["game_state"]["status"] == "unknown"
     assert expected["ownership_labels"]["unowned"] == "Not in imported library"

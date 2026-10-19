@@ -4,7 +4,7 @@ import re
 import unicodedata
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from math import log1p
 from uuid import UUID
@@ -23,8 +23,10 @@ from hyperion.profile.playstation_metadata import (
     is_known_playstation_game,
     lookup_playstation_metadata,
 )
+from hyperion.profile.playstation_trophies import TrophyTitleClassification, classify_trophy_titles
 
 GAME_CATEGORIES = frozenset({"ps4_game", "ps5_native_game", "pspc_game"})
+_TITLE_PLATFORMS = {"CUSA": "PS4", "PPSA": "PS5"}
 
 
 def title_key(name: str) -> str:
@@ -85,6 +87,23 @@ class ConnectedGame:
 
 
 @dataclass(frozen=True)
+class RowDecision:
+    """Why one game row joined, stayed native or was excluded (identity provenance).
+
+    Recording a decision never changes the projection. joined bases: reviewed_release
+    (reviewed entry plus one positive platform), reviewed_game, edition_alias and
+    exact_title. A native row with a candidate had a reviewed entry it cannot prove.
+    """
+
+    source_key: str
+    outcome: str
+    basis: str
+    app_id: int | None = None
+    platform: str | None = None
+    candidate: int | None = None
+
+
+@dataclass(frozen=True)
 class ConnectedHistory:
     games: tuple[ConnectedGame, ...] = ()
     game_records: int = 0
@@ -111,8 +130,13 @@ def project_history(
     catalog: Sequence[tuple[int, str]],
     *,
     playstation_ids: Mapping[str, int] | None = None,
+    decisions: list[RowDecision] | None = None,
 ) -> ConnectedHistory:
     from hyperion.catalog.playstation_registry import lookup_playstation_catalog
+
+    def decide(row: PsnEvidence, outcome: str, basis: str, **detail: int | str | None) -> None:
+        if decisions is not None:
+            decisions.append(RowDecision(row.source_key, outcome, basis, **detail))  # type: ignore[arg-type]
 
     index: dict[str, set[int]] = defaultdict(set)
     for app, catalog_name in catalog:
@@ -131,22 +155,27 @@ def project_history(
         category = row.data.get("category")
         name = row.data.get("name")
         if not isinstance(name, str) or not title_key(name):
+            decide(row, "excluded", "unnamed")
             continue
         trophy_only = category == "psn_trophy_game" and row.source_key.startswith("trophy-title:")
         key = title_key(name)
         hits = index.get(key, set())
+        basis = "exact_title"
         if not hits and key in _ALIASES:
             hits = index.get(title_key(_ALIASES[key]), set())
+            basis = "edition_alias"
         if category not in GAME_CATEGORIES and not trophy_only:
             if isinstance(category, str) and (
                 "media" in category
                 or category in {"ps4_videoservice_web_app", "ps4_nongame_mini_app"}
             ):
                 media += 1
+                decide(row, "excluded", "media")
                 continue
             if category not in (None, "unknown") or not (
                 is_known_playstation_game(name) or len(hits) == 1
             ):
+                decide(row, "excluded", "not_game")
                 continue
         if trophy_only:
             supplemental += 1
@@ -157,6 +186,7 @@ def project_history(
         original_until_dawn = category == "ps4_game" and key == title_key("Until Dawn")
         entry = lookup_playstation_catalog(name)
         native_hit = None
+        evidence_platform = None
         if entry is not None and playstation_ids and entry.catalog_id in playstation_ids:
             platforms = (
                 {"PS4"}
@@ -186,6 +216,15 @@ def project_history(
             ):
                 native_hit = published_id
                 hits = {native_hit}
+                # A release needs one positive platform: the category, a single
+                # trophy platform, or (unknown category) Sony's title ID prefix.
+                evidence = platforms if platforms <= set(entry.platforms) else set()
+                if unknown_equivalent and not evidence:
+                    title_id = str(row.data.get("titleId", row.source_key))
+                    prefix = _TITLE_PLATFORMS.get(title_id[:4])
+                    evidence = {prefix} if prefix in entry.platforms else set()
+                evidence_platform = next(iter(evidence)) if len(evidence) == 1 else None
+                basis = "reviewed_release" if evidence_platform else "reviewed_game"
             elif entry.catalog_id == "playstation:until-dawn-2015" and (
                 category in {"ps5_native_game", "pspc_game"} or platforms == {"PS5"}
             ):
@@ -193,6 +232,7 @@ def project_history(
                 # original. The exact positive Steam identity is the remake;
                 # publishing the original must not shadow that existing join.
                 hits = {app for app in index.get(key, ()) if app > 0}
+                basis = "exact_title"
             else:
                 hits = set()
         if len(hits) == 1 and (not original_until_dawn or native_hit is not None):
@@ -200,11 +240,17 @@ def project_history(
             if trophy_only:
                 eligible += 1
                 supplemental -= 1
+            decide(row, "joined", basis, app_id=next(iter(hits)), platform=evidence_platform)
         else:
             # An exact reviewed title still contradicts a claim that this game
             # is absent from history, even when its release cannot safely join.
             if entry is not None and playstation_ids and entry.catalog_id in playstation_ids:
                 uncertain.add(playstation_ids[entry.catalog_id])
+                decide(
+                    row, "native", "uncertain_release", candidate=playstation_ids[entry.catalog_id]
+                )
+            else:
+                decide(row, "native", "ambiguous_title" if len(hits) > 1 else "no_match")
             metadata = lookup_playstation_metadata(name) or entry
             identity = title_key(metadata.name if metadata else name)
             if original_until_dawn:
@@ -284,15 +330,58 @@ def project_history(
     )
 
 
+@dataclass(frozen=True)
+class ConnectedProjection:
+    """The profile's history projection plus the per-record decisions behind it."""
+
+    history: ConnectedHistory = field(default_factory=ConnectedHistory)
+    decisions: Mapping[str, RowDecision] = field(default_factory=dict)
+    trophies: TrophyTitleClassification = field(default_factory=TrophyTitleClassification)
+    game_rows: tuple[PsnEvidence, ...] = ()
+    title_rows: tuple[PsnEvidence, ...] = ()
+
+
+def project_connected(
+    rows: Sequence[PsnEvidence], catalog: Sequence[tuple[int, str, str | None]]
+) -> ConnectedProjection:
+    """Single source of the connected projection for profiles and identities."""
+    games = tuple(row for row in rows if row.kind == "game")
+    titles = tuple(row for row in rows if row.kind == "title")
+    public_names = [(app, name) for app, name, _ in catalog]
+    playstation_ids = {identity: app for app, _, identity in catalog if identity}
+    decisions: list[RowDecision] = []
+    projected = project_history(
+        games, public_names, playstation_ids=playstation_ids, decisions=decisions
+    )
+    trophies = classify_trophy_titles(games, titles, known_game_keys=projected.source_keys)
+    if trophies.supplemental:
+        decisions = []
+        projected = project_history(
+            [*games, *trophies.supplemental],
+            public_names,
+            playstation_ids=playstation_ids,
+            decisions=decisions,
+        )
+    return ConnectedProjection(
+        projected, {d.source_key: d for d in decisions}, trophies, games, titles
+    )
+
+
 async def load_connected_history(
     session: AsyncSession, steam_id: int, generation: UUID | None = None
 ) -> ConnectedHistory:
+    return (await load_connected_projection(session, steam_id, generation)).history
+
+
+async def load_connected_projection(
+    session: AsyncSession, steam_id: int, generation: UUID | None = None
+) -> ConnectedProjection:
     if generation is None:
         generation = await session.scalar(
             select(User.auth_generation).where(User.steam_id == steam_id)
         )
     if generation is None:
-        return ConnectedHistory()
+        return ConnectedProjection()
     rows = (
         await session.scalars(
             select(PsnEvidence)
@@ -307,27 +396,14 @@ async def load_connected_history(
         )
     ).all()
     if not rows:
-        return ConnectedHistory()
-    # Two public columns only, never vectors or credentials. No provider I/O.
+        return ConnectedProjection()
+    # Public names/aliases only, never vectors or credentials. No provider I/O.
     catalog = (
         await session.execute(
             select(CatalogGame.app_id, CatalogGame.name, CatalogGame.playstation_catalog_id)
         )
     ).all()
-    from hyperion.profile.playstation_trophies import supplemental_game_rows
-
-    games = [row for row in rows if row.kind == "game"]
-    public_names = [(app, name) for app, name, _ in catalog]
-    playstation_ids = {identity: app for app, _, identity in catalog if identity}
-    projected = project_history(games, public_names, playstation_ids=playstation_ids)
-    extra = supplemental_game_rows(
-        games, [row for row in rows if row.kind == "title"], known_game_keys=projected.source_keys
-    )
-    return (
-        project_history([*games, *extra], public_names, playstation_ids=playstation_ids)
-        if extra
-        else projected
-    )
+    return project_connected(rows, [tuple(row) for row in catalog])
 
 
 def current_recent_sources(

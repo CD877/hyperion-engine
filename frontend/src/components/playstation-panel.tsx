@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, assertAccountScope, jsonRequest, type AccountRequestScope } from "@/lib/api";
 import { notifyConnectedHistoryChanged } from "@/lib/connected-history";
+import { HYPERION_GAME_ID, HYPERION_RELEASE_ID, HYPERION_SOURCE_ID } from "@/lib/hyperion-ids";
 import { useAccountScope } from "./account-shell";
 
 type Feed = {
@@ -12,7 +13,14 @@ type Feed = {
   last_success_at: string | null;
   next_attempt_at: string;
 };
-type Game = {
+// Account-scoped Hyperion identity annotations; absent on older responses.
+type RecordIdentity = {
+  identity_status?: "release" | "game" | "title_match" | "uncertain" | "unmatched" | "excluded";
+  hyperion_game_id?: string | null;
+  hyperion_release_id?: string | null;
+  hyperion_source_id?: string | null;
+};
+type Game = RecordIdentity & {
   source_key: string;
   catalog_app_id?: number | null;
   profile_included?: boolean;
@@ -68,6 +76,28 @@ const names: Record<string, string> = {
 };
 const button =
   "rounded-lg border border-slate-600 px-3 py-2 text-sm text-slate-100 hover:bg-slate-800 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400";
+// One concise line per record. Uncertain records never show a candidate as theirs.
+function identityLine(record: RecordIdentity): string | null {
+  const game = HYPERION_GAME_ID.test(record.hyperion_game_id ?? "") && record.hyperion_game_id;
+  const release =
+    HYPERION_RELEASE_ID.test(record.hyperion_release_id ?? "") && record.hyperion_release_id;
+  const source =
+    HYPERION_SOURCE_ID.test(record.hyperion_source_id ?? "") && record.hyperion_source_id;
+  switch (record.identity_status) {
+    case "release":
+      return game && release ? `Hyperion game ${game} · release ${release}` : null;
+    case "game":
+      return game ? `Hyperion game ${game} · edition not confirmed` : null;
+    case "title_match":
+      return game ? `Hyperion game ${game} · matched by title` : null;
+    case "uncertain":
+      return "Release not confirmed: conflicting edition or platform evidence";
+    case "unmatched":
+      return source ? `Hyperion source ${source} · no catalog match` : null;
+    default:
+      return null;
+  }
+}
 function date(value?: string | null) {
   if (!value || !Number.isFinite(Date.parse(value))) return "Unavailable";
   return new Date(value).toLocaleDateString(undefined, {
@@ -467,6 +497,9 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                       <li key={game.source_key}>
                         {game.name ?? game.source_key}
                         {game.history_source === "trophies" && " · trophy history"}
+                        {identityLine(game) && (
+                          <span className="block text-xs text-slate-500">{identityLine(game)}</span>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -480,6 +513,9 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                       <li key={game.source_key}>
                         {game.name ?? game.source_key} · Category: {game.category ?? "unknown"} ·
                         recommendation catalog: {game.catalog_app_id ?? "no match"}
+                        {identityLine(game) && (
+                          <span className="block text-slate-500">{identityLine(game)}</span>
+                        )}
                       </li>
                     ))}
                   </ul>

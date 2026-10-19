@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hyperion.catalog.feature_contracts import make_encoder_input
+from hyperion.catalog.identities import assign_catalog_identities
 from hyperion.data_versions import bump_catalog_version, get_catalog_version, get_data_versions
 from hyperion.ingestion.errors import SteamApiError
 from hyperion.ingestion.parsers import (
@@ -170,6 +171,8 @@ async def reconcile_library(
         if inserted is not None:
             admitted.append(row.app_id)
     if admitted:
+        # Newly admitted rows receive Hyperion identities in this transaction.
+        await assign_catalog_identities(session, admitted)
         await bump_catalog_version(session)
     old_rows = list(
         (

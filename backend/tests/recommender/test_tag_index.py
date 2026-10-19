@@ -111,7 +111,7 @@ async def test_tag_index_0012_upgrade_downgrade_reupgrade_preserves_catalog(db_e
     for cycle in range(2):
         await migration(db_engine, "upgrade", "head")
         async with db_engine.connect() as conn:
-            assert await conn.scalar(text("SELECT version_num FROM alembic_version")) == "0016"
+            assert await conn.scalar(text("SELECT version_num FROM alembic_version")) == "0017"
             assert (
                 await conn.scalar(
                     text(

@@ -26,9 +26,15 @@ __all__ = [
 from hyperion.models.achievement_sync_coverage import AchievementSyncCoverage
 from hyperion.models.catalog_feature import CatalogFeature
 from hyperion.models.data_version import CatalogVersion, UserDataVersion
+from hyperion.models.game_identity import (
+    CatalogGameIdentity,
+    HyperionGame,
+    HyperionProviderRef,
+    HyperionRelease,
+)
 from hyperion.models.library_membership import CurrentLibraryMembership, LibraryMembershipSnapshot
 from hyperion.models.profile_snapshot import ProfileSnapshotRow, ProfileSourceFeature
-from hyperion.models.psn import PsnConnection, PsnEvidence, PsnStream
+from hyperion.models.psn import PsnConnection, PsnEvidence, PsnSourceIdentity, PsnStream
 from hyperion.models.recommendation_event import (
     ActivityObservation,
     RecommendationEvent,
@@ -50,6 +56,11 @@ __all__ += [
     "PsnConnection",
     "PsnEvidence",
     "PsnStream",
+    "PsnSourceIdentity",
+    "HyperionGame",
+    "CatalogGameIdentity",
+    "HyperionRelease",
+    "HyperionProviderRef",
     "User",
     "AchievementSyncCoverage",
     "CatalogFeature",

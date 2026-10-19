@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from hyperion.catalog import encoder
 from hyperion.catalog.feature_contracts import StoreLink, make_encoder_input
+from hyperion.catalog.identities import assign_catalog_identities
 from hyperion.catalog.playstation_registry import PLAYSTATION_CATALOG, PlaystationCatalogEntry
 from hyperion.catalog.store import (
     catalog_feature_from_game,
@@ -193,6 +194,8 @@ async def publish_playstation_catalog(
             changed.add(game.app_id)
     await session.flush()
     await ensure_public_features(session, (catalog_feature_from_game(g) for g in retained))
+    # Reviewed releases receive permanent identities inside this publication.
+    await assign_catalog_identities(session, [g.app_id for g in retained])
     if changed:
         await bump_catalog_version(session)
     return len(changed)

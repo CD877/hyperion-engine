@@ -1,11 +1,11 @@
 import { StrictMode } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import wire from "../../../../docs/contracts/fixtures/private-api-v1.json";
 import { identityFixture, runFixture } from "@/test-fixtures/private-api";
 import { invalidateClientSession, setAccountSession } from "@/lib/api";
-import type { CreateRunRequest, RunEnvelope } from "@/lib/decision-api";
+import type { CatalogIdentity, CreateRunRequest, RunEnvelope } from "@/lib/decision-api";
 const view = vi.hoisted(() => ({
   accountIncarnation: "00000000-0000-0000-0000-000000000001",
   epoch: 1,
@@ -426,6 +426,21 @@ it("labels retained cards as the previous report when a new scope cannot generat
   await userEvent.selectOptions(screen.getByLabelText("Choose from"), "discovery");
   await screen.findByRole("alert");
   expect(screen.getByText(/Showing your previous report for My library/)).toBeVisible();
+});
+
+it("passes live catalog identities to cards and keeps IDs inside Advanced details", async () => {
+  const run = sample();
+  run.catalog_identities = { "10": structuredClone(wire.catalog_identity) as CatalogIdentity };
+  current = async () => response(run);
+  render(<DecisionReportClient />);
+  const [heading] = await screen.findAllByRole("heading", { name: "Synthetic Example" });
+  const card = heading.closest("article")!;
+  const id = within(card).getByText(wire.catalog_identity.hyperion_game_id);
+  expect(id).not.toBeVisible();
+  expect(within(card).getByRole("link", { name: "Check on Steam" })).toBeVisible();
+  fireEvent.click(within(card).getByText("Why this pick"));
+  fireEvent.click(within(card).getByText("Advanced details"));
+  expect(id).toBeVisible();
 });
 
 it("keeps search diagnostics collapsed while the pick and action stay visible", async () => {

@@ -16,7 +16,7 @@ from hyperion.models.player_summary import PlayerSummary
 from hyperion.models.player_unlock import PlayerUnlock
 from hyperion.models.playtime_snapshot import PlaytimeSnapshot
 from hyperion.models.profile_snapshot import ProfileSnapshotRow, ProfileSourceFeature
-from hyperion.models.psn import PsnConnection, PsnEvidence, PsnStream
+from hyperion.models.psn import PsnConnection, PsnEvidence, PsnSourceIdentity, PsnStream
 from hyperion.models.recommendation_event import ActivityObservation, RecommendationObservationLink
 from hyperion.models.recommendation_feedback import RecommendationFeedback
 from hyperion.models.sync_job import SyncJob, SyncRequest
@@ -74,6 +74,12 @@ async def test_all_owned_tables_export_erase_and_other_owner_unchanged(
                         observed_at=now,
                     ),
                 ]
+            )
+            await db.flush()
+            db.add(
+                PsnSourceIdentity(
+                    **common, connection_id=psn.id, source_kind="game", source_key="PPSA1"
+                )
             )
             job = SyncJob(
                 **common,

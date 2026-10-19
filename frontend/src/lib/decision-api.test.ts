@@ -149,6 +149,57 @@ it("accepts optional live cited titles and rejects malformed maps", () => {
   expect(() => validateRunEnvelope({ ...envelope, cited_titles: ["x"] })).toThrow();
 });
 
+it("accepts optional live catalog identities and rejects malformed identity metadata", () => {
+  const envelope = structuredClone(wire.run) as Record<string, unknown>;
+  const identity = structuredClone(wire.catalog_identity);
+  const accepted = validateRunEnvelope({ ...envelope, catalog_identities: { "10": identity } });
+  expect(accepted.catalog_identities?.["10"].hyperion_game_id).toBe(identity.hyperion_game_id);
+  const { catalog_identities: _omitted, ...legacy } = envelope;
+  expect(validateRunEnvelope(legacy).catalog_identities).toBeUndefined();
+  const release = identity.releases[0];
+  const steam = release.provider_references[0];
+  const uuid = identity.hyperion_game_id.slice("hyp_g_".length);
+  const withRelease = (changes: Record<string, unknown>) => ({
+    ...identity,
+    releases: [{ ...release, ...changes }],
+  });
+  const withReference = (reference: Record<string, unknown>) =>
+    withRelease({ provider_references: [reference] });
+  for (const catalog_identities of [
+    ["not-a-map"],
+    { abc: identity },
+    { "010": identity },
+    { "10": { ...identity, hyperion_game_id: `hyp_r_${uuid}` } },
+    { "10": { ...identity, hyperion_game_id: `hyp_s_${uuid}` } },
+    { "10": { ...identity, hyperion_game_id: identity.hyperion_game_id.toUpperCase() } },
+    { "10": { ...identity, hyperion_game_id: "hyp_g_123" } },
+    { "10": { ...identity, legacy_app_ids: [0] } },
+    { "10": { ...identity, legacy_app_ids: [11] } },
+    { "10": { ...identity, releases: "none" } },
+    { "10": withRelease({ hyperion_release_id: identity.hyperion_game_id }) },
+    { "10": withRelease({ platforms: ["Xbox"] }) },
+    { "10": withRelease({ platforms: [] }) },
+    { "10": withRelease({ name: "" }) },
+    { "10": withReference({ ...steam, namespace: "hyperion_catalog_alias" }) },
+    { "10": withReference({ ...steam, external_id: "-10" }) },
+    {
+      "10": withReference({
+        provider: "playstation",
+        namespace: "product_id",
+        external_id: "playstation:bloodborne",
+      }),
+    },
+    {
+      "10": withReference({
+        provider: "playstation",
+        namespace: "hyperion_catalog_alias",
+        external_id: "PLAYSTATION:Bloodborne",
+      }),
+    },
+  ])
+    expect(() => validateRunEnvelope({ ...envelope, catalog_identities })).toThrow();
+});
+
 it("hydrates old contexts as all platforms and isolates platform-specific operation identity", () => {
   const legacy = runFixture();
   expect(validateRunEnvelope(legacy).run.context.platform).toBe("all");

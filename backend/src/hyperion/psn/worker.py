@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from hyperion.data_versions import AccountChanged, bump_ingestion_revision, lock_account
 from hyperion.models.psn import PsnConnection, PsnEvidence, PsnStream
 from hyperion.psn.client import Data, PsnClient, PsnError, Tokens, normalize, page_offset
+from hyperion.psn.identities import mint_source_identities
 from hyperion.psn.service import seal, unseal
 
 Factory = async_sessionmaker[AsyncSession]
@@ -209,6 +210,9 @@ async def store_rows(session: AsyncSession, job: Job, rows: Rows, now: datetime)
                     },
                 )
             )
+    if any(kind in ("game", "title") for kind, _, _ in rows):
+        # Same fenced transaction: new provider records get stable source identities.
+        await mint_source_identities(session, job["owner"], job["generation"], job["connection_id"])
 
 
 async def execute(factory: Factory, provider: Provider, job: Job, now: datetime) -> None:

@@ -330,7 +330,9 @@ it("retains the server expiry notice and deadline when free invalidation replace
     delay?: number,
     ...args: unknown[]
   ) => {
-    if (delay && delay > 3599000 && delay < 3600100) {
+    // Match the timer's absolute due time (the expiry plus the client's 25ms
+    // margin), not its relative delay, so elapsed test time under load is irrelevant.
+    if (delay && Math.abs(Date.now() + delay - (expiry + 25)) < 50) {
       expire = callback;
       return 1234567 as unknown as ReturnType<typeof setTimeout>;
     }

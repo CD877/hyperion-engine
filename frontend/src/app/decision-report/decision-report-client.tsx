@@ -490,6 +490,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
       onDismiss={onDismiss}
       onInputsChanged={onInputsChanged}
       citedTitles={citedTitles}
+      catalogIdentity={data?.catalog_identities?.[String(item.app_id)]}
       variant={variant}
       platform={data?.run.context.platform ?? "all"}
     />

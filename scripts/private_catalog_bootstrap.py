@@ -158,6 +158,7 @@ def iter_catalog(accepted):
 
 async def import_rows(session, accepted, expected_database):
     from sqlalchemy import text, insert
+    from hyperion.catalog.identities import assign_catalog_identities
     from hyperion.models.catalog_game import CatalogGame
     from hyperion.data_versions import bump_catalog_version
 
@@ -175,6 +176,8 @@ async def import_rows(session, accepted, expected_database):
             batch.clear()
     if batch:
         await session.execute(insert(CatalogGame), batch)
+    # Imported rows receive permanent Hyperion identities in the same transaction.
+    await assign_catalog_identities(session)
     await bump_catalog_version(session)
     if (
         await session.scalar(text("SELECT count(*) FROM catalog_games"))
