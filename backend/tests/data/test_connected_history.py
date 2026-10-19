@@ -215,6 +215,8 @@ async def test_psn_write_and_disconnect_invalidate_profile_in_same_transaction(
 async def test_real_saved_runs_use_psn_then_refresh_alternatives_and_replay_once(
     db_factory, account_generations
 ):
+    from time import monotonic
+
     from hyperion.ingestion.store import reconcile_library
     from hyperion.recommendation_runs.inputs import load_inputs, prepare_inputs
     from hyperion.recommendation_runs.schemas import RunCreate
@@ -230,13 +232,15 @@ async def test_real_saved_runs_use_psn_then_refresh_alternatives_and_replay_once
             for i in range(20, 50)
         )
 
+    started = monotonic()
+
     async def save(request):
         return await create_or_reuse_run(
             db_factory,
             101,
             request,
             generate_ranked_run,
-            NOW,
+            NOW + timedelta(seconds=monotonic() - started),
             expected_auth_generation=gen,
             input_loader=load_inputs,
             input_preparer=prepare_inputs,
@@ -246,7 +250,8 @@ async def test_real_saved_runs_use_psn_then_refresh_alternatives_and_replay_once
     assert {i.app_id for i in library.run.items} == {1, 1151640}
     assert all(i.explanation["library_sources"] == ["playstation"] for i in library.run.items)
     assert all(i.ownership_label == "Played on PlayStation" for i in library.run.items)
-    discovery = await save(RunCreate(request_id=uuid4(), mode="playstyle", scope="discovery"))
+    original_request = RunCreate(request_id=uuid4(), mode="playstyle", scope="discovery")
+    discovery = await save(original_request)
     assert all(i.app_id not in {1, 1151640} for i in discovery.run.items)
     assert any(1151640 in f["app_ids"] for i in discovery.run.items for f in i.explanation["facts"])
     refresh = RunCreate(request_id=uuid4(), mode="playstyle", scope="discovery", force_refresh=True)
@@ -256,6 +261,19 @@ async def test_real_saved_runs_use_psn_then_refresh_alternatives_and_replay_once
     assert all(i.app_id not in before for i in changed.run.alternatives)
     replay = await save(refresh)
     assert replay.run == changed.run and not replay.created
+    # Recovering an earlier issued report makes that the user's current report.
+    recovered = await save(original_request)
+    assert recovered.run.run_id == discovery.run.run_id
+    from hyperion.recommender.contracts import RunContext, RunRequest
+
+    async with db_factory.begin() as s:
+        next_inputs = await load_inputs(
+            s,
+            101,
+            RunRequest(uuid4(), "playstyle", RunContext(), NOW, True, "discovery"),
+            expected_auth_generation=gen,
+        )
+    assert next_inputs.ranking.previous_suggested_app_ids == before
 
 
 async def test_disconnect_invalidates_reports_and_preserves_historical_records(

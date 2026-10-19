@@ -8,7 +8,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from hyperion.models.owned_game import OwnedGame
-from hyperion.models.recommendation_run import RecommendationImpression, RecommendationRun
+from hyperion.models.recommendation_run import (
+    RecommendationImpression,
+    RecommendationRequest,
+    RecommendationRun,
+)
 from hyperion.preferences.service import list_game_states
 from hyperion.profile import service as profiles
 from hyperion.profile.connected import current_recent_sources, load_connected_history
@@ -82,13 +86,16 @@ async def load_inputs(
     if request.force_refresh:
         last_id = await session.scalar(
             select(RecommendationRun.id)
+            .join(RecommendationRequest, RecommendationRequest.run_id == RecommendationRun.id)
             .where(
                 RecommendationRun.steam_id == steam_id,
                 RecommendationRun.auth_generation == expected_auth_generation,
+                RecommendationRequest.steam_id == steam_id,
+                RecommendationRequest.auth_generation == expected_auth_generation,
                 RecommendationRun.mode == request.mode,
                 RecommendationRun.scope == request.scope,
             )
-            .order_by(RecommendationRun.created_at.desc(), RecommendationRun.id.desc())
+            .order_by(RecommendationRequest.last_requested_at.desc())
             .limit(1)
         )
         if last_id is not None:
