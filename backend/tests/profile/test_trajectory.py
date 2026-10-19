@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from hyperion.profile.trajectory import (
+    ARCHETYPE_COPY,
     ARCHETYPES,
     DefinedAchievement,
     GameFacts,
@@ -16,6 +17,7 @@ from hyperion.profile.trajectory import (
     series_stem,
     spearman,
     trajectory_archetype,
+    trajectory_observations,
     valid_events,
 )
 
@@ -260,3 +262,127 @@ def test_run_breaks_after_a_year():
         for i, gap in enumerate([3000, 2900, 1000])
     ]
     assert [len(r.game_keys) for r in play_sequence(ts).franchise_runs] == [2]
+
+
+# --- player-level observations ---
+
+
+def observations_by_id(refs):
+    return {r.evidence_id: r for r in refs}
+
+
+def test_measured_and_window_observations():
+    m = MeasuredPlay("psn", "app:1", 31165, 309, NOW - 3000 * D, NOW, ())
+    t = game_trajectory(facts(hours_by_source={"psn": 519.4}), [], [], [m], as_of=NOW)
+    refs = observations_by_id(
+        trajectory_observations(
+            [t],
+            {t.game_key: trajectory_archetype(t)},
+            play_sequence([t]),
+            as_of=NOW,
+            steam_windows=[(NOW - 2 * D, NOW - D, 90)],
+            window_history_days=12,
+            rejected_events=0,
+            unmapped_trophy_events=0,
+        )
+    )
+    assert refs["measured_mean_session_minutes"].detail["value"] == 100.9
+    assert refs["measured_mean_session_minutes"].detail["source_class"] == "measured"
+    assert refs["measured_session_count"].detail["value"] == 309
+    assert refs["steam_play_windows"].detail["value"] is None
+    assert "Fewer than 30 days of sync history" in refs["steam_play_windows"].detail["limitations"]
+    assert refs["adoption_days_since_release"].detail["value"] is None
+
+
+def test_window_median_after_thirty_days():
+    refs = observations_by_id(
+        trajectory_observations(
+            [],
+            {},
+            play_sequence([]),
+            as_of=NOW,
+            steam_windows=[
+                (NOW - 3 * D, NOW - 2 * D, 30),
+                (NOW - 2 * D, NOW - D, 90),
+                (NOW - D, NOW, 60),
+            ],
+            window_history_days=45,
+            rejected_events=0,
+            unmapped_trophy_events=0,
+        )
+    )
+    assert refs["steam_play_windows"].detail["value"] == 3
+    assert refs["steam_play_window_median_minutes"].detail["value"] == 60
+
+
+def test_archetype_mix_and_franchise_run_observations():
+    rates = list(range(95, 5, -2))[:42]
+
+    def fighter(i):
+        events = [
+            ev(f"app:{i}", NOW - 1947 * D + timedelta(hours=8 * j), r)
+            for j, r in enumerate(rates[:38])
+        ]
+        return game_trajectory(
+            facts(
+                f"app:{i}", app_id=i, name=f"Street Fighter {i}", hours_by_source={"steam": 124.8}
+            ),
+            events,
+            [DefinedAchievement("steam", f"app:{i}", r) for r in rates],
+            [],
+            as_of=NOW,
+        )
+
+    ts = [fighter(1), fighter(2)]
+    calls = {t.game_key: trajectory_archetype(t) for t in ts}
+    refs = observations_by_id(
+        trajectory_observations(
+            ts,
+            calls,
+            play_sequence(ts),
+            as_of=NOW,
+            steam_windows=[],
+            window_history_days=None,
+            rejected_events=0,
+            unmapped_trophy_events=0,
+        )
+    )
+    mix = refs["archetype_mix:traditional_2d_fighter:front_loaded_long_tail"]
+    assert mix.detail["value"] == 2
+    assert refs["archetype_mix:all:front_loaded_long_tail"].detail["value"] == 2
+    assert refs["archetype_games_classified"].detail["value"] == 2
+    assert refs["franchise_run:1"].detail["value"] == 2 and refs["franchise_run:1"].app_ids == (
+        1,
+        2,
+    )
+    assert ARCHETYPE_COPY["front_loaded_long_tail"] in mix.detail["label"]
+
+
+def test_mode_lift_needs_ten_defined_and_text():
+    from dataclasses import replace
+
+    defined = [DefinedAchievement("psn", "app:1", 50)] * 12
+    # Adapters (Task 7) set event.labels; here they are set directly.
+    labelled = [
+        replace(
+            ev("app:1", NOW - i * D, 50, "psn", "Win a ranked match"),
+            labels=("online-competitive",),
+        )
+        for i in range(6)
+    ]
+    t = game_trajectory(facts(), labelled, defined, [], as_of=NOW)
+    refs = observations_by_id(
+        trajectory_observations(
+            [t],
+            {t.game_key: trajectory_archetype(t)},
+            play_sequence([t]),
+            as_of=NOW,
+            steam_windows=[],
+            window_history_days=None,
+            rejected_events=0,
+            unmapped_trophy_events=0,
+            defined_labels={"app:1": {"online-competitive": 3}},
+        )
+    )
+    # earned share 6/6 vs defined share 3/12
+    assert refs["mode_lift:online-competitive"].detail["value"] == 4.0

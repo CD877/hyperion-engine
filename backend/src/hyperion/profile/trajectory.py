@@ -17,7 +17,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from types import MappingProxyType
 
+from hyperion.evidence import EvidenceRef
 from hyperion.immutable import ImmutableMapping, freeze_mapping
+from hyperion.profile.evidence import observation
 from hyperion.profile.session_analysis import cluster_sessions
 
 GameKey = str  # "app:<steam app id>" or an external source_id such as "playstation:<identity>"
@@ -103,6 +105,7 @@ class GameTrajectory:
     mode_label_counts: ImmutableMapping[str, int]
     percentiles_in_order: tuple[float | None, ...]
     unlock_times: tuple[datetime, ...] = ()  # parallel to percentiles_in_order
+    labelled_earned_by_source: ImmutableMapping[str, int] = MappingProxyType({})
 
     def __post_init__(self) -> None:
         for name in ("facets", "sources", "burst_starts", "percentiles_in_order", "unlock_times"):
@@ -112,6 +115,7 @@ class GameTrajectory:
             "earned_by_source",
             "earn_ratio_by_source",
             "mode_label_counts",
+            "labelled_earned_by_source",
         ):
             object.__setattr__(self, name, freeze_mapping(dict(getattr(self, name))))
 
@@ -263,6 +267,7 @@ def game_trajectory(
         mode_label_counts=dict(Counter(label for e in ordered for label in e.labels)),
         percentiles_in_order=percentiles,
         unlock_times=tuple(e.at for e in ordered),
+        labelled_earned_by_source=dict(Counter(e.source for e in ordered if e.labels)),
     )
 
 
@@ -518,3 +523,275 @@ def play_sequence(trajectories: Sequence[GameTrajectory]) -> PlaySequence:
         facet_transitions=dict(transitions),
         first_plays_by_year_source=dict(yearly),
     )
+
+
+# --- player-level observations -------------------------------------------------
+
+ARCHETYPE_COPY: Mapping[str, str] = MappingProxyType(
+    {
+        "front_loaded_long_tail": "finished the list fast, kept playing for years",
+        "return_deepening": "came back later for the rare ones",
+        "linear_paced": "played in order at a steady pace",
+        "slow_burn": "long slow burn",
+        "single_touch": "barely touched",
+    }
+)
+
+_FACET_TOKENS = {
+    "2d": "2D",
+    "3d": "3D",
+    "4x": "4X",
+    "jrpg": "JRPG",
+    "crpg": "CRPG",
+    "rpg": "RPG",
+    "rts": "RTS",
+}
+_WINDOW_HISTORY_MIN_DAYS = 30
+_MODE_LIFT_MIN_DEFINED = 10
+_MODE_LIFT_CAP = 10.0
+_WINDOW_LIMITATION = "A window is minutes between two syncs, not a session"
+
+
+def facet_title(facet: str) -> str:
+    """Human facet name for labels: 'traditional_2d_fighter' -> 'Traditional 2D Fighter'."""
+    return " ".join(_FACET_TOKENS.get(token, token.capitalize()) for token in facet.split("_"))
+
+
+def _median(values: Sequence[float]) -> float | None:
+    return float(statistics.median(values)) if values else None
+
+
+def trajectory_observations(
+    trajectories: Sequence[GameTrajectory],
+    calls: Mapping[GameKey, ArchetypeCall],
+    sequence: PlaySequence,
+    *,
+    as_of: datetime,
+    steam_windows: Sequence[tuple[datetime, datetime, int]],
+    window_history_days: int | None,
+    rejected_events: int,
+    unmapped_trophy_events: int,
+    defined_labels: Mapping[GameKey, Mapping[str, int]] | None = None,
+    observed_at: datetime | None = None,
+) -> tuple[EvidenceRef, ...]:
+    """Player-level facts as public observations; every id is documented in the plan."""
+    defined_labels = defined_labels or {}
+    by_key = {t.game_key: t for t in trajectories}
+    refs: list[EvidenceRef] = []
+    with_sessions = [t for t in trajectories if t.mean_session_minutes is not None]
+    mean_minutes = _median([t.mean_session_minutes or 0.0 for t in with_sessions])
+    refs.append(
+        observation(
+            "measured_mean_session_minutes",
+            "Typical PlayStation session",
+            round(mean_minutes, 1) if mean_minutes is not None else None,
+            unit="minutes",
+            source="playstation_play_history",
+            sample_size=len(with_sessions),
+            observed_at=observed_at,
+            source_class="measured",
+            limitations=("Median over games of provider-reported duration per play count",),
+        )
+    )
+    counted = [t for t in trajectories if t.session_count is not None]
+    refs.append(
+        observation(
+            "measured_session_count",
+            "PlayStation sessions recorded",
+            sum(t.session_count or 0 for t in counted) if counted else None,
+            unit="sessions",
+            source="playstation_play_history",
+            sample_size=len(counted),
+            observed_at=observed_at,
+            source_class="measured",
+        )
+    )
+    enough_history = (
+        window_history_days is not None and window_history_days >= _WINDOW_HISTORY_MIN_DAYS
+    )
+    window_limitations = (_WINDOW_LIMITATION,) + (
+        () if enough_history else ("Fewer than 30 days of sync history",)
+    )
+    minutes = [m for _, _, m in steam_windows]
+    refs.append(
+        observation(
+            "steam_play_windows",
+            "Steam play windows between syncs",
+            len(steam_windows) if enough_history else None,
+            unit="windows",
+            source="steam_activity",
+            sample_size=len(steam_windows),
+            observed_at=observed_at,
+            source_class="measured",
+            limitations=window_limitations,
+        )
+    )
+    window_median = _median(minutes) if enough_history else None
+    refs.append(
+        observation(
+            "steam_play_window_median_minutes",
+            "Median minutes per Steam play window",
+            round(window_median, 1) if window_median is not None else None,
+            unit="minutes",
+            source="steam_activity",
+            sample_size=len(steam_windows),
+            observed_at=observed_at,
+            source_class="measured",
+            limitations=window_limitations,
+        )
+    )
+    classified = [t for t in trajectories if calls[t.game_key].label != "unknown"]
+    refs.append(
+        observation(
+            "archetype_games_classified",
+            "Games with a play pattern",
+            len(classified),
+            unit="games",
+            source="trajectory",
+            sample_size=len(trajectories),
+            observed_at=observed_at,
+            source_class="inferred",
+            limitations=("Patterns are rule-based readings of unlock order and reported play",),
+        )
+    )
+    mix: dict[tuple[str, str], list[GameTrajectory]] = {}
+    facet_members: dict[str, list[GameTrajectory]] = {}
+    for t in trajectories:
+        for facet in t.facets:
+            facet_members.setdefault(facet, []).append(t)
+        if t in classified:
+            label = calls[t.game_key].label
+            for facet in (*t.facets, "all"):
+                mix.setdefault((facet, label), []).append(t)
+    for (facet, label), games in sorted(mix.items()):
+        title = "All games" if facet == "all" else facet_title(facet)
+        refs.append(
+            observation(
+                f"archetype_mix:{facet}:{label}",
+                f"{title}: {ARCHETYPE_COPY[label]}",
+                len(games),
+                unit="games",
+                source="trajectory",
+                sample_size=len(trajectories) if facet == "all" else len(facet_members[facet]),
+                observed_at=observed_at,
+                source_class="inferred",
+                app_ids=tuple(sorted(g.app_id for g in games if g.app_id is not None)),
+            )
+        )
+    for facet, games in sorted(facet_members.items()):
+        rated = [g.rare_early_share for g in games if g.rare_early_share is not None]
+        median = _median(rated)
+        refs.append(
+            observation(
+                f"rare_early_by_facet:{facet}",
+                f"Rare achievements early in {facet_title(facet)}",
+                round(median, 3) if median is not None else None,
+                unit="ratio",
+                source="trajectory",
+                sample_size=len(rated),
+                observed_at=observed_at,
+            )
+        )
+    for n, run in enumerate(sequence.franchise_runs, start=1):
+        refs.append(
+            observation(
+                f"franchise_run:{n}",
+                f"{run.stem.title()}: {len(run.game_keys)} games between "
+                f"{run.started:%b %Y} and {run.ended:%b %Y}",
+                len(run.game_keys),
+                unit="games",
+                source="trajectory",
+                sample_size=len(run.game_keys),
+                observed_at=observed_at,
+                from_time=run.started,
+                to_time=run.ended,
+                limitations=("Series grouping uses a name stem, not a verified series key",),
+                app_ids=tuple(
+                    app for key in run.game_keys if (app := by_key[key].app_id) is not None
+                ),
+            )
+        )
+    refs.append(
+        observation(
+            "adoption_days_since_release",
+            "Days from release to first play",
+            None,
+            unit="days",
+            source="none",
+            sample_size=0,
+            limitations=("Release dates are unavailable",),
+        )
+    )
+    for (year, source), count in sorted(sequence.first_plays_by_year_source.items()):
+        refs.append(
+            observation(
+                f"first_plays:{year}:{source}",
+                f"New games started in {year} on {source}",
+                count,
+                unit="games",
+                source="trajectory",
+                sample_size=count,
+                observed_at=observed_at,
+            )
+        )
+    text_games = [by_key[key] for key in defined_labels if key in by_key]
+    defined_total = sum(t.defined_by_source.get("psn", 0) for t in text_games)
+    earned_total = sum(t.earned_by_source.get("psn", 0) for t in text_games)
+    if defined_total >= _MODE_LIFT_MIN_DEFINED and earned_total > 0:
+        defined_counts: Counter[str] = Counter()
+        for key in defined_labels:
+            if key in by_key:
+                defined_counts.update(defined_labels[key])
+        for label, defined_count in sorted(defined_counts.items()):
+            if defined_count < 1:
+                continue
+            earned_count = sum(t.mode_label_counts.get(label, 0) for t in text_games)
+            lift = (earned_count / earned_total) / (defined_count / defined_total)
+            refs.append(
+                observation(
+                    f"mode_lift:{label}",
+                    f"{label.replace('-', ' ').capitalize()} trophies: "
+                    "share earned vs share available",
+                    round(min(_MODE_LIFT_CAP, lift), 2),
+                    unit="ratio",
+                    source="playstation_trophy",
+                    sample_size=earned_count,
+                    eligible_count=defined_count,
+                    observed_at=observed_at,
+                    limitations=("Earned labels describe past play, not current intent",),
+                )
+            )
+        labelled = sum(t.labelled_earned_by_source.get("psn", 0) for t in text_games)
+        refs.append(
+            observation(
+                "mode_unknown_share",
+                "Trophies with no mode label",
+                round(1 - labelled / earned_total, 3),
+                unit="ratio",
+                source="playstation_trophy",
+                sample_size=earned_total,
+                observed_at=observed_at,
+            )
+        )
+    earned_all = sum(sum(t.earned_by_source.values()) for t in trajectories)
+    refs.append(
+        observation(
+            "rejected_unlock_events",
+            "Rejected or duplicate unlock timestamps",
+            rejected_events,
+            unit="events",
+            source="connected_unlock",
+            sample_size=earned_all + rejected_events,
+        )
+    )
+    refs.append(
+        observation(
+            "unmapped_trophy_events",
+            "Earned trophies with no resolvable game",
+            unmapped_trophy_events,
+            unit="events",
+            source="playstation_trophy",
+            sample_size=unmapped_trophy_events,
+        )
+    )
+    return tuple(refs)
