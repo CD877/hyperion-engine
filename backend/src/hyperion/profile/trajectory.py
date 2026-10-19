@@ -9,11 +9,13 @@ unlock cluster, and no field claims difficulty, completion or abandonment.
 
 from __future__ import annotations
 
+import re
 import statistics
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from types import MappingProxyType
 
 from hyperion.immutable import ImmutableMapping, freeze_mapping
 from hyperion.profile.session_analysis import cluster_sessions
@@ -407,3 +409,112 @@ def trajectory_archetype(t: GameTrajectory) -> ArchetypeCall:
             "single_touch", "single_touch", {"earned": earned, "hours_total": t.hours_total}
         )
     return ArchetypeCall("unknown", "none", {})
+
+
+# --- cross-game sequence -------------------------------------------------------
+
+# Name-stem series grouping is an interim, limited-strength key until IGDB series
+# keys exist. It must never be presented as a verified series relationship.
+_STEM_STOP = frozenset({"the", "a", "of", "and"})
+_STEM_LEAD = frozenset({"ultra", "super", "ultimate", "hyper"})
+_STEM_CUT = re.compile(r"[:(]| - | – ")
+_RUN_GAP_DAYS = 365  # Resident Evil 0 -> 7: five entries inside six months
+
+
+def series_stem(name: str) -> str:
+    """First two meaningful tokens of a title; '' when the name has no ASCII tokens."""
+    text = _STEM_CUT.split(name.casefold().replace("™", "").replace("®", ""), maxsplit=1)[0]
+    tokens = [t for t in re.split(r"[^0-9a-z]+", text) if t and t not in _STEM_STOP]
+    while tokens and tokens[0] in _STEM_LEAD:
+        tokens.pop(0)
+    return " ".join(tokens[:2])
+
+
+@dataclass(frozen=True)
+class FranchiseRun:
+    stem: str
+    game_keys: tuple[GameKey, ...]
+    names: tuple[str, ...]
+    started: datetime
+    ended: datetime
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "game_keys", tuple(self.game_keys))
+        object.__setattr__(self, "names", tuple(self.names))
+
+
+@dataclass(frozen=True)
+class PlaySequence:
+    starts: tuple[tuple[datetime, GameKey], ...]
+    gap_days: tuple[int, ...]
+    franchise_runs: tuple[FranchiseRun, ...]
+    facet_transitions: Mapping[tuple[str, str], int]
+    first_plays_by_year_source: Mapping[tuple[int, str], int]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "starts", tuple(tuple(s) for s in self.starts))
+        object.__setattr__(self, "gap_days", tuple(self.gap_days))
+        object.__setattr__(self, "franchise_runs", tuple(self.franchise_runs))
+        object.__setattr__(
+            self, "facet_transitions", MappingProxyType(dict(self.facet_transitions))
+        )
+        object.__setattr__(
+            self,
+            "first_plays_by_year_source",
+            MappingProxyType(dict(self.first_plays_by_year_source)),
+        )
+
+
+def _run(stem: str, chain: Sequence[tuple[datetime, GameTrajectory]]) -> FranchiseRun:
+    return FranchiseRun(
+        stem,
+        tuple(t.game_key for _, t in chain),
+        tuple(t.name for _, t in chain),
+        chain[0][0],
+        chain[-1][0],
+    )
+
+
+def play_sequence(trajectories: Sequence[GameTrajectory]) -> PlaySequence:
+    """Order of first play across games, franchise runs by stem, yearly starts per source."""
+    started = sorted(
+        ((t.first_play_at, t) for t in trajectories if t.first_play_at is not None),
+        key=lambda pair: (pair[0], pair[1].game_key),
+    )
+    gap_days = tuple(
+        (stamp - started[i - 1][0]).days if i else 0 for i, (stamp, _) in enumerate(started)
+    )
+    transitions: Counter[tuple[str, str]] = Counter()
+    for (_, a), (_, b) in zip(started, started[1:], strict=False):
+        for facet_a in a.facets:
+            for facet_b in b.facets:
+                transitions[(facet_a, facet_b)] += 1
+    by_stem: dict[str, list[tuple[datetime, GameTrajectory]]] = {}
+    for stamp, t in started:
+        stem = series_stem(t.name)
+        if stem:
+            by_stem.setdefault(stem, []).append((stamp, t))
+    runs: list[FranchiseRun] = []
+    for stem, members in sorted(by_stem.items()):
+        chain = [members[0]]
+        for previous, current in zip(members, members[1:], strict=False):
+            if (current[0] - previous[0]).days <= _RUN_GAP_DAYS:
+                chain.append(current)
+                continue
+            if len(chain) >= 2:
+                runs.append(_run(stem, chain))
+            chain = [current]
+        if len(chain) >= 2:
+            runs.append(_run(stem, chain))
+    runs.sort(key=lambda r: (r.started, r.stem))
+    yearly: Counter[tuple[int, str]] = Counter()
+    for stamp, t in started:
+        for source in t.sources:
+            yearly[(stamp.year, source)] += 1
+    return PlaySequence(
+        starts=tuple((stamp, t.game_key) for stamp, t in started),
+        gap_days=gap_days,
+        franchise_runs=tuple(runs),
+        facet_transitions=dict(transitions),
+        first_plays_by_year_source=dict(yearly),
+    )

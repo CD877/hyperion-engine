@@ -2,6 +2,8 @@
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from hyperion.profile.trajectory import (
     ARCHETYPES,
     DefinedAchievement,
@@ -9,7 +11,9 @@ from hyperion.profile.trajectory import (
     MeasuredPlay,
     UnlockEvent,
     game_trajectory,
+    play_sequence,
     rarity_percentile,
+    series_stem,
     spearman,
     trajectory_archetype,
     valid_events,
@@ -185,3 +189,74 @@ def test_single_touch_requires_known_low_hours():
 
 def test_no_forbidden_archetype_names():
     assert not {"dropped", "bounced", "abandoned"} & set(ARCHETYPES)
+
+
+# --- cross-game sequence ---
+
+
+@pytest.mark.parametrize(
+    ("name", "stem"),
+    [
+        ("Resident Evil 0", "resident evil"),
+        ("Resident Evil Revelations 2", "resident evil"),
+        ("Resident Evil 7 Biohazard", "resident evil"),
+        ("Ultra Street Fighter IV", "street fighter"),
+        ("Street Fighter 6", "street fighter"),
+        ("The Walking Dead: Season Two", "walking dead"),
+        ("Game of Thrones - A Telltale Games Series", "game thrones"),
+        ("FINAL FANTASY X/X-2 HD Remaster", "final fantasy"),
+        ("Sid Meier’s Civilization VI", "sid meier"),
+        ("Bastion", "bastion"),
+    ],
+)
+def test_series_stem(name, stem):
+    assert series_stem(name) == stem
+
+
+def test_resident_evil_run_and_timeline():
+    names = [
+        "Resident Evil 0",
+        "Resident Evil Revelations",
+        "Resident Evil 5",
+        "Resident Evil Revelations 2",
+        "Resident Evil 7 Biohazard",
+        "Bastion",
+    ]
+    starts = [
+        NOW - 3700 * D,
+        NOW - 3650 * D,
+        NOW - 3630 * D,
+        NOW - 3615 * D,
+        NOW - 3530 * D,
+        NOW - 3510 * D,
+    ]
+    ts = [
+        game_trajectory(
+            facts(f"app:{i}", app_id=i, name=n),
+            [ev(f"app:{i}", s, 50)],
+            [DefinedAchievement("steam", f"app:{i}", 50)],
+            [],
+            as_of=NOW,
+        )
+        for i, (n, s) in enumerate(zip(names, starts, strict=True))
+    ]
+    seq = play_sequence(ts)
+    assert [r.stem for r in seq.franchise_runs] == ["resident evil"]
+    assert len(seq.franchise_runs[0].game_keys) == 5
+    assert seq.gap_days[0] == 0 and seq.gap_days[1] == 50
+    assert sum(seq.first_plays_by_year_source.values()) == 6
+    assert all(src == "steam" for _, src in seq.first_plays_by_year_source)
+
+
+def test_run_breaks_after_a_year():
+    ts = [
+        game_trajectory(
+            facts(f"app:{i}", app_id=i, name=f"Final Fantasy {i}"),
+            [ev(f"app:{i}", NOW - gap * D, 50)],
+            [],
+            [],
+            as_of=NOW,
+        )
+        for i, gap in enumerate([3000, 2900, 1000])
+    ]
+    assert [len(r.game_keys) for r in play_sequence(ts).franchise_runs] == [2]
