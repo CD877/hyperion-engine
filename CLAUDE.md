@@ -120,6 +120,39 @@ generalise `profile/connected.py` beyond PSN and extend the platform filter in
 `recommender/retrieval.py` (plus any catalog cross-platform columns for Xbox).
 Xbox evidence is stored and displayed but does not yet influence suggestions.
 
+## GOG provider lane (2026-10-19 handoff, branch claude/nice-ptolemy-e83b09)
+
+`backend/src/hyperion/gog/{client,service,worker,routes}.py` and `models/gog.py`
+(migration 0018, after the Xbox migration 0017) mirror the Xbox lane with one
+difference: the user supplies only a GOG username and **no credential is stored**.
+Connect resolves the numeric user id from the public profile page
+(`window.profilesData.currentUser`), refuses private profiles, proves the games
+stats page is public and queues two lease-fenced streams: `games`
+(`/u/{username}/games/stats?page=n`, playtime minutes where absent means unknown,
+never zero, plus `lastSession`) and `achievements` (own stats walk, then one
+`/u/{username}/game/{gameId}` page per lease, parsing the embedded
+`window.profilesData.achievements` JSON with a tolerant extractor that fails only
+that game). Checkpoints per page and per game; one paced request at a time with
+backoff on 429/5xx; cookie jar cleared before every public read. Unlock times
+that are future, pre-2008-09-01, epoch-zero, missing or unparseable are stored
+as `null` with a quarantine reason. Routes `/connections/gog` (status, connect,
+sync, delete, evidence) carry the PSN/Xbox rate limits. Frontend card
+`components/gog-panel.tsx` on `/` and `/dna`. See
+`docs/runbooks/gog-connection.md`. Fixtures under `backend/tests/gog/fixtures/`
+are reconstructions from Playnite's documented shapes, not saved live pages.
+
+Human dependency: the owner's GOG username on a **public** profile (Privacy &
+settings → Profile visibility → Public), both to run the first live import and to
+replace the reconstructed fixtures with saved pages; apply migration 0018. The
+private-profile fallback (sealed gog.com website session under `GOG_TOKEN_KEY`,
+`gameplay.gog.com` bearer call) exists only as a seam: `Provider` protocol,
+nullable `credentials` column, `service.seal/unseal`.
+
+Deliberately not done here (second PR after the game-identity layer merges):
+generalise `profile/connected.py` beyond PSN, extend the platform filter in
+`recommender/retrieval.py`, and add catalog cross-platform columns for GOG. GOG
+evidence is stored and displayed but does not yet influence suggestions.
+
 ## Rules that protect factual output
 
 - Server session chooses identity. `/me.account_incarnation` projects internal
