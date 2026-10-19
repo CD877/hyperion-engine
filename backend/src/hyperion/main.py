@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from hyperion.auth.routes import router as auth_router
 from hyperion.config import get_settings
 from hyperion.db import dispose_engine
+from hyperion.gog.routes import router as gog_router
 from hyperion.observability.logging import configure_logging
 from hyperion.observability.middleware import AccessLogMiddleware
 from hyperion.psn.routes import router as psn_router
@@ -66,6 +67,7 @@ def create_app() -> FastAPI:
     app.include_router(sync_router)
     app.include_router(psn_router)
     app.include_router(xbox_router)
+    app.include_router(gog_router)
     app.include_router(recommendation_runs_router)
     app.include_router(recommendation_events_router)
     app.include_router(preferences_router)

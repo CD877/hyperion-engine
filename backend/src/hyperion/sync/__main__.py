@@ -62,14 +62,16 @@ async def run_worker(*, once: bool = False) -> None:
                         "worker slice failed",
                         extra={"job_id": str(job.job_id), "error_class": type(exc).__name__},
                     )
+            from hyperion.gog.worker import run_one as run_gog
             from hyperion.psn.worker import run_one as run_psn
             from hyperion.xbox.worker import run_one as run_xbox
 
             if once:
                 await run_psn(factory)
                 await run_xbox(factory)
+                await run_gog(factory)
                 return
-            for name, run_provider in (("psn", run_psn), ("xbox", run_xbox)):
+            for name, run_provider in (("psn", run_psn), ("xbox", run_xbox), ("gog", run_gog)):
                 try:
                     await run_provider(factory)
                 except Exception as exc:
