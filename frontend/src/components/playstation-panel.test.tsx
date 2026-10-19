@@ -261,3 +261,56 @@ it("explains trophy-only history separately from game-record totals in advanced 
   expect(screen.getByText(/101 game records/)).toBeVisible();
   expect(screen.getByText(/FIFA 15.*trophy history/)).toBeVisible();
 });
+
+it("shows record identities only inside advanced details and keeps uncertainty explicit", async () => {
+  const game = "hyp_g_00000000-0000-4000-8000-000000000001";
+  const release = "hyp_r_00000000-0000-4000-8000-000000000002";
+  const source = "hyp_s_00000000-0000-4000-8000-000000000003";
+  mocks.request.mockResolvedValue({
+    connected: true,
+    configured: true,
+    online_id: "Example",
+    streams: [],
+    counts: {},
+    games: [
+      {
+        source_key: "CUSA13801_00",
+        name: "Sekiro: Shadows Die Twice",
+        category: "ps4_game",
+        playtime_seconds: 7200,
+        catalog_app_id: 814380,
+        profile_included: true,
+        identity_status: "release",
+        hyperion_game_id: game,
+        hyperion_release_id: release,
+        hyperion_source_id: source,
+        uncertain_hyperion_game_ids: [],
+      },
+      {
+        source_key: "CUSA00917_00",
+        name: "UNCHARTED: Legacy of Thieves Collection",
+        category: "ps4_game",
+        playtime_seconds: 3600,
+        catalog_app_id: null,
+        profile_included: true,
+        identity_status: "uncertain",
+        hyperion_game_id: null,
+        hyperion_release_id: null,
+        hyperion_source_id: "hyp_s_00000000-0000-4000-8000-000000000004",
+        uncertain_hyperion_game_ids: ["hyp_g_00000000-0000-4000-8000-000000000005"],
+      },
+    ],
+  });
+  render(<PlaystationPanel />);
+  const releaseText = await screen.findByText(new RegExp(release));
+  expect(releaseText).not.toBeVisible();
+  fireEvent.click(screen.getByText("Advanced details"));
+  fireEvent.click(screen.getByText("Imported record details"));
+  expect(releaseText).toBeVisible();
+  expect(screen.getByText(new RegExp(`Hyperion game ${game}`))).toBeVisible();
+  expect(
+    screen.getByText(/Release not confirmed: conflicting edition or platform evidence/),
+  ).toBeVisible();
+  // The uncertain candidate is never presented as the record's identity.
+  expect(screen.queryByText(/000000000005/)).toBeNull();
+});

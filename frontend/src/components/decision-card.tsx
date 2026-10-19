@@ -21,7 +21,8 @@ import {
   storeLabel,
   validCatalogKey,
 } from "@/lib/catalog-display";
-import type { Platform, RunItem } from "@/lib/decision-api";
+import type { CatalogIdentity, Platform, RunItem } from "@/lib/decision-api";
+import { CatalogIdentityDetails } from "./catalog-identity";
 import { ContextAssessments } from "./decision-context";
 import { POOL_LABELS } from "./decision-options";
 export type DecisionCardVariant = "lead" | "alternative" | "compact";
@@ -33,6 +34,8 @@ export interface DecisionCardProps {
   events?: readonly RunEvent[];
   onDismiss?: (impressionId: string, scope: DismissalScope, receipt: EventReceipt) => void;
   citedTitles?: CitedTitles;
+  // Live Hyperion identity for this item; shown only under Advanced details.
+  catalogIdentity?: CatalogIdentity;
   variant?: DecisionCardVariant;
   platform?: Platform;
 }
@@ -54,6 +57,7 @@ export function DecisionCard({
   onDismiss,
   onInputsChanged,
   citedTitles = {},
+  catalogIdentity,
   variant = "alternative",
   platform = "all",
 }: DecisionCardProps) {
@@ -207,10 +211,13 @@ export function DecisionCard({
             )}
             {titles.length > 0 && <p>Based on: {titles.join(", ")}.</p>}
             {strength && <p>{strength}</p>}
-            {coverage !== null && (
+            {(coverage !== null || catalogIdentity) && (
               <details>
                 <summary className="cursor-pointer">Advanced details</summary>
-                <p className="mt-2">Catalog data covers {coverage}% of this evidence.</p>
+                {coverage !== null && (
+                  <p className="mt-2">Catalog data covers {coverage}% of this evidence.</p>
+                )}
+                {catalogIdentity && <CatalogIdentityDetails identity={catalogIdentity} />}
               </details>
             )}
           </div>

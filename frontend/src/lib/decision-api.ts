@@ -6,6 +6,7 @@ import {
   type QuotaMetadata,
 } from "./api";
 import { validCatalogKey, type CatalogPresentation } from "./catalog-display";
+import { HYPERION_GAME_ID, HYPERION_RELEASE_ID } from "./hyperion-ids";
 import type { AvailableMinutes } from "./preferences-api";
 export type Mode = "similar" | "playstyle" | "mood";
 export type Scope = "library" | "discovery" | "either";
@@ -83,6 +84,24 @@ export const STALE_REASONS = [
   "as_of_day_changed",
   "dismissal_changed",
 ] as const;
+// Hyperion-owned identities. A catalog alias is Hyperion's internal key, never a
+// Sony ID, and no store URL is ever built from these values.
+export interface ProviderReference {
+  provider: "steam" | "playstation";
+  namespace: "app_id" | "hyperion_catalog_alias" | "product_id";
+  external_id: string;
+}
+export interface ReleaseIdentity {
+  hyperion_release_id: string;
+  name: string;
+  platforms: ("PC" | "PS4" | "PS5")[];
+  provider_references: ProviderReference[];
+}
+export interface CatalogIdentity {
+  hyperion_game_id: string;
+  releases: ReleaseIdentity[];
+  legacy_app_ids: number[];
+}
 export interface RunEnvelope {
   run: SavedRun;
   quota: QuotaOut;
@@ -90,7 +109,16 @@ export interface RunEnvelope {
   // Live display lookup of evidence-cited titles (decimal app_id keys). Optional:
   // older responses omit it, and a missing entry means no verified title exists.
   cited_titles?: Record<string, string>;
+  // Live Hyperion identities of the issued items (decimal app_id keys). Optional
+  // like cited_titles; a missing entry means no assigned identity.
+  catalog_identities?: Record<string, CatalogIdentity>;
 }
+const REFERENCE_PATTERNS: Record<string, RegExp> = {
+  "steam:app_id": /^[1-9][0-9]{0,9}$/,
+  "playstation:hyperion_catalog_alias": /^playstation:[a-z0-9]+(?:-[a-z0-9]+)*$/,
+  "playstation:product_id": /^[A-Z]{2}[0-9]{4}-(?:CUSA|PPSA)[0-9]{5}_[0-9]{2}-[A-Z0-9]{16}$/,
+};
+const CATALOG_KEY = /^-?[1-9][0-9]{0,15}$/;
 export const DEFAULT_SELECTION: RunSelection = {
   mode: "playstyle",
   scope: "library",
@@ -117,6 +145,46 @@ const strings = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((x) => typeof x === "string");
 const count = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 const stamp = (v: unknown) => typeof v === "string" && Number.isFinite(Date.parse(v));
+function catalogIdentity(raw: unknown, appId: number) {
+  const identity = object(raw);
+  if (
+    typeof identity.hyperion_game_id !== "string" ||
+    !HYPERION_GAME_ID.test(identity.hyperion_game_id) ||
+    !Array.isArray(identity.legacy_app_ids) ||
+    identity.legacy_app_ids.length > 50 ||
+    !identity.legacy_app_ids.every(validCatalogKey) ||
+    !identity.legacy_app_ids.includes(appId) ||
+    !Array.isArray(identity.releases) ||
+    identity.releases.length > 24
+  )
+    throw new Error("Invalid catalog identity");
+  for (const rawRelease of identity.releases) {
+    const release = object(rawRelease);
+    if (
+      typeof release.hyperion_release_id !== "string" ||
+      !HYPERION_RELEASE_ID.test(release.hyperion_release_id) ||
+      typeof release.name !== "string" ||
+      !release.name.trim() ||
+      !Array.isArray(release.platforms) ||
+      release.platforms.length === 0 ||
+      !release.platforms.every((p) => ["PC", "PS4", "PS5"].includes(String(p))) ||
+      !Array.isArray(release.provider_references) ||
+      release.provider_references.length > 16
+    )
+      throw new Error("Invalid catalog release");
+    for (const rawReference of release.provider_references) {
+      const reference = object(rawReference);
+      const pattern =
+        REFERENCE_PATTERNS[`${String(reference.provider)}:${String(reference.namespace)}`];
+      if (
+        !pattern ||
+        typeof reference.external_id !== "string" ||
+        !pattern.test(reference.external_id)
+      )
+        throw new Error("Invalid provider reference");
+    }
+  }
+}
 function assessments(v: unknown) {
   if (!Array.isArray(v)) throw new Error("Invalid context assessment");
   for (const raw of v) {
@@ -210,6 +278,15 @@ export function validateRunEnvelope(value: unknown): RunEnvelope {
       )
     )
       throw new Error("Invalid cited titles");
+  }
+  if (e.catalog_identities !== undefined) {
+    const identities = object(e.catalog_identities);
+    if (Object.keys(identities).length > 500) throw new Error("Invalid catalog identities");
+    for (const [key, value] of Object.entries(identities)) {
+      if (!CATALOG_KEY.test(key) || !validCatalogKey(Number(key)))
+        throw new Error("Invalid catalog identities");
+      catalogIdentity(value, Number(key));
+    }
   }
   assessments(r.context_assessments);
   if (!Array.isArray(r.items) || r.items.length > 24)
