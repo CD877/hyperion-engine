@@ -73,9 +73,7 @@ async def run_worker(*, once: bool = False) -> None:
                 try:
                     await run_provider(factory)
                 except Exception as exc:
-                    log.error(
-                        f"{name}.worker_failed", extra={"error_class": type(exc).__name__}
-                    )
+                    log.error(f"{name}.worker_failed", extra={"error_class": type(exc).__name__})
             if job is None:
                 with suppress(TimeoutError):
                     await asyncio.wait_for(stopping.wait(), timeout=2)

@@ -17,6 +17,7 @@ from hyperion.main import create_app
 from hyperion.security.csrf import mint_token
 from hyperion.xbox.client import XboxClient, XboxError
 from hyperion.xbox.service import connect_verified
+from tests.xbox.test_service import LEGACY, MODERN, Provider, drain
 
 XUID = "2533274800000101"
 CALLBACK = "/connections/xbox/callback"
@@ -242,3 +243,36 @@ def test_xbox_export_excludes_credentials_and_log_redacts_token_material():
         )
     )
     assert "private-value" not in redacted
+
+
+async def test_connect_sync_and_evidence_round_trip_with_fake_provider(
+    app_client, account_sessions, db_factory, monkeypatch
+):
+    headers = await signed_in(app_client, 101, account_sessions)
+    state = await start(app_client, headers)
+
+    async def exchange(self, code):
+        return tokens(), {"account_id": XUID, "online_id": "Gamer"}
+
+    monkeypatch.setattr(XboxClient, "exchange", exchange)
+    landed(await app_client.get(CALLBACK, params={"code": "c", "state": state}), "xbox=connected")
+    await drain(db_factory, Provider())
+    status = (await app_client.get("/connections/xbox", headers=headers)).json()
+    assert status["counts"]["title"] == 2 and status["counts"]["achievement"] == 4
+    assert {s["status"] for s in status["streams"]} == {"succeeded"}
+    assert [t["title_id"] for t in status["titles"]] == [MODERN, LEGACY]
+    assert status["titles"][1]["minutes_played"] is None
+    page = (
+        await app_client.get(
+            "/connections/xbox/evidence", params={"kind": "achievement"}, headers=headers
+        )
+    ).json()
+    assert len(page["items"]) == 4 and page["next"] is None
+    quarantined = [i for i in page["items"] if i["data"]["time_unlocked_quarantine"]]
+    assert [i["source_key"] for i in quarantined] == [f"{MODERN}:2", f"{MODERN}:3"]
+    assert "private-" not in str(page) and "credentials" not in str(page)
+    response = await app_client.post("/connections/xbox/sync", headers=headers)
+    assert response.status_code == 202
+    status = (await app_client.get("/connections/xbox", headers=headers)).json()
+    assert {s["status"] for s in status["streams"]} == {"queued"}
+    assert status["counts"]["achievement"] == 4  # Re-queueing never drops evidence.
