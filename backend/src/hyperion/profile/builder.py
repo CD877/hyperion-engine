@@ -31,7 +31,7 @@ from hyperion.profile.external import ExternalGameSource, enrich_external_source
 from hyperion.profile.models import PlayerProfile
 from hyperion.recommender.tag_idf import get_tag_idf
 
-BUILDER_VERSION = "evidence-v1.3.0-cross-platform"
+BUILDER_VERSION = "evidence-v1.3.1-history-equivalence"
 
 
 def _public_feature(game: CatalogGame) -> CatalogFeatureData:

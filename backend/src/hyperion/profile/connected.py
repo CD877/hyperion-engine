@@ -168,8 +168,21 @@ def project_history(
             # Category/version must positively support this release. Trophy names
             # alone cannot join PS3 originals onto PS4/PS5 remakes or reissues.
             pc_equivalent = category == "pspc_game" and bool(entry.steam_names)
-            if (platforms and platforms <= set(entry.platforms)) or pc_equivalent:
-                native_hit = playstation_ids[entry.catalog_id]
+            published_id = playstation_ids[entry.catalog_id]
+            # Missing Sony categories can retain a previously exact Steam join,
+            # but only for the published positive identity and reviewed release.
+            unknown_equivalent = (
+                category in (None, "unknown")
+                and published_id > 0
+                and index.get(key) == {published_id}
+                and key in {title_key(steam_name) for steam_name in entry.steam_names}
+            )
+            if (
+                (platforms and platforms <= set(entry.platforms))
+                or pc_equivalent
+                or unknown_equivalent
+            ):
+                native_hit = published_id
                 hits = {native_hit}
             elif entry.catalog_id == "playstation:until-dawn-2015" and (
                 category in {"ps5_native_game", "pspc_game"} or platforms == {"PS5"}
@@ -186,7 +199,7 @@ def project_history(
                 eligible += 1
                 supplemental -= 1
         else:
-            metadata = lookup_playstation_metadata(name)
+            metadata = lookup_playstation_metadata(name) or entry
             identity = title_key(metadata.name if metadata else name)
             if original_until_dawn:
                 identity += ":ps4-original"
@@ -221,7 +234,9 @@ def project_history(
     native_games = []
     for identity, members in sorted(native.items()):
         names = sorted(str(r.data["name"]) for r in members)
-        metadata = lookup_playstation_metadata(names[0])
+        # Reviewed title attributes can support taste without proving that the
+        # contradictory provider platform owns this particular catalog release.
+        metadata = lookup_playstation_metadata(names[0]) or lookup_playstation_catalog(names[0])
         name = metadata.name if metadata else names[0]
         tags = metadata.tags if metadata else ()
         seconds = [r.data.get("playtime_seconds") for r in members]

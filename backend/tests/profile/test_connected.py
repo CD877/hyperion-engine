@@ -230,3 +230,113 @@ def test_each_duplicate_recent_observation_expires_at_its_own_capture_boundary(c
     )
     assert weight(NOW) > 0
     assert weight(NOW + timedelta(hours=2)) == 0
+
+
+@pytest.mark.parametrize("category", [None, "unknown"])
+def test_published_unknown_and_ps4_records_coalesce_without_extra_hours(category):
+    from hyperion.profile.connected import project_history
+
+    rows = [
+        row("unknown", "Resident Evil Revelations 2", category=category, playtime_seconds=7200),
+        row("ps4", "Resident Evil Revelations 2", category="ps4_game", playtime_seconds=14400),
+    ]
+    catalog = [(287290, "Resident Evil Revelations 2")]
+    before = project_history(rows, catalog)
+    after = project_history(
+        rows,
+        catalog,
+        playstation_ids={"playstation:resident-evil-revelations-2": 287290},
+    )
+    assert after == before
+    assert after.app_ids == frozenset({287290})
+    assert not after.native_games
+    assert after.matched_records == 2
+    assert after.games[0].source_keys == ("ps4", "unknown")
+    assert after.games[0].playtime_minutes == 240
+
+
+@pytest.mark.parametrize("category", [None, "unknown"])
+@pytest.mark.parametrize(
+    ("name", "identity", "app_id"),
+    [
+        ("GUILTY GEAR -STRIVE-", "guilty-gear-strive", 1384160),
+        ("Red Dead Redemption 2", "red-dead-redemption-2", 1174180),
+        ("GreedFall", "greedfall", 606880),
+    ],
+)
+def test_published_unknown_category_preserves_reviewed_exact_steam_match(
+    category, name, identity, app_id
+):
+    from hyperion.profile.connected import project_history
+
+    history = project_history(
+        [row("unknown", name, category=category)],
+        [(app_id, name)],
+        playstation_ids={f"playstation:{identity}": app_id},
+    )
+    assert history.app_ids == frozenset({app_id})
+    assert not history.native_games
+
+
+@pytest.mark.parametrize(
+    ("name", "identity", "catalog", "published_id"),
+    [
+        ("GreedFall", "greedfall", [(606880, "GreedFall")], 999),
+        ("GreedFall", "greedfall", [(606880, "GreedFall"), (999, "GreedFall")], 606880),
+        ("GreedFall", "greedfall", [(-999, "GreedFall")], -999),
+        (
+            "Dragon Age: Inquisition",
+            "dragon-age-inquisition",
+            [(999, "Dragon Age: Inquisition")],
+            999,
+        ),
+        ("Until Dawn", "until-dawn-2015", [(2172010, "Until Dawn")], -999),
+    ],
+)
+def test_unknown_category_needs_unique_exact_positive_published_same_release(
+    name, identity, catalog, published_id
+):
+    from hyperion.profile.connected import project_history
+
+    history = project_history(
+        [row("unknown", name, category="unknown")],
+        catalog,
+        playstation_ids={f"playstation:{identity}": published_id},
+    )
+    assert not history.games
+    assert len(history.native_games) == 1
+
+
+def test_registry_fallback_keeps_reviewed_external_evidence_without_false_release_membership():
+    from hyperion.catalog.playstation_registry import lookup_playstation_catalog
+    from hyperion.preferences.contracts import PreferencesOut
+    from hyperion.profile.affinity import project_affinity
+    from hyperion.profile.connected import project_history
+    from hyperion.profile.playstation_metadata import lookup_playstation_metadata
+
+    name = "UNCHARTED: Legacy of Thieves Collection"
+    entry = lookup_playstation_catalog(name)
+    assert entry is not None and entry.platforms == ("PS5",)
+    assert lookup_playstation_metadata(name) is None
+    history = project_history(
+        [row("sony-ps4", name, category="ps4_game", playtime_seconds=7200)],
+        [(1659420, name)],
+        playstation_ids={entry.catalog_id: 1659420},
+    )
+    assert not history.games and not history.app_ids
+    assert len(history.native_games) == 1
+    source = history.native_games[0]
+    assert source.tags == entry.tags
+    assert source.metadata_source_urls == entry.source_urls
+    affinity = project_affinity(
+        (),
+        {},
+        game_states={},
+        preferences=PreferencesOut(),
+        expected_encoder_version=None,
+        external_sources=history.native_games,
+    )
+    assert not affinity.supporting_app_ids
+    assert affinity.supporting_external_ids == (source.source_id,)
+    assert any("Action" in anchor.tags for anchor in affinity.anchors)
+    assert affinity.evidence[0].app_ids == ()
