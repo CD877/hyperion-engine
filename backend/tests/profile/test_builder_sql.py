@@ -10,6 +10,60 @@ from hyperion.profile.builder import build_evidence_profile
 from hyperion.profile.evidence import profile_evidence_out
 
 
+async def test_trajectory_loaders_are_account_fenced(db_session):
+    from uuid import uuid4
+
+    from hyperion.auth.models import User
+    from hyperion.models.psn import PsnConnection, PsnEvidence
+    from hyperion.models.recommendation_event import ActivityObservation
+    from hyperion.profile.trajectory_sources import load_activity_rows, load_trophy_rows
+
+    now = datetime(2026, 10, 15, tzinfo=UTC)
+    users = [User(steam_id=1), User(steam_id=2)]
+    db_session.add_all(users)
+    db_session.add(CatalogGame(app_id=501, name="Synthetic 501", tags={"Action": 1}))
+    await db_session.flush()
+    generations = {u.steam_id: u.auth_generation for u in users}
+    for steam_id, generation in generations.items():
+        connection = PsnConnection(
+            id=uuid4(), steam_id=steam_id, auth_generation=generation, credentials=b"synthetic"
+        )
+        db_session.add(connection)
+        await db_session.flush()
+        for kind in ("earning", "definition", "game"):
+            db_session.add(
+                PsnEvidence(
+                    steam_id=steam_id,
+                    auth_generation=generation,
+                    connection_id=connection.id,
+                    kind=kind,
+                    source_key=f"trophy2:NPWR0000{steam_id}_00:1" if kind != "game" else "CUSA1",
+                    data={"earned": True},
+                    observed_at=now,
+                )
+            )
+        db_session.add(
+            ActivityObservation(
+                steam_id=steam_id,
+                auth_generation=generation,
+                source_job_id=uuid4(),
+                app_id=501,
+                kind="playtime_increased",
+                before_value=10,
+                after_value=40,
+                observed_at=now,
+            )
+        )
+    await db_session.flush()
+    trophies = await load_trophy_rows(db_session, 1, generations[1])
+    assert {r.kind for r in trophies} == {"earning", "definition"}
+    assert all(r.steam_id == 1 for r in trophies) and len(trophies) == 2
+    activity = await load_activity_rows(db_session, 1, generations[1])
+    assert [r.steam_id for r in activity] == [1]
+    assert await load_trophy_rows(db_session, 1, generations[2]) == ()
+    assert await load_activity_rows(db_session, 2, generations[1]) == ()
+
+
 async def test_builder_queries_only_selected_player_and_all_supported_play_history(db_session):
     now = datetime(2026, 10, 15, tzinfo=UTC)
     for app in range(501, 512):
