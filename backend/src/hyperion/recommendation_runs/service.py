@@ -23,6 +23,8 @@ from sqlalchemy.orm import ORMExecuteState, Session
 from sqlalchemy.sql.dml import Insert
 
 from hyperion.auth.models import User
+from hyperion.catalog.identities import identities_for_app_ids
+from hyperion.catalog.identity_contracts import CatalogIdentityOut
 from hyperion.config import get_settings
 from hyperion.entitlements.quota import count_successful_forced_runs
 from hyperion.models.catalog_feature import CatalogFeature
@@ -779,6 +781,20 @@ async def _cited_titles(session: AsyncSession, run: RunOut) -> dict[str, str]:
     return titles
 
 
+async def _catalog_identities(session: AsyncSession, run: RunOut) -> dict[str, CatalogIdentityOut]:
+    """Live identities of the issued items; never part of the immutable run.
+
+    A bounded read by legacy app_id. An item without an assigned identity is
+    absent, and an invalid stored identity hides the metadata, never the run.
+    """
+    try:
+        found = await identities_for_app_ids(session, {item.app_id for item in run.items})
+    except ValueError:
+        log.error("catalog_identity_contract_error")
+        return {}
+    return {str(app): identity for app, identity in sorted(found.items())}
+
+
 async def build_run_response(
     session: AsyncSession,
     steam_id: int,
@@ -842,4 +858,5 @@ async def build_run_response(
         quota=await _quota(session, steam_id, now),
         freshness=freshness,
         cited_titles=await _cited_titles(session, persisted),
+        catalog_identities=await _catalog_identities(session, persisted),
     )

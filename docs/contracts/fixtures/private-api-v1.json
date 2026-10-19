@@ -1,4 +1,40 @@
 {
+  "catalog_identity": {
+    "hyperion_game_id": "hyp_g_00000000-0000-0000-0000-00000000003c",
+    "legacy_app_ids": [
+      10
+    ],
+    "releases": [
+      {
+        "hyperion_release_id": "hyp_r_00000000-0000-0000-0000-00000000003d",
+        "name": "Synthetic Example",
+        "platforms": [
+          "PC"
+        ],
+        "provider_references": [
+          {
+            "external_id": "10",
+            "namespace": "app_id",
+            "provider": "steam"
+          }
+        ]
+      },
+      {
+        "hyperion_release_id": "hyp_r_00000000-0000-0000-0000-00000000003e",
+        "name": "Synthetic Example",
+        "platforms": [
+          "PS5"
+        ],
+        "provider_references": [
+          {
+            "external_id": "playstation:synthetic-example",
+            "namespace": "hyperion_catalog_alias",
+            "provider": "playstation"
+          }
+        ]
+      }
+    ]
+  },
   "contract_version": "private-api-v1",
   "errors": {
     "account_context_changed": {
@@ -17,6 +53,9 @@
       "code": "generation_busy",
       "retry_after_seconds": 2,
       "retryable": true
+    },
+    "invalid_hyperion_game_id": {
+      "code": "invalid_hyperion_game_id"
     },
     "no_eligible_candidates": {
       "code": "no_eligible_candidates",
@@ -45,6 +84,9 @@
     "revision_conflict": {
       "code": "revision_conflict",
       "current_revision": 2
+    },
+    "unknown_hyperion_game": {
+      "code": "unknown_hyperion_game"
     }
   },
   "event_examples": [
@@ -291,6 +333,7 @@
     "steam_id": "76561198000000001"
   },
   "route_status": {
+    "catalog_identity": "implemented",
     "events": "implemented",
     "game_state": "contract_pending_D2",
     "identity": "implemented",
@@ -301,6 +344,7 @@
     "sync": "implemented"
   },
   "run": {
+    "catalog_identities": {},
     "cited_titles": {},
     "freshness": {
       "matches_current_inputs": true,

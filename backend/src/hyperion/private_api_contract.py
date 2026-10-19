@@ -14,12 +14,17 @@ import json
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal, Self, cast, get_args
+from typing import Annotated, Literal, Self, cast, get_args
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 from hyperion.catalog.feature_contracts import StoreLink
+from hyperion.catalog.identity_contracts import (
+    CatalogIdentityOut,
+    ProviderReferenceOut,
+    ReleaseIdentityOut,
+)
 from hyperion.evidence import Ownership
 from hyperion.preferences.contracts import PreferencesOut, UserGameState
 from hyperion.profile.evidence import profile_evidence_out
@@ -29,6 +34,10 @@ from hyperion.recommender.contracts import ContextAssessment, Mode, RunContext, 
 
 class Contract(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+# A legacy compatibility key in decimal form: nonzero, no leading zeros.
+CatalogKey = Annotated[str, Field(pattern=r"^-?[1-9][0-9]{0,15}$")]
 
 
 class PrivacyExportHeader(Contract):
@@ -200,6 +209,10 @@ class RunEnvelope(Contract):
     # resolved from immutable catalog features at read time. Like quota/freshness
     # it is never immutable run content; missing entries mean no verified title.
     cited_titles: dict[str, str] = Field(default_factory=dict)
+    # Live Hyperion identities of the issued items, keyed by decimal legacy app_id.
+    # Resolved at read time like cited_titles and never stored in run content;
+    # older responses omit it and a missing entry means no assigned identity.
+    catalog_identities: dict[CatalogKey, CatalogIdentityOut] = Field(default_factory=dict)
 
 
 class QuotaExceeded(Contract):
@@ -479,6 +492,7 @@ def build_fixture() -> dict[str, object]:
             "run": "implemented",
             "events": "implemented",
             "privacy": "implemented",
+            "catalog_identity": "implemented",
         },
         "identity": dump(IdentityOut(steam_id="76561198000000001", account_incarnation=uid(1))),
         "sync_status": dump(sync),
@@ -556,7 +570,41 @@ def build_fixture() -> dict[str, object]:
         "privacy_export_header": dump(
             PrivacyExportHeader(steam_id="76561198000000001", exported_at=now)
         ),
+        # GET /catalog/games/{hyperion_game_id}; also a run envelope's
+        # catalog_identities value. Platform releases keep separate IDs.
+        "catalog_identity": dump(
+            CatalogIdentityOut(
+                hyperion_game_id=f"hyp_g_{uid(60)}",
+                releases=[
+                    ReleaseIdentityOut(
+                        hyperion_release_id=f"hyp_r_{uid(61)}",
+                        name="Synthetic Example",
+                        platforms=["PC"],
+                        provider_references=[
+                            ProviderReferenceOut(
+                                provider="steam", namespace="app_id", external_id="10"
+                            )
+                        ],
+                    ),
+                    ReleaseIdentityOut(
+                        hyperion_release_id=f"hyp_r_{uid(62)}",
+                        name="Synthetic Example",
+                        platforms=["PS5"],
+                        provider_references=[
+                            ProviderReferenceOut(
+                                provider="playstation",
+                                namespace="hyperion_catalog_alias",
+                                external_id="playstation:synthetic-example",
+                            )
+                        ],
+                    ),
+                ],
+                legacy_app_ids=[10],
+            )
+        ),
         "errors": {
+            "invalid_hyperion_game_id": {"code": "invalid_hyperion_game_id"},
+            "unknown_hyperion_game": {"code": "unknown_hyperion_game"},
             "privacy_unavailable": {"code": "privacy_unavailable"},
             "export_busy": {"code": "export_busy"},
             "account_context_required": dump(PrivateAccessError(code="account_context_required")),

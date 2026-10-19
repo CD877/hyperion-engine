@@ -12,6 +12,7 @@ from hyperion.observability.logging import configure_logging
 from hyperion.observability.middleware import AccessLogMiddleware
 from hyperion.psn.routes import router as psn_router
 from hyperion.redis_client import close_redis, get_redis
+from hyperion.routes.catalog import router as catalog_router
 from hyperion.routes.decision import router as decision_router
 from hyperion.routes.exclusions import router as exclusions_router
 from hyperion.routes.health import router as health_router
@@ -69,5 +70,6 @@ def create_app() -> FastAPI:
     app.include_router(library_router)
     app.include_router(exclusions_router)
     app.include_router(decision_router)
+    app.include_router(catalog_router)
 
     return app
