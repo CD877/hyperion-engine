@@ -96,11 +96,21 @@ def validate_prerequisites(values):
     ):
         raise ValueError("journal_alias")
     host = bind_host(values)
+    # On loopback, the name "localhost" is the same perimeter. Microsoft's Web redirect
+    # platform accepts plain http only for "localhost", so the Xbox lane's confidential
+    # sign-in needs the package to run on that name.
+    allowed = {host, "localhost"} if host == "127.0.0.1" else {host}
     api = values.get("PRIVATE_API_URL", "http://127.0.0.1:8000")
     frontend = app.get("FRONTEND_URL", "")
+    names = set()
     for url in (api, frontend):
-        if urlsplit(url).hostname != host or urlsplit(url).scheme != "http":
+        parts = urlsplit(url)
+        if parts.hostname not in allowed or parts.scheme != "http":
             raise ValueError("explicit_endpoint_review_required")
+        names.add(parts.hostname)
+    if len(names) != 1:
+        # Host-only session cookies and CORS need API and web on one exact name.
+        raise ValueError("explicit_endpoint_review_required")
     if app.get("XBOX_REDIRECT_URI") and app["XBOX_REDIRECT_URI"] != (
         api + "/connections/xbox/callback"
     ):

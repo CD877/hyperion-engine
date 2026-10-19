@@ -441,6 +441,22 @@ class LanBindHostTests(SelectionFixture):
         with self.assertRaises(ValueError):
             CHECK.validate_prerequisites(self.lan_env("127.0.0.1", api_host=self.LAN))
 
+    def test_loopback_may_use_localhost_name_on_both_endpoints_only(self):
+        values = self.lan_env("127.0.0.1", api_host="localhost", frontend_host="localhost")
+        runtime = self.folder / "runtime.env"
+        runtime.write_text(
+            runtime.read_text() + "XBOX_REDIRECT_URI=http://localhost:8000/connections/xbox/callback\n"
+        )
+        CHECK.validate_prerequisites(values)
+        # API and web on different loopback names would split cookies and CORS.
+        with self.assertRaises(ValueError):
+            CHECK.validate_prerequisites(
+                self.lan_env("127.0.0.1", api_host="localhost", frontend_host="127.0.0.1")
+            )
+        # The localhost alias is loopback-only; a LAN bind still needs its own address.
+        with self.assertRaises(ValueError):
+            CHECK.validate_prerequisites(self.lan_env(self.LAN, api_host="localhost"))
+
     def test_xbox_redirect_uri_when_present_must_sit_on_the_api_origin(self):
         values = self.lan_env(self.LAN)
         runtime = self.folder / "runtime.env"
