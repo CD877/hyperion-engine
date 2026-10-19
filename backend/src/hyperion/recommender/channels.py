@@ -120,7 +120,9 @@ class RetrievalResult:
 def ownership(app_id: int, inputs: RankingInputs) -> Ownership:
     if app_id in inputs.library_app_ids:
         return "owned"
-    return "unknown" if inputs.current_owned_app_ids is None else "unowned"
+    if app_id in inputs.uncertain_app_ids or inputs.current_owned_app_ids is None:
+        return "unknown"
+    return "unowned"
 
 
 def excluded_app_ids(inputs: RankingInputs) -> frozenset[int]:

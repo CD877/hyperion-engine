@@ -930,3 +930,24 @@ async def test_each_claim_poll_refreshes_request_and_preserves_claimed_as_of(
             if not task.done():
                 task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+
+
+async def test_finalization_rechecks_uncertain_connected_membership(
+    db_factory, account_generations, run_setup, generated_run
+):
+    uncertain = frozenset()
+    calls = 0
+
+    async def load(*args, **kwargs):
+        captured = await run_setup(*args, **kwargs)
+        return replace(captured, ranking=replace(captured.ranking, uncertain_app_ids=uncertain))
+
+    async def generate(session, steam_id, request, inputs):
+        nonlocal uncertain, calls
+        calls += 1
+        uncertain = frozenset({999})
+        return generated_run
+
+    await save(db_factory, load, generated_run, account_generations, generate=generate)
+    assert calls == 2
+    assert await row_count(db_factory, RecommendationRun) == 1

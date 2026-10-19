@@ -496,6 +496,7 @@ async def _finalize(
             != captured.ranking.profile_snapshot.source_contributions
             or current.ranking.profile_snapshot.profile.external_sources
             != captured.ranking.profile_snapshot.profile.external_sources
+            or current.ranking.uncertain_app_ids != captured.ranking.uncertain_app_ids
             or (
                 request.force_refresh
                 and current.ranking.previous_suggested_app_ids

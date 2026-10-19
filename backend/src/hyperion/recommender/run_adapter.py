@@ -170,6 +170,14 @@ def _item(
             "Relative ordering is not confidence or a probability of enjoyment.",
             "Session duration and energy suitability are not assessed.",
             "Price, current access and device suitability are unknown; check the linked store.",
+        )
+        + (
+            (
+                "A matching title appears in connected history, but its platform "
+                "or release could not be confirmed.",
+            )
+            if trace.pool == "unknown" and trace.app_id in inputs.uncertain_app_ids
+            else ()
         ),
     }
     if state:

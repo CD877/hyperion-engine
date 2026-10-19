@@ -131,7 +131,7 @@ class SQLCandidateRepository:
             statement = statement.where(
                 false()
                 if self.inputs.current_owned_app_ids is None
-                else CatalogGame.app_id.not_in(owned)
+                else CatalogGame.app_id.not_in(owned | self.inputs.uncertain_app_ids)
             )
         attributes = or_(_tag_filter(*query.tags), *(facet_predicate(f) for f in query.facets))
         if query.kind == "vector":

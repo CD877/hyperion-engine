@@ -93,6 +93,7 @@ class ConnectedHistory:
     native_games: tuple[ExternalGameSource, ...] = ()
     media_records: int = 0
     trophy_only_games: int = 0
+    uncertain_app_ids: frozenset[int] = frozenset()
 
     @property
     def source_keys(self) -> frozenset[str]:
@@ -123,6 +124,7 @@ def project_history(
     eligible = 0
     media = 0
     supplemental = 0
+    uncertain: set[int] = set()
     for row in rows:
         if row.kind != "game":
             continue
@@ -199,6 +201,10 @@ def project_history(
                 eligible += 1
                 supplemental -= 1
         else:
+            # An exact reviewed title still contradicts a claim that this game
+            # is absent from history, even when its release cannot safely join.
+            if entry is not None and playstation_ids and entry.catalog_id in playstation_ids:
+                uncertain.add(playstation_ids[entry.catalog_id])
             metadata = lookup_playstation_metadata(name) or entry
             identity = title_key(metadata.name if metadata else name)
             if original_until_dawn:
@@ -274,6 +280,7 @@ def project_history(
             for game in native_games
         )
         + sum(all(key.startswith("trophy-title:") for key in game.source_keys) for game in games),
+        frozenset(uncertain.difference(groups)),
     )
 
 

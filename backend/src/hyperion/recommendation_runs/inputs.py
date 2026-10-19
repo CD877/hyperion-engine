@@ -142,6 +142,7 @@ async def load_inputs(
         await profiles.current_membership(session, steam_id, expected_auth_generation),
         connected.app_ids,
         previous,
+        uncertain_app_ids=connected.uncertain_app_ids,
     )
     return CapturedInputs(ranking, EVIDENCE_POLICY_VERSION)
 

@@ -98,6 +98,7 @@ class RankingInputs:
     current_owned_app_ids: frozenset[int] | None
     playstation_app_ids: frozenset[int] = frozenset()
     previous_suggested_app_ids: frozenset[int] = frozenset()
+    uncertain_app_ids: frozenset[int] = frozenset()
 
     @property
     def library_app_ids(self) -> frozenset[int]:
