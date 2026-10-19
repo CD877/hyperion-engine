@@ -98,3 +98,25 @@ def test_windows_skip_long_gaps_and_report_history_days():
     windows, days = steam_play_windows(rows)
     assert windows == ((NOW - 2 * H, NOW, 60),)
     assert days == 40
+
+
+def test_simultaneous_steam_unlocks_keep_distinct_entries():
+    from hyperion.models.player_unlock import PlayerUnlock
+    from hyperion.profile.trajectory import valid_events
+    from hyperion.profile.trajectory_sources import steam_unlock_events
+
+    rows = [
+        PlayerUnlock(
+            steam_id=1,
+            source="steam",
+            source_game_key="8930",
+            api_name=name,
+            achieved=True,
+            unlock_time=NOW,
+            updated_at=NOW,
+        )
+        for name in ("A", "B", "C")
+    ]
+    events, _defined = steam_unlock_events(rows, [])
+    assert [e.entry for e in events] == ["A", "B", "C"]
+    assert len(valid_events(events, NOW)[0]) == 3

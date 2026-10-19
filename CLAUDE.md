@@ -153,6 +153,22 @@ generalise `profile/connected.py` beyond PSN, extend the platform filter in
 `recommender/retrieval.py`, and add catalog cross-platform columns for GOG. GOG
 evidence is stored and displayed but does not yet influence suggestions.
 
+## Play trajectory layer (2026-10-20 handoff)
+
+`profile/mode_labels.py` (keyword mode labels over trophy text), `profile/trajectory.py`
+(normalised unlock events, per-game trajectory numbers, rule-based archetypes with
+auditable firing, name-stem franchise runs, player-level observations) and
+`profile/trajectory_sources.py` (Steam/PSN adapters, sync-delta windows, account-fenced
+loaders) feed `build_profile_from_data` through `TrajectoryInputs`; builder version is
+`evidence-v1.4.0-play-trajectory`. Observations carry a new `source_class` value,
+`measured`, reserved for provider-reported counts/durations; per-game refs use kind
+`game_trajectory` and never reach the public projection. The profile page renders a
+"How you play" section from those ids. No archetype is named dropped/bounced/abandoned.
+Decision reasons and ranking do not consume any of this: `PilotFlags` still raise.
+Real-library read and the rule changes it forced:
+`docs/superpowers/execution/2026-10-19-play-trajectory/real-library-read.md`; rerun with
+`backend/scripts/preview_trajectory.py --steam-id <id>` after any rule change.
+
 ## Rules that protect factual output
 
 - Server session chooses identity. `/me.account_incarnation` projects internal

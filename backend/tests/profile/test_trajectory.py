@@ -61,6 +61,14 @@ def test_valid_events_rejects_future_naive_epoch_and_duplicates():
     assert len(kept) == 1 and rejected == 4
 
 
+def test_simultaneous_unlocks_of_different_entries_are_both_kept():
+    # Civ V unlocked six achievements in the same second; they are six events, not one.
+    a = UnlockEvent("steam", "app:1", NOW, 50.0, None, None, (), "ACH_A")
+    b = UnlockEvent("steam", "app:1", NOW, 10.0, None, None, (), "ACH_B")
+    kept, rejected = valid_events([a, b, a], NOW)
+    assert len(kept) == 2 and rejected == 1
+
+
 def test_front_loaded_fighter_numbers():
     # 9 of 10 achievements in 8 days, common first, last played 1992 days after the last one
     rates = [90, 80, 70, 60, 50, 40, 30, 20, 10, 5]
@@ -193,6 +201,59 @@ def test_no_forbidden_archetype_names():
     assert not {"dropped", "bounced", "abandoned"} & set(ARCHETYPES)
 
 
+def test_front_loaded_uses_per_source_span_and_defined_floor():
+    # Tekken 7: the Steam list done in two weeks, PSN trophies trickling in years later.
+    rates = list(range(95, 5, -2))[:42]
+    steam = [
+        ev("app:1", NOW - 1947 * D + timedelta(hours=8 * i), r) for i, r in enumerate(rates[:38])
+    ]
+    psn = [ev("app:1", NOW - 1500 * D + i * 140 * D, 50, "psn") for i in range(8)]
+    defined = [DefinedAchievement("steam", "app:1", r) for r in rates]
+    defined += [DefinedAchievement("psn", "app:1", 50)] * 43
+    t = game_trajectory(
+        facts(hours_by_source={"steam": 124.8, "psn": 20.0}), steam + psn, defined, [], as_of=NOW
+    )
+    call = trajectory_archetype(t)
+    assert call.label == "front_loaded_long_tail"
+    assert call.fired["source"] == "steam" and call.fired["unlock_span_days"] <= 14
+    # Borderless Gaming: one of two achievements on a utility is not a finished list.
+    tool = build(
+        [ev("app:1", NOW - 369 * D)], [DefinedAchievement("steam", "app:1", 50)] * 2, 190.6
+    )
+    assert trajectory_archetype(tool).label == "unknown"
+
+
+def test_street_fighter_v_shape_front_loaded_within_150_days():
+    rates = [90 - i for i in range(45)]
+    events = [ev("app:1", NOW - 907 * D + i * 3.5 * D, rates[i]) for i in range(39)]  # 133 days
+    call = trajectory_archetype(
+        build(events, [DefinedAchievement("steam", "app:1", r) for r in rates], 243.2, 3.0)
+    )
+    assert call.label == "front_loaded_long_tail"
+
+
+def test_linear_paced_allows_same_day_sittings():
+    # Walking Dead S2: eleven sittings, four of them a week or more apart, some same-day.
+    offsets = [0, 7, 32, 39, 39.5, 40, 49, 52, 57, 57.5, 58]
+    rates = [90 - i for i in range(44)]
+    events = [
+        ev("app:1", NOW - 353 * D + offset * D + timedelta(minutes=10 * j), rates[b * 4 + j])
+        for b, offset in enumerate(offsets)
+        for j in range(4)
+    ]
+    last_played = max(e.at for e in events)
+    call = trajectory_archetype(
+        build(
+            events,
+            [DefinedAchievement("steam", "app:1", r) for r in rates],
+            23.9,
+            None,
+            last_played=last_played,
+        )
+    )
+    assert call.label == "linear_paced"
+
+
 # --- cross-game sequence ---
 
 
@@ -209,6 +270,7 @@ def test_no_forbidden_archetype_names():
         ("FINAL FANTASY X/X-2 HD Remaster", "final fantasy"),
         ("Sid Meier’s Civilization VI", "sid meier"),
         ("Bastion", "bastion"),
+        ("Marvel's Spider-Man 2", "marvel spider"),
     ],
 )
 def test_series_stem(name, stem):

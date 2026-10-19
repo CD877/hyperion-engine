@@ -34,6 +34,7 @@ class UnlockEvent:
     tier: str | None
     text: str | None
     labels: tuple[str, ...] = ()
+    entry: str = ""  # achievement identity within the game (api_name / trophy key)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "labels", tuple(self.labels))
@@ -106,6 +107,7 @@ class GameTrajectory:
     percentiles_in_order: tuple[float | None, ...]
     unlock_times: tuple[datetime, ...] = ()  # parallel to percentiles_in_order
     labelled_earned_by_source: ImmutableMapping[str, int] = MappingProxyType({})
+    unlock_span_days_by_source: ImmutableMapping[str, int] = MappingProxyType({})
 
     def __post_init__(self) -> None:
         for name in ("facets", "sources", "burst_starts", "percentiles_in_order", "unlock_times"):
@@ -116,6 +118,7 @@ class GameTrajectory:
             "earn_ratio_by_source",
             "mode_label_counts",
             "labelled_earned_by_source",
+            "unlock_span_days_by_source",
         ):
             object.__setattr__(self, name, freeze_mapping(dict(getattr(self, name))))
 
@@ -131,7 +134,8 @@ def valid_events(
         if event.at.utcoffset() is None or event.at.year < 2009 or event.at > as_of:
             continue
         stamp = event.at.astimezone(UTC)
-        key = (event.source, event.game_key, stamp, event.text)
+        # Several entries can unlock in the same second; only a repeated entry is a duplicate.
+        key = (event.source, event.game_key, stamp, event.entry or event.text)
         if key not in seen:
             seen[key] = UnlockEvent(
                 event.source,
@@ -141,8 +145,9 @@ def valid_events(
                 event.tier,
                 event.text,
                 event.labels,
+                event.entry,
             )
-    kept = tuple(sorted(seen.values(), key=lambda e: (e.game_key, e.at, e.source)))
+    kept = tuple(sorted(seen.values(), key=lambda e: (e.game_key, e.at, e.source, e.entry)))
     return kept, len(events) - len(kept)
 
 
@@ -267,6 +272,13 @@ def game_trajectory(
         mode_label_counts=dict(Counter(label for e in ordered for label in e.labels)),
         percentiles_in_order=percentiles,
         unlock_times=tuple(e.at for e in ordered),
+        unlock_span_days_by_source={
+            source: (
+                max(e.at for e in ordered if e.source == source)
+                - min(e.at for e in ordered if e.source == source)
+            ).days
+            for source in earned_by_source
+        },
         labelled_earned_by_source=dict(Counter(e.source for e in ordered if e.labels)),
     )
 
@@ -287,7 +299,10 @@ ARCHETYPES: tuple[str, ...] = (
 # order of ARCHETYPES; the first rule that fires wins.
 _RULES: dict[str, float | int] = {
     "front_loaded_ratio": 0.5,  # Tekken 7 90%, Guilty Gear Strive 56%, SFV 87%
-    "front_loaded_span_days": 60,  # Tekken 7 14 d, Strive 12 d; SFV 140 d is the known miss
+    # Per source: the Steam list is judged on the Steam span even when PSN trophies for
+    # the same game trickle in years later (Tekken 7). 150 d admits SFV at 140 d.
+    "front_loaded_span_days": 150,  # Tekken 7 14 d, Strive 12 d, SFV 140 d
+    "front_loaded_min_defined": 5,  # Borderless Gaming: 1 of 2 on a utility is not a list
     "front_loaded_tail_days": 180,  # Strive 1,530 d, Tekken 7 1,933 d, SFV 767 d
     "front_loaded_hours": 40,  # Strive 108 h, Tekken 7 125 h
     "front_loaded_sessions": 40,  # SF6 270 PSN sessions
@@ -296,7 +311,8 @@ _RULES: dict[str, float | int] = {
     "linear_rank_corr": -0.8,  # Telltale Game of Thrones rho = -1.0
     "linear_ratio": 0.8,  # Game of Thrones 98%, Walking Dead S2 100%
     "linear_min_bursts": 4,  # six episodes, one sitting each
-    "linear_burst_gap_days": 7,  # episodes released months apart
+    "linear_burst_gap_days": 7,  # a wait of a week or more between sittings
+    "linear_min_week_gaps": 3,  # Walking Dead S2: four week-plus waits among same-day sittings
     "slow_burn_hours_per_main": 2,  # Baldur's Gate 3 at 5.9x main
     "slow_burn_ratio": 0.5,  # BG3 37%
     "slow_burn_span_days": 90,  # BG3 280 d
@@ -309,7 +325,7 @@ _RULES: dict[str, float | int] = {
 class ArchetypeCall:
     label: str
     rule_id: str
-    fired: ImmutableMapping[str, float | int | None]
+    fired: ImmutableMapping[str, float | int | str | None]
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "fired", freeze_mapping(dict(self.fired)))
@@ -332,11 +348,16 @@ def trajectory_archetype(t: GameTrajectory) -> ArchetypeCall:
     """First matching rule wins; `fired` lists every field the winning rule read."""
     ratios = tuple(t.earn_ratio_by_source.values())
     earned = sum(t.earned_by_source.values())
+    finished_fast = [
+        source
+        for source, ratio in sorted(t.earn_ratio_by_source.items())
+        if t.defined_by_source.get(source, 0) >= _RULES["front_loaded_min_defined"]
+        and ratio >= _RULES["front_loaded_ratio"]
+        and t.unlock_span_days_by_source.get(source) is not None
+        and t.unlock_span_days_by_source[source] <= _RULES["front_loaded_span_days"]
+    ]
     if (
-        ratios
-        and max(ratios) >= _RULES["front_loaded_ratio"]
-        and t.unlock_span_days is not None
-        and t.unlock_span_days <= _RULES["front_loaded_span_days"]
+        finished_fast
         and t.tail_days is not None
         and t.tail_days >= _RULES["front_loaded_tail_days"]
         and (
@@ -344,12 +365,15 @@ def trajectory_archetype(t: GameTrajectory) -> ArchetypeCall:
             or (t.session_count is not None and t.session_count >= _RULES["front_loaded_sessions"])
         )
     ):
+        source = finished_fast[0]
         return ArchetypeCall(
             "front_loaded_long_tail",
             "front_loaded",
             {
-                "earn_ratio_max": max(ratios),
-                "unlock_span_days": t.unlock_span_days,
+                "source": source,
+                "earn_ratio": t.earn_ratio_by_source[source],
+                "defined": t.defined_by_source[source],
+                "unlock_span_days": t.unlock_span_days_by_source[source],
                 "tail_days": t.tail_days,
                 "hours_total": t.hours_total,
                 "session_count": t.session_count,
@@ -369,14 +393,14 @@ def trajectory_archetype(t: GameTrajectory) -> ArchetypeCall:
                 },
             )
     gaps = [(b - a).days for a, b in zip(t.burst_starts, t.burst_starts[1:], strict=False)]
+    week_gaps = sum(1 for gap in gaps if gap >= _RULES["linear_burst_gap_days"])
     if (
         t.rarity_rank_corr is not None
         and t.rarity_rank_corr <= _RULES["linear_rank_corr"]
         and ratios
         and max(ratios) >= _RULES["linear_ratio"]
         and len(t.burst_starts) >= _RULES["linear_min_bursts"]
-        and gaps
-        and statistics.median(gaps) >= _RULES["linear_burst_gap_days"]
+        and week_gaps >= _RULES["linear_min_week_gaps"]
     ):
         return ArchetypeCall(
             "linear_paced",
@@ -385,7 +409,7 @@ def trajectory_archetype(t: GameTrajectory) -> ArchetypeCall:
                 "rarity_rank_corr": t.rarity_rank_corr,
                 "earn_ratio_max": max(ratios),
                 "burst_count": len(t.burst_starts),
-                "median_burst_gap_days": statistics.median(gaps),
+                "week_gaps": week_gaps,
             },
         )
     if (
@@ -429,7 +453,8 @@ _RUN_GAP_DAYS = 365  # Resident Evil 0 -> 7: five entries inside six months
 def series_stem(name: str) -> str:
     """First two meaningful tokens of a title; '' when the name has no ASCII tokens."""
     text = _STEM_CUT.split(name.casefold().replace("™", "").replace("®", ""), maxsplit=1)[0]
-    tokens = [t for t in re.split(r"[^0-9a-z]+", text) if t and t not in _STEM_STOP]
+    # "s" alone is a possessive remnant ("Marvel's", "Meier’s"), never a series word.
+    tokens = [t for t in re.split(r"[^0-9a-z]+", text) if t and t != "s" and t not in _STEM_STOP]
     while tokens and tokens[0] in _STEM_LEAD:
         tokens.pop(0)
     return " ".join(tokens[:2])

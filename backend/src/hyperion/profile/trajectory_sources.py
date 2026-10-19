@@ -76,7 +76,9 @@ def steam_unlock_events(
         rate = rates.get((app_id, row.api_name))
         defined.append(DefinedAchievement("steam", key, rate))
         if row.achieved and row.unlock_time is not None:
-            events.append(UnlockEvent("steam", key, row.unlock_time, rate, None, None, ()))
+            events.append(
+                UnlockEvent("steam", key, row.unlock_time, rate, None, None, (), row.api_name)
+            )
     return tuple(events), tuple(defined)
 
 
@@ -146,7 +148,16 @@ def psn_unlock_events(
         text = ": ".join(part for part in (name, detail) if part) or None
         tier = data.get("trophyType")
         events.append(
-            UnlockEvent("psn", key, at, rate, tier if isinstance(tier, str) else None, text, labels)
+            UnlockEvent(
+                "psn",
+                key,
+                at,
+                rate,
+                tier if isinstance(tier, str) else None,
+                text,
+                labels,
+                row.source_key,
+            )
         )
     return (
         tuple(events),
