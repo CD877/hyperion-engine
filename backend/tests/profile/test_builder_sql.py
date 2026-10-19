@@ -1,6 +1,6 @@
 """Builder SQL boundary against the required guarded disposable database."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from hyperion.models.catalog_game import CatalogGame
 from hyperion.models.owned_game import OwnedGame
@@ -54,6 +54,19 @@ async def test_trajectory_loaders_are_account_fenced(db_session):
                 observed_at=now,
             )
         )
+        if steam_id == 2:  # only player 2 gets a second close sync, hence a window
+            db_session.add(
+                ActivityObservation(
+                    steam_id=2,
+                    auth_generation=generation,
+                    source_job_id=uuid4(),
+                    app_id=501,
+                    kind="playtime_increased",
+                    before_value=40,
+                    after_value=70,
+                    observed_at=now + timedelta(hours=1),
+                )
+            )
     await db_session.flush()
     trophies = await load_trophy_rows(db_session, 1, generations[1])
     assert {r.kind for r in trophies} == {"earning", "definition"}
@@ -62,6 +75,21 @@ async def test_trajectory_loaders_are_account_fenced(db_session):
     assert [r.steam_id for r in activity] == [1]
     assert await load_trophy_rows(db_session, 1, generations[2]) == ()
     assert await load_activity_rows(db_session, 2, generations[1]) == ()
+
+    def windows(steam_id: int, profile) -> int:
+        rows = {r["id"]: r for r in profile_evidence_out(profile, "sql-test")["observations"]}
+        return rows["steam_play_windows"]["sample_size"]
+
+    for steam_id, expected in ((1, 0), (2, 1)):
+        result = await build_evidence_profile(
+            db_session,
+            steam_id,
+            as_of=now + timedelta(days=1),
+            declared_inputs=PreferencesOut(),
+            expected_encoder_version=None,
+            current_owned_app_ids=None,
+        )
+        assert windows(steam_id, result.profile) == expected
 
 
 async def test_builder_queries_only_selected_player_and_all_supported_play_history(db_session):

@@ -774,13 +774,14 @@ def trajectory_observations(
             )
         )
     earned_all = sum(sum(t.earned_by_source.values()) for t in trajectories)
+    connected = any(source != "steam" for t in trajectories for source in t.earned_by_source)
     refs.append(
         observation(
             "rejected_unlock_events",
             "Rejected or duplicate unlock timestamps",
             rejected_events,
             unit="events",
-            source="connected_unlock",
+            source="connected_unlock" if connected else "steam_unlock",
             sample_size=earned_all + rejected_events,
         )
     )
@@ -795,3 +796,34 @@ def trajectory_observations(
         )
     )
     return tuple(refs)
+
+
+# --- per-game internal ref --------------------------------------------------------
+
+
+def _plain(value: object) -> object:
+    """JSON-plain copy for EvidenceRef.detail: datetimes to ISO strings, mappings to dicts."""
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, Mapping):
+        return {str(k): _plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(v) for v in value]
+    return value
+
+
+def trajectory_ref(t: GameTrajectory, call: ArchetypeCall) -> EvidenceRef:
+    """Private per-game ref (kind "game_trajectory"); never projected to the public evidence."""
+    detail = {name: _plain(getattr(t, name)) for name in t.__dataclass_fields__}
+    detail.update({"archetype": call.label, "rule_id": call.rule_id, "fired": _plain(call.fired)})
+    return EvidenceRef(
+        f"game_trajectory:{t.game_key}",
+        "game_trajectory",
+        "trajectory",
+        (t.app_id,) if t.app_id is not None else (),
+        t.last_unlock_at,
+        sum(t.earned_by_source.values()),
+        None,
+        "limited",
+        detail,
+    )

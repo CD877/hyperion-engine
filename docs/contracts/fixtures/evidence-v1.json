@@ -95,24 +95,6 @@
       "limitations": []
     },
     {
-      "id": "rejected_unlock_events",
-      "label": "Rejected or duplicate unlock timestamps",
-      "value": 0,
-      "unit": "events",
-      "source_class": "observed",
-      "sample_size": 0,
-      "eligible_count": null,
-      "coverage": null,
-      "source": "steam_unlock",
-      "observed_at": null,
-      "time_coverage": {
-        "from": null,
-        "to": null
-      },
-      "computation_version": "evidence-v1",
-      "limitations": []
-    },
-    {
       "id": "measured_session_duration",
       "label": "Session duration",
       "value": null,
@@ -231,6 +213,162 @@
       "limitations": [
         "Recorded declaration; candidate time fit is not assessed"
       ]
+    },
+    {
+      "id": "measured_mean_session_minutes",
+      "label": "Typical PlayStation session",
+      "value": null,
+      "unit": "minutes",
+      "source_class": "unknown",
+      "sample_size": 0,
+      "eligible_count": null,
+      "coverage": null,
+      "source": "playstation_play_history",
+      "observed_at": null,
+      "time_coverage": {
+        "from": null,
+        "to": null
+      },
+      "computation_version": "evidence-v1",
+      "limitations": [
+        "Median over games of provider-reported duration per play count"
+      ]
+    },
+    {
+      "id": "measured_session_count",
+      "label": "PlayStation sessions recorded",
+      "value": null,
+      "unit": "sessions",
+      "source_class": "unknown",
+      "sample_size": 0,
+      "eligible_count": null,
+      "coverage": null,
+      "source": "playstation_play_history",
+      "observed_at": null,
+      "time_coverage": {
+        "from": null,
+        "to": null
+      },
+      "computation_version": "evidence-v1",
+      "limitations": []
+    },
+    {
+      "id": "steam_play_windows",
+      "label": "Steam play windows between syncs",
+      "value": null,
+      "unit": "windows",
+      "source_class": "unknown",
+      "sample_size": 0,
+      "eligible_count": null,
+      "coverage": null,
+      "source": "steam_activity",
+      "observed_at": null,
+      "time_coverage": {
+        "from": null,
+        "to": null
+      },
+      "computation_version": "evidence-v1",
+      "limitations": [
+        "A window is minutes between two syncs, not a session",
+        "Fewer than 30 days of sync history"
+      ]
+    },
+    {
+      "id": "steam_play_window_median_minutes",
+      "label": "Median minutes per Steam play window",
+      "value": null,
+      "unit": "minutes",
+      "source_class": "unknown",
+      "sample_size": 0,
+      "eligible_count": null,
+      "coverage": null,
+      "source": "steam_activity",
+      "observed_at": null,
+      "time_coverage": {
+        "from": null,
+        "to": null
+      },
+      "computation_version": "evidence-v1",
+      "limitations": [
+        "A window is minutes between two syncs, not a session",
+        "Fewer than 30 days of sync history"
+      ]
+    },
+    {
+      "id": "archetype_games_classified",
+      "label": "Games with a play pattern",
+      "value": 0,
+      "unit": "games",
+      "source_class": "inferred",
+      "sample_size": 11,
+      "eligible_count": null,
+      "coverage": null,
+      "source": "trajectory",
+      "observed_at": null,
+      "time_coverage": {
+        "from": null,
+        "to": null
+      },
+      "computation_version": "evidence-v1",
+      "limitations": [
+        "Patterns are rule-based readings of unlock order and reported play"
+      ]
+    },
+    {
+      "id": "adoption_days_since_release",
+      "label": "Days from release to first play",
+      "value": null,
+      "unit": "days",
+      "source_class": "unknown",
+      "sample_size": 0,
+      "eligible_count": null,
+      "coverage": null,
+      "source": "none",
+      "observed_at": null,
+      "time_coverage": {
+        "from": null,
+        "to": null
+      },
+      "computation_version": "evidence-v1",
+      "limitations": [
+        "Release dates are unavailable"
+      ]
+    },
+    {
+      "id": "rejected_unlock_events",
+      "label": "Rejected or duplicate unlock timestamps",
+      "value": 0,
+      "unit": "events",
+      "source_class": "observed",
+      "sample_size": 0,
+      "eligible_count": null,
+      "coverage": null,
+      "source": "steam_unlock",
+      "observed_at": null,
+      "time_coverage": {
+        "from": null,
+        "to": null
+      },
+      "computation_version": "evidence-v1",
+      "limitations": []
+    },
+    {
+      "id": "unmapped_trophy_events",
+      "label": "Earned trophies with no resolvable game",
+      "value": 0,
+      "unit": "events",
+      "source_class": "observed",
+      "sample_size": 0,
+      "eligible_count": null,
+      "coverage": null,
+      "source": "playstation_trophy",
+      "observed_at": null,
+      "time_coverage": {
+        "from": null,
+        "to": null
+      },
+      "computation_version": "evidence-v1",
+      "limitations": []
     }
   ],
   "interests": [

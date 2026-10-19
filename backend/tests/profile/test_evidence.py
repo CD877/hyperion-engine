@@ -298,6 +298,90 @@ def test_known_achievement_denominator_and_observed_percent_are_not_difficulty()
     assert result.profile.difficulty_seeker == 0
 
 
+def test_builder_emits_trajectory_observations_with_unknowns_for_empty_inputs():
+    out = profile_evidence_out(make_build(3).profile, "v")
+    ids = {o["id"]: o for o in out["observations"]}
+    assert ids["measured_mean_session_minutes"]["value"] is None
+    assert ids["adoption_days_since_release"]["limitations"] == ["Release dates are unavailable"]
+    assert ids["archetype_games_classified"]["value"] == 0
+    assert "session_duration" in out["unavailable"]
+
+
+def test_builder_classifies_steam_unlocks_and_keeps_distribution_ids():
+    from hyperion.models.game_achievement_pct import GameAchievementPct
+    from hyperion.models.player_unlock import PlayerUnlock
+
+    rates = list(range(95, 5, -2))[:42]
+    unlocks = [
+        PlayerUnlock(
+            steam_id=1,
+            source="steam",
+            source_game_key="1",
+            api_name=f"a{i}",
+            achieved=True,
+            unlock_time=NOW - timedelta(days=1947) + timedelta(hours=8 * i),
+            updated_at=NOW,
+        )
+        for i in range(38)
+    ]
+    unlocks += [
+        PlayerUnlock(
+            steam_id=1,
+            source="steam",
+            source_game_key="1",
+            api_name=f"a{i}",
+            achieved=False,
+            updated_at=NOW,
+        )
+        for i in range(38, 42)
+    ]
+    pcts = [
+        GameAchievementPct(app_id=1, api_name=f"a{i}", percent=r, updated_at=NOW)
+        for i, r in enumerate(rates)
+    ]
+    games = [
+        OwnedGame(
+            app_id=1,
+            playtime_forever=7488,
+            playtime_2weeks=0,
+            rtime_last_played=NOW,
+            updated_at=NOW,
+        )
+    ]
+    catalog = [
+        CatalogGame(
+            app_id=1,
+            name="Tekken 7",
+            tags={"Fighting": 10, "3D Fighter": 5},
+            positive=10,
+            negative=0,
+            embedding=None,
+            hltb_main_hours=None,
+        )
+    ]
+    result = build_profile_from_data(
+        1,
+        games,
+        unlocks,
+        catalog,
+        pcts,
+        as_of=NOW,
+        declared_inputs=PreferencesOut(),
+        expected_encoder_version=None,
+        current_owned_app_ids=frozenset({1}),
+        tag_idf={},
+    )
+    ids = {r.evidence_id: r for r in result.profile.evidence}
+    assert ids["archetype_mix:all:front_loaded_long_tail"].detail["value"] == 1
+    assert ids["first_plays:2021:steam"].detail["value"] == 1
+    assert any(k.startswith("unlock_weekday:UTC:") for k in ids)
+    assert ids["rejected_unlock_events"].source == "steam_unlock"
+    assert ids["game_trajectory:app:1"].kind == "game_trajectory"
+    assert ids["game_trajectory:app:1"].detail["archetype"] == "front_loaded_long_tail"
+    public = {o["id"] for o in profile_evidence_out(result.profile, "v")["observations"]}
+    assert "game_trajectory:app:1" not in public
+
+
 def test_public_fixture_matches_real_producer_and_has_no_private_vectors():
     import json
     from pathlib import Path
@@ -365,7 +449,8 @@ def test_measured_session_observation_removes_session_duration_from_unavailable(
         sample_size=12,
         source_class="measured",
     )
-    out = profile_evidence_out(replace(base, evidence=(*base.evidence, measured)), "v")
+    kept = tuple(r for r in base.evidence if r.evidence_id != "measured_mean_session_minutes")
+    out = profile_evidence_out(replace(base, evidence=(*kept, measured)), "v")
     assert out["unavailable"] == ["difficulty_preference"]
     row = next(o for o in out["observations"] if o["id"] == "measured_mean_session_minutes")
     assert row["source_class"] == "measured"

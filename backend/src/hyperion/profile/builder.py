@@ -19,7 +19,11 @@ from hyperion.models.owned_game import OwnedGame
 from hyperion.models.player_unlock import PlayerUnlock
 from hyperion.preferences.contracts import PreferencesOut
 from hyperion.profile.affinity import project_affinity
-from hyperion.profile.connected import ConnectedGame, current_recent_sources, load_connected_history
+from hyperion.profile.connected import (
+    ConnectedGame,
+    current_recent_sources,
+    load_connected_projection,
+)
 from hyperion.profile.contracts import ProfileBuildResult, ProfileSourceContribution
 from hyperion.profile.evidence import (
     describe_unlock_bursts,
@@ -29,9 +33,33 @@ from hyperion.profile.evidence import (
 )
 from hyperion.profile.external import ExternalGameSource, enrich_external_sources
 from hyperion.profile.models import PlayerProfile
+from hyperion.profile.trajectory import (
+    DefinedAchievement,
+    GameFacts,
+    MeasuredPlay,
+    UnlockEvent,
+    game_trajectory,
+    play_sequence,
+    trajectory_archetype,
+    trajectory_observations,
+    trajectory_ref,
+    valid_events,
+)
+from hyperion.profile.trajectory_sources import (
+    TrajectoryInputs,
+    connected_game_facts,
+    load_activity_rows,
+    load_trophy_rows,
+    psn_measured_play,
+    psn_unlock_events,
+    resolve_generation,
+    steam_play_windows,
+    steam_unlock_events,
+    trophy_game_keys,
+)
 from hyperion.recommender.tag_idf import get_tag_idf
 
-BUILDER_VERSION = "evidence-v1.3.1-history-equivalence"
+BUILDER_VERSION = "evidence-v1.4.0-play-trajectory"
 
 
 def _public_feature(game: CatalogGame) -> CatalogFeatureData:
@@ -76,6 +104,7 @@ def build_profile_from_data(
     expected_encoder_version: str | None,
     current_owned_app_ids: frozenset[int] | None,
     tag_idf: Mapping[str, float],
+    trajectory_inputs: TrajectoryInputs | None = None,
 ) -> ProfileBuildResult:
     """Pure computation over captured rows. No writes, model calls or wall clock.
 
@@ -217,14 +246,6 @@ def build_profile_from_data(
             observed_at=achievement_observed,
         ),
         observation(
-            "rejected_unlock_events",
-            "Rejected or duplicate unlock timestamps",
-            bursts["rejected_event_count"],
-            unit="events",
-            source="steam_unlock",
-            sample_size=len(events),
-        ),
-        observation(
             "measured_session_duration",
             "Session duration",
             None,
@@ -306,7 +327,95 @@ def build_profile_from_data(
             "declared_input_revision": declared_inputs.declared_input_revision,
         },
     )
-    refs.extend(unlock_distribution_evidence(valid, timezone=declared_inputs.timezone))
+    # --- play trajectory: merged Steam + connected unlock events and measured play ---
+    inputs = trajectory_inputs or TrajectoryInputs()
+    steam_events, steam_defined = steam_unlock_events(known, percentages)
+    all_events, rejected = valid_events((*steam_events, *inputs.connected_events), as_of)
+    refs.extend(
+        unlock_distribution_evidence(
+            [
+                (int(e.game_key[4:]) if e.game_key.startswith("app:") else 0, e.at)
+                for e in all_events
+            ],
+            timezone=declared_inputs.timezone,
+            source=(
+                "connected_unlock"
+                if any(e.source != "steam" for e in all_events)
+                else "steam_unlock"
+            ),
+        )
+    )
+    catalog_by_app = {game.app_id: game for game in catalog_games}
+    feature_by_app = {feature.app_id: feature for feature in features}
+    facts_by_key: dict[str, GameFacts] = {}
+    event_apps = {int(e.game_key[4:]) for e in steam_events}
+    for app in sorted(set(played) | event_apps):
+        game = by_app.get(app)
+        feature = feature_by_app.get(app)
+        if feature is None and app in catalog_by_app:
+            feature = _public_feature(catalog_by_app[app])
+        facts_by_key[f"app:{app}"] = GameFacts(
+            f"app:{app}",
+            app,
+            feature.name if feature else str(app),
+            tuple(feature.facets) if feature else (),
+            feature.hltb_main_hours if feature else None,
+            {"steam": game.playtime_forever / 60} if game else {},
+            game.rtime_last_played if game else None,
+            None,
+        )
+    for fact in inputs.connected_facts:
+        existing = facts_by_key.get(fact.game_key)
+        if existing is None:
+            facts_by_key[fact.game_key] = fact
+            continue
+        last_played = [t for t in (existing.last_played, fact.last_played) if t is not None]
+        facts_by_key[fact.game_key] = GameFacts(
+            existing.game_key,
+            existing.app_id,
+            existing.name,
+            existing.facets,
+            existing.hltb_main_hours,
+            {**existing.hours_by_source, **fact.hours_by_source},
+            max(last_played) if last_played else None,
+            fact.first_played or existing.first_played,
+        )
+    events_by_key: dict[str, list[UnlockEvent]] = {}
+    for event in all_events:
+        events_by_key.setdefault(event.game_key, []).append(event)
+    defined_by_key: dict[str, list[DefinedAchievement]] = {}
+    for entry in (*steam_defined, *inputs.connected_defined):
+        defined_by_key.setdefault(entry.game_key, []).append(entry)
+    measured_by_key: dict[str, list[MeasuredPlay]] = {}
+    for play in inputs.connected_measured:
+        measured_by_key.setdefault(play.game_key, []).append(play)
+    trajectories = tuple(
+        game_trajectory(
+            fact,
+            events_by_key.get(key, ()),
+            defined_by_key.get(key, ()),
+            measured_by_key.get(key, ()),
+            as_of=as_of,
+        )
+        for key, fact in sorted(facts_by_key.items())
+    )
+    calls = {t.game_key: trajectory_archetype(t) for t in trajectories}
+    windows, history_days = steam_play_windows(inputs.activity_rows)
+    refs.extend(
+        trajectory_observations(
+            trajectories,
+            calls,
+            play_sequence(trajectories),
+            as_of=as_of,
+            steam_windows=windows,
+            window_history_days=history_days,
+            rejected_events=rejected,
+            unmapped_trophy_events=inputs.unmapped_trophy_events,
+            defined_labels=inputs.defined_labels,
+            observed_at=inputs.observed_at or achievement_observed,
+        )
+    )
+    refs.extend(trajectory_ref(t, calls[t.game_key]) for t in trajectories)
     for ref in affinity.evidence:
         game = played[ref.app_ids[0]]
         refs.append(
@@ -356,7 +465,8 @@ async def build_evidence_profile(
             )
         ).scalars()
     )
-    connected = await load_connected_history(session, steam_id)
+    projection = await load_connected_projection(session, steam_id)
+    connected = projection.history
     app_ids = {g.app_id for g in games} | connected.app_ids
     catalog = list(
         (
@@ -374,6 +484,37 @@ async def build_evidence_profile(
         ).scalars()
     )
     tag_idf = await get_tag_idf(session)
+    generation = await resolve_generation(session, steam_id)
+    activity = await load_activity_rows(session, steam_id, generation) if generation else ()
+    trophy_rows = (
+        await load_trophy_rows(session, steam_id, generation)
+        if generation is not None and connected.source_keys
+        else ()
+    )
+    psn_events, psn_defined, defined_labels, unmapped = psn_unlock_events(
+        trophy_rows, trophy_game_keys(projection)
+    )
+    measured = psn_measured_play(projection)
+    catalog_by_app = {game.app_id: game for game in catalog}
+    connected_features = {
+        app: _public_feature(catalog_by_app[app])
+        for app in connected.app_ids
+        if app in catalog_by_app
+    }
+    psn_sources: tuple[ConnectedGame | ExternalGameSource, ...] = (
+        *connected.games,
+        *connected.native_games,
+    )
+    inputs = TrajectoryInputs(
+        connected_facts=connected_game_facts(projection, measured, connected_features),
+        connected_events=psn_events,
+        connected_defined=psn_defined,
+        connected_measured=measured,
+        defined_labels=defined_labels,
+        unmapped_trophy_events=unmapped,
+        activity_rows=activity,
+        observed_at=max((g.observed_at for g in psn_sources), default=None),
+    )
     result = build_profile_from_data(
         steam_id,
         games,
@@ -385,6 +526,7 @@ async def build_evidence_profile(
         expected_encoder_version=expected_encoder_version,
         current_owned_app_ids=current_owned_app_ids,
         tag_idf=tag_idf,
+        trajectory_inputs=inputs,
     )
     if not connected.source_keys:
         return result
