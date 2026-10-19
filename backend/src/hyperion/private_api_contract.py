@@ -168,6 +168,8 @@ class RunOut(Contract):
 
 
 class QuotaOut(Contract):
+    # When true, allowance/reset fields describe the inactive base daily policy.
+    unlimited: bool = False
     limit: int = Field(ge=0)
     used: int = Field(ge=0)
     remaining: int = Field(ge=0)

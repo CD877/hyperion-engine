@@ -204,3 +204,17 @@ it("accepts signed native catalog items and signed title lookups in saved report
     validateRunEnvelope({ ...value, run: { ...run, items: [{ ...native, catalog_id: null }] } }),
   ).toThrow();
 });
+
+it("accepts an explicit unlimited flag, keeps legacy quota support and rejects misleading flag values", () => {
+  const sample = runFixture();
+  expect(
+    validateRunEnvelope({ ...sample, quota: { ...sample.quota, unlimited: true } }).quota,
+  ).toMatchObject({ unlimited: true });
+  expect(() =>
+    validateRunEnvelope({ ...sample, quota: { ...sample.quota, unlimited: "false" } }),
+  ).toThrow();
+  const { unlimited: _omitted, ...legacy } = sample.quota as typeof sample.quota & {
+    unlimited?: boolean;
+  };
+  expect(() => validateRunEnvelope({ ...sample, quota: legacy })).not.toThrow();
+});

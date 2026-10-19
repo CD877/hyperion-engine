@@ -46,3 +46,19 @@ async def test_default_limit_comes_from_settings() -> None:
         await quota.consume_refresh(steam_id=30)
     with pytest.raises(quota.QuotaExceeded):
         await quota.consume_refresh(steam_id=30)
+
+
+async def test_testing_override_allows_more_refreshes_without_erasing_counts(monkeypatch):
+    from hyperion.config import get_settings
+
+    monkeypatch.setenv("TESTING_UNLIMITED_REFRESHES", "true")
+    get_settings.cache_clear()
+    try:
+        for expected in range(1, 6):
+            assert await quota.consume_refresh(steam_id=40) == expected
+        monkeypatch.setenv("TESTING_UNLIMITED_REFRESHES", "false")
+        get_settings.cache_clear()
+        with pytest.raises(quota.QuotaExceeded):
+            await quota.consume_refresh(steam_id=40)
+    finally:
+        get_settings.cache_clear()

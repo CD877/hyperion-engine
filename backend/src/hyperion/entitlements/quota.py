@@ -52,7 +52,7 @@ async def consume_refresh(steam_id: int, limit: int | None = None) -> int:
     if count == 1:
         # First hit today — set TTL to 48h so yesterday's keys expire naturally.
         await redis.expire(key, 60 * 60 * 48)
-    if count > effective_limit:
+    if not settings.testing_unlimited_refreshes and count > effective_limit:
         ttl = await redis.ttl(key)
         raise QuotaExceeded(retry_after=max(1, ttl))
     return int(count)

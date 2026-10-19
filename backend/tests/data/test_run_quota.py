@@ -228,3 +228,41 @@ async def test_dismissal_expiry_changes_freshness_and_free_generation(
     new = await save(db_factory, loader, generated_run, account_generations, now=later)
     fresh = await envelope(db_factory, loader, account_generations, new.run, later)
     assert fresh.freshness.matches_current_inputs and fresh.quota.used == 0
+
+
+async def test_testing_unlimited_refreshes_preserves_usage_replay_and_can_be_disabled(
+    db_factory, account_generations, run_setup, generated_run, monkeypatch
+):
+    from hyperion.config import get_settings
+
+    monkeypatch.setenv("TESTING_UNLIMITED_REFRESHES", "true")
+    get_settings.cache_clear()
+    try:
+        request = None
+        for _ in range(5):
+            request = RunCreate(request_id=uuid4(), mode="playstyle", force_refresh=True)
+            result = await save(db_factory, run_setup, generated_run, account_generations, request)
+            assert result.created
+        replay = await save(db_factory, run_setup, generated_run, account_generations, request)
+        assert not replay.created
+        live = await envelope(db_factory, run_setup, account_generations, replay.run)
+        assert live.quota.unlimited is True
+        assert live.quota.used == 5
+        assert await row_count(db_factory, RecommendationRun) == 5
+        monkeypatch.setenv("TESTING_UNLIMITED_REFRESHES", "false")
+        get_settings.cache_clear()
+        limited = await envelope(db_factory, run_setup, account_generations, replay.run)
+        assert limited.quota.unlimited is False
+        assert limited.quota.remaining == 0
+        with pytest.raises(HTTPException) as rejected:
+            await save(
+                db_factory,
+                run_setup,
+                generated_run,
+                account_generations,
+                RunCreate(request_id=uuid4(), mode="playstyle", force_refresh=True),
+            )
+        assert rejected.value.status_code == 429
+        assert await row_count(db_factory, RecommendationRun) == 5
+    finally:
+        get_settings.cache_clear()

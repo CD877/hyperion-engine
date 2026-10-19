@@ -479,3 +479,25 @@ it("explains an empty platform-filtered report without promising current availab
   await waitFor(() => expect(screen.getByLabelText("Platform")).toHaveValue("playstation"));
   expect(screen.getByText(/Try All platforms/)).toBeVisible();
 });
+
+it("shows unlimited testing refreshes and can refresh after the ordinary allowance is spent", async () => {
+  const unlimited = () => {
+    const v = sample();
+    v.quota = { ...v.quota, used: 5, remaining: 0, unlimited: true };
+    return v;
+  };
+  current = async () => response(unlimited());
+  generate = async () => response(unlimited());
+  render(<DecisionReportClient />);
+  expect(await screen.findByText("Unlimited refreshes while testing")).toBeVisible();
+  expect(
+    screen.queryByText(/remaining today|Only a successful refresh uses one/),
+  ).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Refresh suggestions" }));
+  await waitFor(() => expect(posts).toHaveLength(1));
+  expect(posts[0].force_refresh).toBe(true);
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Refresh suggestions" })).toBeEnabled(),
+  );
+  expect(screen.getByText("Unlimited refreshes while testing")).toBeVisible();
+});

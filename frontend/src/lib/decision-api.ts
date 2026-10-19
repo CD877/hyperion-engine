@@ -177,6 +177,7 @@ export function validateRunEnvelope(value: unknown): RunEnvelope {
     (c.platform !== undefined && !["all", "playstation", "pc"].includes(String(c.platform))) ||
     !strings(r.notes) ||
     !["limit", "used", "remaining"].every((k) => count(q[k])) ||
+    (q.unlimited !== undefined && typeof q.unlimited !== "boolean") ||
     !stamp(q.resets_at) ||
     typeof f.matches_current_inputs !== "boolean" ||
     !strings(f.stale_reasons) ||

@@ -11,6 +11,7 @@ export function apiFetch(path: string, init?: RequestInit): Promise<Response> {
 }
 
 export interface QuotaMetadata {
+  unlimited?: boolean;
   limit: number;
   used: number;
   remaining: number;
@@ -122,6 +123,7 @@ async function responseError(res: Response): Promise<ApiError> {
     ["limit", "used", "remaining"].every(
       (k) => typeof q[k] === "number" && Number.isSafeInteger(q[k]) && Number(q[k]) >= 0,
     ) &&
+    (q.unlimited === undefined || typeof q.unlimited === "boolean") &&
     typeof q.resets_at === "string" &&
     Number.isFinite(Date.parse(q.resets_at))
   )

@@ -450,11 +450,18 @@ async def _generate(
 
 async def _quota(session: AsyncSession, steam_id: int, now: datetime) -> QuotaOut:
     used = await count_successful_forced_runs(session, steam_id, now.astimezone(UTC).date())
-    limit = get_settings().free_tier_refresh_limit_per_day
+    settings = get_settings()
+    limit = settings.free_tier_refresh_limit_per_day
     tomorrow = datetime.combine(
         now.astimezone(UTC).date() + timedelta(days=1), datetime.min.time(), tzinfo=UTC
     )
-    return QuotaOut(limit=limit, used=used, remaining=max(0, limit - used), resets_at=tomorrow)
+    return QuotaOut(
+        limit=limit,
+        used=used,
+        remaining=max(0, limit - used),
+        resets_at=tomorrow,
+        unlimited=settings.testing_unlimited_refreshes,
+    )
 
 
 async def _finalize(
@@ -512,7 +519,7 @@ async def _finalize(
                 return await _success(session, steam_id, generation, request, cached, now)
         if request.force_refresh:
             quota = await _quota(session, steam_id, now)
-            if quota.remaining == 0:
+            if not quota.unlimited and quota.remaining == 0:
                 retry = max(1, int((quota.resets_at - now).total_seconds()))
                 raise HTTPException(
                     429,

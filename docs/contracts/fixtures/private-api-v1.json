@@ -37,6 +37,7 @@
         "limit": 3,
         "remaining": 0,
         "resets_at": "2026-10-16T00:00:00Z",
+        "unlimited": false,
         "used": 3
       },
       "retry_after_seconds": 43200
@@ -309,6 +310,7 @@
       "limit": 3,
       "remaining": 2,
       "resets_at": "2026-10-16T00:00:00Z",
+      "unlimited": false,
       "used": 1
     },
     "run": {

@@ -715,15 +715,21 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
                   </button>
                 )}
                 <div className="space-y-0.5 text-xs text-slate-400">
-                  {quota && (
-                    <p>
-                      {quota.remaining} {quota.remaining === 1 ? "refresh" : "refreshes"} remaining
-                      today · resets {timeLabel(quota.resets_at, timezone)}
-                    </p>
+                  {quota?.unlimited ? (
+                    <p>Unlimited refreshes while testing</p>
+                  ) : (
+                    <>
+                      {quota && (
+                        <p>
+                          {quota.remaining} {quota.remaining === 1 ? "refresh" : "refreshes"}{" "}
+                          remaining today · resets {timeLabel(quota.resets_at, timezone)}
+                        </p>
+                      )}
+                      <p className="text-slate-500">
+                        Changing settings is free. Only a successful refresh uses one.
+                      </p>
+                    </>
                   )}
-                  <p className="text-slate-500">
-                    Changing settings is free. Only a successful refresh uses one.
-                  </p>
                 </div>
               </div>
             )}

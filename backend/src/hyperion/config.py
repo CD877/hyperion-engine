@@ -51,6 +51,8 @@ class Settings(BaseSettings):
 
     # ---- Entitlements (SECURITY.md §4.4 — server-side, not a client flag) ----
     free_tier_refresh_limit_per_day: int = 3
+    # Opt-in on a private test instance; ordinary daily limits remain the default.
+    testing_unlimited_refreshes: bool = False
 
     # ---- Rate limiter defaults (SECURITY.md §4.4) ----
     rate_limit_login_per_minute: int = 30

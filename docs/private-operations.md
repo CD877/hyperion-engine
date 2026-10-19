@@ -69,6 +69,20 @@ Stop API/worker, keep current migrated datastores running, set PRIVATE_CATALOG_M
 
 Historical vectors keep unknown encoder/input provenance; no freshness or verification stamp is invented. Tag/minimal-evidence support remains honest. The existing `python -m hyperion.catalog embed --batch-size 64` may be explicitly run on this private target to rebuild with the packaged local encoder after checking capacity and coordinating performance measurements. It is never a startup operation or a public metadata recrawl. Do not reuse a full account capture to seed personal data. Actual current Steam owned membership/profile comes from authorized login/sync.
 
+## Unlimited recommendation refreshes during private testing
+
+Set `TESTING_UNLIMITED_REFRESHES=true` in the selected private instance's protected
+runtime environment and restart its API/worker. This instance-wide testing switch
+is off by default. It bypasses the daily recommendation allowance; it does not
+change request-rate throttles, account checks, idempotency or stored history.
+The interface displays "Unlimited refreshes while testing".
+
+Successful refreshes are still recorded. Set the flag to `false` (or remove it)
+and restart to restore the normal daily allowance; do not clear usage records.
+The live quota envelope adds `unlimited` (default `false` for older consumers).
+When true, its numeric allowance and reset fields describe the inactive base
+policy; clients should show the unlimited status instead of a remaining count.
+
 ## Backup, restore and erasure recovery
 
 ```bash
