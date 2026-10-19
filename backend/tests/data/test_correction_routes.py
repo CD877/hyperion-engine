@@ -311,3 +311,31 @@ async def test_revision_bound_rejects_values_outside_database_integer(
     )
     assert response.status_code == 422
     assert (await correction_client.get(path, headers=headers)).json()["revision"] == 0
+
+
+async def test_native_catalog_state_saved_completed_and_excluded(
+    correction_client, account_sessions, db_factory
+):
+    async with db_factory.begin() as session:
+        session.add(
+            CatalogGame(
+                app_id=-10, name="Native", catalog_id="playstation:native", platforms=["PS4"]
+            )
+        )
+    headers = await login(correction_client, 101, account_sessions)
+    response = await correction_client.patch(
+        "/library/games/-10/state",
+        json={**STATE, "status": "completed", "excluded": True},
+        headers=headers,
+    )
+    assert response.status_code == 200
+    assert response.json()["app_id"] == -10 and response.json()["status"] == "completed"
+    assert (await correction_client.get("/library/games/-10/state", headers=headers)).json()[
+        "excluded"
+    ]
+    assert (
+        await correction_client.get("/library/games/0/state", headers=headers)
+    ).status_code == 404
+    assert (
+        await correction_client.get("/library/games/-11/state", headers=headers)
+    ).status_code == 404

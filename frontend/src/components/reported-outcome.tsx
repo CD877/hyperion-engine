@@ -4,7 +4,7 @@ export const OUTCOMES = {
   enjoyed_reported: "I enjoyed it",
   returned_reported: "I came back",
   bought_reported: "I bought it",
-  wishlisted_reported: "I added it to my Steam wishlist",
+  wishlisted_reported: "I added it to a store wishlist",
 } as const;
 export const chipClass =
   "rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-200 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50 disabled:hover:bg-transparent";
@@ -21,7 +21,7 @@ export function ReportedOutcome({
     <fieldset className="space-y-2">
       <legend className="text-sm font-medium text-slate-200">Report what happened</legend>
       <p className="text-xs text-slate-500">
-        Optional. Opening Steam or saving a plan doesn&apos;t count as playing or buying.
+        Optional. Opening a store or saving a plan doesn&apos;t count as playing or buying.
       </p>
       <div className="flex flex-wrap gap-2">
         {Object.entries(OUTCOMES).map(([kind, label]) => (

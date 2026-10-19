@@ -222,6 +222,8 @@ class IGDBClient:
 
     async def lookup_steam_app_ids(self, app_ids: list[int]) -> dict[int, IGDBExternalMatch]:
         """Convenience wrapper: Steam app_id (int) -> IGDB match."""
+        if any(app <= 0 for app in app_ids):
+            raise ValueError("Steam app ID must be positive")
         str_matches = await self.lookup_external_games(CATEGORY_STEAM, [str(a) for a in app_ids])
         out: dict[int, IGDBExternalMatch] = {}
         for uid, match in str_matches.items():

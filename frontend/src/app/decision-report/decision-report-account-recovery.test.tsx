@@ -83,7 +83,7 @@ it.each(["scope", "context", "mode"] as const)(
       await userEvent.selectOptions(screen.getByLabelText("Choose from"), "discovery");
     if (field === "context") {
       await userEvent.selectOptions(screen.getByLabelText("Social preference"), "coop");
-      await userEvent.click(screen.getByRole("button", { name: "Apply context" }));
+      await userEvent.click(screen.getByRole("button", { name: "Update suggestions" }));
     }
     if (field === "mode") {
       await userEvent.click(screen.getByRole("button", { name: "Recent games" }));

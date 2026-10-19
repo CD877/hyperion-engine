@@ -51,6 +51,8 @@ class TagDetailsResult:
 )
 async def _fetch_tags(client: httpx.AsyncClient, app_id: int) -> dict[str, int]:
     """Return tags dict for a single app, or {} if none."""
+    if app_id <= 0:
+        raise ValueError("Steam app ID must be positive")
     budget = ProviderBudget()
     await budget.acquire()
     resp = await client.get(
@@ -101,7 +103,9 @@ async def fetch_tag_details(
     t0 = time.monotonic()
 
     async with sessionmaker() as read_session:
-        stmt = select(CatalogGame.app_id, CatalogGame.name).where(CatalogGame.tags == {})
+        stmt = select(CatalogGame.app_id, CatalogGame.name).where(
+            CatalogGame.tags == {}, CatalogGame.app_id > 0
+        )
         if limit is not None:
             stmt = stmt.limit(limit)
         rows = list((await read_session.execute(stmt)).fetchall())

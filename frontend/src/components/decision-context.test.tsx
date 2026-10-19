@@ -12,7 +12,7 @@ it("stages social/discovery changes and applies once without active unavailable 
   render(<DecisionContextControls context={context} onApply={apply} />);
   fireEvent.change(screen.getByLabelText("Social preference"), { target: { value: "solo" } });
   expect(apply).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Apply context" }));
+  fireEvent.click(screen.getByRole("button", { name: "Update suggestions" }));
   expect(apply).toHaveBeenCalledWith({ ...context, social: "solo" });
   expect(screen.queryByLabelText("Time available")).not.toBeInTheDocument();
   expect(screen.queryByLabelText(/energy/i)).not.toBeInTheDocument();
@@ -53,4 +53,15 @@ it("lists every assessment in plain language for report details, never as fit", 
   render(<ContextAssessments assessments={assessments} showAll />);
   expect(screen.getByText(/Social preference: not checked/)).toBeVisible();
   expect(screen.queryByText(/not_assessed|versioned|quota/i)).not.toBeInTheDocument();
+});
+
+it("stages a platform filter with all connected history retained and defaults old context to all", () => {
+  const apply = vi.fn();
+  render(<DecisionContextControls context={context} onApply={apply} />);
+  expect(screen.getByLabelText("Platform")).toHaveValue("all");
+  expect(screen.getByLabelText("Platform")).toHaveAccessibleDescription(/all connected.*history/i);
+  fireEvent.change(screen.getByLabelText("Platform"), { target: { value: "playstation" } });
+  expect(apply).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Update suggestions" }));
+  expect(apply).toHaveBeenCalledWith({ ...context, platform: "playstation" });
 });

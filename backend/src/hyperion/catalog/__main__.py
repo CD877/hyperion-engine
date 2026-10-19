@@ -120,10 +120,24 @@ async def _run_canonical_ids(batch_size: int, limit: int | None) -> None:
     )
 
 
+async def _run_playstation() -> None:
+    from hyperion.catalog.playstation import publish_playstation_catalog
+
+    try:
+        async with get_sessionmaker().begin() as session:
+            changed = await publish_playstation_catalog(session)
+        log.info("PlayStation catalog publication complete — changed=%d", changed)
+    finally:
+        await dispose_engine()
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m hyperion.catalog")
     sub = parser.add_subparsers(dest="command", required=True)
-
+    sub.add_parser(
+        "publish-playstation",
+        help="Publish reviewed PlayStation catalog using verified local encoder",
+    )
     seed_p = sub.add_parser("seed", help="Seed catalog from SteamSpy")
     seed_p.add_argument(
         "--limit", type=int, default=20_000, help="Max games to store (default: 20000)"
@@ -182,8 +196,9 @@ def main() -> None:
 
     parser = _build_parser()
     args = parser.parse_args()
-
-    if args.command == "seed":
+    if args.command == "publish-playstation":
+        asyncio.run(_run_playstation())
+    elif args.command == "seed":
         asyncio.run(_run_seed(limit=args.limit, delay=args.delay, max_pages=args.max_pages))
     elif args.command == "enrich":
         asyncio.run(_run_enrich(batch_size=args.batch_size))

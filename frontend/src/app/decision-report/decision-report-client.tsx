@@ -7,6 +7,7 @@ import {
   ContextAssessments,
   DecisionContextControls,
   fieldClass,
+  PLATFORM_LABELS,
 } from "@/components/decision-context";
 import { CandidateDetails, DecisionOptions, MODE_LABELS } from "@/components/decision-options";
 import { RunProvenance } from "@/components/run-provenance";
@@ -41,6 +42,11 @@ const scopeHints = {
     "Games not found in connected data. Unmatched titles or other libraries may still contain them.",
   either: "Connected library, played history, and discoveries; current access may be unknown.",
 };
+function emptyPicks(platform: RunSelection["context"]["platform"]): string {
+  if (platform && platform !== "all")
+    return `No supported ${PLATFORM_LABELS[platform]} picks for these settings yet. Try All platforms, another library setting, or update your connected history.`;
+  return "No supported lead yet. Review your profile, update your connected history, or try another library setting.";
+}
 const freshnessLabels = {
   account_changed: "Account changed",
   profile_changed: "Profile changed",
@@ -485,6 +491,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
       onInputsChanged={onInputsChanged}
       citedTitles={citedTitles}
       variant={variant}
+      platform={data?.run.context.platform ?? "all"}
     />
   );
   return (
@@ -575,7 +582,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
               </button>
             )}
             <a href="/dna" className="underline">
-              Review profile and sync Steam
+              Review profile and connected history
             </a>
           </div>
         </div>
@@ -597,7 +604,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start">
         <div className="min-w-0 space-y-8">
           {!data && error instanceof ApiError && error.noEligible && (
-            <p className="text-slate-300">No supported lead yet.</p>
+            <p className="text-slate-300">{emptyPicks(selection.context.platform)}</p>
           )}
           {data && visibleRun && (
             <>
@@ -616,16 +623,15 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
                     Suggested next
                   </h2>
                   <p className="text-xs text-slate-500">
-                    {scopeLabels[data.run.scope]} · {MODE_LABELS[data.run.mode]}
+                    {scopeLabels[data.run.scope]} ·{" "}
+                    {PLATFORM_LABELS[data.run.context.platform ?? "all"]} ·{" "}
+                    {MODE_LABELS[data.run.mode]}
                   </p>
                 </div>
                 {visibleRun.lead ? (
                   card(visibleRun.lead, "lead")
                 ) : (
-                  <p className="text-slate-300">
-                    No supported lead yet. Review your profile, sync Steam, or deliberately choose
-                    another scope.
-                  </p>
+                  <p className="text-slate-300">{emptyPicks(data.run.context.platform)}</p>
                 )}
               </section>
               {visibleRun.alternatives.length > 0 && (

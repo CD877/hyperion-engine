@@ -57,6 +57,7 @@ describe("saved decision transport", () => {
     expect(posts[0][1]?.body).toBe(posts[1][1]?.body);
     expect(JSON.parse(String(posts[0][1]?.body))).toEqual({
       ...selection,
+      context: { ...selection.context, platform: "all" },
       request_id: op.request.request_id,
       force_refresh: false,
     });
@@ -108,7 +109,7 @@ describe("saved decision transport", () => {
     });
   });
   it("accepts the producer envelope and refuses broken references and malformed live metadata", () => {
-    expect(validateRunEnvelope(runFixture())).toEqual(runFixture());
+    expect(validateRunEnvelope(runFixture())).toMatchObject(runFixture());
     const bad = runFixture();
     bad.run.lead!.app_id = 999;
     expect(() => validateRunEnvelope(bad)).toThrow();
@@ -146,4 +147,60 @@ it("accepts optional live cited titles and rejects malformed maps", () => {
   expect(() => validateRunEnvelope({ ...envelope, cited_titles: { abc: "x" } })).toThrow();
   expect(() => validateRunEnvelope({ ...envelope, cited_titles: { "1": 5 } })).toThrow();
   expect(() => validateRunEnvelope({ ...envelope, cited_titles: ["x"] })).toThrow();
+});
+
+it("hydrates old contexts as all platforms and isolates platform-specific operation identity", () => {
+  const legacy = runFixture();
+  expect(validateRunEnvelope(legacy).run.context.platform).toBe("all");
+  const old = runOperation(selection, scope, "platform");
+  const all = runOperation(
+    { ...selection, context: { ...selection.context, platform: "all" } },
+    scope,
+    "platform",
+  );
+  const ps = runOperation(
+    { ...selection, context: { ...selection.context, platform: "playstation" } },
+    scope,
+    "platform",
+  );
+  expect(old).toBe(all);
+  expect(old.request.context.platform).toBe("all");
+  expect(ps.request.context.platform).toBe("playstation");
+  expect(ps.request.request_id).not.toBe(old.request.request_id);
+});
+it("accepts signed native catalog items and signed title lookups in saved reports", () => {
+  const value = runFixture();
+  const native = {
+    ...value.run.items[0],
+    app_id: -101,
+    catalog_id: "playstation:bloodborne",
+    platforms: ["PS4"],
+    store_links: [
+      { provider: "playstation", url: "https://www.playstation.com/en-gb/games/bloodborne/" },
+    ],
+    steam_app_id: null,
+    cover_url: null,
+  };
+  const run = {
+    ...value.run,
+    context: { ...value.run.context, platform: "playstation" },
+    items: [native],
+    lead: native,
+    owned: [native],
+    alternatives: [],
+    discovery: [],
+    unknown: [],
+  };
+  expect(
+    validateRunEnvelope({ ...value, run, cited_titles: { "-101": "Bloodborne" } }).run.lead?.app_id,
+  ).toBe(-101);
+  expect(() =>
+    validateRunEnvelope({
+      ...value,
+      run: { ...run, context: { ...run.context, platform: "xbox" } },
+    }),
+  ).toThrow();
+  expect(() =>
+    validateRunEnvelope({ ...value, run: { ...run, items: [{ ...native, catalog_id: null }] } }),
+  ).toThrow();
 });

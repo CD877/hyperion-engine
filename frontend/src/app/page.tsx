@@ -7,8 +7,8 @@ export default function HomePage() {
           Choose what to play next
         </h1>
         <p className="max-w-[70ch] text-slate-400">
-          Hyperion reads your Steam library and play history, then suggests what to play next. Your
-          preferences refine the picks.
+          Hyperion reads your connected gaming history across Steam and PlayStation, then suggests
+          what to play next. Your preferences refine the picks.
         </p>
       </header>
       <SyncPanel />

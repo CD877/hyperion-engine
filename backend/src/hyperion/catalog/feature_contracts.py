@@ -9,8 +9,11 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import Literal
+from urllib.parse import urlsplit
 
 FEATURE_SCHEMA_VERSION = "catalog-feature-v1"
 ENCODER_INPUT_VERSION = "name-tags-v1"
@@ -46,6 +49,36 @@ def make_encoder_input(name: str, tag_names: Iterable[str]) -> EncoderInput:
 
 
 @dataclass(frozen=True)
+class StoreLink:
+    provider: Literal["steam", "playstation"]
+    url: str
+
+    def __post_init__(self) -> None:
+        parsed = urlsplit(self.url)
+        hosts = {
+            "steam": {"store.steampowered.com"},
+            "playstation": {"www.playstation.com", "playstation.com", "store.playstation.com"},
+        }
+        if (
+            self.provider not in hosts
+            or parsed.scheme != "https"
+            or parsed.hostname not in hosts[self.provider]
+            or parsed.username
+            or parsed.password
+            or parsed.port not in (None, 443)
+        ):
+            raise ValueError("Invalid provider destination")
+
+
+def platform_matches(app_id: int, platforms: tuple[str, ...] | list[str], platform: str) -> bool:
+    return (
+        platform == "all"
+        or (platform == "pc" and (app_id > 0 or "PC" in platforms))
+        or (platform == "playstation" and bool(set(platforms) & {"PS4", "PS5"}))
+    )
+
+
+@dataclass(frozen=True)
 class CatalogFeatureData:
     app_id: int
     name: str
@@ -60,10 +93,25 @@ class CatalogFeatureData:
     embedding_encoder_version: str | None = None
     encoder_input: EncoderInput | None = None
     schema_version: str = FEATURE_SCHEMA_VERSION
+    catalog_id: str | None = None
+    platforms: tuple[str, ...] = ()
+    store_links: tuple[StoreLink, ...] = ()
+    cover_url: str | None = None
 
     def __post_init__(self) -> None:
-        if self.app_id <= 0 or self.reviews < 0:
-            raise ValueError("Public identity/count must be nonnegative with positive app ID")
+        if self.app_id == 0 or self.reviews < 0:
+            raise ValueError("Public identity must be nonzero and counts nonnegative")
+        if self.app_id < 0 and (
+            not self.catalog_id
+            or not re.fullmatch(r"playstation:[a-z0-9]+(?:-[a-z0-9]+)*", self.catalog_id)
+        ):
+            raise ValueError("Native identity requires explicit PlayStation namespace")
+        if self.app_id > 0 and self.catalog_id not in (None, f"steam:{self.app_id}"):
+            raise ValueError("Positive identity must be its real Steam app ID")
+        if set(self.platforms) - {"PC", "PS4", "PS5"}:
+            raise ValueError("Unsupported platform")
+        if self.app_id < 0 and any(link.provider == "steam" for link in self.store_links):
+            raise ValueError("Native catalog keys cannot identify Steam offers")
         if len(dict(self.tags)) != len(self.tags):
             raise ValueError("Duplicate public tag names")
         object.__setattr__(self, "tags", tuple(sorted(self.tags)))
@@ -77,7 +125,7 @@ class CatalogFeatureData:
 
     def to_payload(self) -> dict[str, object]:
         """Fresh public-only mapping matching CatalogFeature columns (excluding key/time)."""
-        return {
+        payload: dict[str, object] = {
             "app_id": self.app_id,
             "schema_version": self.schema_version,
             "name": self.name,
@@ -97,6 +145,18 @@ class CatalogFeatureData:
             if self.encoder_input is not None
             else None,
         }
+        # Preserve every historical v1 byte/hash when additive metadata is absent.
+        if self.catalog_id is not None:
+            payload["catalog_id"] = self.catalog_id
+        if self.platforms:
+            payload["platforms"] = list(self.platforms)
+        if self.store_links:
+            payload["store_links"] = [
+                {"provider": link.provider, "url": link.url} for link in self.store_links
+            ]
+        if self.cover_url is not None:
+            payload["cover_url"] = self.cover_url
+        return payload
 
     @property
     def canonical_json(self) -> str:

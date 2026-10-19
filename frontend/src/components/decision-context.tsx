@@ -3,6 +3,11 @@ import { useEffect, useState } from "react";
 import type { ContextAssessment, DecisionContext } from "@/lib/decision-api";
 export const fieldClass =
   "block rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50";
+export const PLATFORM_LABELS = {
+  all: "All platforms",
+  playstation: "PlayStation",
+  pc: "PC",
+} as const;
 export const DISCOVERY_LABELS: Record<DecisionContext["discovery"], string> = {
   familiar: "Familiar",
   balanced: "Balanced",
@@ -25,7 +30,10 @@ export function DecisionContextControls({
 }) {
   const [draft, setDraft] = useState(context);
   useEffect(() => setDraft(context), [context]);
-  const changed = draft.social !== context.social || draft.discovery !== context.discovery;
+  const changed =
+    draft.social !== context.social ||
+    draft.discovery !== context.discovery ||
+    (draft.platform ?? "all") !== (context.platform ?? "all");
   return (
     <form
       className="flex flex-wrap items-end gap-x-4 gap-y-3"
@@ -34,6 +42,27 @@ export function DecisionContextControls({
         onApply(draft);
       }}
     >
+      <label className="space-y-1 text-sm text-slate-300">
+        <span>Platform</span>
+        <select
+          className={fieldClass}
+          value={draft.platform ?? "all"}
+          disabled={disabled}
+          aria-describedby="decision-platform-hint"
+          onChange={(e) =>
+            setDraft({ ...draft, platform: e.target.value as DecisionContext["platform"] })
+          }
+        >
+          {Object.entries(PLATFORM_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p id="decision-platform-hint" className="basis-full text-xs text-slate-500">
+        Filters the games suggested. All connected gaming history still helps shape your picks.
+      </p>
       <label className="space-y-1 text-sm text-slate-300">
         <span>Discovery</span>
         <select
@@ -77,7 +106,7 @@ export function DecisionContextControls({
           changed ? "bg-indigo-600 text-white" : "border border-slate-700 text-slate-200"
         }`}
       >
-        Apply context
+        Update suggestions
       </button>
       <p id="decision-social-hint" className="basis-full text-xs text-slate-500">
         Social preference doesn&apos;t filter suggestions. It only flags games with a known
@@ -87,6 +116,7 @@ export function DecisionContextControls({
   );
 }
 const FIELD_LABELS: Record<ContextAssessment["field"], string> = {
+  platform: "Platform",
   available_minutes: "Time available",
   energy: "Energy",
   social: "Social preference",

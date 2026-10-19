@@ -7,7 +7,7 @@ account assertion is always checked. New correction routes remain strict.
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,9 +32,16 @@ router = APIRouter(tags=["exclusions"], route_class=CorrectionRoute)
 
 class ExclusionIn(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    app_id: int = Field(ge=1)
+    app_id: int
     platform: str | None = Field(default=None, max_length=40)
     notes: str | None = Field(default=None, max_length=500)
+
+    @field_validator("app_id")
+    @classmethod
+    def nonzero_catalog_key(cls, value: int) -> int:
+        if value == 0 or not -(2**31 - 1) <= value <= 2**31 - 1:
+            raise ValueError("Catalog key must be a nonzero signed integer")
+        return value
 
 
 @router.get(
@@ -117,7 +124,7 @@ async def add_exclusion(
     dependencies=[Depends(rate_limit("exclusions_write", limit=60, window_s=60))],
 )
 async def remove_exclusion(
-    app_id: Annotated[int, Path(ge=1)],
+    app_id: Annotated[int, Path()],
     current_user: Annotated[CurrentUser, Depends(require_csrf)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> None:

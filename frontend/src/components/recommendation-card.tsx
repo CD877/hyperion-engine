@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { useState } from "react";
 
 import { addExclusion, ApiError, narrateRecommendation, type Recommendation } from "@/lib/api";
+import { catalogArtwork, catalogLinks, catalogPlatforms, storeLabel } from "@/lib/catalog-display";
 import { cn } from "@/lib/utils";
 
 const fadeUp = {
@@ -49,6 +50,9 @@ export function RecommendationCard({
   const [narrateError, setNarrateError] = useState<string | null>(null);
 
   const hoursLabel = formatHours(rec.hltb_main_hours);
+  const artwork = catalogArtwork(rec);
+  const links = catalogLinks(rec);
+  const platforms = catalogPlatforms(rec);
 
   async function handleExclude(platform: string) {
     if (excluding) return;
@@ -93,15 +97,15 @@ export function RecommendationCard({
         <div className="flex h-full flex-col overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 to-slate-950">
           {/* cover */}
           <div className="relative aspect-[460/215] w-full overflow-hidden bg-slate-900">
-            {coverBroken ? (
-              <div className="flex h-full w-full items-center justify-center text-xs uppercase tracking-widest text-slate-600">
-                no cover
+            {coverBroken || !artwork.cover ? (
+              <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-slate-800 to-indigo-950 p-6 text-center text-sm font-medium text-slate-300">
+                {rec.name} · cover unavailable
               </div>
             ) : (
-              // Steam covers aren't in next.config image domains; plain img keeps the build simple.
+              // Sourced public artwork can use provider CDNs; a local fallback handles missing images.
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={rec.cover_url}
+                src={artwork.cover}
                 alt=""
                 loading="lazy"
                 onError={() => setCoverBroken(true)}
@@ -113,6 +117,9 @@ export function RecommendationCard({
           {/* body */}
           <div className="flex flex-1 flex-col gap-3 p-4">
             <header className="space-y-1">
+              {platforms.length > 0 && (
+                <p className="text-xs text-slate-400">{platforms.join(" · ")}</p>
+              )}
               <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-white">
                 {rec.name}
               </h3>
@@ -200,6 +207,22 @@ export function RecommendationCard({
                     ))}
                 </div>
               </details>
+            )}
+
+            {links.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {links.map((link) => (
+                  <a
+                    key={link.provider}
+                    href={link.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-lg border border-indigo-500/50 px-3 py-2 text-sm text-indigo-200 hover:bg-indigo-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                  >
+                    {storeLabel(link.provider)}
+                  </a>
+                ))}
+              </div>
             )}
 
             {/* "I've played this elsewhere" — collapses to the platform

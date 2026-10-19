@@ -7,10 +7,11 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from math import isfinite, log1p
 
+from pydantic import TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from hyperion.catalog.feature_contracts import CatalogFeatureData, make_encoder_input
+from hyperion.catalog.feature_contracts import CatalogFeatureData, StoreLink, make_encoder_input
 from hyperion.decision.facets import extract_facets
 from hyperion.models.catalog_game import CatalogGame
 from hyperion.models.game_achievement_pct import GameAchievementPct
@@ -30,7 +31,7 @@ from hyperion.profile.external import ExternalGameSource, enrich_external_source
 from hyperion.profile.models import PlayerProfile
 from hyperion.recommender.tag_idf import get_tag_idf
 
-BUILDER_VERSION = "evidence-v1.2.0-native-history"
+BUILDER_VERSION = "evidence-v1.3.0-cross-platform"
 
 
 def _public_feature(game: CatalogGame) -> CatalogFeatureData:
@@ -42,6 +43,12 @@ def _public_feature(game: CatalogGame) -> CatalogFeatureData:
     positive, negative = game.positive or 0, game.negative or 0
     reviews = positive + negative
     return CatalogFeatureData(
+        catalog_id=game.catalog_id,
+        platforms=tuple(game.platforms or ()),
+        store_links=tuple(
+            TypeAdapter(StoreLink).validate_python(link) for link in (game.store_links or ())
+        ),
+        cover_url=(game.cover_url or None) if game.catalog_id else None,
         app_id=game.app_id,
         name=game.name,
         tags=tags,

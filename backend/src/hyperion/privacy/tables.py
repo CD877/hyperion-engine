@@ -64,6 +64,10 @@ EXPORT_COLUMNS = {
         "auth_generation",
     ),
     "catalog_features": (
+        "catalog_id",
+        "platforms",
+        "store_links",
+        "cover_url",
         "feature_hash",
         "app_id",
         "schema_version",

@@ -16,8 +16,8 @@ from sqlalchemy import Text, func, select
 from sqlalchemy import cast as sql_cast
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from hyperion.catalog.feature_contracts import canonical_json
-from hyperion.models.catalog_feature import CatalogFeature
+from hyperion.catalog.feature_contracts import StoreLink, canonical_json, platform_matches
+from hyperion.catalog.store import load_public_features
 from hyperion.models.recommendation_run import (
     RecommendationCandidateFeature,
     RecommendationImpression,
@@ -65,6 +65,8 @@ class StoredContent(BaseModel):
 
 def payload_hash(request: RunCreate) -> str:
     body = request.model_dump(mode="json", exclude={"request_id"})
+    if request.context.platform == "all":
+        body["context"].pop("platform", None)
     return hashlib.sha256(canonical_json(body).encode("utf-8")).hexdigest()
 
 
@@ -364,28 +366,45 @@ async def prepare(
     if generated.policy_version != key.policy_version:
         raise ContractError("policy mismatch")
     traces = generated.candidate_snapshot
-    features = {
-        feature.feature_hash: feature
-        for feature in (
-            await session.scalars(
-                select(CatalogFeature).where(
-                    CatalogFeature.feature_hash.in_([trace.feature_hash for trace in traces])
-                )
-            )
-        ).all()
-    }
+    features = await load_public_features(session, [trace.feature_hash for trace in traces])
     if any(
         trace.feature_hash not in features or features[trace.feature_hash].app_id != trace.app_id
         for trace in traces
     ):
         raise ContractError("missing immutable catalog feature")
     by_trace = {trace.app_id: trace for trace in traces}
+    if any(
+        not platform_matches(
+            item.app_id,
+            features[by_trace[item.app_id].feature_hash].platforms,
+            request.context.platform,
+        )
+        for item in generated.items
+    ):
+        raise ContractError("platform scope")
     item_adapter = _ITEM
     items = [
         ItemOut(
             impression_id=uuid4(),
             app_id=item.app_id,
             name=features[by_trace[item.app_id].feature_hash].name,
+            catalog_id=features[by_trace[item.app_id].feature_hash].catalog_id
+            or (f"steam:{item.app_id}" if item.app_id > 0 else None),
+            platforms=list(features[by_trace[item.app_id].feature_hash].platforms)
+            or (["PC"] if item.app_id > 0 else []),
+            store_links=list(features[by_trace[item.app_id].feature_hash].store_links)
+            or (
+                [StoreLink("steam", f"https://store.steampowered.com/app/{item.app_id}/")]
+                if item.app_id > 0
+                else []
+            ),
+            cover_url=features[by_trace[item.app_id].feature_hash].cover_url
+            or (
+                f"https://cdn.akamai.steamstatic.com/steam/apps/{item.app_id}/header.jpg"
+                if item.app_id > 0
+                else None
+            ),
+            steam_app_id=item.app_id if item.app_id > 0 else None,
             rank=item.rank,
             pool=item.pool,
             ownership_label=issued_ownership_label(item.pool, item.explanation),

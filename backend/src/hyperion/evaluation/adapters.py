@@ -235,7 +235,14 @@ class FrozenRepository:
     async def fetch(self, query: RetrievalQuery) -> tuple[CatalogFeatureData, ...]:
         if not 1 <= query.limit <= 300 or not 0 <= query.offset <= 1200:
             raise ValueError("bounded catalog query required")
-        rows = [f for f in self.rows if is_eligible(f.app_id, self.inputs, self.request)]
+        from hyperion.catalog.feature_contracts import platform_matches
+
+        rows = [
+            f
+            for f in self.rows
+            if is_eligible(f.app_id, self.inputs, self.request)
+            and platform_matches(f.app_id, f.platforms, self.request.context.platform)
+        ]
 
         def attributes(f: CatalogFeatureData) -> bool:
             return bool(
@@ -288,4 +295,13 @@ class FrozenRepository:
                     f.app_id,
                 )
             )
+        if self.request.context.platform == "all":
+            native = [f for f in rows if f.app_id < 0]
+            steam = [f for f in rows if f.app_id > 0]
+            rows = [
+                group[index]
+                for index in range(max(len(native), len(steam)))
+                for group in (native, steam)
+                if index < len(group)
+            ]
         return tuple(rows[query.offset : query.offset + query.limit])

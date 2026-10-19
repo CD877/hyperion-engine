@@ -59,6 +59,7 @@ def test_extracts_only_verified_source_feature_links() -> None:
                                 {"app_id": 570, "feature_hash": "b" * 64},
                                 {"app_id": "bad", "feature_hash": "c" * 64},
                                 {"app_id": -1, "feature_hash": "d" * 64},
+                                {"app_id": 0, "feature_hash": "invalid"},
                                 "not-a-mapping",
                             ]
                         },
@@ -71,7 +72,7 @@ def test_extracts_only_verified_source_feature_links() -> None:
             {},
         ]
     )
-    assert _cited_source_features(run) == {440: "a" * 64, 570: "b" * 64}
+    assert _cited_source_features(run) == {440: "a" * 64, 570: "b" * 64, -1: "d" * 64}
 
 
 def test_extraction_is_bounded() -> None:

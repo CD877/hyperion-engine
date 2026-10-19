@@ -136,7 +136,7 @@ export async function fetchRunEvents(
       e.run_id !== runId ||
       !validRunId(e.impression_id) ||
       !Number.isSafeInteger(e.app_id) ||
-      Number(e.app_id) <= 0 ||
+      Number(e.app_id) === 0 ||
       !EVENT_KINDS.includes(e.kind as EventKind) ||
       !["client_interaction", "user_report"].includes(String(e.source)) ||
       !(e.note === null || typeof e.note === "string") ||

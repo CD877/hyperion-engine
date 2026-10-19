@@ -47,7 +47,7 @@ it("counts all included games separately from records and hides matching diagnos
   render(<PlaystationPanel />);
   expect(await screen.findByText("99 games in your profile")).toBeVisible();
   expect(screen.getByText(/101 game records/)).not.toBeVisible();
-  expect(screen.getByText(/20 games without a Steam catalog match/)).not.toBeVisible();
+  expect(screen.getByText(/20 games without a recommendation catalog match/)).not.toBeVisible();
   fireEvent.click(screen.getByText("Advanced details"));
   expect(screen.getByText(/101 game records/)).toBeVisible();
   expect(screen.getByText(/10 media records excluded/)).toBeVisible();

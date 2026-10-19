@@ -27,6 +27,10 @@ class SteamSpyApp:
     avg_playtime_forever: int  # minutes
     tags: dict[str, int] | None = None
 
+    def __post_init__(self) -> None:
+        if self.app_id <= 0:
+            raise ValueError("Steam app ID must be positive")
+
     @property
     def total_reviews(self) -> int:
         return self.positive + self.negative

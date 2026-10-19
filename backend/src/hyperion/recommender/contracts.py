@@ -37,6 +37,7 @@ class RunContext:
     energy: Literal["low", "medium", "high", "any"] = "any"
     social: Literal["solo", "coop", "competitive", "any"] = "any"
     discovery: Literal["familiar", "balanced", "adventurous"] = "balanced"
+    platform: Literal["all", "playstation", "pc"] = "all"
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,8 @@ class Candidate:
     channels: tuple[Channel, ...]
     feature_hash: str
     evidence: tuple[EvidenceRef, ...] = ()
+    catalog_id: str | None = None
+    platforms: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -217,7 +220,10 @@ class GenerationKey:
 
     @property
     def normalized_key(self) -> str:
-        canonical = json.dumps(asdict(self), sort_keys=True, separators=(",", ":"), default=str)
+        payload = asdict(self)
+        if self.context.platform == "all":
+            payload["context"].pop("platform")
+        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
         return hashlib.sha256(canonical.encode()).hexdigest()
 
 

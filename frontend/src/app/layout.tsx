@@ -3,7 +3,7 @@ import { AccountShell } from "@/components/account-shell";
 import "./globals.css";
 export const metadata: Metadata = {
   title: "Hyperion",
-  description: "Choose from your Steam history and preferences.",
+  description: "Choose from your connected gaming history and preferences.",
 };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

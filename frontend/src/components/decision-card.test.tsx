@@ -130,3 +130,184 @@ it("names console-only source games without inventing a Steam link for them", ()
   fireEvent.click(screen.getByText("Why this pick"));
   expect(screen.getByText("Based on: Bloodborne.")).toBeVisible();
 });
+
+const nativeItem = (): RunItem => ({
+  ...item(),
+  app_id: -101,
+  name: "Bloodborne",
+  catalog_id: "playstation:bloodborne",
+  platforms: ["PS4"],
+  steam_app_id: null,
+  cover_url: null,
+  store_links: [
+    { provider: "playstation", url: "https://www.playstation.com/en-gb/games/bloodborne/" },
+  ],
+});
+it("renders a native console card with verified availability and no invented Steam assets", () => {
+  const { container } = render(<DecisionCard item={nativeItem()} runId="native" variant="lead" />);
+  expect(screen.getByRole("heading", { name: "Bloodborne" })).toBeVisible();
+  expect(screen.getByText("PS4")).toBeVisible();
+  expect(screen.getByRole("link", { name: "View on PlayStation" })).toHaveAttribute(
+    "href",
+    "https://www.playstation.com/en-gb/games/bloodborne/",
+  );
+  expect(screen.getByText("Bloodborne · cover unavailable")).toBeVisible();
+  expect(container.querySelector("img, source")).toBeNull();
+  expect(container.innerHTML).not.toMatch(/steamstatic|steampowered|PC · Steam/);
+  expect(screen.getByText("Why this pick").closest("details")).not.toHaveAttribute("open");
+});
+it("shows both verified offers on one game without treating history as current access", () => {
+  render(
+    <DecisionCard
+      item={{
+        ...nativeItem(),
+        app_id: 1817070,
+        catalog_id: "steam:1817070",
+        name: "Marvel’s Spider-Man Remastered",
+        steam_app_id: 1817070,
+        platforms: ["PC", "PS5"],
+        store_links: [
+          { provider: "steam", url: "https://store.steampowered.com/app/1817070" },
+          {
+            provider: "playstation",
+            url: "https://www.playstation.com/en-gb/games/marvels-spider-man-remastered/",
+          },
+        ],
+        explanation: { library_sources: ["playstation"] },
+      }}
+      runId="mixed"
+    />,
+  );
+  expect(screen.getAllByTestId("decision-card")).toHaveLength(1);
+  expect(screen.getByText("PC · PS5")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Check on Steam" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "View on PlayStation" })).toBeVisible();
+  expect(screen.getByText(/Current access on PlayStation isn't verified/)).toBeVisible();
+});
+it.each([
+  "javascript:alert(1)",
+  "http://www.playstation.com/en-gb/games/bloodborne/",
+  "https://www.playstation.com.evil.test/game",
+  "https://www.playstation.com@evil.test/game",
+  "https://store.steampowered.com/app/10",
+  "https://www.playstation.com:8443/game",
+])("does not turn an unsafe or mismatched PlayStation destination into a link: %s", (url) => {
+  render(
+    <DecisionCard
+      item={{ ...nativeItem(), store_links: [{ provider: "playstation", url }] }}
+      runId="unsafe"
+    />,
+  );
+  expect(screen.queryByRole("link")).toBeNull();
+});
+it("uses sourced console artwork and falls back to the title when it fails", () => {
+  render(
+    <DecisionCard
+      item={{
+        ...nativeItem(),
+        cover_url: "https://gmedia.playstation.com/is/image/SIEPDC/bloodborne.jpg",
+      }}
+      runId="art"
+      variant="lead"
+    />,
+  );
+  expect(screen.getByAltText("Bloodborne")).toHaveAttribute(
+    "src",
+    "https://gmedia.playstation.com/is/image/SIEPDC/bloodborne.jpg",
+  );
+  fireEvent.error(screen.getByAltText("Bloodborne"));
+  expect(screen.getByText("Bloodborne · cover unavailable")).toBeVisible();
+});
+it("keeps native records without offer metadata neutral", () => {
+  const { container } = render(<DecisionCard item={{ ...item(), app_id: -101 }} runId="missing" />);
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(container.innerHTML).not.toMatch(/steamstatic|steampowered|PC · Steam/);
+});
+it("resolves signed catalog citations to actual game names", () => {
+  render(
+    <DecisionCard item={overlap([-101])} runId="citation" citedTitles={{ "-101": "Bloodborne" }} />,
+  );
+  expect(
+    screen.getByText("Shares roguelike with games you've played, like Bloodborne."),
+  ).toBeVisible();
+  expect(document.body.textContent).not.toMatch(/Steam app -101/);
+});
+
+it.each([
+  "javascript:alert(1)",
+  "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/-101/header.jpg",
+])("does not load unsafe or misattributed native artwork: %s", (cover_url) => {
+  const { container } = render(
+    <DecisionCard item={{ ...nativeItem(), cover_url }} runId="unsafe-art" />,
+  );
+  expect(container.querySelector("img, source")).toBeNull();
+});
+it.each([
+  "javascript:alert(1)",
+  "https://evil.test/app/10",
+  "https://store.steampowered.com/app/-101",
+  "https://store.steampowered.com/app/100",
+  "https://store.steampowered.com.evil.test/app/10",
+])("does not replace an invalid explicit Steam offer with a guessed link: %s", (url) => {
+  render(
+    <DecisionCard
+      item={{ ...item(), store_links: [{ provider: "steam", url }] }}
+      runId="unsafe-steam"
+    />,
+  );
+  expect(screen.queryByRole("link")).toBeNull();
+});
+
+it("preserves Steam links, labels and artwork for old reports with serialized metadata defaults", () => {
+  const { container } = render(
+    <DecisionCard
+      item={{
+        ...item(),
+        catalog_id: null,
+        steam_app_id: null,
+        platforms: [],
+        store_links: [],
+        cover_url: null,
+      }}
+      runId="old-defaults"
+    />,
+  );
+  expect(screen.getByText("PC")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Check on Steam" })).toHaveAttribute(
+    "href",
+    "https://store.steampowered.com/app/10",
+  );
+  expect(container.querySelector("img")).toHaveAttribute(
+    "src",
+    "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/10/header.jpg",
+  );
+});
+it.each([
+  ["all", "View on PlayStation", "https://www.playstation.com/en-gb/games/bloodborne/"],
+  ["playstation", "View on PlayStation", "https://www.playstation.com/en-gb/games/bloodborne/"],
+  ["pc", "Check on Steam", "https://store.steampowered.com/app/10"],
+] as const)(
+  "uses the %s platform's primary destination for combined offers",
+  (platform, name, href) => {
+    const { container } = render(
+      <DecisionCard
+        platform={platform}
+        item={{
+          ...nativeItem(),
+          app_id: 10,
+          catalog_id: "steam:10",
+          steam_app_id: 10,
+          platforms: ["PC", "PS4"],
+          store_links: [
+            { provider: "steam", url: "https://store.steampowered.com/app/10" },
+            ...nativeItem().store_links!,
+          ],
+        }}
+        runId="primary-link"
+      />,
+    );
+    expect(screen.getAllByRole("link")[0]).toHaveAccessibleName(name);
+    expect(container.querySelector("a")).toHaveAttribute("href", href);
+    expect(screen.getAllByRole("link")).toHaveLength(2);
+  },
+);

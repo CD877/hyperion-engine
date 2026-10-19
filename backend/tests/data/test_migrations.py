@@ -131,6 +131,10 @@ async def test_populated_0009_upgrade_preserves_legacy_rows_and_roundtrips(db_en
                         "embedding_input_hash",
                         "embedding_encoder_version",
                         "metadata_status",
+                        "catalog_id",
+                        "playstation_catalog_id",
+                        "platforms",
+                        "store_links",
                     ):
                         row.pop(key)
             assert after == before[name], name

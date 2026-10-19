@@ -173,3 +173,21 @@ it("temporary expiry replay retains its server timestamp and creates a new ID on
   });
   expect(later.payload.event_id).not.toBe(op.payload.event_id);
 });
+
+it("replays native catalog event history against the saved native impression", async () => {
+  const event = {
+    ...wire.event_examples[3].request,
+    ...wire.event_examples[3].receipt,
+    run_id: run,
+    app_id: -101,
+    source: "client_interaction",
+    note: null,
+    reason: null,
+    scope: "this_run",
+    expires_at: null,
+  };
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    response({ ...wire.event_summary, events: [event] }),
+  );
+  expect((await fetchRunEvents(run, scope))[0].app_id).toBe(-101);
+});

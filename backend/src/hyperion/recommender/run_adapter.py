@@ -153,7 +153,7 @@ def _item(
         "coverage": None,
         "risk": None,
         "best_time_to_play": None,
-        "external_action": "Check on Steam",
+        "external_action": "View on PlayStation" if trace.app_id < 0 else "Check on Steam",
         "library_sources": tuple(
             platform
             for platform, present in (
@@ -169,7 +169,7 @@ def _item(
         "limitations": (
             "Relative ordering is not confidence or a probability of enjoyment.",
             "Session duration and energy suitability are not assessed.",
-            "Price, availability and device suitability are unknown; check on Steam.",
+            "Price, current access and device suitability are unknown; check the linked store.",
         ),
     }
     if state:

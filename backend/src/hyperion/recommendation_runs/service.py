@@ -742,7 +742,7 @@ def _cited_source_features(run: RunOut) -> dict[int, str]:
                 if not isinstance(link, dict):
                     continue
                 app_id, feature_hash = link.get("app_id"), link.get("feature_hash")
-                if isinstance(app_id, int) and isinstance(feature_hash, str) and app_id > 0:
+                if isinstance(app_id, int) and isinstance(feature_hash, str) and app_id != 0:
                     pairs[app_id] = feature_hash
                 if len(pairs) >= 200:
                     return pairs

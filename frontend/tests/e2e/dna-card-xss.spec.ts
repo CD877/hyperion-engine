@@ -28,7 +28,9 @@ for (const width of [375, 1280]) {
       await page.keyboard.press("Home");
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Tab");
-      await expect(page.getByRole("button", { name: "Apply context", exact: true })).toBeFocused();
+      await expect(
+        page.getByRole("button", { name: "Update suggestions", exact: true }),
+      ).toBeFocused();
       await page.keyboard.press("Enter");
       await expect.poll(async () => (await current(page)).run.context.social).toBe("solo");
       await expect(

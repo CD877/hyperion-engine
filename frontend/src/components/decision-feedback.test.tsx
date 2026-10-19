@@ -1,3 +1,6 @@
+import type { RunItem } from "@/lib/decision-api";
+import { runFixture } from "@/test-fixtures/private-api";
+import { DecisionCard } from "./decision-card";
 import { beforeEach, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -45,7 +48,7 @@ it("records play intent only, permits independent started/enjoyed reports and la
     "enjoyed_reported",
   ]);
   await userEvent.click(screen.getByRole("button", { name: "Save for later" }));
-  expect(await screen.findByText(/Your Steam wishlist has not changed/)).toBeVisible();
+  expect(await screen.findByText(/Your store wishlists have not changed/)).toBeVisible();
   expect(
     sent.every((x) => !("reason" in x) && !("scope" in x) && !("rank" in x) && !("score" in x)),
   ).toBe(true);
@@ -85,4 +88,24 @@ it("allows a new temporary dismissal after the server expiry without reusing the
   expect(button).toBeEnabled();
   await userEvent.click(button);
   expect(sent[0].event_id).not.toBe(original.event_id);
+});
+
+it("saves a native card through its issued impression and retains correction controls", async () => {
+  const item = {
+    ...(runFixture().run.items[0] as RunItem),
+    app_id: -101,
+    catalog_id: "playstation:bloodborne",
+    name: "Bloodborne",
+    steam_app_id: null,
+    platforms: ["PS4"],
+    store_links: [],
+    cover_url: null,
+  };
+  render(<DecisionCard item={item} runId={props.runId} scope={scope} />);
+  await userEvent.click(screen.getByRole("button", { name: "Save for later" }));
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ impression_id: item.impression_id, kind: "intended_wishlist" });
+  expect(await screen.findByText(/Saved in Hyperion/)).toBeVisible();
+  await userEvent.click(screen.getByText("More options"));
+  expect(screen.getByText("Correct this game or exclude it")).toBeVisible();
 });

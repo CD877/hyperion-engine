@@ -30,6 +30,12 @@ class CatalogFeature(Base):
     app_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("catalog_games.app_id", ondelete="RESTRICT")
     )
+    catalog_id: Mapped[str | None] = mapped_column(Text)
+    platforms: Mapped[list[str]] = mapped_column(JSONB, nullable=False, server_default="[]")
+    store_links: Mapped[list[dict[str, str]]] = mapped_column(
+        JSONB, nullable=False, server_default="[]"
+    )
+    cover_url: Mapped[str | None] = mapped_column(Text)
     schema_version: Mapped[str] = mapped_column(Text)
     name: Mapped[str] = mapped_column(Text)
     tags: Mapped[dict[str, object]] = mapped_column(JSONB)

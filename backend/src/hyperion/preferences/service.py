@@ -162,7 +162,8 @@ async def replace_preferences(
 
 async def _catalog(session: AsyncSession, app_id: int) -> None:
     if (
-        not 0 < app_id <= 2**31 - 1
+        not -(2**31 - 1) <= app_id <= 2**31 - 1
+        or app_id == 0
         or await session.scalar(select(CatalogGame.app_id).where(CatalogGame.app_id == app_id))
         is None
     ):
@@ -307,7 +308,7 @@ async def set_exclusion(
     await _account(session, steam_id, expected_auth_generation, write=True)
     if excluded:
         await _catalog(session, app_id)
-    elif not 0 < app_id <= 2**31 - 1:
+    elif app_id == 0 or not -(2**31 - 1) <= app_id <= 2**31 - 1:
         return UserGameState(app_id)
     row = await _state_row(session, steam_id, app_id, expected_auth_generation)
     current = _state(app_id, row)

@@ -37,6 +37,12 @@ class CatalogGame(Base):
     )
 
     app_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    catalog_id: Mapped[str | None] = mapped_column(Text)
+    platforms: Mapped[list[str]] = mapped_column(JSONB, nullable=False, server_default="[]")
+    store_links: Mapped[list[dict[str, str]]] = mapped_column(
+        JSONB, nullable=False, server_default="[]"
+    )
+    playstation_catalog_id: Mapped[str | None] = mapped_column(Text, unique=True)
     canonical_input_hash: Mapped[str | None] = mapped_column(Text)
     embedding_input_hash: Mapped[str | None] = mapped_column(Text)
     embedding_encoder_version: Mapped[str | None] = mapped_column(Text)

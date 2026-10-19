@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { invalidateClientSession, setAccountSession } from "./api";
-import { getGameState, updateGameState } from "./game-state-api";
+import { getGameState, updateGameState, fetchExclusionEntries } from "./game-state-api";
 import wire from "../../../docs/contracts/fixtures/private-api-v1.json";
 const scope = { accountIncarnation: wire.identity.account_incarnation, epoch: 96 };
 const response = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status });
@@ -80,4 +80,36 @@ it("cannot consume a delayed A correction or clear the replacement B scope", asy
   await expect(pending).rejects.toMatchObject({ code: "account_context_changed" });
   vi.mocked(globalThis.fetch).mockResolvedValue(response(wire.game_state));
   expect(await getGameState(10, replacement)).toEqual(wire.game_state);
+});
+
+it("reads, completes and excludes native catalog keys without sending them to Steam", async () => {
+  const state = { ...wire.game_state, app_id: -101 };
+  const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    if (String(url).endsWith("/api/csrf")) return response({ token: "a" });
+    if (String(url).endsWith("/exclusions"))
+      return response({ exclusions: [{ app_id: -101, name: "Bloodborne", platform: "PS4" }] });
+    return response({
+      ...state,
+      ...(init?.body ? JSON.parse(String(init.body)) : {}),
+      revision: init?.method === "PATCH" ? 1 : 0,
+    });
+  });
+  expect((await getGameState(-101, scope)).app_id).toBe(-101);
+  const saved = await updateGameState(
+    -101,
+    {
+      expected_revision: 0,
+      status: "completed",
+      excluded: true,
+      enjoyment: "enjoyed",
+      platform: "PS4",
+      note: null,
+    },
+    scope,
+  );
+  expect(saved).toMatchObject({ app_id: -101, status: "completed", excluded: true });
+  expect((await fetchExclusionEntries(scope))[0].app_id).toBe(-101);
+  expect(fetcher.mock.calls.filter((c) => c[1]?.method === "PATCH")[0][0]).toBe(
+    "http://localhost:8000/library/games/-101/state",
+  );
 });

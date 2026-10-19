@@ -1,8 +1,9 @@
 """Conservative account-scoped play history; catalog IDs do not prove Steam ownership."""
 
+import re
 import unicodedata
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from math import log1p
@@ -105,8 +106,13 @@ class ConnectedHistory:
 
 
 def project_history(
-    rows: Sequence[PsnEvidence], catalog: Sequence[tuple[int, str]]
+    rows: Sequence[PsnEvidence],
+    catalog: Sequence[tuple[int, str]],
+    *,
+    playstation_ids: Mapping[str, int] | None = None,
 ) -> ConnectedHistory:
+    from hyperion.catalog.playstation_registry import lookup_playstation_catalog
+
     index: dict[str, set[int]] = defaultdict(set)
     for app, catalog_name in catalog:
         key = title_key(catalog_name)
@@ -147,8 +153,38 @@ def project_history(
             eligible += 1
         # The PS4 original is not the PS5/PC rebuild, even with an exact title.
         original_until_dawn = category == "ps4_game" and key == title_key("Until Dawn")
-        if len(hits) == 1 and not original_until_dawn:
+        entry = lookup_playstation_catalog(name)
+        native_hit = None
+        if entry is not None and playstation_ids and entry.catalog_id in playstation_ids:
+            platforms = (
+                {"PS4"}
+                if category == "ps4_game"
+                else {"PS5"}
+                if category == "ps5_native_game"
+                else set(re.findall(r"PS[345]", str(row.data.get("trophyTitlePlatform", ""))))
+                if trophy_only
+                else set()
+            )
+            # Category/version must positively support this release. Trophy names
+            # alone cannot join PS3 originals onto PS4/PS5 remakes or reissues.
+            pc_equivalent = category == "pspc_game" and bool(entry.steam_names)
+            if (platforms and platforms <= set(entry.platforms)) or pc_equivalent:
+                native_hit = playstation_ids[entry.catalog_id]
+                hits = {native_hit}
+            elif entry.catalog_id == "playstation:until-dawn-2015" and (
+                category in {"ps5_native_game", "pspc_game"} or platforms == {"PS5"}
+            ):
+                # Sony and Steam share the remake's display title with the PS4
+                # original. The exact positive Steam identity is the remake;
+                # publishing the original must not shadow that existing join.
+                hits = {app for app in index.get(key, ()) if app > 0}
+            else:
+                hits = set()
+        if len(hits) == 1 and (not original_until_dawn or native_hit is not None):
             groups[next(iter(hits))].append(row)
+            if trophy_only:
+                eligible += 1
+                supplemental -= 1
         else:
             metadata = lookup_playstation_metadata(name)
             identity = title_key(metadata.name if metadata else name)
@@ -221,7 +257,8 @@ def project_history(
         sum(
             all(key.startswith("trophy-title:") for key in game.source_keys)
             for game in native_games
-        ),
+        )
+        + sum(all(key.startswith("trophy-title:") for key in game.source_keys) for game in games),
     )
 
 
@@ -250,16 +287,25 @@ async def load_connected_history(
     if not rows:
         return ConnectedHistory()
     # Two public columns only, never vectors or credentials. No provider I/O.
-    catalog = (await session.execute(select(CatalogGame.app_id, CatalogGame.name))).all()
+    catalog = (
+        await session.execute(
+            select(CatalogGame.app_id, CatalogGame.name, CatalogGame.playstation_catalog_id)
+        )
+    ).all()
     from hyperion.profile.playstation_trophies import supplemental_game_rows
 
     games = [row for row in rows if row.kind == "game"]
-    public_names = [(app, name) for app, name in catalog]
-    projected = project_history(games, public_names)
+    public_names = [(app, name) for app, name, _ in catalog]
+    playstation_ids = {identity: app for app, _, identity in catalog if identity}
+    projected = project_history(games, public_names, playstation_ids=playstation_ids)
     extra = supplemental_game_rows(
         games, [row for row in rows if row.kind == "title"], known_game_keys=projected.source_keys
     )
-    return project_history([*games, *extra], public_names) if extra else projected
+    return (
+        project_history([*games, *extra], public_names, playstation_ids=playstation_ids)
+        if extra
+        else projected
+    )
 
 
 def current_recent_sources(

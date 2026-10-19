@@ -5,10 +5,13 @@ import {
   type AccountRequestScope,
   type QuotaMetadata,
 } from "./api";
+import { validCatalogKey, type CatalogPresentation } from "./catalog-display";
 import type { AvailableMinutes } from "./preferences-api";
 export type Mode = "similar" | "playstyle" | "mood";
 export type Scope = "library" | "discovery" | "either";
+export type Platform = "all" | "playstation" | "pc";
 export interface DecisionContext {
+  platform?: Platform;
   available_minutes: AvailableMinutes;
   energy: "any" | "low" | "medium" | "high";
   social: "any" | "solo" | "coop" | "competitive";
@@ -30,7 +33,7 @@ export interface ContextAssessment {
   reason: string;
   evidence_ids: string[];
 }
-export interface RunItem {
+export interface RunItem extends CatalogPresentation {
   impression_id: string;
   app_id: number;
   name: string;
@@ -91,7 +94,13 @@ export interface RunEnvelope {
 export const DEFAULT_SELECTION: RunSelection = {
   mode: "playstyle",
   scope: "library",
-  context: { available_minutes: null, energy: "any", social: "any", discovery: "balanced" },
+  context: {
+    available_minutes: null,
+    energy: "any",
+    social: "any",
+    discovery: "balanced",
+    platform: "all",
+  },
 };
 export function validRunId(value: unknown): value is string {
   return (
@@ -113,7 +122,9 @@ function assessments(v: unknown) {
   for (const raw of v) {
     const a = object(raw);
     if (
-      !["available_minutes", "energy", "social", "discovery"].includes(String(a.field)) ||
+      !["available_minutes", "energy", "social", "discovery", "platform"].includes(
+        String(a.field),
+      ) ||
       !["assessed", "not_assessed", "conflict"].includes(String(a.status)) ||
       typeof a.reason !== "string" ||
       !strings(a.evidence_ids) ||
@@ -134,6 +145,7 @@ export function selectionKey(s: RunSelection): string {
     s.context.energy,
     s.context.social,
     s.context.discovery,
+    ...(s.context.platform && s.context.platform !== "all" ? [s.context.platform] : []),
   ]);
 }
 function canonical(value: unknown): string {
@@ -162,6 +174,7 @@ export function validateRunEnvelope(value: unknown): RunEnvelope {
     !["any", "low", "medium", "high"].includes(String(c.energy)) ||
     !["any", "solo", "coop", "competitive"].includes(String(c.social)) ||
     !["familiar", "balanced", "adventurous"].includes(String(c.discovery)) ||
+    (c.platform !== undefined && !["all", "playstation", "pc"].includes(String(c.platform))) ||
     !strings(r.notes) ||
     !["limit", "used", "remaining"].every((k) => count(q[k])) ||
     !stamp(q.resets_at) ||
@@ -189,7 +202,10 @@ export function validateRunEnvelope(value: unknown): RunEnvelope {
     if (
       Object.keys(titles).length > 500 ||
       !Object.entries(titles).every(
-        ([key, name]) => /^[0-9]{1,12}$/.test(key) && typeof name === "string",
+        ([key, name]) =>
+          /^-?[1-9][0-9]{0,15}$/.test(key) &&
+          validCatalogKey(Number(key)) &&
+          typeof name === "string",
       )
     )
       throw new Error("Invalid cited titles");
@@ -202,8 +218,25 @@ export function validateRunEnvelope(value: unknown): RunEnvelope {
   for (const raw of r.items) {
     const i = object(raw);
     if (
-      !count(i.app_id) ||
-      i.app_id === 0 ||
+      !validCatalogKey(i.app_id) ||
+      (Number(i.app_id) < 0 &&
+        (typeof i.catalog_id !== "string" ||
+          !/^playstation:[a-z0-9][a-z0-9._-]*$/i.test(i.catalog_id))) ||
+      (i.catalog_id !== undefined && i.catalog_id !== null && typeof i.catalog_id !== "string") ||
+      (i.platforms !== undefined && !strings(i.platforms)) ||
+      (i.cover_url !== undefined && i.cover_url !== null && typeof i.cover_url !== "string") ||
+      (i.steam_app_id !== undefined &&
+        i.steam_app_id !== null &&
+        (!validCatalogKey(i.steam_app_id) || i.steam_app_id < 0 || Number(i.app_id) < 0)) ||
+      (i.store_links !== undefined &&
+        (!Array.isArray(i.store_links) ||
+          !i.store_links.every((raw) => {
+            const link = object(raw);
+            return (
+              ["steam", "playstation"].includes(String(link.provider)) &&
+              typeof link.url === "string"
+            );
+          }))) ||
       !validRunId(i.impression_id) ||
       typeof i.name !== "string" ||
       !count(i.rank) ||
@@ -235,7 +268,10 @@ export function validateRunEnvelope(value: unknown): RunEnvelope {
       throw new Error("Invalid saved decision choices");
     list.forEach(linked);
   }
-  return value as RunEnvelope;
+  return {
+    ...e,
+    run: { ...r, context: { ...c, platform: c.platform ?? "all" } },
+  } as unknown as RunEnvelope;
 }
 export async function getCurrentRun(
   scope: AccountRequestScope,
@@ -266,7 +302,10 @@ export async function createRun(
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(request),
+        body: JSON.stringify({
+          ...request,
+          context: { ...request.context, platform: request.context.platform ?? "all" },
+        }),
         signal,
       },
       scope,
@@ -300,7 +339,10 @@ export function runOperation(
       scope: Object.freeze({ ...scope }),
       request: Object.freeze({
         ...selection,
-        context: Object.freeze({ ...selection.context }),
+        context: Object.freeze({
+          ...selection.context,
+          platform: selection.context.platform ?? "all",
+        }),
         request_id: crypto.randomUUID(),
         force_refresh: forceRefresh,
       }),

@@ -1,3 +1,4 @@
+import type { CatalogPresentation } from "./catalog-display";
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export function apiUrl(path: string): string {
@@ -278,10 +279,9 @@ export interface Explanation {
   adjustments: ScoreAdjustment[];
 }
 
-export interface Recommendation {
+export interface Recommendation extends CatalogPresentation {
   app_id: number;
   name: string;
-  cover_url: string;
   score: number;
   reasons: string[];
   hltb_main_hours: number | null;
@@ -427,11 +427,11 @@ export type UserAction =
   | "good_pick"
   | "bad_pick";
 
-export interface DecisionItem {
+export interface DecisionItem extends CatalogPresentation {
   app_id: number;
   igdb_game_id: number | null;
   name: string;
-  cover_url: string;
+  cover_url: string | null;
   score: number;
   verdict: Verdict;
   confidence: Confidence;

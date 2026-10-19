@@ -11,7 +11,12 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from hyperion.catalog.feature_contracts import CatalogFeatureData, EncoderInput, make_encoder_input
+from hyperion.catalog.feature_contracts import (
+    CatalogFeatureData,
+    EncoderInput,
+    StoreLink,
+    make_encoder_input,
+)
 from hyperion.catalog.schemas import SteamSpyApp
 from hyperion.data_versions import bump_catalog_version
 from hyperion.models.catalog_feature import CatalogFeature
@@ -138,6 +143,12 @@ async def load_public_features(
             if row.encoder_input is not None
             else None,
             schema_version=row.schema_version,
+            catalog_id=row.catalog_id,
+            platforms=tuple(row.platforms or ()),
+            store_links=tuple(
+                TypeAdapter(StoreLink).validate_python(link) for link in (row.store_links or ())
+            ),
+            cover_url=row.cover_url,
         )
         if feature.feature_hash != row.feature_hash:
             raise ValueError("immutable public feature hash mismatch")

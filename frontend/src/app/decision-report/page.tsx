@@ -4,7 +4,7 @@ import { DecisionReportClient } from "./decision-report-client";
 export const metadata: Metadata = {
   title: "Help me choose · Hyperion",
   description:
-    "Choose from your Steam history and preferences, with saved evidence and alternatives.",
+    "Choose from your connected gaming history and preferences, with saved evidence and alternatives.",
 };
 export default async function DecisionReportPage({
   searchParams,

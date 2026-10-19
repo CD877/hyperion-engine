@@ -1,6 +1,11 @@
 import type { SavedRun } from "@/lib/decision-api";
 import { timeLabel } from "@/lib/evidence-display";
-import { assessmentLine, DISCOVERY_LABELS, SOCIAL_LABELS } from "./decision-context";
+import {
+  assessmentLine,
+  DISCOVERY_LABELS,
+  SOCIAL_LABELS,
+  PLATFORM_LABELS,
+} from "./decision-context";
 import { MODE_LABELS } from "./decision-options";
 const SCOPE_LABELS = { library: "My library", discovery: "Discover", either: "Either" };
 export function RunProvenance({
@@ -46,6 +51,8 @@ export function RunProvenance({
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
           <dt className="text-slate-500">Choose from</dt>
           <dd>{SCOPE_LABELS[run.scope]}</dd>
+          <dt className="text-slate-500">Platform</dt>
+          <dd>{PLATFORM_LABELS[run.context.platform ?? "all"]}</dd>
           <dt className="text-slate-500">Match by</dt>
           <dd>{MODE_LABELS[run.mode]}</dd>
           <dt className="text-slate-500">Discovery</dt>
@@ -67,7 +74,8 @@ export function RunProvenance({
         )}
         <p className="max-w-prose">
           Order reflects how well the evidence fits, not a prediction that you&apos;ll enjoy a game.
-          Price, availability, hardware and session fit aren&apos;t checked; confirm on Steam.
+          Platform labels describe catalog editions, not current access. Confirm price, availability
+          and hardware requirements with the store; session fit isn&apos;t checked.
         </p>
         <details className="text-xs">
           <summary className="cursor-pointer text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">

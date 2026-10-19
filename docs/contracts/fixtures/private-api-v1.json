@@ -318,6 +318,7 @@
         "available_minutes": 30,
         "discovery": "balanced",
         "energy": "any",
+        "platform": "all",
         "social": "any"
       },
       "context_assessments": [
@@ -334,6 +335,7 @@
       "items": [
         {
           "app_id": 10,
+          "catalog_id": null,
           "context_assessments": [
             {
               "evidence_ids": [],
@@ -343,6 +345,7 @@
               "status": "not_assessed"
             }
           ],
+          "cover_url": null,
           "explanation": {
             "evidence_ids": [
               "preference:jrpg"
@@ -352,6 +355,7 @@
           "impression_id": "00000000-0000-0000-0000-000000000003",
           "name": "Synthetic Example",
           "ownership_label": "In imported library",
+          "platforms": [],
           "pool": "owned",
           "rank": 1,
           "reasons": [
@@ -359,11 +363,14 @@
           ],
           "section": "owned",
           "shown_reason": "Matches your declared RPG interest.",
+          "steam_app_id": null,
+          "store_links": [],
           "verdict": null
         }
       ],
       "lead": {
         "app_id": 10,
+        "catalog_id": null,
         "context_assessments": [
           {
             "evidence_ids": [],
@@ -373,6 +380,7 @@
             "status": "not_assessed"
           }
         ],
+        "cover_url": null,
         "explanation": {
           "evidence_ids": [
             "preference:jrpg"
@@ -382,6 +390,7 @@
         "impression_id": "00000000-0000-0000-0000-000000000003",
         "name": "Synthetic Example",
         "ownership_label": "In imported library",
+        "platforms": [],
         "pool": "owned",
         "rank": 1,
         "reasons": [
@@ -389,6 +398,8 @@
         ],
         "section": "owned",
         "shown_reason": "Matches your declared RPG interest.",
+        "steam_app_id": null,
+        "store_links": [],
         "verdict": null
       },
       "mode": "similar",
@@ -398,6 +409,7 @@
       "owned": [
         {
           "app_id": 10,
+          "catalog_id": null,
           "context_assessments": [
             {
               "evidence_ids": [],
@@ -407,6 +419,7 @@
               "status": "not_assessed"
             }
           ],
+          "cover_url": null,
           "explanation": {
             "evidence_ids": [
               "preference:jrpg"
@@ -416,6 +429,7 @@
           "impression_id": "00000000-0000-0000-0000-000000000003",
           "name": "Synthetic Example",
           "ownership_label": "In imported library",
+          "platforms": [],
           "pool": "owned",
           "rank": 1,
           "reasons": [
@@ -423,6 +437,8 @@
           ],
           "section": "owned",
           "shown_reason": "Matches your declared RPG interest.",
+          "steam_app_id": null,
+          "store_links": [],
           "verdict": null
         }
       ],
@@ -447,6 +463,7 @@
       "available_minutes": null,
       "discovery": "balanced",
       "energy": "any",
+      "platform": "all",
       "social": "any"
     },
     "force_refresh": false,

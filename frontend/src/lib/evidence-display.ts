@@ -28,7 +28,7 @@ function facts(item: RunItem): DisplayFact[] {
     if (!fact || typeof fact.kind !== "string") continue;
     const detail = record(fact.detail);
     const appIds = Array.isArray(fact.app_ids)
-      ? fact.app_ids.filter((id): id is number => Number.isSafeInteger(id) && id > 0)
+      ? fact.app_ids.filter((id): id is number => Number.isSafeInteger(id) && id !== 0)
       : [];
     const facet = detail && typeof detail.facet === "string" && detail.facet ? detail.facet : null;
     const sourceTitles = Array.isArray(detail?.source_titles)

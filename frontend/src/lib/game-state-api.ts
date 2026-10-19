@@ -42,7 +42,7 @@ function validate(value: unknown, appId: number): GameState {
   return value as GameState;
 }
 function path(appId: number) {
-  if (!Number.isSafeInteger(appId) || appId <= 0 || appId > 2147483647)
+  if (!Number.isSafeInteger(appId) || appId === 0 || Math.abs(appId) > 2147483647)
     throw new Error("Invalid game ID");
   return `/library/games/${appId}/state`;
 }
@@ -102,7 +102,8 @@ export async function fetchExclusionEntries(
     result.exclusions.some(
       (x) =>
         !Number.isSafeInteger(x.app_id) ||
-        x.app_id <= 0 ||
+        x.app_id === 0 ||
+        Math.abs(x.app_id) > 2147483647 ||
         !(x.name === null || typeof x.name === "string"),
     )
   )

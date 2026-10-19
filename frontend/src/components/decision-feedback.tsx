@@ -89,7 +89,7 @@ export function DecisionFeedback({
       assertAccountScope(scope);
       setMessage(
         kind === "intended_wishlist"
-          ? "Saved in Hyperion. Your Steam wishlist has not changed."
+          ? "Saved in Hyperion. Your store wishlists have not changed."
           : kind.startsWith("intended_")
             ? "Plan saved. Tell us after you try it."
             : kind === "dismissed"
@@ -151,7 +151,7 @@ export function DecisionFeedback({
         {ownership === "unknown"
           ? "Hyperion can't tell whether you own this. Check your libraries before buying. "
           : ""}
-        Plans stay in Hyperion; nothing changes on Steam.
+        Plans stay in Hyperion; your store accounts stay unchanged.
       </p>
       {message && (
         <p role="status" className="text-sm text-emerald-300">

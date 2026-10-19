@@ -58,6 +58,7 @@ async def backfill_canonical_ids(
 
     async with sessionmaker() as read_session:
         stmt = select(CatalogGame.app_id).where(
+            CatalogGame.app_id > 0,
             CatalogGame.igdb_game_id.is_(None),
             or_(
                 CatalogGame.igdb_external_game_id.is_(None),

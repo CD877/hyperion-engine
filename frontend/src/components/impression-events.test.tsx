@@ -120,7 +120,7 @@ it("uses only explicit why/store actions, leaves Steam link usable when telemetr
   expect(
     sent.every((e) => !["reason", "scope", "score", "rank", "shown_reason"].some((k) => k in e)),
   ).toBe(true);
-  expect(screen.getByText(/Steam links still work/)).toBeVisible();
+  expect(screen.getByText(/Store links still work/)).toBeVisible();
 });
 it("cancels a qualifying timer on unmount", async () => {
   const mounted = mount();

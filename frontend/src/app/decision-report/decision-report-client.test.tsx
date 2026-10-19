@@ -108,7 +108,7 @@ it("applies social/context, scope and literal secondary modes freely; only expli
   await screen.findByRole("heading", { name: "Synthetic Example" });
   await userEvent.selectOptions(screen.getByLabelText("Social preference"), "coop");
   expect(posts).toHaveLength(0);
-  await userEvent.click(screen.getByRole("button", { name: "Apply context" }));
+  await userEvent.click(screen.getByRole("button", { name: "Update suggestions" }));
   await waitFor(() => expect(posts).toHaveLength(1));
   expect(posts[0]).toMatchObject({
     context: { social: "coop" },
@@ -442,4 +442,40 @@ it("keeps search diagnostics collapsed while the pick and action stay visible", 
   fireEvent.click(screen.getByText("Advanced details"));
   expect(screen.getByText(/Some candidate searches hit their limit/)).toBeVisible();
   expect(screen.getByText(/Similarity matching is limited/)).toBeVisible();
+});
+
+it("keeps platform selection in requests across scope changes and refreshes", async () => {
+  render(<DecisionReportClient />);
+  await screen.findByRole("heading", { name: "Synthetic Example" });
+  expect(screen.getByLabelText("Platform")).toHaveValue("all");
+  await userEvent.selectOptions(screen.getByLabelText("Platform"), "playstation");
+  await userEvent.click(screen.getByRole("button", { name: "Update suggestions" }));
+  await waitFor(() => expect(posts).toHaveLength(1));
+  expect(posts[0]).toMatchObject({ context: { platform: "playstation" }, force_refresh: false });
+  await userEvent.selectOptions(screen.getByLabelText("Choose from"), "discovery");
+  await waitFor(() => expect(posts).toHaveLength(2));
+  expect(posts[1]).toMatchObject({ context: { platform: "playstation" }, scope: "discovery" });
+  await userEvent.click(screen.getByRole("button", { name: "Refresh suggestions" }));
+  await waitFor(() => expect(posts).toHaveLength(3));
+  expect(posts[2]).toMatchObject({ context: { platform: "playstation" }, force_refresh: true });
+  expect(screen.getByTestId("run-provenance")).not.toHaveAttribute("open");
+});
+
+it("explains an empty platform-filtered report without promising current availability", async () => {
+  const empty = sample();
+  empty.run = {
+    ...empty.run,
+    context: { ...empty.run.context, platform: "playstation" },
+    items: [],
+    lead: null,
+    owned: [],
+    alternatives: [],
+    discovery: [],
+    unknown: [],
+  };
+  current = async () => response(empty);
+  render(<DecisionReportClient />);
+  expect(await screen.findByText(/No supported PlayStation picks/)).toBeVisible();
+  await waitFor(() => expect(screen.getByLabelText("Platform")).toHaveValue("playstation"));
+  expect(screen.getByText(/Try All platforms/)).toBeVisible();
 });

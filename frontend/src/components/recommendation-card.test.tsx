@@ -50,3 +50,33 @@ it("does not present a legacy contribution fit as an enjoyment probability", () 
   );
   expect(screen.queryByText("73%")).not.toBeInTheDocument();
 });
+
+it("renders a native compatibility card with PlayStation availability and a title fallback", () => {
+  const { container } = render(
+    <RecommendationCard
+      rec={{
+        app_id: -101,
+        catalog_id: "playstation:bloodborne",
+        name: "Bloodborne",
+        cover_url: null,
+        steam_app_id: null,
+        platforms: ["PS4"],
+        store_links: [
+          { provider: "playstation", url: "https://www.playstation.com/en-gb/games/bloodborne/" },
+        ],
+        score: 0.8,
+        reasons: [],
+        hltb_main_hours: null,
+        tags: [],
+      }}
+    />,
+  );
+  expect(screen.getByText("PS4")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "View on PlayStation" })).toHaveAttribute(
+    "href",
+    "https://www.playstation.com/en-gb/games/bloodborne/",
+  );
+  expect(screen.getByText("Bloodborne · cover unavailable")).toBeInTheDocument();
+  expect(container.querySelector("img")).toBeNull();
+  expect(container.innerHTML).not.toMatch(/steamstatic|steampowered/);
+});

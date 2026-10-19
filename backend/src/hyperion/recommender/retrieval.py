@@ -114,6 +114,14 @@ class SQLCandidateRepository:
         if not 1 <= query.limit <= 300 or not 0 <= query.offset <= 1200:
             raise ValueError("bounded catalog query required")
         statement = select(CatalogGame)
+        if self.request.context.platform == "playstation":
+            statement = statement.where(
+                or_(
+                    CatalogGame.platforms.contains(["PS4"]), CatalogGame.platforms.contains(["PS5"])
+                )
+            )
+        elif self.request.context.platform == "pc":
+            statement = statement.where(CatalogGame.app_id > 0)
         owned = self.inputs.library_app_ids
         if self.blocked:
             statement = statement.where(CatalogGame.app_id.not_in(self.blocked))
@@ -167,6 +175,14 @@ class SQLCandidateRepository:
                 func.md5(literal(query.sampling_seed + ":") + cast(CatalogGame.app_id, Text)),
                 (CatalogGame.positive + CatalogGame.negative).desc(),
                 CatalogGame.app_id,
+            )
+        if self.request.context.platform == "all":
+            # Each provider gets inspected within the same bounded page; no invented
+            # popularity or rank bonus. Steam-only ordering is unchanged.
+            native = CatalogGame.app_id < 0
+            ordering = tuple(statement._order_by_clauses)
+            statement = statement.order_by(None).order_by(
+                func.row_number().over(partition_by=native, order_by=ordering), native.desc()
             )
         rows = await self.session.scalars(statement.limit(query.limit).offset(query.offset))
         return tuple(catalog_feature_from_game(row) for row in rows)

@@ -429,7 +429,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                 <p>
                   {status.counts.profile_game_records} game records contribute to your profile.{" "}
                   {status.counts.native_games !== undefined &&
-                    `${status.counts.native_games} games without a Steam catalog match. `}
+                    `${status.counts.native_games} games without a recommendation catalog match. `}
                   {status.counts.media_records !== undefined &&
                     `${status.counts.media_records} media records excluded.`}
                 </p>
@@ -443,12 +443,13 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
               )}
               {status.counts.matched_games !== undefined && (
                 <p>
-                  {status.counts.matched_games} games matched to the Steam catalog from{" "}
+                  {status.counts.matched_games} games matched to the recommendation catalog from{" "}
                   {status.counts.matched_game_records} imported records.
                 </p>
               )}
               <p>
-                PlayStation games can inform suggestions without a Steam listing. Available game
+                PlayStation games can be suggested from the recommendation catalog, including
+                console exclusives. All connected history helps shape your picks. Available game
                 descriptions and tags determine how much each title can contribute; metadata for
                 unfamiliar titles may be limited.
               </p>
@@ -459,7 +460,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
               {!!status.unmatched_games?.length && (
                 <div>
                   <h3 className="font-medium text-slate-200">
-                    History without a Steam catalog match
+                    History without a recommendation catalog match
                   </h3>
                   <ul className="mt-2 space-y-1">
                     {status.unmatched_games.map((game) => (
@@ -478,7 +479,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                     {status.games.map((game) => (
                       <li key={game.source_key}>
                         {game.name ?? game.source_key} · Category: {game.category ?? "unknown"} ·
-                        Steam catalog: {game.catalog_app_id ?? "no match"}
+                        recommendation catalog: {game.catalog_app_id ?? "no match"}
                       </li>
                     ))}
                   </ul>

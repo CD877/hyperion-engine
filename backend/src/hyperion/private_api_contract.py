@@ -19,6 +19,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
+from hyperion.catalog.feature_contracts import StoreLink
 from hyperion.evidence import Ownership
 from hyperion.preferences.contracts import PreferencesOut, UserGameState
 from hyperion.profile.evidence import profile_evidence_out
@@ -129,6 +130,11 @@ class RunCreate(Contract):
 
 
 class ItemOut(Contract):
+    catalog_id: str | None = None
+    platforms: list[str] = Field(default_factory=list)
+    store_links: list[StoreLink] = Field(default_factory=list)
+    cover_url: str | None = None
+    steam_app_id: int | None = None
     impression_id: UUID
     app_id: int
     name: str

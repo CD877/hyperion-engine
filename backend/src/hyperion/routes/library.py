@@ -24,7 +24,7 @@ router = APIRouter(tags=["library"], route_class=CorrectionRoute)
 
 @router.get("/library/games/{app_id}/state")
 async def read_game_state(
-    app_id: Annotated[int, Path(ge=1)],
+    app_id: Annotated[int, Path()],
     current_user: Annotated[CurrentUser, Depends(require_account_context)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> UserGameState:
@@ -41,7 +41,7 @@ async def read_game_state(
 
 @router.patch("/library/games/{app_id}/state")
 async def save_game_state(
-    app_id: Annotated[int, Path(ge=1)],
+    app_id: Annotated[int, Path()],
     body: GameStateReplace,
     current_user: Annotated[CurrentUser, Depends(require_private_csrf)],
     session: Annotated[AsyncSession, Depends(get_session)],

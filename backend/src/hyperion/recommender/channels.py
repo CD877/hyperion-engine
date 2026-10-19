@@ -17,7 +17,11 @@ from typing import Literal, Protocol
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hyperion.catalog import encoder
-from hyperion.catalog.feature_contracts import CatalogFeatureData, is_embedding_verified
+from hyperion.catalog.feature_contracts import (
+    CatalogFeatureData,
+    is_embedding_verified,
+    platform_matches,
+)
 from hyperion.decision.facets import ALL_FACETS
 from hyperion.evidence import EvidenceRef, Ownership
 from hyperion.immutable import ImmutableMapping, freeze_mapping
@@ -339,6 +343,9 @@ async def retrieve_from_repository(
                         feature, expected_encoder_version=expected_encoder_version or ""
                     )
                     allowed = is_eligible(feature.app_id, inputs, request)
+                    allowed &= platform_matches(
+                        feature.app_id, feature.platforms, request.context.platform
+                    )
                     allowed &= (
                         query.kind != "backlog" or ownership(feature.app_id, inputs) == "owned"
                     )
@@ -399,6 +406,8 @@ async def retrieve_from_repository(
                         (channel,),
                         feature.feature_hash,
                         (*refs, citation),
+                        feature.catalog_id,
+                        feature.platforms,
                     )
                     previous = by_app.get(feature.app_id)
                     if previous is not None:

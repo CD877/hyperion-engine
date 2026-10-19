@@ -13,6 +13,7 @@ from dataclasses import replace
 from datetime import timedelta
 from math import isfinite, sqrt
 
+from hyperion.catalog.feature_contracts import platform_matches
 from hyperion.evidence import EvidenceRef
 from hyperion.profile.affinity import AffinityProjection, project_affinity
 from hyperion.profile.contracts import ProfileSourceContribution
@@ -113,6 +114,8 @@ def rank_candidates(
                 enjoyment=state.enjoyment if state else None,
             ),
         )
+        if not platform_matches(candidate.app_id, candidate.platforms, request.context.platform):
+            codes += ("outside_platform",)
         pool = ownership(candidate.app_id, inputs)
         if candidate.app_id in inputs.active_dismissed_app_ids:
             codes += ("active_dismissal",)

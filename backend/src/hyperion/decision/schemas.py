@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 
 from pydantic import BaseModel, Field
 
+from hyperion.catalog.feature_contracts import StoreLink
 from hyperion.decision.verdicts import Confidence, SourceMode, Verdict
 
 # ---------------------------------------------------------------------------
@@ -34,7 +35,7 @@ class DecisionItem:
 
     app_id: int
     name: str
-    cover_url: str
+    cover_url: str | None
     score: float
     verdict: Verdict
     confidence: Confidence
@@ -52,6 +53,10 @@ class DecisionItem:
     # Original rank within its source pool — useful for feedback rows and
     # for analytics ("did the top pick get clicked?").
     rank: int = 0
+    catalog_id: str | None = None
+    platforms: list[str] = field(default_factory=list)
+    store_links: list[StoreLink] = field(default_factory=list)
+    steam_app_id: int | None = None
 
 
 @dataclass
@@ -70,10 +75,14 @@ class DecisionSection:
 
 
 class DecisionItemOut(BaseModel):
+    catalog_id: str | None = None
+    platforms: list[str] = Field(default_factory=list)
+    store_links: list[StoreLink] = Field(default_factory=list)
+    steam_app_id: int | None = None
     app_id: int
     igdb_game_id: int | None = None
     name: str
-    cover_url: str
+    cover_url: str | None
     score: float
     verdict: Verdict
     confidence: Confidence

@@ -27,7 +27,16 @@ async def recommendations(
         dict(
             app_id=item.app_id,
             name=public[item.app_id].name,
-            cover_url=f"https://cdn.akamai.steamstatic.com/steam/apps/{item.app_id}/header.jpg",
+            cover_url=public[item.app_id].cover_url
+            or (
+                f"https://cdn.akamai.steamstatic.com/steam/apps/{item.app_id}/header.jpg"
+                if item.app_id > 0
+                else None
+            ),
+            catalog_id=public[item.app_id].catalog_id,
+            platforms=public[item.app_id].platforms,
+            store_links=public[item.app_id].store_links,
+            steam_app_id=public[item.app_id].steam_app_id,
             score=item.score,
             reasons=list(item.reasons),
             hltb_main_hours=features[traces[item.app_id].feature_hash].hltb_main_hours,
@@ -63,7 +72,16 @@ async def decision_report(
             DecisionItemOut(
                 app_id=item.app_id,
                 name=public[item.app_id].name,
-                cover_url=f"https://cdn.akamai.steamstatic.com/steam/apps/{item.app_id}/header.jpg",
+                cover_url=public[item.app_id].cover_url
+                or (
+                    f"https://cdn.akamai.steamstatic.com/steam/apps/{item.app_id}/header.jpg"
+                    if item.app_id > 0
+                    else None
+                ),
+                catalog_id=public[item.app_id].catalog_id,
+                platforms=public[item.app_id].platforms,
+                store_links=public[item.app_id].store_links,
+                steam_app_id=public[item.app_id].steam_app_id,
                 score=item.score,
                 verdict=verdict,
                 confidence=strength.get(str(item.explanation.get("strength")), Confidence.LOW),
@@ -83,7 +101,8 @@ async def decision_report(
                 verdict=verdict,
                 label="Saved evidence-based choices",
                 description=(
-                    "Read the saved reasons. Price and availability are unknown; check on Steam."
+                    "Read the saved reasons. Price and availability are unknown; "
+                    "check the linked store."
                 ),
                 items=items,
             )

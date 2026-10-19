@@ -138,7 +138,10 @@ def render_reason(refs: tuple[EvidenceRef, ...]) -> str:
         if code == "played_tag_overlap":
             titles = ", ".join(
                 [
-                    *(f"Steam app {app}" for app in dict.fromkeys(ref.app_ids)),
+                    *(
+                        f"Steam app {app}" if app > 0 else "a PlayStation catalog title"
+                        for app in dict.fromkeys(ref.app_ids)
+                    ),
                     *(str(s["name"]) + " (PlayStation)" for s in native_citations(ref)),
                 ]
             )

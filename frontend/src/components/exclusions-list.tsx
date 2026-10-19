@@ -37,7 +37,7 @@ export function ExclusionsList() {
       </h2>
       <p className="max-w-[70ch] text-sm text-slate-400">
         Games you&rsquo;ve asked Hyperion not to suggest. Changing these doesn&rsquo;t alter your
-        Steam playtime or past reports.
+        recorded playtime or past reports.
       </p>
       {error && (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-rose-200">

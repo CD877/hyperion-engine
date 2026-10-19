@@ -1,4 +1,4 @@
-/* eslint-disable @next/next/no-img-element -- Steam covers use a fixed public asset URL and a local fallback. */
+/* eslint-disable @next/next/no-img-element -- Catalog artwork and public Steam assets use a local fallback. */
 "use client";
 import { useState } from "react";
 import type { AccountRequestScope } from "@/lib/api";
@@ -14,7 +14,14 @@ import {
 import { DecisionFeedback } from "./decision-feedback";
 import { GameStateEditor } from "./game-state-editor";
 import { useImpressionEvents } from "./use-impression-events";
-import type { RunItem } from "@/lib/decision-api";
+import {
+  catalogArtwork,
+  catalogLinks,
+  catalogPlatforms,
+  storeLabel,
+  validCatalogKey,
+} from "@/lib/catalog-display";
+import type { Platform, RunItem } from "@/lib/decision-api";
 import { ContextAssessments } from "./decision-context";
 import { POOL_LABELS } from "./decision-options";
 export type DecisionCardVariant = "lead" | "alternative" | "compact";
@@ -27,6 +34,7 @@ export interface DecisionCardProps {
   onDismiss?: (impressionId: string, scope: DismissalScope, receipt: EventReceipt) => void;
   citedTitles?: CitedTitles;
   variant?: DecisionCardVariant;
+  platform?: Platform;
 }
 const STATE_CHIPS: Record<string, string> = {
   playing: "You're playing this",
@@ -47,6 +55,7 @@ export function DecisionCard({
   onInputsChanged,
   citedTitles = {},
   variant = "alternative",
+  platform = "all",
 }: DecisionCardProps) {
   const { card, track, telemetryError } = useImpressionEvents(
     runId,
@@ -60,8 +69,11 @@ export function DecisionCard({
   const [art, setArt] = useState<"portrait" | "header" | "broken">(
     variant === "lead" ? "portrait" : "header",
   );
-  const valid = Number.isSafeInteger(item.app_id) && item.app_id > 0;
-  const store = valid ? `https://store.steampowered.com/app/${item.app_id}` : null;
+  const valid = validCatalogKey(item.app_id);
+  const links = catalogLinks(item, platform);
+  const store = links[0]?.url;
+  const platforms = catalogPlatforms(item);
+  const artwork = catalogArtwork(item);
   const e = item.explanation;
   const sources = Array.isArray(e.library_sources) ? e.library_sources : [];
   const psnHistory = item.pool === "owned" && sources.includes("playstation");
@@ -81,40 +93,42 @@ export function DecisionCard({
   const coverage = coveragePercent(item);
   const state = reportedState(item);
   const stateChip = state ? STATE_CHIPS[state.status] : undefined;
-  const assets = `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${item.app_id}`;
   const image = (
     <img
-      src={`${assets}/header.jpg`}
+      src={artwork.cover ?? undefined}
       alt={item.name}
-      onError={() => setArt((current) => (current === "portrait" ? "header" : "broken"))}
+      onError={() =>
+        setArt((current) => (current === "portrait" && artwork.portrait ? "header" : "broken"))
+      }
       loading={lead ? "eager" : "lazy"}
       className={`aspect-[460/215] w-full object-cover ${lead ? "md:aspect-auto md:h-full" : ""}`}
     />
   );
   const cover =
-    art === "broken" || !valid ? (
-      <div className="flex aspect-[460/215] h-full w-full items-center justify-center bg-slate-900 p-4 text-center text-sm text-slate-400">
+    art === "broken" || !artwork.cover ? (
+      <div className="flex aspect-[460/215] h-full w-full items-center justify-center bg-gradient-to-br from-slate-800 via-slate-900 to-indigo-950 p-6 text-center text-sm font-medium text-slate-300">
         {item.name} · cover unavailable
       </div>
-    ) : art === "portrait" ? (
+    ) : art === "portrait" && artwork.portrait ? (
       <picture>
-        <source media="(min-width: 768px)" srcSet={`${assets}/library_600x900.jpg`} />
+        <source media="(min-width: 768px)" srcSet={artwork.portrait} />
         {image}
       </picture>
     ) : (
       image
     );
-  const steamButton = store ? (
+  const storeButtons = links.map((link) => (
     <a
-      href={store}
+      key={link.provider}
+      href={link.url}
       onClick={() => track("store_opened")}
       target="_blank"
       rel="noopener noreferrer"
       className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
     >
-      Check on Steam
+      {storeLabel(link.provider)}
     </a>
-  ) : null;
+  ));
   return (
     <article
       ref={card}
@@ -148,7 +162,9 @@ export function DecisionCard({
       <div className={`space-y-4 ${lead ? "p-5 md:p-6" : "p-4"}`}>
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-slate-400">PC · Steam</span>
+            {platforms.length > 0 && (
+              <span className="text-slate-400">{platforms.join(" · ")}</span>
+            )}
             <span className={`rounded-full px-2 py-0.5 ring-1 ring-inset ${POOL_CHIP[item.pool]}`}>
               {libraryLabel}
             </span>
@@ -201,7 +217,8 @@ export function DecisionCard({
         </details>
         {psnHistory && !steamLibrary && (
           <p className="text-xs text-slate-400">
-            Current access on PlayStation isn&apos;t verified. The Steam link is for the PC edition.
+            Current access on PlayStation isn&apos;t verified. Check the listed edition before
+            buying.
           </p>
         )}
         {scope && valid ? (
@@ -213,7 +230,7 @@ export function DecisionCard({
             scope={scope}
             events={events}
             onDismiss={onDismiss}
-            leadingAction={steamButton}
+            leadingAction={storeButtons}
             moreOptions={
               <details
                 className="group/correct text-sm"
@@ -233,11 +250,11 @@ export function DecisionCard({
             }
           />
         ) : (
-          steamButton && <div>{steamButton}</div>
+          links.length > 0 && <div className="flex flex-wrap gap-2">{storeButtons}</div>
         )}
         {telemetryError && (
           <p className="text-xs text-slate-500">
-            Some interactions couldn&apos;t be recorded. Steam links still work.
+            Some interactions couldn&apos;t be recorded. Store links still work.
           </p>
         )}
       </div>

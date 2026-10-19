@@ -255,3 +255,21 @@ def test_declared_preference_is_one_source_without_inventing_observations():
     assert pick.explanation["source_count"] == 1
     assert pick.explanation["sample_size"] == 0
     assert pick.explanation["observed_title_count"] == 0
+
+
+def test_native_catalog_source_is_never_described_as_a_steam_app():
+    ref = EvidenceRef(
+        "played-native",
+        "played_tag_overlap",
+        "observed_play",
+        (-17, 20),
+        None,
+        2,
+        None,
+        "supported",
+        {"facet": "RPG"},
+    )
+    reason = render_reason((ref,))
+    assert "Steam app -17" not in reason
+    assert "PlayStation catalog title" in reason
+    assert "Steam app 20" in reason
