@@ -6,6 +6,7 @@ or vectors. Historical issued items and the legacy classifier are untouched.
 """
 
 from collections import defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
@@ -47,6 +48,21 @@ class DecisionAssessment:
     actionable: bool = True
 
 
+def native_citations(ref: EvidenceRef) -> tuple[Mapping[str, object], ...]:
+    values = ref.detail.get("external_sources", ())
+    if not isinstance(values, tuple):
+        return ()
+    return tuple(
+        value
+        for value in values
+        if isinstance(value, Mapping)
+        and value.get("platform") == "playstation"
+        and isinstance(value.get("source_id"), str)
+        and isinstance(value.get("name"), str)
+        and isinstance(value.get("feature_hash"), str)
+    )
+
+
 def _claim(ref: EvidenceRef) -> AffinityReasonCode | None:
     if (
         ref.kind == "explicit_interest"
@@ -57,11 +73,15 @@ def _claim(ref: EvidenceRef) -> AffinityReasonCode | None:
     if (
         ref.kind == "played_tag_overlap"
         and ref.source == "observed_play"
-        and ref.app_ids
+        and (ref.app_ids or native_citations(ref))
         and isinstance(ref.detail.get("facet"), str)
     ):
         return "played_tag_overlap"
-    if ref.kind == "aggregate_similarity" and ref.source == "observed_play" and ref.app_ids:
+    if (
+        ref.kind == "aggregate_similarity"
+        and ref.source == "observed_play"
+        and (ref.app_ids or native_citations(ref))
+    ):
         return "aggregate_similarity"
     return None
 
@@ -75,7 +95,10 @@ def classify_evidence(evidence: DecisionEvidence) -> DecisionAssessment:
             "supported"
             if any(
                 _claim(ref) == "explicit_interest"
-                or (_claim(ref) == "played_tag_overlap" and len(set(ref.app_ids)) >= 2)
+                or (
+                    _claim(ref) == "played_tag_overlap"
+                    and len(set(ref.app_ids)) + len(native_citations(ref)) >= 2
+                )
                 for ref in refs
             )
             else "limited"
@@ -113,11 +136,23 @@ def render_reason(refs: tuple[EvidenceRef, ...]) -> str:
         if code == "explicit_interest":
             return f"You declared an interest in {ref.detail['facet']}."
         if code == "played_tag_overlap":
-            titles = ", ".join(f"Steam app {app}" for app in dict.fromkeys(ref.app_ids))
+            titles = ", ".join(
+                [
+                    *(f"Steam app {app}" for app in dict.fromkeys(ref.app_ids)),
+                    *(str(s["name"]) + " (PlayStation)" for s in native_citations(ref)),
+                ]
+            )
             return (
                 f"Shares {ref.detail['facet']} catalog tags or facets with played titles: {titles}."
             )
         if code == "aggregate_similarity":
+            native = native_citations(ref)
+            if native:
+                return (
+                    "Catalog similarity to your played history, including "
+                    + ", ".join(str(s["name"]) + " (PlayStation)" for s in native)
+                    + "; evidence is limited."
+                )
             return (
                 "Catalog similarity to an aggregate of retained positive-play evidence; "
                 "evidence is limited."
@@ -209,7 +244,14 @@ def resolve_reason_refs(
             and inputs.game_states[s.app_id].enjoyment == "not_for_me"
         )
     )
-    shared: dict[tuple[str, str], set[int]] = defaultdict(set)
+    external_links = native_citations(observed)
+    external_hashes = {s["source_id"]: s["feature_hash"] for s in external_links}
+    external = tuple(
+        s
+        for s in inputs.profile_snapshot.profile.external_sources
+        if external_hashes.get(s.source_id) == s.feature_hash
+    )
+    shared: dict[tuple[str, str], set[int | str]] = defaultdict(set)
     candidate_tags = {tag.casefold() for tag in candidate.tags} - _MODE_TAGS
     # Only a positive actual selected overlap component may supply a claim.
     tag_selected = (trace.features.get("tag_overlap") or 0) > 0 and trace.features.get(
@@ -227,9 +269,19 @@ def resolve_reason_refs(
             for facet, weight in source.facet_contributions:
                 if weight > 0 and facet in candidate.facets:
                     shared[("facet", facet)].add(source.app_id)
+    for native_source in external:
+        if tag_selected:
+            for tag, weight in native_source.tag_contributions:
+                if weight > 0 and tag.casefold() in candidate_tags:
+                    shared[("tag", tag.casefold())].add(native_source.source_id)
+        if facet_selected:
+            for facet, weight in native_source.facet_contributions:
+                if weight > 0 and facet in candidate.facets:
+                    shared[("facet", facet)].add(native_source.source_id)
     if shared:
         (kind, facet), ids = min(shared.items(), key=lambda pair: (-len(pair[1]), pair[0]))
-        selected = tuple(sorted(ids))
+        selected = tuple(sorted(app for app in ids if isinstance(app, int)))
+        native_selected = tuple(s for s in external if s.source_id in ids)
         return (
             EvidenceRef(
                 observed.evidence_id,
@@ -243,6 +295,8 @@ def resolve_reason_refs(
                 {
                     "facet": facet.replace("_", " "),
                     "facet_kind": kind,
+                    "external_sources": tuple(s.citation() for s in native_selected),
+                    "source_titles": tuple(s.name for s in native_selected),
                     "candidate_feature_hash": trace.feature_hash,
                     "profile_snapshot_id": str(inputs.profile_snapshot.snapshot_id),
                     "source_features": tuple(
@@ -255,7 +309,7 @@ def resolve_reason_refs(
         )
     # R3's vector contributor membership is already selected, bounded and verified;
     # preserve aggregate-only semantics. It never proves a shared facet.
-    if observed.detail.get("basis") == "aggregate_anchor_support" and sources:
+    if observed.detail.get("basis") == "aggregate_anchor_support" and (sources or external):
         return (
             EvidenceRef(
                 observed.evidence_id,
@@ -269,6 +323,8 @@ def resolve_reason_refs(
                 {
                     "profile_snapshot_id": str(inputs.profile_snapshot.snapshot_id),
                     "per_title_similarity_assessed": False,
+                    "external_sources": tuple(s.citation() for s in external),
+                    "source_titles": tuple(s.name for s in external),
                     "source_features": tuple(
                         {"app_id": s.app_id, "feature_hash": s.feature_hash} for s in sources
                     ),

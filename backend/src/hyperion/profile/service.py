@@ -372,7 +372,22 @@ async def get_profile_affinity(
     )
     if owner is None or snapshot.profile.steam_id != steam_id:
         raise AccountChanged("account_changed")
-    hashes = [source.feature_hash for source in snapshot.source_contributions]
+    from hyperion.models.owned_game import OwnedGame
+    from hyperion.profile.connected import current_recent_sources, load_connected_history
+    from hyperion.profile.external import current_external_sources
+
+    connected = await load_connected_history(session, steam_id, expected_auth_generation)
+    steam_games = (
+        await session.scalars(select(OwnedGame).where(OwnedGame.steam_id == steam_id))
+    ).all()
+    now = datetime.now(UTC)
+    active_sources = current_recent_sources(
+        snapshot.source_contributions, steam_games, connected, now
+    )
+    external = current_external_sources(
+        snapshot.profile.external_sources, connected.native_games, now
+    )
+    hashes = [source.feature_hash for source in active_sources]
     from hyperion.catalog.store import load_public_features
 
     features = await load_public_features(session, hashes)
@@ -380,8 +395,9 @@ async def get_profile_affinity(
         session, steam_id, expected_auth_generation=expected_auth_generation
     )
     return project_affinity(
-        snapshot.source_contributions,
+        active_sources,
         features,
+        external_sources=external,
         game_states=states,
         preferences=await get_preferences(
             session, steam_id, expected_auth_generation=expected_auth_generation

@@ -229,7 +229,9 @@ it("shows defensible positive check counts without a guessed percentage", async 
   };
   mocks.fetch.mockResolvedValue(f);
   render(<SyncPanel />);
-  expect(await screen.findByText("Syncing… 3 of 12 achievement checks")).toBeVisible();
+  expect(await screen.findByText("Syncing… 3 of 12 achievement checks")).not.toBeVisible();
+  fireEvent.click(screen.getByText("Advanced details"));
+  expect(screen.getByText("Syncing… 3 of 12 achievement checks")).toBeVisible();
   expect(screen.queryByText(/25%/)).toBeNull();
 });
 it("keeps a status fetch failure actionable and focuses it", async () => {
@@ -254,7 +256,7 @@ it("keeps raw codes, versions and the Steam ID out of the default view", async (
   expect(screen.getByText(/pv-123/)).not.toBeVisible();
   expect(screen.getByText(/malformed_response/)).not.toBeVisible();
   expect(screen.queryByText(/76561198000000001/)).toBeNull();
-  expect(screen.getByRole("heading", { name: "Steam sync" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Steam" })).toBeVisible();
   expect(screen.queryByRole("link", { name: /review my profile/i })).toBeNull();
   expect(screen.getByRole("link", { name: /help me choose/i })).toBeVisible();
 });

@@ -168,30 +168,41 @@ function ObservationCard({ o, timezone }: { o: Observation; timezone: string | n
     </article>
   );
 }
-function InterestList({
-  label,
-  interests,
-  note,
-}: {
-  label: string;
-  interests: Interest[];
-  note?: string;
-}) {
+const summaryLabels: Record<string, string> = {
+  steam_games_played: "Steam games played",
+  steam_playtime_hours: "Steam reported playtime",
+  steam_achievements_unlocked: "Steam achievements unlocked",
+  playstation_games_played: "PlayStation games played",
+  playstation_playtime_hours: "PlayStation reported playtime",
+  playstation_trophies_earned: "PlayStation trophies earned",
+};
+const broadFeatures = new Set([
+  "singleplayer",
+  "multiplayer",
+  "co-op",
+  "coop",
+  "online co-op",
+  "local co-op",
+  "online pvp",
+  "pvp",
+  "controller",
+  "full controller support",
+  "steam achievements",
+  "steam cloud",
+]);
+function InterestList({ label, interests }: { label: string; interests: Interest[] }) {
   return (
-    <section aria-label={label} className="space-y-2 rounded-xl border border-slate-800 p-4">
+    <section aria-label={label} className="space-y-2">
       <h3 className="font-medium text-slate-100">{label}</h3>
-      {interests.length === 0 ? (
-        <p className="text-sm text-slate-400">Nothing recorded yet.</p>
-      ) : (
-        <ul className="space-y-1 text-sm text-slate-200">
-          {interests.map((i) => (
-            <li key={i.facet}>
-              {facetName(i.facet)} · {plural(i.supporting_title_count, "game", "games")}
-            </li>
-          ))}
-        </ul>
-      )}
-      {note && <p className="text-xs text-slate-400">{note}</p>}
+      <ul className="space-y-1 text-sm text-slate-300">
+        {interests.map((i) => (
+          <li key={`${i.source}:${i.facet}`}>
+            {facetName(i.facet)}
+            {i.source === "observed_play" &&
+              ` · ${plural(i.supporting_title_count, "game", "games")}`}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -203,120 +214,127 @@ export function ProfileEvidence({
   timezone?: string | null;
 }) {
   const { evidence } = profile;
+  const known = evidence.observations.filter(
+    (o) => o.value !== null && o.source_class !== "unknown",
+  );
+  const summary = known
+    .filter((o) => Object.hasOwn(summaryLabels, o.id))
+    .sort(
+      (a, b) =>
+        Number(b.source === "playstation_history") - Number(a.source === "playstation_history"),
+    );
+  const interests = evidence.interests.filter((i) => i.source === "observed_play");
+  const strongest = [...interests]
+    .filter((i) => i.supporting_title_count > 0 && !broadFeatures.has(i.facet.toLowerCase()))
+    .slice(0, 6);
+  const declared = evidence.interests.filter((i) => i.source === "explicit");
   const last =
     evidence.observations
       .map((o) => o.observed_at)
       .filter((s): s is string => s !== null)
       .sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
-  const known = evidence.observations.filter(
-    (o) => o.value !== null && o.source_class !== "unknown",
-  );
-  const unknown = evidence.observations.filter(
-    (o) => o.value === null || o.source_class === "unknown",
-  );
-  const alsoUnknown = evidence.unavailable.map((code) => unavailableNames[code]);
-  const namedUnknown = alsoUnknown.filter((s): s is string => Boolean(s));
-  const otherUnknown = alsoUnknown.length - namedUnknown.length;
-  const freshness = freshnessCopy[profile.freshness];
+  const unavailable = evidence.unavailable.map((code) => unavailableNames[code]).filter(Boolean);
+  const hasHistory = summary.length > 0 || interests.length > 0;
   return (
-    <div className="space-y-8">
-      <div className="space-y-1 text-sm text-slate-400">
-        <p>
-          Updated {evidenceDate(profile.computed_at, timezone)} · Latest connected data:{" "}
-          {evidenceDate(last, timezone)}
-        </p>
-        <p>
-          {timezone
-            ? `Times shown in ${timezone}.`
-            : "Timezone not confirmed, so times are in UTC and no local time-of-day pattern is assumed."}
-        </p>
-        {freshness && <p className="text-amber-200">{freshness}</p>}
-      </div>
-      {evidence.observations.length === 0 && (
+    <div className="space-y-6">
+      <p className="text-sm text-slate-400">
+        Updated {evidenceDate(profile.computed_at, timezone)}
+      </p>
+      {!hasHistory && (
         <p className="max-w-[70ch] text-slate-200">
-          No usable connected history is available yet. You can still add preferences or explore
-          with limited data.
+          No usable connected history is available yet. Connect or update an account below, or add a
+          few preferences to get started.
         </p>
       )}
-      {known.length > 0 && (
-        <section aria-labelledby="evidence-known" className="space-y-3">
-          <h2 id="evidence-known" className="text-lg font-semibold text-slate-100">
-            What your history shows
-          </h2>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {known.map((o) => (
-              <ObservationCard key={o.id} o={o} timezone={timezone} />
+      {summary.length > 0 && (
+        <section aria-label="Your gaming history" className="space-y-3">
+          <h2 className="text-lg font-semibold text-slate-100">Your gaming history</h2>
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {summary.map((o) => (
+              <div key={o.id} className="rounded-xl bg-slate-950/60 p-4">
+                <dt className="text-xs text-slate-400">{summaryLabels[o.id]}</dt>
+                <dd className="mt-1 text-lg font-semibold text-slate-100">{formatValue(o)}</dd>
+              </div>
             ))}
-          </div>
+          </dl>
         </section>
       )}
-      <section aria-labelledby="evidence-interests" className="space-y-3">
-        <h2 id="evidence-interests" className="text-lg font-semibold text-slate-100">
-          Interests
-        </h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <InterestList
-            label="You told us"
-            interests={evidence.interests.filter((i) => i.source === "explicit")}
-          />
-          <InterestList
-            label="Observed play"
-            interests={evidence.interests.filter((i) => i.source === "observed_play")}
-            note="Based on what you've played. Playing a game doesn't prove you enjoyed it."
-          />
-        </div>
-      </section>
-      {(unknown.length > 0 || alsoUnknown.length > 0) && (
-        <section aria-labelledby="evidence-unknown" className="space-y-3">
-          <h2 id="evidence-unknown" className="text-lg font-semibold text-slate-100">
-            Not known yet
-          </h2>
-          <p className="max-w-[70ch] text-sm text-slate-400">
-            Hyperion doesn&rsquo;t guess these. They stay unknown until there is real evidence.
-          </p>
-          {unknown.length > 0 && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {unknown.map((o) => (
-                <ObservationCard key={o.id} o={o} timezone={timezone} />
+      <section aria-label="Strongest interests" className="space-y-3">
+        <h2 className="text-lg font-semibold text-slate-100">Strongest interests</h2>
+        {strongest.length > 0 ? (
+          <>
+            <p className="text-sm text-slate-400">Patterns in the games you’ve played.</p>
+            <ul className="grid gap-3 sm:grid-cols-2">
+              {strongest.map((i) => (
+                <li key={i.facet} className="rounded-xl border border-slate-800 p-4">
+                  <p className="font-medium text-slate-100">{facetName(i.facet)}</p>
+                  {i.title_examples?.length ? (
+                    <p className="mt-1 text-sm text-slate-400">
+                      {i.title_examples.slice(0, 3).join(" · ")}
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-sm text-slate-400">
+                      Across {plural(i.supporting_title_count, "game", "games")}
+                    </p>
+                  )}
+                </li>
               ))}
-            </div>
-          )}
-          {alsoUnknown.length > 0 && (
-            <p className="max-w-[70ch] text-sm text-slate-300">
-              Also not known:{" "}
-              {[
-                ...namedUnknown,
-                ...(otherUnknown > 0
-                  ? [`${otherUnknown} other ${otherUnknown === 1 ? "detail" : "details"}`]
-                  : []),
-              ].join(", ")}
-              .
-            </p>
-          )}
-        </section>
-      )}
-      <div className="space-y-2">
-        <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-          <a href="#preferences" className={link}>
+            </ul>
+          </>
+        ) : (
+          <p className="text-sm text-slate-400">
+            Your interests will appear as more game history becomes available.
+          </p>
+        )}
+      </section>
+      {declared.length > 0 && <InterestList label="You told us" interests={declared} />}
+      {!hasHistory && (
+        <div className="flex flex-wrap gap-5 text-sm">
+          <a
+            href="#preferences"
+            className={link}
+            onClick={() => {
+              const panel = document.getElementById("preferences")?.closest("details");
+              if (panel) panel.open = true;
+            }}
+          >
             Add preferences
           </a>
           <Link href="/decision-report" className={link}>
             Explore with limited data
           </Link>
         </div>
-        <p className="max-w-[70ch] text-sm text-slate-400">
-          Preferences are optional. Suggestions may still not know which games you own or where they
-          are available.
-        </p>
-      </div>
-      <details className="text-xs text-slate-500">
-        <summary className="cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
-          Technical details
+      )}
+      <details className="border-t border-slate-800 pt-4 text-sm text-slate-400">
+        <summary className="cursor-pointer rounded text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
+          Advanced details
         </summary>
-        <p className="mt-2 break-all">
-          Profile version: {profile.profile_version} · Evidence version: {evidence.profile_version}{" "}
-          · Schema: {evidence.schema_version}
-        </p>
+        <div className="mt-4 space-y-5">
+          <p>
+            Latest connected data: {evidenceDate(last, timezone)}.{" "}
+            {timezone
+              ? `Times shown in ${timezone}.`
+              : "Timezone not confirmed; times shown in UTC."}
+          </p>
+          {freshnessCopy[profile.freshness] && <p>{freshnessCopy[profile.freshness]}</p>}
+          <p>
+            Play history shows activity, not whether you enjoyed a game or can still access it.
+            Platform totals are separate and may include the same game on more than one platform.
+          </p>
+          {interests.length > 0 && (
+            <InterestList label="All recorded interests" interests={interests} />
+          )}
+          <div className="grid gap-3 sm:grid-cols-2">
+            {evidence.observations.map((o) => (
+              <ObservationCard key={o.id} o={o} timezone={timezone} />
+            ))}
+          </div>
+          {unavailable.length > 0 && <p>Also not known: {unavailable.join(", ")}.</p>}
+          <p className="break-all text-xs text-slate-500">
+            Profile version: {profile.profile_version} · Evidence version:{" "}
+            {evidence.profile_version} · Schema: {evidence.schema_version}
+          </p>
+        </div>
       </details>
     </div>
   );

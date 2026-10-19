@@ -67,3 +67,15 @@ it("accepts named zones and rejects numeric UTC offsets outside the backend cont
   for (const timezone of ["+01:00", "-01:30", "+0100", "+01"])
     expect(() => validatePreferencesInput({ ...input, timezone })).toThrow(/valid IANA/);
 });
+
+it("accepts optional real interest examples and rejects malformed names", () => {
+  const p = { ...wire.profile, evidence: structuredClone(evidence) };
+  const interest = p.evidence.interests[0];
+  Object.assign(interest, { title_examples: ["Bloodborne", "God of War"] });
+  expect(validateEvidenceProfile(p).evidence.interests[0].title_examples).toEqual([
+    "Bloodborne",
+    "God of War",
+  ]);
+  Object.assign(interest, { title_examples: [123] });
+  expect(() => validateEvidenceProfile(p)).toThrow(/interest/);
+});

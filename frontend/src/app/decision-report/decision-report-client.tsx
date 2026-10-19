@@ -647,7 +647,12 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
                 </p>
               )}
               <CandidateDetails run={visibleRun} renderItem={(item) => card(item, "compact")} />
-              <RunProvenance run={data.run} historical={!!historical} timezone={timezone} />
+              <RunProvenance
+                run={data.run}
+                historical={!!historical}
+                timezone={timezone}
+                notes={notes}
+              />
             </>
           )}
         </div>
@@ -717,25 +722,6 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
               </div>
             )}
           </section>
-          {data && notes.length > 0 && (
-            <div
-              data-testid="notes-banner"
-              className="space-y-2 rounded-2xl border border-slate-800 p-4 text-sm text-slate-400"
-            >
-              <h2 className="font-medium text-slate-200">About the data behind these picks</h2>
-              <ul className="list-disc space-y-1 pl-5">
-                {notes.map((note) => (
-                  <li key={note}>{note}</li>
-                ))}
-              </ul>
-              <a
-                href="/dna"
-                className="inline-block text-indigo-300 underline-offset-4 hover:underline"
-              >
-                Check sync status
-              </a>
-            </div>
-          )}
         </aside>
       </div>
     </>

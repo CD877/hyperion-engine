@@ -10,6 +10,7 @@ interface DisplayFact {
   kind: string;
   appIds: number[];
   facet: string | null;
+  sourceTitles: string[];
 }
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -30,19 +31,24 @@ function facts(item: RunItem): DisplayFact[] {
       ? fact.app_ids.filter((id): id is number => Number.isSafeInteger(id) && id > 0)
       : [];
     const facet = detail && typeof detail.facet === "string" && detail.facet ? detail.facet : null;
-    result.push({ kind: fact.kind, appIds, facet });
+    const sourceTitles = Array.isArray(detail?.source_titles)
+      ? detail.source_titles.filter(
+          (name): name is string => typeof name === "string" && name.trim().length > 0,
+        )
+      : [];
+    result.push({ kind: fact.kind, appIds, facet, sourceTitles });
   }
   return result;
 }
 
 export function citedTitlesFor(item: RunItem, titles: CitedTitles, limit = 5): string[] {
   const names: string[] = [];
-  for (const fact of facts(item))
-    for (const id of fact.appIds) {
-      const name = titles[String(id)];
+  for (const fact of facts(item)) {
+    for (const name of [...fact.appIds.map((id) => titles[String(id)]), ...fact.sourceTitles]) {
       if (name && !names.includes(name)) names.push(name);
       if (names.length >= limit) return names;
     }
+  }
   return names;
 }
 
@@ -60,11 +66,14 @@ export function primaryReason(item: RunItem, titles: CitedTitles): string {
     if (fact.kind === "explicit_interest" && fact.facet)
       return `Matches your declared interest in ${fact.facet}.`;
     if (fact.kind === "played_tag_overlap" && fact.facet) {
-      const names = fact.appIds
+      const mapped = fact.appIds
         .map((id) => titles[String(id)])
         .filter((name): name is string => !!name);
+      const names = [...new Set([...mapped, ...fact.sourceTitles])];
+      const total =
+        fact.appIds.length + fact.sourceTitles.filter((name) => !mapped.includes(name)).length;
       if (names.length)
-        return `Shares ${fact.facet} with games you've played, like ${listNames(names, fact.appIds.length)}.`;
+        return `Shares ${fact.facet} with games you've played, like ${listNames(names, total)}.`;
       if (fact.appIds.length)
         return `Shares ${fact.facet} with ${fact.appIds.length} ${
           fact.appIds.length === 1 ? "game" : "games"

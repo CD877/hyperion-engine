@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hyperion.decision.evidence_rules import (
     DecisionEvidence,
     classify_evidence,
+    native_citations,
     render_reason,
     resolve_reason_refs,
 )
@@ -135,6 +136,7 @@ def _item(
                 {"status": state.status, "revision": state.revision},
             ),
         )
+    native_count = len({str(s["source_id"]) for e in refs for s in native_citations(e)})
     explanation: dict[str, object] = {
         "schema_version": EVIDENCE_POLICY_VERSION,
         "strength": assessment.evidence_strength,
@@ -143,8 +145,9 @@ def _item(
         "facts": tuple(_FACT.dump_python(e, mode="json", warnings="error") for e in selected_refs),
         "sample_size": max((e.sample_size for e in refs), default=0),
         "source_count": len({app for e in refs for app in e.app_ids})
+        + native_count
         + sum(e.kind == "explicit_interest" for e in refs),
-        "observed_title_count": len({app for e in refs for app in e.app_ids}),
+        "observed_title_count": len({app for e in refs for app in e.app_ids}) + native_count,
         "coverage_numerator": None,
         "coverage_denominator": None,
         "coverage": None,

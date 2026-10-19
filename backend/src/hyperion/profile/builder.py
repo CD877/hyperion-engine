@@ -18,7 +18,7 @@ from hyperion.models.owned_game import OwnedGame
 from hyperion.models.player_unlock import PlayerUnlock
 from hyperion.preferences.contracts import PreferencesOut
 from hyperion.profile.affinity import project_affinity
-from hyperion.profile.connected import current_recent_sources, load_connected_history
+from hyperion.profile.connected import ConnectedGame, current_recent_sources, load_connected_history
 from hyperion.profile.contracts import ProfileBuildResult, ProfileSourceContribution
 from hyperion.profile.evidence import (
     describe_unlock_bursts,
@@ -26,10 +26,11 @@ from hyperion.profile.evidence import (
     unlock_distribution_evidence,
     valid_unlock_events,
 )
+from hyperion.profile.external import ExternalGameSource, enrich_external_sources
 from hyperion.profile.models import PlayerProfile
 from hyperion.recommender.tag_idf import get_tag_idf
 
-BUILDER_VERSION = "evidence-v1.1.0-connected"
+BUILDER_VERSION = "evidence-v1.2.0-native-history"
 
 
 def _public_feature(game: CatalogGame) -> CatalogFeatureData:
@@ -159,6 +160,33 @@ def build_profile_from_data(
     )
     refs = [
         observation(
+            "steam_games_played",
+            "Steam games played",
+            len(played) if games else None,
+            unit="games",
+            source="steam_library",
+            sample_size=len(games),
+            observed_at=library_observed,
+        ),
+        observation(
+            "steam_playtime_hours",
+            "Reported Steam playtime",
+            round(total_minutes / 60, 1) if games else None,
+            unit="hours",
+            source="steam_library",
+            sample_size=len(games),
+            observed_at=library_observed,
+        ),
+        observation(
+            "steam_achievements_unlocked",
+            "Steam achievements unlocked",
+            len(achieved) if known else None,
+            unit="achievements",
+            source="steam_achievement",
+            sample_size=len(known),
+            observed_at=achievement_observed,
+        ),
+        observation(
             "unlock_burst_count",
             "Observed unlock bursts",
             bursts["burst_count"] if valid else None,
@@ -255,10 +283,11 @@ def build_profile_from_data(
             limitations=("Recorded declaration; candidate time fit is not assessed",),
         ),
     ]
-    refs[0] = replace(
-        refs[0],
+    burst_index = next(i for i, ref in enumerate(refs) if ref.evidence_id == "unlock_burst_count")
+    refs[burst_index] = replace(
+        refs[burst_index],
         detail={
-            **refs[0].detail,
+            **refs[burst_index].detail,
             "observed_spans_seconds": bursts["observed_spans_seconds"],
             "grouping_gap_hours": 3,
         },
@@ -350,20 +379,18 @@ async def build_evidence_profile(
         current_owned_app_ids=current_owned_app_ids,
         tag_idf=tag_idf,
     )
-    if not connected.game_records:
+    if not connected.source_keys:
         return result
     sources = {source.app_id: source for source in result.source_contributions}
     features = {feature.app_id: feature for feature in result.public_features}
     catalog_by_id = {game.app_id: game for game in catalog}
     steam_by_id = {game.app_id: game for game in games}
     for game in connected.games:
-        if game.playtime_minutes <= 0:
-            continue
         feature = _public_feature(catalog_by_id[game.app_id])
         features[game.app_id] = feature
         steam = steam_by_id.get(game.app_id)
         # Max avoids double counting PlayStation PC telemetry with Steam minutes.
-        weight = log1p(max(game.playtime_minutes, steam.playtime_forever if steam else 0))
+        weight = log1p(max(1, game.playtime_minutes, steam.playtime_forever if steam else 0))
         recent = game.recent_weight(as_of)
         if (
             steam
@@ -382,9 +409,13 @@ async def build_evidence_profile(
     ordered = current_recent_sources(
         tuple(sources[app] for app in sorted(sources)), games, connected, as_of
     )
+    external = enrich_external_sources(
+        connected.native_games, as_of=as_of, expected_encoder_version=expected_encoder_version
+    )
     affinity = project_affinity(
         ordered,
         {f.feature_hash: f for f in features.values()},
+        external_sources=external,
         game_states={},
         preferences=PreferencesOut(),
         expected_encoder_version=expected_encoder_version,
@@ -423,17 +454,111 @@ async def build_evidence_profile(
             source="playstation_history",
             sample_size=connected.matched_records,
             eligible_count=connected.game_records,
-            coverage=connected.matched_records / connected.game_records,
+            coverage=connected.matched_records / connected.game_records
+            if connected.game_records
+            else None,
             observed_at=max((g.observed_at for g in connected.games), default=None),
             limitations=(
-                "Unmatched titles do not affect recommendations. Media apps are excluded.",
+                "Native PlayStation titles also inform interests. Media apps are excluded.",
                 "Played history does not confirm current ownership or access.",
                 "Overlapping platform playtime uses the largest reported value, not a sum.",
             ),
         )
     )
+    from sqlalchemy import func
+
+    from hyperion.auth.models import User
+    from hyperion.models.psn import PsnConnection, PsnEvidence
+
+    earned = await session.scalar(
+        select(func.count())
+        .select_from(PsnEvidence)
+        .join(PsnConnection, PsnConnection.id == PsnEvidence.connection_id)
+        .join(User, User.steam_id == PsnConnection.steam_id)
+        .where(
+            PsnEvidence.steam_id == steam_id,
+            PsnConnection.steam_id == steam_id,
+            PsnEvidence.auth_generation == User.auth_generation,
+            PsnConnection.auth_generation == User.auth_generation,
+            PsnEvidence.kind == "earning",
+            PsnEvidence.data["earned"].astext == "true",
+        )
+    )
+    all_psn: tuple[ConnectedGame | ExternalGameSource, ...] = (
+        *connected.games,
+        *connected.native_games,
+    )
+    observed = max((g.observed_at for g in all_psn), default=None)
+    for identifier, label, value, unit in (
+        ("playstation_games_played", "PlayStation games played", len(all_psn), "games"),
+        (
+            "playstation_trophy_only_games",
+            "Additional games from trophy history",
+            connected.trophy_only_games,
+            "games",
+        ),
+        (
+            "playstation_playtime_hours",
+            "Reported PlayStation playtime",
+            round(sum(g.playtime_minutes for g in all_psn) / 60, 1),
+            "hours",
+        ),
+        ("playstation_trophies_earned", "PlayStation trophies earned", earned or 0, "trophies"),
+        (
+            "playstation_history_used",
+            "PlayStation game records used",
+            connected.game_records,
+            "records",
+        ),
+    ):
+        refs.append(
+            observation(
+                identifier,
+                label,
+                value,
+                unit=unit,
+                source="playstation_history",
+                sample_size=connected.game_records,
+                observed_at=observed,
+                limitations=(
+                    "Duplicate platform records use the largest reported playtime.",
+                    "Played history does not confirm current access.",
+                ),
+            )
+        )
+    native_enriched = sum(bool(g.metadata_source_urls) for g in external)
+    refs.append(
+        observation(
+            "playstation_native_metadata",
+            "Native PlayStation games with sourced attributes",
+            native_enriched,
+            unit="games",
+            source="playstation_history",
+            sample_size=len(external),
+            eligible_count=len(external),
+            coverage=native_enriched / len(external) if external else None,
+            observed_at=observed,
+            limitations=(
+                "Titles without sourced attributes may inform local name similarity "
+                "when the verified encoder is available.",
+            ),
+        )
+    )
     profile = replace(
         result.profile,
+        external_sources=external,
+        total_playtime_minutes=round(
+            result.profile.total_playtime_minutes
+            + sum(g.playtime_minutes for g in external)
+            + sum(
+                max(
+                    0,
+                    g.playtime_minutes
+                    - (steam_by_id[g.app_id].playtime_forever if g.app_id in steam_by_id else 0),
+                )
+                for g in connected.games
+            )
+        ),
         taste_embedding=affinity.taste_embedding,
         recent_taste_embedding=affinity.recent_taste_embedding,
         genre_fingerprint=affinity.genre_fingerprint,

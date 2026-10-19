@@ -1,3 +1,3 @@
 """Single producer for the evidence policy version; activation remains R3-owned."""
 
-EVIDENCE_POLICY_VERSION = "evidence-v1.1-connected"
+EVIDENCE_POLICY_VERSION = "evidence-v1.2-native-history"

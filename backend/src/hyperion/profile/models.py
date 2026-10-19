@@ -13,6 +13,7 @@ from datetime import datetime
 from hyperion.evidence import EvidenceRef
 from hyperion.immutable import ImmutableMapping, freeze_mapping
 from hyperion.profile.evidence import TasteAnchor
+from hyperion.profile.external import ExternalGameSource
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,7 @@ class PlayerProfile:
     evidence: tuple[EvidenceRef, ...] = ()
     interest_anchors: tuple[TasteAnchor, ...] = ()
     profile_schema_version: str = "legacy-v0"
+    external_sources: tuple[ExternalGameSource, ...] = ()
 
     def __post_init__(self) -> None:
         for name in (
@@ -51,6 +53,7 @@ class PlayerProfile:
             "hour_distribution",
             "evidence",
             "interest_anchors",
+            "external_sources",
         ):
             object.__setattr__(self, name, tuple(getattr(self, name)))
         object.__setattr__(self, "genre_fingerprint", freeze_mapping(self.genre_fingerprint))

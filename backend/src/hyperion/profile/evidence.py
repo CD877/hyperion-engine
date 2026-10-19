@@ -28,9 +28,19 @@ class TasteAnchor:
     evidence_ids: tuple[str, ...]
     # Exact verified positive-weight members of this vector, not all observations.
     vector_app_ids: tuple[int, ...] = ()
+    external_ids: tuple[str, ...] = ()
+    vector_external_ids: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        for name in ("app_ids", "embedding", "tags", "evidence_ids", "vector_app_ids"):
+        for name in (
+            "app_ids",
+            "embedding",
+            "tags",
+            "evidence_ids",
+            "vector_app_ids",
+            "external_ids",
+            "vector_external_ids",
+        ):
             object.__setattr__(self, name, tuple(getattr(self, name)))
 
 
@@ -194,7 +204,8 @@ def profile_evidence_out(
             }
         )
     # Group supported observed interests by tag, with source-title citations.
-    support: dict[str, set[int]] = {}
+    support: dict[str, set[str]] = {}
+    examples: dict[str, set[str]] = {}
     refs: dict[str, set[str]] = {}
     interest_refs = affinity.evidence if affinity is not None else profile.evidence
     for ref in interest_refs:
@@ -204,7 +215,13 @@ def profile_evidence_out(
         if not isinstance(tags, tuple):
             continue
         for tag in tags:
-            support.setdefault(str(tag), set()).update(ref.app_ids)
+            support.setdefault(str(tag), set()).update(f"catalog:{app}" for app in ref.app_ids)
+            native_id = ref.detail.get("external_source_id")
+            if isinstance(native_id, str):
+                support[str(tag)].add(native_id)
+            name = ref.detail.get("name")
+            if isinstance(name, str):
+                examples.setdefault(str(tag), set()).add(name)
             refs.setdefault(str(tag), set()).add(ref.evidence_id)
     interests = [
         {
@@ -212,8 +229,21 @@ def profile_evidence_out(
             "source": "observed_play",
             "supporting_title_count": len(apps),
             "evidence_ids": sorted(refs[tag]),
+            "title_examples": sorted(examples.get(tag, ()))[:5],
         }
-        for tag, apps in sorted(support.items())
+        for tag, apps in sorted(
+            support.items(),
+            key=lambda pair: (
+                -(
+                    (
+                        affinity.genre_fingerprint
+                        if affinity is not None
+                        else profile.genre_fingerprint
+                    ).get(pair[0], 0)
+                ),
+                pair[0],
+            ),
+        )
     ]
     interests.extend(
         {

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { assertAccountScope, type AccountRequestScope } from "@/lib/api";
 import { fetchSyncStatus, startSync, type SyncStage, type SyncStatus } from "@/lib/sync-api";
+import { notifyConnectedHistoryChanged } from "@/lib/connected-history";
 import { useAccountScope } from "./account-shell";
 import { ActionableError } from "./actionable-error";
 import { formatWhen } from "./profile-evidence";
@@ -145,6 +146,7 @@ export function SyncPanel({
         ) {
           readyVersion.current = next.profile_version;
           readyCallback.current?.();
+          notifyConnectedHistoryChanged(scope);
         }
         if (active(next.status)) {
           began ??= Date.now();
@@ -230,7 +232,7 @@ export function SyncPanel({
       className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-6"
     >
       <h2 id="sync-title" className="text-xl font-semibold text-slate-100">
-        {context === "profile" ? "Steam sync" : "Your Steam library"}
+        {context === "profile" ? "Steam" : "Your Steam library"}
       </h2>
       <div role="status" aria-live="polite" className="space-y-3">
         <p className="font-medium text-slate-100">
@@ -238,16 +240,6 @@ export function SyncPanel({
         </p>
         {status && (
           <>
-            <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
-              {stageOrder.map((name) => (
-                <div key={name} className="contents">
-                  <dt className="text-slate-400">{stageNames[name]}</dt>
-                  <dd className="mb-2 text-slate-200 sm:mb-0">
-                    {stageSummary(name, status.stages[name])}
-                  </dd>
-                </div>
-              ))}
-            </dl>
             {status.last_success_at && (
               <p className="text-sm text-slate-400">
                 Last successful sync: {formatWhen(status.last_success_at)}.
@@ -325,7 +317,17 @@ export function SyncPanel({
       )}
       {status && (
         <details className="text-xs text-slate-500">
-          <summary className={`cursor-pointer rounded ${focusRing}`}>Technical details</summary>
+          <summary className={`cursor-pointer rounded ${focusRing}`}>Advanced details</summary>
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
+            {stageOrder.map((name) => (
+              <div key={name} className="contents">
+                <dt className="text-slate-400">{stageNames[name]}</dt>
+                <dd className="mb-2 text-slate-200 sm:mb-0">
+                  {stageSummary(name, status.stages[name])}
+                </dd>
+              </div>
+            ))}
+          </dl>
           <p className="mt-2 break-all">
             Status: {status.status} ·{" "}
             {stageOrder

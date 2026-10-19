@@ -15,6 +15,8 @@ from math import isfinite, sqrt
 
 from hyperion.evidence import EvidenceRef
 from hyperion.profile.affinity import AffinityProjection, project_affinity
+from hyperion.profile.contracts import ProfileSourceContribution
+from hyperion.profile.external import ExternalGameSource
 from hyperion.recommender.channels import _MODE_TAGS, ownership
 from hyperion.recommender.contracts import (
     Candidate,
@@ -82,6 +84,14 @@ def rank_candidates(
         if source.app_id in supported:
             for facet, weight in source.facet_contributions:
                 facet_weights[facet] += weight
+    native_sources = tuple(
+        s
+        for s in inputs.profile_snapshot.profile.external_sources
+        if s.source_id in affinity.supporting_external_ids
+    )
+    for native_source in native_sources:
+        for facet, weight in native_source.facet_contributions:
+            facet_weights[facet] += weight
     for facet, weight in inputs.preferences.facet_weights.items():
         if weight > 1:
             facet_weights[facet] += 1.0
@@ -163,6 +173,22 @@ def rank_candidates(
                     if value == lifetime
                     for app in anchor.vector_app_ids
                 )
+        vector_external_ids: set[str] = set()
+        if similarity is not None and similarity > 0:
+            if request.mode == "mood" and recent is not None:
+                vector_external_ids.update(
+                    identity
+                    for a in affinity.anchors
+                    if a.source == "recent"
+                    for identity in a.vector_external_ids
+                )
+            else:
+                vector_external_ids.update(
+                    identity
+                    for value, a in similarities
+                    if value == lifetime
+                    for identity in a.vector_external_ids
+                )
         overlap_support_ids: set[int] = set()
         for source in inputs.profile_snapshot.source_contributions:
             if source.app_id not in supported:
@@ -204,7 +230,45 @@ def rank_candidates(
                 source.app_id,
             )
         )
-        cited = source_rows[:MAX_CITED_SOURCE_EXAMPLES]
+        native_overlap = {
+            s.source_id
+            for s in native_sources
+            if (
+                tag_overlap > 0
+                and tag_overlap == overlap
+                and any(
+                    t.casefold() in tags and tag_weights.get(t.casefold(), 0) > 0 for t in s.tags
+                )
+            )
+            or (
+                facet_overlap > 0
+                and facet_overlap == overlap
+                and set(s.facets) & set(candidate.facets)
+            )
+        }
+        native_rows = [
+            s for s in native_sources if s.source_id in vector_external_ids | native_overlap
+        ]
+        combined_sources: list[ProfileSourceContribution | ExternalGameSource] = [
+            *source_rows,
+            *native_rows,
+        ]
+        combined = sorted(
+            combined_sources,
+            key=lambda source: (
+                -sum(weight for tag, weight in source.tag_contributions if tag.casefold() in tags)
+                - sum(
+                    weight
+                    for facet, weight in source.facet_contributions
+                    if facet in candidate.facets
+                ),
+                -source.base_weight,
+                str(getattr(source, "source_id", getattr(source, "app_id", ""))),
+            ),
+        )
+        cited = combined[:MAX_CITED_SOURCE_EXAMPLES]
+        cited_catalog = [s for s in source_rows if s in cited]
+        cited_native = [s for s in native_rows if s in cited]
         refs: list[EvidenceRef] = [
             EvidenceRef(
                 f"catalog:{candidate.app_id}",
@@ -218,34 +282,38 @@ def rank_candidates(
                 {"feature_hash": candidate.feature_hash, "channels": candidate.channels},
             )
         ]
-        if source_rows:
+        if combined:
             refs.append(
                 EvidenceRef(
                     f"affinity:{candidate.app_id}",
                     "observed_affinity",
                     "observed_play",
-                    tuple(source.app_id for source in cited),
+                    tuple(s.app_id for s in cited_catalog),
                     None,
-                    len(source_rows),
+                    len(combined),
                     None,
                     "limited",
                     {
                         "basis": "aggregate_anchor_support"
-                        if vector_support_ids
+                        if vector_support_ids or vector_external_ids
                         else "tag_facet_overlap",
                         "vector_supporting_app_count": len(vector_support_ids & supported),
+                        "vector_supporting_external_count": len(vector_external_ids),
                         "overlap_supporting_app_count": len(overlap_support_ids),
+                        "overlap_supporting_external_count": len(native_overlap),
                         "profile_snapshot_id": str(inputs.profile_snapshot.snapshot_id),
                         "profile_version": inputs.profile_snapshot.profile_version,
                         "state_revision": inputs.state_revision,
                         "supporting_app_count": len(source_rows),
+                        "supporting_source_count": len(combined),
                         "cited_example_count": len(cited),
                         "cited_examples_only": True,
                         "per_title_similarity_assessed": False,
                         "source_features": tuple(
-                            {"app_id": source.app_id, "feature_hash": source.feature_hash}
-                            for source in cited
+                            {"app_id": s.app_id, "feature_hash": s.feature_hash}
+                            for s in cited_catalog
                         ),
+                        "external_sources": tuple(s.citation() for s in cited_native),
                     },
                 )
             )
@@ -319,7 +387,7 @@ def rank_candidates(
                 "overlap": overlap,
                 "preference_multiplier": factor,
                 "series_multiplier": 1.0,
-                "supporting_source_count": float(len(source_rows)),
+                "supporting_source_count": float(len(combined)),
                 "cited_source_count": float(len(cited)),
             },
             candidate.feature_hash,

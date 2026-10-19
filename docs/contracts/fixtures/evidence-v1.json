@@ -3,6 +3,60 @@
   "profile_version": "synthetic-evidence-v1",
   "observations": [
     {
+      "id": "steam_games_played",
+      "label": "Steam games played",
+      "value": 11,
+      "unit": "games",
+      "source_class": "observed",
+      "sample_size": 11,
+      "eligible_count": null,
+      "coverage": null,
+      "source": "steam_library",
+      "observed_at": "2026-10-15T00:00:00+00:00",
+      "time_coverage": {
+        "from": null,
+        "to": null
+      },
+      "computation_version": "evidence-v1",
+      "limitations": []
+    },
+    {
+      "id": "steam_playtime_hours",
+      "label": "Reported Steam playtime",
+      "value": 218.9,
+      "unit": "hours",
+      "source_class": "observed",
+      "sample_size": 11,
+      "eligible_count": null,
+      "coverage": null,
+      "source": "steam_library",
+      "observed_at": "2026-10-15T00:00:00+00:00",
+      "time_coverage": {
+        "from": null,
+        "to": null
+      },
+      "computation_version": "evidence-v1",
+      "limitations": []
+    },
+    {
+      "id": "steam_achievements_unlocked",
+      "label": "Steam achievements unlocked",
+      "value": null,
+      "unit": "achievements",
+      "source_class": "unknown",
+      "sample_size": 0,
+      "eligible_count": null,
+      "coverage": null,
+      "source": "steam_achievement",
+      "observed_at": null,
+      "time_coverage": {
+        "from": null,
+        "to": null
+      },
+      "computation_version": "evidence-v1",
+      "limitations": []
+    },
+    {
       "id": "unlock_burst_count",
       "label": "Observed unlock bursts",
       "value": null,
@@ -195,6 +249,13 @@
         "play:7",
         "play:8",
         "play:9"
+      ],
+      "title_examples": [
+        "Game 1",
+        "Game 10",
+        "Game 2",
+        "Game 3",
+        "Game 4"
       ]
     },
     {
@@ -203,6 +264,9 @@
       "supporting_title_count": 1,
       "evidence_ids": [
         "play:11"
+      ],
+      "title_examples": [
+        "Game 11"
       ]
     }
   ],

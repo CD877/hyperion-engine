@@ -148,6 +148,7 @@ export function DecisionCard({
       <div className={`space-y-4 ${lead ? "p-5 md:p-6" : "p-4"}`}>
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-slate-400">PC · Steam</span>
             <span className={`rounded-full px-2 py-0.5 ring-1 ring-inset ${POOL_CHIP[item.pool]}`}>
               {libraryLabel}
             </span>
@@ -157,12 +158,6 @@ export function DecisionCard({
               </span>
             )}
           </div>
-          {psnHistory && !steamLibrary && (
-            <p className="text-xs text-slate-400">
-              Current access on PlayStation isn&apos;t verified. The Steam link is for the PC
-              edition.
-            </p>
-          )}
           <h3
             tabIndex={-1}
             className={`font-semibold text-white focus:outline-none ${
@@ -196,9 +191,19 @@ export function DecisionCard({
             )}
             {titles.length > 0 && <p>Based on: {titles.join(", ")}.</p>}
             {strength && <p>{strength}</p>}
-            {coverage !== null && <p>Catalog data covers {coverage}% of this evidence.</p>}
+            {coverage !== null && (
+              <details>
+                <summary className="cursor-pointer">Advanced details</summary>
+                <p className="mt-2">Catalog data covers {coverage}% of this evidence.</p>
+              </details>
+            )}
           </div>
         </details>
+        {psnHistory && !steamLibrary && (
+          <p className="text-xs text-slate-400">
+            Current access on PlayStation isn&apos;t verified. The Steam link is for the PC edition.
+          </p>
+        )}
         {scope && valid ? (
           <DecisionFeedback
             runId={runId}

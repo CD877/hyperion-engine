@@ -421,8 +421,8 @@ function Editor({
       </fieldset>
       {saved && (
         <p role="status" className="max-w-[70ch] text-sm text-slate-200">
-          Corrections saved. Your next suggestions will use them. Earlier reports keep their
-          original evidence, and saving doesn&rsquo;t use up a refresh.
+          Corrections saved. Genre preferences shape your next suggestions. Timezone changes how
+          dates are shown; available time is saved for reference. Earlier reports stay unchanged.
         </p>
       )}
       <Link

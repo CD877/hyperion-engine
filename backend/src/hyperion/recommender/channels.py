@@ -232,6 +232,7 @@ async def retrieve_from_repository(
     affinity = project_affinity(
         sources,
         features,
+        external_sources=inputs.profile_snapshot.profile.external_sources,
         game_states=inputs.game_states,
         preferences=inputs.preferences,
         expected_encoder_version=expected_encoder_version,
@@ -246,7 +247,16 @@ async def retrieve_from_repository(
     shared_tags = tuple(
         sorted({t for f in supported for t, _ in f.tags if t.casefold() in _MODE_TAGS})
     )
-    shared_facets = tuple(sorted({facet for f in supported for facet in f.facets}))
+    native = inputs.profile_snapshot.profile.external_sources
+    shared_tags = tuple(
+        sorted(set(shared_tags) | {t for s in native for t in s.tags if t.casefold() in _MODE_TAGS})
+    )
+    shared_facets = tuple(
+        sorted(
+            {facet for f in supported for facet in f.facets}
+            | {facet for s in native for facet in s.facets}
+        )
+    )
     notes: list[str] = []
     if any(w > 1 and f not in ALL_FACETS for f, w in inputs.preferences.facet_weights.items()):
         notes.append("unsupported_interest_vocabulary")
@@ -430,7 +440,11 @@ async def retrieve_from_repository(
             refs = tuple(
                 e.evidence_id
                 for e in affinity.evidence
-                if e.app_ids and any(s.app_id in e.app_ids and s.recent_weight > 0 for s in sources)
+                if any(s.app_id in e.app_ids and s.recent_weight > 0 for s in sources)
+                or any(
+                    e.detail.get("external_source_id") == s.source_id and s.recent_weight > 0
+                    for s in native
+                )
             )
             specs = [
                 (RetrievalQuery(channel, "vector", 0, vector=affinity.recent_taste_embedding), refs)

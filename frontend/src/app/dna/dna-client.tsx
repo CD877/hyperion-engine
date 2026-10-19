@@ -5,6 +5,7 @@ import { ActionableError } from "@/components/actionable-error";
 import { GamerDNACard } from "@/components/dna-card";
 import { PreferenceEditor } from "@/components/preference-editor";
 import { PrivacyControls } from "@/components/privacy-controls";
+import { CONNECTED_HISTORY_CHANGED } from "@/lib/connected-history";
 import { assertAccountScope } from "@/lib/api";
 import { fetchEvidenceProfile, type EvidenceProfile } from "@/lib/profile-api";
 import { fetchPreferences, type Preferences } from "@/lib/preferences-api";
@@ -20,22 +21,46 @@ export function DnaClient({ children }: { children?: ReactNode } = {}) {
   const [retry, setRetry] = useState(0);
   const [profileRefresh, setProfileRefresh] = useState(0);
   const preferenceRead = useRef(0);
+  const profileRead = useRef(0);
+  useEffect(() => {
+    function refresh(event: Event) {
+      const detail = (event as CustomEvent).detail;
+      if (
+        account.checking ||
+        !detail ||
+        detail.accountIncarnation !== account.accountIncarnation ||
+        detail.epoch !== account.epoch
+      )
+        return;
+      try {
+        assertAccountScope(detail);
+        ++profileRead.current;
+        setProfile(null);
+        setProfileRefresh((n) => n + 1);
+      } catch {
+        /* Discard a response from an obsolete account. */
+      }
+    }
+    window.addEventListener(CONNECTED_HISTORY_CHANGED, refresh);
+    return () => window.removeEventListener(CONNECTED_HISTORY_CHANGED, refresh);
+  }, [account.accountIncarnation, account.epoch, account.checking]);
   useEffect(() => {
     if (!account.accountIncarnation || account.checking) return;
     const scope = { accountIncarnation: account.accountIncarnation, epoch: account.epoch };
     const controller = new AbortController();
     let alive = true;
+    const ownRead = ++profileRead.current;
     setProfileLoading(true);
     setProfileError(false);
     void fetchEvidenceProfile(scope, controller.signal)
       .then((next) => {
         assertAccountScope(scope);
-        if (alive) setProfile(next);
+        if (alive && ownRead === profileRead.current) setProfile(next);
       })
       .catch(() => {
         try {
           assertAccountScope(scope);
-          if (alive) setProfileError(true);
+          if (alive && ownRead === profileRead.current) setProfileError(true);
         } catch {
           /* Obsolete view. */
         }
@@ -43,7 +68,7 @@ export function DnaClient({ children }: { children?: ReactNode } = {}) {
       .finally(() => {
         try {
           assertAccountScope(scope);
-          if (alive) setProfileLoading(false);
+          if (alive && ownRead === profileRead.current) setProfileLoading(false);
         } catch {
           /* Obsolete view. */
         }
@@ -83,16 +108,15 @@ export function DnaClient({ children }: { children?: ReactNode } = {}) {
     <div className="w-full space-y-8">
       <header className="space-y-2">
         <h1 className="text-3xl font-semibold tracking-tight text-slate-100">
-          Your evidence profile
+          Your gaming profile
         </h1>
         <p className="max-w-[70ch] text-slate-400">
-          What Hyperion has learned from your connected gaming history and what you&rsquo;ve told
-          it.
+          Your games, your interests, and the accounts that keep them up to date.
         </p>
       </header>
       {profileLoading && (
         <p role="status" className="text-slate-400">
-          Loading your evidence profile…
+          Loading your gaming profile…
         </p>
       )}
       {profileError && (
@@ -115,23 +139,28 @@ export function DnaClient({ children }: { children?: ReactNode } = {}) {
           onRetry={() => setRetry((n) => n + 1)}
         />
       )}
-      {preferences ? (
-        <PreferenceEditor
-          initial={preferences}
-          onPersisted={(next) => {
-            ++preferenceRead.current;
-            setPreferences(next);
-            setPreferencesError(false);
-            setProfileRefresh((n) => n + 1);
-          }}
-        />
-      ) : (
-        !preferencesError && (
-          <p role="status" className="text-slate-400">
-            Loading your preferences…
-          </p>
-        )
-      )}
+      <details className="rounded-2xl border border-slate-800 bg-slate-900/40">
+        <summary className="cursor-pointer rounded-2xl px-5 py-4 font-medium text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
+          Your preferences
+        </summary>
+        {preferences ? (
+          <PreferenceEditor
+            initial={preferences}
+            onPersisted={(next) => {
+              ++preferenceRead.current;
+              setPreferences(next);
+              setPreferencesError(false);
+              setProfileRefresh((n) => n + 1);
+            }}
+          />
+        ) : (
+          !preferencesError && (
+            <p role="status" className="text-slate-400">
+              Loading your preferences…
+            </p>
+          )
+        )}
+      </details>
       {children}
       <PrivacyControls />
     </div>

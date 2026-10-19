@@ -427,3 +427,19 @@ it("labels retained cards as the previous report when a new scope cannot generat
   await screen.findByRole("alert");
   expect(screen.getByText(/Showing your previous report for My library/)).toBeVisible();
 });
+
+it("keeps search diagnostics collapsed while the pick and action stay visible", async () => {
+  const run = sample();
+  run.run.notes = [
+    "familiar_retrieval_budget_exhausted",
+    "verified_encoder_unavailable_tag_fallback",
+  ];
+  current = async () => response(run);
+  render(<DecisionReportClient />);
+  expect(await screen.findByRole("heading", { name: "Synthetic Example" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Check on Steam" })).toBeVisible();
+  expect(screen.getByText(/Some candidate searches hit their limit/)).not.toBeVisible();
+  fireEvent.click(screen.getByText("Advanced details"));
+  expect(screen.getByText(/Some candidate searches hit their limit/)).toBeVisible();
+  expect(screen.getByText(/Similarity matching is limited/)).toBeVisible();
+});

@@ -103,3 +103,30 @@ it("falls back from the lead portrait capsule to the header before the text plac
   fireEvent.error(screen.getByAltText(i.name));
   expect(screen.getByText(`${i.name} · cover unavailable`)).toBeVisible();
 });
+
+it("names console-only source games without inventing a Steam link for them", () => {
+  render(
+    <DecisionCard
+      item={{
+        ...item(),
+        shown_reason: "Shared interests",
+        explanation: {
+          facts: [
+            {
+              kind: "played_tag_overlap",
+              app_ids: [],
+              detail: { facet: "soulslike", source_titles: ["Bloodborne"] },
+            },
+          ],
+        },
+      }}
+      runId="native-history"
+    />,
+  );
+  expect(
+    screen.getByText("Shares soulslike with games you've played, like Bloodborne."),
+  ).toBeVisible();
+  expect(screen.queryByRole("link", { name: "Bloodborne" })).toBeNull();
+  fireEvent.click(screen.getByText("Why this pick"));
+  expect(screen.getByText("Based on: Bloodborne.")).toBeVisible();
+});

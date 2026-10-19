@@ -11,7 +11,7 @@ from sqlalchemy.orm import aliased
 from hyperion.config import get_settings
 from hyperion.data_versions import bump_ingestion_revision, lock_account
 from hyperion.models.psn import PsnConnection, PsnEvidence, PsnStream
-from hyperion.profile.connected import GAME_CATEGORIES, load_connected_history
+from hyperion.profile.connected import load_connected_history
 from hyperion.psn.client import Data, PsnError, Tokens
 
 
@@ -170,6 +170,11 @@ async def status(session: AsyncSession, owner: int, generation: UUID) -> Data:
         matched_games=len(history.games),
         matched_game_records=history.matched_records,
         excluded_game_records=history.excluded_records,
+        profile_game_records=history.game_records,
+        profile_games=len(history.games) + len(history.native_games),
+        native_games=len(history.native_games),
+        media_records=history.media_records,
+        trophy_only_games=history.trophy_only_games,
     )
     games = (
         await session.scalars(
@@ -177,7 +182,7 @@ async def status(session: AsyncSession, owner: int, generation: UUID) -> Data:
             .where(
                 PsnEvidence.connection_id == connection.id,
                 PsnEvidence.kind == "game",
-                PsnEvidence.data["category"].astext.in_(GAME_CATEGORIES),
+                PsnEvidence.source_key.in_(tuple(history.source_keys)),
             )
             .order_by(
                 PsnEvidence.data["lastPlayedDateTime"].astext.desc().nullslast(),
@@ -192,7 +197,7 @@ async def status(session: AsyncSession, owner: int, generation: UUID) -> Data:
             .where(
                 PsnEvidence.connection_id == connection.id,
                 PsnEvidence.kind == "game",
-                PsnEvidence.data["category"].astext.in_(GAME_CATEGORIES),
+                PsnEvidence.source_key.in_(tuple(history.source_keys)),
                 PsnEvidence.source_key.not_in(tuple(matches)),
             )
             .order_by(PsnEvidence.source_key)
@@ -244,10 +249,28 @@ async def status(session: AsyncSession, owner: int, generation: UUID) -> Data:
                 "source_key": g.source_key,
                 "observed_at": g.observed_at,
                 "catalog_app_id": matches.get(g.source_key),
+                "profile_included": g.source_key in history.source_keys,
             }
             for g in games
         ],
-        "unmatched_games": [{**g.data, "source_key": g.source_key} for g in unmatched],
+        "unmatched_games": [
+            {
+                "name": game.name,
+                "source_key": game.source_keys[0],
+                "category": "psn_trophy_game",
+                "playtime_seconds": None,
+                "lastPlayedDateTime": None,
+                "catalog_app_id": None,
+                "profile_included": True,
+                "history_source": "trophies",
+            }
+            for game in history.native_games
+            if all(key.startswith("trophy-title:") for key in game.source_keys)
+        ]
+        + [
+            {**g.data, "source_key": g.source_key, "catalog_app_id": None, "profile_included": True}
+            for g in unmatched
+        ],
     }
 
 

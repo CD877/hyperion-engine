@@ -19,6 +19,7 @@ export interface Interest {
   source: "observed_play" | "explicit";
   supporting_title_count: number;
   evidence_ids: string[];
+  title_examples?: string[];
 }
 export interface EvidenceProfile {
   steam_id: string;
@@ -94,7 +95,8 @@ export function validateEvidenceProfile(value: unknown): EvidenceProfile {
       typeof i.facet !== "string" ||
       !["observed_play", "explicit"].includes(i.source as string) ||
       !count(i.supporting_title_count) ||
-      !strings(i.evidence_ids)
+      !strings(i.evidence_ids) ||
+      (i.title_examples !== undefined && !strings(i.title_examples))
     )
       throw new Error("Invalid evidence interest");
   }

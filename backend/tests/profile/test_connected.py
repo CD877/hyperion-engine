@@ -1,5 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from hyperion.models.psn import PsnEvidence
 
 NOW = datetime(2026, 10, 19, tzinfo=UTC)
@@ -123,3 +125,108 @@ def test_same_named_until_dawn_original_is_not_the_pc_rebuild():
     )
     assert not original.games
     assert rebuilt.app_ids == frozenset({2172010})
+
+
+def test_console_titles_and_verified_unknown_categories_are_all_represented():
+    from hyperion.profile.connected import project_history
+
+    history = project_history(
+        [
+            row("blood-us", "Bloodborne", playtime_seconds=3600),
+            row("blood-eu", "Bloodborne™", playtime_seconds=7200),
+            row("unknown", "Dragon Age: Inquisition", category="unknown"),
+            row("unknown-catalog", "Catalog-only game", category="unknown"),
+            row("future", "Future console exclusive"),
+            row("media", "Netflix", category="ps5_native_media_app"),
+            row("unknown-app", "Unknown utility", category="unknown"),
+        ],
+        [(101, "Dragon Age: Inquisition"), (102, "Catalog-only game")],
+    )
+    assert history.game_records == 5
+    assert history.matched_records == 2
+    assert len(getattr(history, "native_games", ())) == 2
+    bloodborne = next(g for g in history.native_games if g.name == "Bloodborne")
+    assert bloodborne.playtime_minutes == 120
+    assert bloodborne.source_keys == ("blood-eu", "blood-us")
+    assert bloodborne.platform == "playstation"
+    assert bloodborne.metadata_source_urls
+    assert "Action RPG" in bloodborne.tags
+    future = next(g for g in history.native_games if g.name == "Future console exclusive")
+    assert future.tags == () and future.metadata_source_urls == ()
+    assert history.excluded_records == 2
+
+
+def test_original_until_dawn_keeps_its_native_identity_instead_of_pc_remake():
+    from hyperion.profile.connected import project_history
+
+    history = project_history(
+        [row("original", "Until Dawn", category="ps4_game")], [(2172010, "Until Dawn")]
+    )
+    assert not history.games
+    assert len(getattr(history, "native_games", ())) == 1
+    assert history.native_games[0].name == "Until Dawn"
+
+
+def test_trophy_only_sources_are_native_and_do_not_inflate_game_endpoint_records():
+    from hyperion.profile.connected import project_history
+    from hyperion.profile.playstation_trophies import supplemental_game_rows
+    from tests.profile.test_playstation_trophies import title
+
+    extra = supplemental_game_rows([], [title("FIFA 15"), title("Until Dawn", "PS3")])
+    history = project_history(extra, [(2172010, "Until Dawn")])
+    assert len(history.native_games) == 2
+    assert history.game_records == 0
+    assert history.excluded_records == 0
+    assert history.trophy_only_games == 2
+    assert not history.games
+    assert all(g.playtime_minutes == 0 and g.last_played_at is None for g in history.native_games)
+
+
+def test_video_service_and_non_game_apps_are_media_even_when_names_match_games():
+    from hyperion.profile.connected import project_history
+
+    history = project_history(
+        [
+            row("video", "YouTube", category="ps4_videoservice_web_app"),
+            row("music", "Spotify", category="ps4_nongame_mini_app"),
+            row("known-game-name", "Bloodborne", category="ps4_videoservice_web_app"),
+        ],
+        [(1, "YouTube"), (2, "Spotify")],
+    )
+    assert history.media_records == 3
+    assert history.game_records == 0 and not history.native_games and not history.games
+
+
+@pytest.mark.parametrize("catalog", [[], [(1, "Bloodborne")]])
+def test_duplicate_rows_cannot_combine_separate_timestamps_into_fresh_recent_play(catalog):
+    from hyperion.profile.connected import project_history
+
+    recent_but_expired = row(
+        "a", "Bloodborne", lastPlayedDateTime=(NOW - timedelta(days=2)).isoformat()
+    )
+    recent_but_expired.observed_at = NOW - timedelta(hours=25)
+    fresh_but_old = row(
+        "b", "Bloodborne", lastPlayedDateTime=(NOW - timedelta(days=60)).isoformat()
+    )
+    history = project_history([recent_but_expired, fresh_but_old], catalog)
+    weight = (
+        history.games[0].recent_weight if catalog else history.native_games[0].current_recent_weight
+    )
+    assert weight(NOW) == 0
+
+
+@pytest.mark.parametrize("catalog", [[], [(1, "Bloodborne")]])
+def test_each_duplicate_recent_observation_expires_at_its_own_capture_boundary(catalog):
+    from hyperion.profile.connected import project_history
+
+    recent = row("a", "Bloodborne", lastPlayedDateTime=(NOW - timedelta(days=2)).isoformat())
+    recent.observed_at = NOW - timedelta(hours=23)
+    fresh_but_old = row(
+        "b", "Bloodborne", lastPlayedDateTime=(NOW - timedelta(days=60)).isoformat()
+    )
+    history = project_history([recent, fresh_but_old], catalog)
+    weight = (
+        history.games[0].recent_weight if catalog else history.native_games[0].current_recent_weight
+    )
+    assert weight(NOW) > 0
+    assert weight(NOW + timedelta(hours=2)) == 0

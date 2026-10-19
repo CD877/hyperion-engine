@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ApiError, assertAccountScope, jsonRequest, type AccountRequestScope } from "@/lib/api";
+import { notifyConnectedHistoryChanged } from "@/lib/connected-history";
 import { useAccountScope } from "./account-shell";
 
 type Feed = {
@@ -14,6 +15,8 @@ type Feed = {
 type Game = {
   source_key: string;
   catalog_app_id?: number | null;
+  profile_included?: boolean;
+  history_source?: string;
   name?: string;
   category?: string;
   playtime_seconds: number | null;
@@ -91,6 +94,9 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
   const [token, setToken] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const previousData = useRef<string | null>(null);
+  const statusRead = useRef(0);
   const [revision, setRevision] = useState(0);
   const [renew, setRenew] = useState(false);
   const alive = useRef(true);
@@ -107,20 +113,38 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
     let controller: AbortController;
     async function load() {
       if (!active || document.visibilityState === "hidden") return;
-      controller = new AbortController();
+      controller?.abort();
+      const ownController = new AbortController();
+      const ownRead = ++statusRead.current;
+      controller = ownController;
       try {
         const result = await jsonRequest<Status>(
           "/connections/playstation",
-          { signal: controller.signal },
+          { signal: ownController.signal },
           scope,
         );
         assertAccountScope(scope);
-        if (active) setStatus(result);
+        if (!active || ownController.signal.aborted || ownRead !== statusRead.current) return;
+        setStatus(result);
+        setLoadError(false);
+        const fingerprint = JSON.stringify([
+          result.connected,
+          result.counts,
+          result.streams.map((feed) => [feed.kind, feed.status, feed.last_success_at]),
+        ]);
+        if (previousData.current !== null && previousData.current !== fingerprint)
+          notifyConnectedHistoryChanged(scope);
+        previousData.current = fingerprint;
         const syncing = result.streams.some((s) => ["queued", "running"].includes(s.status));
         if (active) timer = setTimeout(load, syncing ? 3000 : 30000);
       } catch {
-        if (active && !controller.signal.aborted)
-          setError("Could not load PlayStation status. Refresh to try again.");
+        if (!active || ownController.signal.aborted || ownRead !== statusRead.current) return;
+        try {
+          assertAccountScope(scope);
+          setLoadError(true);
+        } catch {
+          /* Obsolete account. */
+        }
       }
     }
     function visible() {
@@ -157,17 +181,24 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
       );
       assertAccountScope(scope);
       if (alive.current) {
+        ++statusRead.current;
         setRenew(false);
-        setStatus(null);
+        if (action === "disconnect") setStatus(null);
+        notifyConnectedHistoryChanged(scope);
         setRevision((n) => n + 1);
       }
     } catch (failure) {
-      if (alive.current)
-        setError(
-          failure instanceof ApiError && failure.code && messages[failure.code]
-            ? messages[failure.code]
-            : "Could not update the connection. Please try again.",
-        );
+      if (!alive.current) return;
+      try {
+        assertAccountScope(scope);
+      } catch {
+        return;
+      }
+      setError(
+        failure instanceof ApiError && failure.code && messages[failure.code]
+          ? messages[failure.code]
+          : "Could not update the connection. Please try again.",
+      );
     } finally {
       starting.current = false;
       if (alive.current) setBusy(false);
@@ -178,13 +209,10 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
     <section
       id="playstation"
       aria-labelledby="playstation-title"
-      className="mt-8 rounded-2xl border border-blue-400/25 bg-blue-950/15 p-5"
+      className="rounded-2xl border border-blue-400/25 bg-blue-950/15 p-5"
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-blue-300">
-            Connected gaming history
-          </p>
           <h2 id="playstation-title" className="mt-1 text-xl font-semibold text-slate-100">
             PlayStation
           </h2>
@@ -196,15 +224,24 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
         )}
       </div>
       <p className="mt-3 text-sm leading-relaxed text-slate-300">
-        Bring your trophies, reported playtime and played-game history into Hyperion. Updates run
-        daily while connected.
+        {status?.connected
+          ? "Your played games help shape your profile and suggestions. Updates run daily."
+          : "Connect your played games and trophies to improve your suggestions."}
       </p>
       {error && (
         <p role="alert" className="mt-3 text-sm text-amber-200">
           {error}
         </p>
       )}
-      {!status && (
+      {loadError && (
+        <div role="alert" className="mt-3 space-y-2 text-sm text-amber-200">
+          <p>Could not load PlayStation status. Please try again.</p>
+          <button className={button} onClick={() => setRevision((n) => n + 1)}>
+            Try again
+          </button>
+        </div>
+      )}
+      {!status && !loadError && (
         <p role="status" className="mt-4 text-sm text-slate-400">
           Loading PlayStation connection…
         </p>
@@ -274,26 +311,17 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
       )}
       {status?.connected && (
         <>
-          <div className="mt-5 grid grid-cols-3 gap-3 text-center">
-            {[
-              [status.counts.game_history ?? status.counts.game ?? 0, "game records"],
-              [status.counts.earned ?? 0, "trophies imported"],
-              [status.counts.title ?? 0, "trophy sets"],
-            ].map(([value, label]) => (
-              <div key={label} className="rounded-xl bg-slate-900/70 p-3">
-                <p className="text-xl font-semibold text-slate-100">{value}</p>
-                <p className="mt-1 text-xs text-slate-400">{label}</p>
-              </div>
-            ))}
+          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-200">
+            {status.counts.profile_games !== undefined && (
+              <p>
+                {status.counts.profile_games.toLocaleString()}{" "}
+                {status.counts.profile_games === 1 ? "game" : "games"} in your profile
+              </p>
+            )}
+            {status.counts.earned !== undefined && (
+              <p>{status.counts.earned.toLocaleString()} trophies imported</p>
+            )}
           </div>
-          {status.counts.matched_games !== undefined && (
-            <p className="mt-4 text-sm text-slate-300">
-              {status.counts.matched_games} catalog games matched from{" "}
-              {status.counts.matched_game_records} of {status.counts.game_history} PlayStation game
-              records. {status.counts.excluded_game_records} media or unclassified records excluded
-              from recommendations.
-            </p>
-          )}
           <div aria-live="polite" className="mt-4 space-y-3 text-sm">
             {status.streams.map((feed) => (
               <div key={feed.kind}>
@@ -307,7 +335,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                   </p>
                 )}
                 {feed.error_code && (
-                  <p className="text-xs text-amber-200">
+                  <p role="alert" className="text-sm text-amber-200">
                     {messages[feed.error_code] ?? "Some data could not be updated."}
                   </p>
                 )}
@@ -315,20 +343,22 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
             ))}
           </div>
           <div className="mt-4 flex flex-wrap gap-2">
-            <button className={button} disabled={busy} onClick={() => void mutate("sync")}>
-              Sync now
-            </button>
-            <button className={button} disabled={busy} onClick={() => setRenew((v) => !v)}>
-              Renew connection
-            </button>
-            <button className={button} disabled={busy} onClick={() => void mutate("disconnect")}>
-              Disconnect & remove imported PlayStation data
+            <button
+              className={button}
+              disabled={
+                busy || status.streams.some((s) => ["queued", "running"].includes(s.status))
+              }
+              onClick={() => void mutate("sync")}
+            >
+              {status.streams.some((s) => ["queued", "running"].includes(s.status))
+                ? "Updating…"
+                : "Sync now"}
             </button>
           </div>
           {status.games.length > 0 && (
-            <details className="mt-5" open>
+            <details className="mt-5">
               <summary className="cursor-pointer text-sm font-medium text-slate-100">
-                Recently played games · up to 50
+                Recently played games
               </summary>
               <div className="mt-2 overflow-x-auto">
                 <table className="w-full text-left text-sm">
@@ -347,13 +377,12 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                       >
                         <td className="py-3">
                           {game.name ?? game.source_key}
-                          <span className="block text-xs text-slate-500">
-                            {game.category?.replaceAll("_", " ")}
-                          </span>
                           <span className="block text-xs text-slate-400">
-                            {game.catalog_app_id
-                              ? "Matched to recommendations"
-                              : "No catalog match yet"}
+                            {game.profile_included === true
+                              ? "Included in your profile"
+                              : game.profile_included === false
+                                ? "Not included in your profile"
+                                : "Imported history"}
                           </span>
                         </td>
                         <td className="whitespace-nowrap px-2">
@@ -367,22 +396,6 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                   </tbody>
                 </table>
               </div>
-            </details>
-          )}
-          {!!status.unmatched_games?.length && (
-            <details className="mt-4">
-              <summary className="cursor-pointer text-sm font-medium text-slate-100">
-                Games without a catalog match
-              </summary>
-              <p className="mt-2 text-xs text-slate-400">
-                These imports are retained, but do not influence suggestions or library filtering
-                yet. Showing up to 100 records, including games outside the recent preview.
-              </p>
-              <ul className="mt-2 space-y-1 text-sm text-slate-300">
-                {status.unmatched_games.map((game) => (
-                  <li key={game.source_key}>{game.name ?? game.source_key}</li>
-                ))}
-              </ul>
             </details>
           )}
           {!!status.recent_trophies?.length && (
@@ -407,14 +420,102 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
               </ul>
             </details>
           )}
-          <p className="mt-4 text-xs leading-relaxed text-slate-500">
-            Playtime comes from Sony and may be incomplete. Trophy dates are unlock events; they do
-            not establish play sessions. This import is stored in your evidence history; matched
-            game history now informs your interests and suggestions. Titles without a confident
-            catalog match remain in your history. Played history does not confirm current access.
-            Disconnecting removes the import from future suggestions; previously saved reports are
-            retained as historical records.
-          </p>
+          <details className="mt-5 border-t border-slate-800 pt-4 text-sm text-slate-400">
+            <summary className="cursor-pointer rounded text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
+              Advanced details
+            </summary>
+            <div className="mt-3 space-y-3">
+              {status.counts.profile_game_records !== undefined && (
+                <p>
+                  {status.counts.profile_game_records} game records contribute to your profile.{" "}
+                  {status.counts.native_games !== undefined &&
+                    `${status.counts.native_games} games without a Steam catalog match. `}
+                  {status.counts.media_records !== undefined &&
+                    `${status.counts.media_records} media records excluded.`}
+                </p>
+              )}
+              {(status.counts.trophy_only_games ?? 0) > 0 && (
+                <p>
+                  {status.counts.trophy_only_games} additional{" "}
+                  {status.counts.trophy_only_games === 1 ? "game" : "games"} found through trophy
+                  history. These contribute without adding game records or assuming playtime.
+                </p>
+              )}
+              {status.counts.matched_games !== undefined && (
+                <p>
+                  {status.counts.matched_games} games matched to the Steam catalog from{" "}
+                  {status.counts.matched_game_records} imported records.
+                </p>
+              )}
+              <p>
+                PlayStation games can inform suggestions without a Steam listing. Available game
+                descriptions and tags determine how much each title can contribute; metadata for
+                unfamiliar titles may be limited.
+              </p>
+              <p>
+                Playtime comes from Sony and may be incomplete. Trophy dates are unlock events, not
+                play sessions. Played history does not confirm current access.
+              </p>
+              {!!status.unmatched_games?.length && (
+                <div>
+                  <h3 className="font-medium text-slate-200">
+                    History without a Steam catalog match
+                  </h3>
+                  <ul className="mt-2 space-y-1">
+                    {status.unmatched_games.map((game) => (
+                      <li key={game.source_key}>
+                        {game.name ?? game.source_key}
+                        {game.history_source === "trophies" && " · trophy history"}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {status.games.length > 0 && (
+                <details>
+                  <summary className="cursor-pointer">Imported record details</summary>
+                  <ul className="mt-2 space-y-1 text-xs">
+                    {status.games.map((game) => (
+                      <li key={game.source_key}>
+                        {game.name ?? game.source_key} · Category: {game.category ?? "unknown"} ·
+                        Steam catalog: {game.catalog_app_id ?? "no match"}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </div>
+          </details>
+          <details className="mt-4 border-t border-slate-800 pt-4 text-sm text-slate-400">
+            <summary className="cursor-pointer rounded text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
+              Manage connection
+            </summary>
+            <div className="mt-3 space-y-4">
+              <button
+                className={button}
+                disabled={busy}
+                onClick={() => {
+                  setRenew((v) => !v);
+                  setTimeout(() => document.getElementById("psn-token")?.focus(), 0);
+                }}
+              >
+                Renew connection
+              </button>
+              <div className="space-y-2 border-t border-slate-800 pt-4">
+                <p>
+                  Disconnecting removes imported PlayStation data from future suggestions.
+                  Previously saved reports remain as historical records.
+                </p>
+                <button
+                  className={`${button} border-rose-500/40 text-rose-200`}
+                  disabled={busy}
+                  onClick={() => void mutate("disconnect")}
+                >
+                  Disconnect &amp; remove imported PlayStation data
+                </button>
+              </div>
+            </div>
+          </details>
         </>
       )}
     </section>

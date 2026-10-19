@@ -139,6 +139,12 @@ def intervention(inputs: RankingInputs, arm: str) -> RankingInputs:
             source_contributions=tuple(
                 replace(s, recent_weight=0) for s in snapshot.source_contributions
             ),
+            profile=replace(
+                snapshot.profile,
+                external_sources=tuple(
+                    replace(s, recent_weight=0) for s in snapshot.profile.external_sources
+                ),
+            ),
         )
     weights = (
         {}
@@ -171,6 +177,7 @@ def audit_run(
 ) -> dict[str, object]:
     traces = {t.app_id: t for t in run.candidate_snapshot}
     source = {s.app_id: s for s in inputs.profile_snapshot.source_contributions}
+    native = {s.source_id: s for s in inputs.profile_snapshot.profile.external_sources}
     state = claim = lineage = unknown = preference = 0
     for item in run.items:
         trace = traces.get(item.app_id)
@@ -223,6 +230,10 @@ def audit_run(
                     lineage += 1
                 if app in inputs.game_states and inputs.game_states[app].enjoyment == "not_for_me":
                     claim += 1
+            for link in cast(Any, ref.detail).get("external_sources", ()):
+                native_source = native.get(link.get("source_id"))
+                if native_source is None or dict(link) != native_source.citation():
+                    lineage += 1
         for fact in cast(Any, item.explanation).get("facts", ()):
             if (fact["kind"], fact["source"]) not in {
                 ("explicit_interest", "explicit"),
@@ -248,6 +259,36 @@ def audit_run(
                 ):
                     claim += 1
             if fact["source"] == "observed_play":
+                detail = fact["detail"]
+                native_links = detail.get("external_sources", ())
+                native_ids = set()
+                native_titles = []
+                for link in native_links:
+                    native_source = native.get(link.get("source_id"))
+                    if native_source is None or dict(link) != native_source.citation():
+                        claim += 1
+                        continue
+                    native_ids.add(native_source.source_id)
+                    native_titles.append(native_source.name)
+                    if fact["kind"] == "played_tag_overlap":
+                        native_left = (
+                            native_source.facets
+                            if detail["facet_kind"] == "facet"
+                            else tuple(tag.casefold() for tag in native_source.tags)
+                        )
+                        native_right = (
+                            candidate.facets
+                            if detail["facet_kind"] == "facet"
+                            else tuple(tag.casefold() for tag, _ in candidate.tags)
+                        )
+                        if detail["facet"] not in {
+                            tag.replace("_", " ") for tag in set(native_left) & set(native_right)
+                        }:
+                            claim += 1
+                if tuple(detail.get("source_titles", ())) != tuple(native_titles):
+                    claim += 1
+                if not fact["app_ids"] and not native_ids:
+                    claim += 1
                 for app in fact["app_ids"]:
                     if app not in source or (
                         app in inputs.game_states
@@ -274,7 +315,10 @@ def audit_run(
                             s.replace("_", " ") for s in set(left) & set(right)
                         }:
                             claim += 1
-                    if fact["strength"] == "supported" and len(set(fact["app_ids"])) < 2:
+                    if (
+                        fact["strength"] == "supported"
+                        and len(set(fact["app_ids"])) + len(native_ids) < 2
+                    ):
                         claim += 1
         if any(item.explanation.get(k) is not None for k in ("risk", "best_time_to_play")) or any(
             a.status != "not_assessed"

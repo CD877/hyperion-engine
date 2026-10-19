@@ -7,10 +7,12 @@ export function RunProvenance({
   run,
   historical,
   timezone = null,
+  notes = [],
 }: {
   run: SavedRun;
   historical: boolean;
   timezone?: string | null;
+  notes?: string[];
 }) {
   return (
     <details
@@ -19,10 +21,28 @@ export function RunProvenance({
       className="group/report rounded-xl border border-slate-800 text-sm text-slate-400"
     >
       <summary className="cursor-pointer list-none rounded-xl px-4 py-3 before:mr-2 before:inline-block before:transition-transform before:content-['›'] hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 group-open/report:before:rotate-90 [&::-webkit-details-marker]:hidden">
-        {historical ? "Saved report" : "Report details"} · {MODE_LABELS[run.mode]} ·{" "}
-        {timeLabel(run.created_at, timezone)}
+        Advanced details
       </summary>
       <div className="space-y-4 border-t border-slate-800 px-4 py-4">
+        <p>
+          {historical ? "Saved report" : "Report created"} · {timeLabel(run.created_at, timezone)}
+        </p>
+        {notes.length > 0 && (
+          <section data-testid="notes-banner" className="space-y-2">
+            <h3 className="font-medium text-slate-200">About the data behind these picks</h3>
+            <ul className="list-disc space-y-1 pl-5">
+              {notes.map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
+            <a
+              href="/dna"
+              className="inline-block text-indigo-300 underline-offset-4 hover:underline"
+            >
+              Check connected accounts
+            </a>
+          </section>
+        )}
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
           <dt className="text-slate-500">Choose from</dt>
           <dd>{SCOPE_LABELS[run.scope]}</dd>

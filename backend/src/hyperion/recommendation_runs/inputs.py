@@ -16,6 +16,7 @@ from hyperion.models.recommendation_run import (
 from hyperion.preferences.service import list_game_states
 from hyperion.profile import service as profiles
 from hyperion.profile.connected import current_recent_sources, load_connected_history
+from hyperion.profile.external import current_external_sources
 from hyperion.recommendation_events.service import get_active_dismissals
 from hyperion.recommendation_runs.service import CapturedInputs, ProfilePreparationRequired
 from hyperion.recommender.contracts import GenerationKey, RankingInputs, RunRequest
@@ -78,6 +79,12 @@ async def load_inputs(
     # Daily snapshots remain immutable; source freshness is checked at request time.
     snapshot = replace(
         current.snapshot,
+        profile=replace(
+            current.snapshot.profile,
+            external_sources=current_external_sources(
+                current.snapshot.profile.external_sources, connected.native_games, request.as_of
+            ),
+        ),
         source_contributions=current_recent_sources(
             current.snapshot.source_contributions, steam_games, connected, request.as_of
         ),
@@ -111,6 +118,9 @@ async def load_inputs(
                 ).all()
             )
     captures = [g.observed_at for g in connected.games if g.recent_weight(request.as_of) > 0]
+    captures.extend(
+        g.observed_at for g in connected.native_games if g.current_recent_weight(request.as_of) > 0
+    )
     steam_capture = status.stages["library"].last_success_at
     if steam_capture is not None:
         captures.append(steam_capture)

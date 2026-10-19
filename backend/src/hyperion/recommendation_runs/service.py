@@ -494,6 +494,8 @@ async def _finalize(
             _key(current, current_request).normalized_key != key.normalized_key
             or current.ranking.profile_snapshot.source_contributions
             != captured.ranking.profile_snapshot.source_contributions
+            or current.ranking.profile_snapshot.profile.external_sources
+            != captured.ranking.profile_snapshot.profile.external_sources
             or (
                 request.force_refresh
                 and current.ranking.previous_suggested_app_ids

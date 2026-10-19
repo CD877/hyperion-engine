@@ -12,10 +12,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hyperion.auth.models import User
+from hyperion.decision.facets import extract_facets
 from hyperion.models.catalog_game import CatalogGame
 from hyperion.models.owned_game import OwnedGame
 from hyperion.models.psn import PsnConnection, PsnEvidence
 from hyperion.profile.contracts import ProfileSourceContribution
+from hyperion.profile.external import ExternalGameSource, has_recent_observation
+from hyperion.profile.playstation_metadata import (
+    is_known_playstation_game,
+    lookup_playstation_metadata,
+)
 
 GAME_CATEGORIES = frozenset({"ps4_game", "ps5_native_game", "pspc_game"})
 
@@ -65,13 +71,13 @@ class ConnectedGame:
     last_played_at: datetime | None
     observed_at: datetime
     source_keys: tuple[str, ...]
+    play_observations: tuple[tuple[datetime, datetime], ...] = ()
 
     def recent_weight(self, as_of: datetime) -> float:
-        if (
-            self.last_played_at is None
-            or not timedelta(0) <= as_of - self.last_played_at <= timedelta(days=14)
-            or not timedelta(0) <= as_of - self.observed_at <= timedelta(hours=24)
-        ):
+        observations = self.play_observations or (
+            ((self.observed_at, self.last_played_at),) if self.last_played_at is not None else ()
+        )
+        if not has_recent_observation(observations, as_of):
             return 0.0
         # Last-played support, never claimed recent minutes.
         return log1p(max(1, self.playtime_minutes))
@@ -83,6 +89,15 @@ class ConnectedHistory:
     game_records: int = 0
     matched_records: int = 0
     excluded_records: int = 0
+    native_games: tuple[ExternalGameSource, ...] = ()
+    media_records: int = 0
+    trophy_only_games: int = 0
+
+    @property
+    def source_keys(self) -> frozenset[str]:
+        return frozenset(key for game in self.games for key in game.source_keys) | frozenset(
+            key for game in self.native_games for key in game.source_keys
+        )
 
     @property
     def app_ids(self) -> frozenset[int]:
@@ -98,30 +113,65 @@ def project_history(
         if key:
             index[key].add(app)
     groups: dict[int, list[PsnEvidence]] = defaultdict(list)
+    native: dict[str, list[PsnEvidence]] = defaultdict(list)
     eligible = 0
+    media = 0
+    supplemental = 0
     for row in rows:
-        if row.kind != "game" or row.data.get("category") not in GAME_CATEGORIES:
+        if row.kind != "game":
             continue
-        eligible += 1
+        category = row.data.get("category")
         name = row.data.get("name")
-        if not isinstance(name, str):
+        if not isinstance(name, str) or not title_key(name):
             continue
+        trophy_only = category == "psn_trophy_game" and row.source_key.startswith("trophy-title:")
         key = title_key(name)
-        # The PS4 original shares its name with a separate PS5/PC rebuild.
-        # https://www.playstation.com/en-us/games/until-dawn/
-        if row.data.get("category") == "ps4_game" and key == title_key("Until Dawn"):
-            continue
         hits = index.get(key, set())
         if not hits and key in _ALIASES:
             hits = index.get(title_key(_ALIASES[key]), set())
-        if len(hits) == 1:
+        if category not in GAME_CATEGORIES and not trophy_only:
+            if isinstance(category, str) and (
+                "media" in category
+                or category in {"ps4_videoservice_web_app", "ps4_nongame_mini_app"}
+            ):
+                media += 1
+                continue
+            if category not in (None, "unknown") or not (
+                is_known_playstation_game(name) or len(hits) == 1
+            ):
+                continue
+        if trophy_only:
+            supplemental += 1
+            hits = set()  # A trophy title/platform cannot establish a modern catalog release.
+        else:
+            eligible += 1
+        # The PS4 original is not the PS5/PC rebuild, even with an exact title.
+        original_until_dawn = category == "ps4_game" and key == title_key("Until Dawn")
+        if len(hits) == 1 and not original_until_dawn:
             groups[next(iter(hits))].append(row)
+        else:
+            metadata = lookup_playstation_metadata(name)
+            identity = title_key(metadata.name if metadata else name)
+            if original_until_dawn:
+                identity += ":ps4-original"
+            if trophy_only:
+                # A surviving trophy record was not proven to be the same
+                # release as an observed game. Keep its platform identity.
+                identity += ":trophy:" + title_key(
+                    str(row.data.get("trophyTitlePlatform") or "unknown")
+                )
+            native[identity].append(row)
     games = []
     for app, members in sorted(groups.items()):
         seconds = [r.data.get("playtime_seconds") for r in members]
         # Regional/PS4/PS5/PC histories can overlap; max is a conservative bound.
         minutes = max((s for s in seconds if type(s) is int and s >= 0), default=0) / 60
-        dates = [t for r in members if (t := _time(r.data.get("lastPlayedDateTime"))) is not None]
+        observations = tuple(
+            (r.observed_at, t)
+            for r in members
+            if (t := _time(r.data.get("lastPlayedDateTime"))) is not None
+        )
+        dates = [played for _, played in observations]
         games.append(
             ConnectedGame(
                 app,
@@ -129,10 +179,49 @@ def project_history(
                 max(dates, default=None),
                 max(r.observed_at for r in members),
                 tuple(sorted(r.source_key for r in members)),
+                observations,
+            )
+        )
+    native_games = []
+    for identity, members in sorted(native.items()):
+        names = sorted(str(r.data["name"]) for r in members)
+        metadata = lookup_playstation_metadata(names[0])
+        name = metadata.name if metadata else names[0]
+        tags = metadata.tags if metadata else ()
+        seconds = [r.data.get("playtime_seconds") for r in members]
+        observations = tuple(
+            (r.observed_at, t)
+            for r in members
+            if (t := _time(r.data.get("lastPlayedDateTime"))) is not None
+        )
+        dates = [played for _, played in observations]
+        native_games.append(
+            ExternalGameSource(
+                source_id=f"playstation:{identity}",
+                platform="playstation",
+                name=name,
+                tags=tags,
+                facets=tuple(extract_facets(dict.fromkeys(tags, 1), name)) if metadata else (),
+                playtime_minutes=max((s for s in seconds if type(s) is int and s >= 0), default=0)
+                / 60,
+                source_keys=tuple(sorted(r.source_key for r in members)),
+                observed_at=max(r.observed_at for r in members),
+                last_played_at=max(dates, default=None),
+                metadata_source_urls=metadata.source_urls if metadata else (),
+                play_observations=observations,
             )
         )
     return ConnectedHistory(
-        tuple(games), eligible, sum(map(len, groups.values())), len(rows) - eligible
+        tuple(games),
+        eligible,
+        sum(map(len, groups.values())),
+        len(rows) - eligible - supplemental,
+        tuple(native_games),
+        media,
+        sum(
+            all(key.startswith("trophy-title:") for key in game.source_keys)
+            for game in native_games
+        ),
     )
 
 
@@ -154,7 +243,7 @@ async def load_connected_history(
                 PsnEvidence.auth_generation == generation,
                 PsnConnection.steam_id == steam_id,
                 PsnConnection.auth_generation == generation,
-                PsnEvidence.kind == "game",
+                PsnEvidence.kind.in_(("game", "title")),
             )
         )
     ).all()
@@ -162,7 +251,15 @@ async def load_connected_history(
         return ConnectedHistory()
     # Two public columns only, never vectors or credentials. No provider I/O.
     catalog = (await session.execute(select(CatalogGame.app_id, CatalogGame.name))).all()
-    return project_history(rows, [(app, name) for app, name in catalog])
+    from hyperion.profile.playstation_trophies import supplemental_game_rows
+
+    games = [row for row in rows if row.kind == "game"]
+    public_names = [(app, name) for app, name in catalog]
+    projected = project_history(games, public_names)
+    extra = supplemental_game_rows(
+        games, [row for row in rows if row.kind == "title"], known_game_keys=projected.source_keys
+    )
+    return project_history([*games, *extra], public_names) if extra else projected
 
 
 def current_recent_sources(
@@ -178,4 +275,9 @@ def current_recent_sources(
             weights[game.app_id] = max(
                 weights.get(game.app_id, 0), log1p(max(0, game.playtime_2weeks or 0))
             )
-    return tuple(replace(source, recent_weight=weights.get(source.app_id, 0)) for source in sources)
+    active = {game.app_id for game in steam_games} | connected.app_ids
+    return tuple(
+        replace(source, recent_weight=weights.get(source.app_id, 0))
+        for source in sources
+        if source.app_id in active
+    )

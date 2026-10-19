@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { AccountShell } from "@/components/account-shell";
+import { AccountShell, useAccountScope } from "@/components/account-shell";
+import { PlaystationPanel } from "@/components/playstation-panel";
 import { DnaClient } from "./dna-client";
 import { preferencesFixture, profileFixture, richProfileFixture } from "@/test-fixtures/profile";
 import wire from "../../../../docs/contracts/fixtures/private-api-v1.json";
@@ -33,15 +34,16 @@ it("loads the strict profile envelope and the real preferences destination", asy
       <DnaClient />
     </AccountShell>,
   );
-  expect(
-    await screen.findByRole("heading", { name: "Session duration · Not known" }),
-  ).toBeVisible();
+  expect(await screen.findByText("Strongest interests")).toBeVisible();
+  expect(screen.getByText("Session duration")).not.toBeVisible();
+  expect(screen.getByLabelText("Traditional 2D fighters")).not.toBeVisible();
+  fireEvent.click(screen.getByText("Your preferences", { selector: "summary" }));
   expect(screen.getByRole("heading", { name: "Your preferences" })).toHaveAttribute(
     "id",
     "preferences",
   );
   const page = screen
-    .getByRole("heading", { level: 1, name: "Your evidence profile" })
+    .getByRole("heading", { level: 1, name: "Your gaming profile" })
     .closest("header")!.parentElement!;
   expect(page.textContent).not.toContain(me.steam_id);
   expect(screen.getByText(/Profile version:/)).not.toBeVisible();
@@ -76,6 +78,7 @@ it("offers corrections and skip even when profile loading fails", async () => {
     </AccountShell>,
   );
   expect(await screen.findByRole("alert")).toHaveTextContent(/could not load your profile/i);
+  fireEvent.click(screen.getByText("Your preferences", { selector: "summary" }));
   expect(await screen.findByLabelText("Traditional 2D fighters")).toBeVisible();
   expect(screen.getByRole("link", { name: /Skip corrections/ })).toBeVisible();
 });
@@ -127,6 +130,7 @@ it("cannot replace a saved timezone with an older same-account preference read",
     </AccountShell>,
   );
   await screen.findByLabelText("Confirmed IANA timezone");
+  fireEvent.click(screen.getByText("Your preferences", { selector: "summary" }));
   fireEvent.focus(window);
   await waitFor(() => expect(finishOld).toBeTypeOf("function"));
   fireEvent.change(screen.getByLabelText("Confirmed IANA timezone"), {
@@ -135,7 +139,7 @@ it("cannot replace a saved timezone with an older same-account preference read",
   fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
   await screen.findByText(/Corrections saved/);
   await act(async () => finishOld(reply(preferencesFixture())));
-  await screen.findByRole("heading", { name: "Session duration · Not known" });
+  await screen.findByText("Strongest interests");
   expect(screen.queryByText(/Timezone not confirmed/)).toBeNull();
   expect(screen.getAllByText(/Europe\/London/).length).toBeGreaterThan(0);
 });
@@ -171,6 +175,7 @@ it("adopts reloaded persisted timezone and declarations in DNA without another P
     </AccountShell>,
   );
   await screen.findByLabelText("Confirmed IANA timezone");
+  fireEvent.click(screen.getByText("Your preferences", { selector: "summary" }));
   await screen.findByText(/Timezone not confirmed/);
   stored = preferencesFixture({
     revision: 4,
@@ -183,8 +188,9 @@ it("adopts reloaded persisted timezone and declarations in DNA without another P
   fireEvent.click(await screen.findByRole("button", { name: "Reload saved preferences" }));
   expect(screen.getByLabelText("Confirmed IANA timezone")).toHaveValue("Europe/London");
   await waitFor(() => expect(screen.queryByText(/Timezone not confirmed/)).toBeNull());
+  fireEvent.click(screen.getByText("Advanced details"));
   expect(
-    await screen.findByRole("heading", { name: "Declared typical available time · You told us" }),
+    screen.getByRole("heading", { name: "Declared typical available time · You told us" }),
   ).toBeVisible();
   expect(screen.getByText("30 minutes", { selector: "p" })).toBeVisible();
   expect(screen.getAllByText(/Europe\/London/).length).toBeGreaterThan(0);
@@ -205,6 +211,8 @@ it("offers real privacy controls alongside a zero-history preferences/skip route
     </AccountShell>,
   );
   expect(await screen.findByText(/No usable connected history is available yet/)).toBeVisible();
+  fireEvent.click(screen.getByRole("link", { name: "Add preferences" }));
+  expect(screen.getByLabelText("Traditional 2D fighters")).toBeVisible();
   expect(screen.getByLabelText("Traditional 2D fighters")).toHaveValue("");
   expect(screen.getByRole("link", { name: /Skip corrections/ })).toHaveAttribute(
     "href",
@@ -217,4 +225,99 @@ it("offers real privacy controls alongside a zero-history preferences/skip route
   expect(screen.getByRole("button", { name: "Download my data" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Delete my Hyperion data" })).toBeVisible();
   expect(fetchMock.mock.calls.some(([url]) => url.includes("/export"))).toBe(false);
+});
+
+it.each(["connect", "sync", "disconnect"] as const)(
+  "refreshes displayed profile after PlayStation %s and ignores other accounts",
+  async (action) => {
+    let current = richProfileFixture();
+    let connected = action !== "connect";
+    fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
+      if (url.endsWith("/me")) return reply(me);
+      if (url.endsWith("/api/csrf")) return reply({ token: "test-token" });
+      if (url.includes("/connections/playstation")) {
+        if (["POST", "DELETE"].includes(init.method ?? "GET")) {
+          current = profileFixture();
+          connected = action !== "disconnect";
+        }
+        return reply({
+          connected,
+          configured: true,
+          online_id: "Example",
+          games: [],
+          counts: {},
+          streams: [],
+        });
+      }
+      return reply(url.endsWith("/profile") ? current : preferencesFixture());
+    });
+    render(
+      <AccountShell>
+        <DnaClient>
+          <PlaystationPanel />
+        </DnaClient>
+      </AccountShell>,
+    );
+    await screen.findByText("Strongest interests");
+    act(() =>
+      window.dispatchEvent(
+        new CustomEvent("hyperion:connected-history-changed", {
+          detail: { accountIncarnation: "another-account", epoch: -1 },
+        }),
+      ),
+    );
+    expect(screen.queryByText(/No usable connected history/)).toBeNull();
+    if (action === "connect") {
+      fireEvent.change(await screen.findByLabelText("PlayStation session token"), {
+        target: { value: "a".repeat(64) },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Connect PlayStation" }));
+    } else if (action === "sync")
+      fireEvent.click(await screen.findByRole("button", { name: "Sync now" }));
+    else {
+      fireEvent.click(await screen.findByText("Manage connection"));
+      fireEvent.click(screen.getByRole("button", { name: /Disconnect & remove/ }));
+    }
+    expect(await screen.findByText(/No usable connected history/)).toBeVisible();
+    expect(
+      screen.getByText("Your preferences", { selector: "summary" }).closest("details"),
+    ).not.toHaveAttribute("open");
+  },
+);
+
+it("does not restore a pre-disconnect profile when its read races the history refresh", async () => {
+  let finishOld!: (v: Response) => void;
+  let scope: ReturnType<typeof useAccountScope>;
+  let reads = 0;
+  function CaptureScope() {
+    scope = useAccountScope();
+    return null;
+  }
+  fetchMock.mockImplementation(async (url: string) => {
+    if (url.endsWith("/me")) return reply(me);
+    if (url.endsWith("/profile")) {
+      if (reads++ === 0)
+        return new Promise<Response>((resolve) => {
+          finishOld = resolve;
+        });
+      return reply({}, 503);
+    }
+    return reply(preferencesFixture());
+  });
+  render(
+    <AccountShell>
+      <DnaClient>
+        <CaptureScope />
+      </DnaClient>
+    </AccountShell>,
+  );
+  await waitFor(() => expect(finishOld).toBeTypeOf("function"));
+  await act(async () => {
+    window.dispatchEvent(new CustomEvent("hyperion:connected-history-changed", { detail: scope! }));
+    finishOld(reply(richProfileFixture()));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  expect(await screen.findByRole("alert")).toHaveTextContent(/could not load your profile/i);
+  expect(screen.queryByText("Action", { selector: "p" })).toBeNull();
+  expect(screen.queryByText(/Showing the last profile/)).toBeNull();
 });

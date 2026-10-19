@@ -4,17 +4,22 @@ import { SyncPanel } from "@/components/sync-panel";
 import { PlaystationPanel } from "@/components/playstation-panel";
 import { DnaClient } from "./dna-client";
 export const metadata: Metadata = {
-  title: "Your evidence profile · Hyperion",
-  description:
-    "Review what Hyperion knows from your Steam history, what it doesn't know, and your preferences.",
+  title: "Your gaming profile · Hyperion",
+  description: "Your connected gaming history, strongest interests, and preferences.",
 };
 export default function DnaPage() {
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col px-4 py-12">
       <DnaClient>
-        <PlaystationPanel />
-        <ExclusionsList />
-        <SyncPanel context="profile" />
+        <section aria-label="Connected accounts" className="space-y-4">
+          <h2 className="text-xl font-semibold text-slate-100">Connected accounts</h2>
+          <SyncPanel context="profile" />
+          <PlaystationPanel />
+        </section>
+        <details className="rounded-2xl border border-slate-800 p-5">
+          <summary className="cursor-pointer text-slate-200">Games you’ve excluded</summary>
+          <ExclusionsList />
+        </details>
       </DnaClient>
     </main>
   );
