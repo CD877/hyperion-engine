@@ -1,3 +1,4 @@
+import { GogPanel } from "@/components/gog-panel";
 import { PlaystationPanel } from "@/components/playstation-panel";
 import { SyncPanel } from "@/components/sync-panel";
 import { XboxPanel } from "@/components/xbox-panel";
@@ -9,7 +10,7 @@ export default function HomePage() {
           Choose what to play next
         </h1>
         <p className="max-w-[70ch] text-slate-400">
-          Hyperion reads your connected gaming history across Steam, PlayStation and Xbox, then
+          Hyperion reads your connected gaming history across Steam, PlayStation, Xbox and GOG, then
           suggests what to play next. Your preferences refine the picks.
         </p>
       </header>
@@ -18,6 +19,7 @@ export default function HomePage() {
         <h2 className="text-lg font-semibold text-slate-100">Connect more platforms</h2>
         <PlaystationPanel />
         <XboxPanel />
+        <GogPanel />
       </section>
     </main>
   );

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ExclusionsList } from "@/components/exclusions-list";
+import { GogPanel } from "@/components/gog-panel";
 import { SyncPanel } from "@/components/sync-panel";
 import { PlaystationPanel } from "@/components/playstation-panel";
 import { XboxPanel } from "@/components/xbox-panel";
@@ -17,6 +18,7 @@ export default function DnaPage() {
           <SyncPanel context="profile" />
           <PlaystationPanel />
           <XboxPanel />
+          <GogPanel />
         </section>
         <details className="rounded-2xl border border-slate-800 p-5">
           <summary className="cursor-pointer text-slate-200">Games you’ve excluded</summary>

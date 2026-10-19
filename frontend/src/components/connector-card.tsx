@@ -15,7 +15,7 @@ export type ConnectorStatus =
   | { kind: "partial" }
   | { kind: "attention" };
 
-export type ConnectorTone = "steam" | "psn" | "xbox";
+export type ConnectorTone = "steam" | "psn" | "xbox" | "gog";
 
 export function statusLabel(status: ConnectorStatus): string {
   switch (status.kind) {
@@ -72,6 +72,11 @@ const tones: Record<ConnectorTone, { frame: string; pill: string; reward: string
     frame: "border-green-400/25 bg-green-950/15",
     pill: "bg-green-400/10 text-green-200",
     reward: "border-green-400/30 bg-green-400/10",
+  },
+  gog: {
+    frame: "border-purple-400/25 bg-purple-950/15",
+    pill: "bg-purple-400/10 text-purple-200",
+    reward: "border-purple-400/30 bg-purple-400/10",
   },
 };
 const pillByStatus: Partial<Record<ConnectorStatus["kind"], string>> = {

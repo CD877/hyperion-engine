@@ -17,6 +17,7 @@ const platformNames: Record<ConnectorCompletion["platform"], string> = {
   steam: "Steam",
   playstation: "PlayStation",
   xbox: "Xbox",
+  gog: "GOG",
 };
 // `children` renders between preferences and the privacy controls, so the page
 // can order sections without moving any of the fenced reads in this component.

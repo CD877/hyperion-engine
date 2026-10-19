@@ -2,7 +2,7 @@ import { assertAccountScope, type AccountRequestScope } from "./api";
 
 export const CONNECTED_HISTORY_CHANGED = "hyperion:connected-history-changed";
 export const CONNECTOR_COMPLETED = "hyperion:connector-completed";
-export type ConnectorPlatform = "steam" | "playstation" | "xbox";
+export type ConnectorPlatform = "steam" | "playstation" | "xbox" | "gog";
 export interface ConnectorCompletion extends AccountRequestScope {
   platform: ConnectorPlatform;
   games: number;
