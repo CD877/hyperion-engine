@@ -44,12 +44,12 @@ def test_gog_token_key_defaults_to_empty_without_affecting_other_connectors():
     assert "gog" not in repr(settings).lower() or "**********" in repr(settings)
 
 
-def test_gog_migration_is_the_single_head_after_xbox():
+def test_gog_migration_follows_xbox_on_a_single_chain():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
 
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert script.get_heads() == ["0018"]
+    assert len(script.get_heads()) == 1
     revision = script.get_revision("0018")
     assert revision is not None
     assert revision.down_revision == "0017"
