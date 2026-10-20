@@ -134,6 +134,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
   const [loadError, setLoadError] = useState(false);
   const [reward, setReward] = useState<string | null>(null);
   const previousData = useRef<string | null>(null);
+  const importing = useRef(false);
   const baseline = useRef<{ games: number; unlocks: number } | null>(null);
   const statusRead = useRef(0);
   const [revision, setRevision] = useState(0);
@@ -166,15 +167,25 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
         if (!active || ownController.signal.aborted || ownRead !== statusRead.current) return;
         setStatus(result);
         setLoadError(false);
-        const fingerprint = JSON.stringify([
-          result.connected,
-          result.counts,
-          result.streams.map((feed) => [feed.kind, feed.status, feed.last_success_at]),
-        ]);
-        if (previousData.current !== null && previousData.current !== fingerprint)
-          notifyConnectedHistoryChanged(scope);
-        previousData.current = fingerprint;
         const syncing = result.streams.some(busyFeed);
+        // Counts grow on every poll during an import; refresh the profile once it settles.
+        if (syncing) importing.current = true;
+        else {
+          const fingerprint = JSON.stringify([
+            result.connected,
+            result.counts,
+            result.streams.map((feed) => [feed.kind, feed.status, feed.last_success_at]),
+          ]);
+          if (
+            importing.current ||
+            (previousData.current !== null && previousData.current !== fingerprint)
+          )
+            notifyConnectedHistoryChanged(scope, {
+              quiet: result.connected && importing.current,
+            });
+          importing.current = false;
+          previousData.current = fingerprint;
+        }
         // Reward rule: counts at the first active poll, then the delta once it settles.
         if (syncing) {
           baseline.current ??= tally(result);
@@ -242,7 +253,8 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
         setReward(null);
         baseline.current = null;
         if (action === "disconnect") setStatus(null);
-        notifyConnectedHistoryChanged(scope);
+        // Connect and sync only add data; a disconnect must clear the profile at once.
+        notifyConnectedHistoryChanged(scope, { quiet: action !== "disconnect" });
         setRevision((n) => n + 1);
       }
     } catch (failure) {

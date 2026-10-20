@@ -10,9 +10,16 @@ export interface ConnectorCompletion extends AccountRequestScope {
 }
 
 // Only a successful response for the active account may refresh its profile.
-export function notifyConnectedHistoryChanged(scope: AccountRequestScope): void {
+// `quiet` marks an additive change (an import or sync that settled): the profile keeps
+// showing while it refreshes. Anything else, such as a disconnect, clears it first so
+// removed history never stays on screen.
+export function notifyConnectedHistoryChanged(
+  scope: AccountRequestScope,
+  options: { quiet?: boolean } = {},
+): void {
   assertAccountScope(scope);
-  window.dispatchEvent(new CustomEvent(CONNECTED_HISTORY_CHANGED, { detail: scope }));
+  const detail = options.quiet ? { ...scope, quiet: true } : scope;
+  window.dispatchEvent(new CustomEvent(CONNECTED_HISTORY_CHANGED, { detail }));
 }
 
 // One quiet acknowledgement per completed import, carrying the real delta.

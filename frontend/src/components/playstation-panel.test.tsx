@@ -171,7 +171,8 @@ it("announces newly imported data once and discards an old account's delayed pol
   const view = render(<PlaystationPanel />);
   await act(() => vi.advanceTimersByTimeAsync(3000));
   expect(screen.getByText("99 games in your profile")).toBeVisible();
-  expect(changes).toEqual([{ accountIncarnation: "account-a", epoch: 1 }]);
+  // A settled import adds data, so the profile refresh is quiet (no blanking).
+  expect(changes).toEqual([{ accountIncarnation: "account-a", epoch: 1, quiet: true }]);
   await act(() => vi.advanceTimersByTimeAsync(30000));
   expect(changes).toHaveLength(1);
   let finish!: (result: unknown) => void;

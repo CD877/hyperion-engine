@@ -158,7 +158,8 @@ export function SyncPanel({
         ) {
           readyVersion.current = next.profile_version;
           readyCallback.current?.();
-          notifyConnectedHistoryChanged(scope);
+          // A finished Steam sync adds data, so the profile stays visible while it refreshes.
+          notifyConnectedHistoryChanged(scope, { quiet: true });
         }
         if (active(next.status)) {
           began ??= Date.now();

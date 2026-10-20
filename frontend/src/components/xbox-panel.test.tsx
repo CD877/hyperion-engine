@@ -44,6 +44,46 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it("refreshes the profile once, quietly, when an import settles rather than on every poll", async () => {
+  vi.useFakeTimers();
+  const importing = (n: number) => ({
+    ...disconnected,
+    connected: true,
+    online_id: "Gamer",
+    counts: { titles: n, achievements: n * 10, unlocked: n * 5 },
+    streams: [{ kind: "achievements", status: "running", error_code: null, last_success_at: null }],
+  });
+  const settled = {
+    ...importing(4),
+    streams: [
+      {
+        kind: "achievements",
+        status: "succeeded",
+        error_code: null,
+        last_success_at: "2026-10-20T01:00:00Z",
+      },
+    ],
+  };
+  const changes: unknown[] = [];
+  const changed = (event: Event) => changes.push((event as CustomEvent).detail);
+  window.addEventListener("hyperion:connected-history-changed", changed);
+  mocks.request
+    .mockResolvedValueOnce(importing(1))
+    .mockResolvedValueOnce(importing(2))
+    .mockResolvedValueOnce(importing(3))
+    .mockResolvedValue(settled);
+  render(<XboxPanel />);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+  expect(changes).toHaveLength(0);
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+  expect(changes).toEqual([{ accountIncarnation: "account-a", epoch: 1, quiet: true }]);
+  await act(() => vi.advanceTimersByTimeAsync(30000));
+  expect(changes).toHaveLength(1);
+  window.removeEventListener("hyperion:connected-history-changed", changed);
+});
+
 it("starts Microsoft sign-in only from the server-issued Microsoft URL", async () => {
   mocks.request.mockImplementation(async (_url: string, init: RequestInit) =>
     init.method === "POST"

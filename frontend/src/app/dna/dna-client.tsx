@@ -30,6 +30,8 @@ export function DnaClient({ children }: { children?: ReactNode } = {}) {
   const [profileLoading, setProfileLoading] = useState(true);
   const [retry, setRetry] = useState(0);
   const [profileRefresh, setProfileRefresh] = useState(0);
+  // True while the latest refresh is an additive one that keeps the profile on screen.
+  const [quiet, setQuiet] = useState(false);
   const preferenceRead = useRef(0);
   const profileRead = useRef(0);
   const [completed, setCompleted] = useState<ConnectorCompletion[]>([]);
@@ -46,7 +48,10 @@ export function DnaClient({ children }: { children?: ReactNode } = {}) {
       try {
         assertAccountScope(detail);
         ++profileRead.current;
-        setProfile(null);
+        // An additive refresh keeps the current profile on screen; a removal clears it.
+        const additive = detail.quiet === true;
+        setQuiet(additive);
+        if (!additive) setProfile(null);
         setProfileRefresh((n) => n + 1);
       } catch {
         /* Discard a response from an obsolete account. */
@@ -64,6 +69,7 @@ export function DnaClient({ children }: { children?: ReactNode } = {}) {
       setCompleted((list) => [...list.filter((c) => c.platform !== detail.platform), detail]);
     }
     setCompleted([]);
+    setQuiet(false); // Never keep another account's profile visible while this one loads.
     window.addEventListener(CONNECTED_HISTORY_CHANGED, refresh);
     window.addEventListener(CONNECTOR_COMPLETED, acknowledge);
     return () => {
@@ -147,12 +153,17 @@ export function DnaClient({ children }: { children?: ReactNode } = {}) {
           </p>
         ))}
       </header>
-      {profileLoading && (
+      {profileLoading && !(quiet && profile) && (
         <p role="status" className="text-slate-400">
           Loading your gaming profile…
         </p>
       )}
-      {profileError && (
+      {profileLoading && quiet && profile && (
+        <p role="status" className="text-sm text-slate-500">
+          Updating your profile…
+        </p>
+      )}
+      {profileError && !(quiet && profile) && (
         <ActionableError
           message="We could not load your profile. Check your connection and try again. You can still review preferences below."
           onRetry={() => setRetry((n) => n + 1)}
@@ -163,7 +174,7 @@ export function DnaClient({ children }: { children?: ReactNode } = {}) {
           Showing the last profile we loaded. Recent changes may not appear yet.
         </p>
       )}
-      {profile && !profileLoading && (
+      {profile && (!profileLoading || quiet) && (
         <GamerDNACard profile={profile} timezone={preferences?.timezone ?? null} />
       )}
       {preferencesError && (

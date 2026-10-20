@@ -322,6 +322,49 @@ it("does not restore a pre-disconnect profile when its read races the history re
   expect(screen.queryByText(/Showing the last profile/)).toBeNull();
 });
 
+it("keeps the current profile on screen during a quiet refresh after an import", async () => {
+  let scope: ReturnType<typeof useAccountScope>;
+  let finishRefresh!: (v: Response) => void;
+  let reads = 0;
+  function CaptureScope() {
+    scope = useAccountScope();
+    return null;
+  }
+  fetchMock.mockImplementation(async (url: string) => {
+    if (url.endsWith("/me")) return reply(me);
+    if (url.endsWith("/profile")) {
+      if (reads++ === 0) return reply(richProfileFixture());
+      return new Promise<Response>((resolve) => {
+        finishRefresh = resolve;
+      });
+    }
+    return reply(preferencesFixture());
+  });
+  render(
+    <AccountShell>
+      <DnaClient>
+        <CaptureScope />
+      </DnaClient>
+    </AccountShell>,
+  );
+  await screen.findByText("Action", { selector: "p" });
+  act(() =>
+    window.dispatchEvent(
+      new CustomEvent("hyperion:connected-history-changed", {
+        detail: { ...scope!, quiet: true },
+      }),
+    ),
+  );
+  expect(await screen.findByText("Updating your profile…")).toBeVisible();
+  expect(screen.queryByText("Loading your gaming profile…")).toBeNull();
+  expect(screen.getByText("Action", { selector: "p" })).toBeVisible();
+  await act(async () => {
+    finishRefresh(reply(richProfileFixture()));
+  });
+  await waitFor(() => expect(screen.queryByText("Updating your profile…")).toBeNull());
+  expect(screen.getByText("Action", { selector: "p" })).toBeVisible();
+});
+
 it("acknowledges a completed connector import once in the profile header", async () => {
   let scope: ReturnType<typeof useAccountScope>;
   function CaptureScope() {
