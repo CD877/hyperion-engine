@@ -271,6 +271,7 @@ def main():
     subprocess.run(["docker", "compose", "version"], env=env, check=True)
     state = None
     scratch = None
+    checks = None
     target = None
     children = []
     try:
@@ -334,6 +335,10 @@ def main():
         scratch = Path(tempfile.mkdtemp(prefix=f"hyperion-e2e-{target.run_id}-")).resolve()
         print("Owned journal scratch:", scratch, flush=True)
         configure_journal_scratch(scratch, env, target)
+        # pytest's tmp_path leaves "<name>current" symlinks inside its basetemp on POSIX
+        # (silently skipped on Windows), and the journal scratch refuses any link under it,
+        # so the check run gets its own sibling root in the same system temp directory.
+        checks = Path(tempfile.mkdtemp(prefix=f"hyperion-e2e-checks-{target.run_id}-")).resolve()
         os.environ.update(env)
         subprocess.run(
             [
@@ -342,7 +347,7 @@ def main():
                 "pytest",
                 "-q",
                 "--basetemp",
-                str(scratch / "checks"),
+                str(checks),
                 "-p",
                 "pytest_asyncio.plugin",
                 "-p",
@@ -465,6 +470,9 @@ def main():
             print("Generated D0 project removed", flush=True)
         if scratch is not None:
             cleanup_journal_scratch(scratch, env, target)
+        if checks is not None:
+            shutil.rmtree(checks, ignore_errors=True)
+            print("Owned pytest scratch removed", flush=True)
 
 
 if __name__ == "__main__":
