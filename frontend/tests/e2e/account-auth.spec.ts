@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext } from "@playwright/test";
+import { openDisclosure } from "./helpers";
 
 const API = "http://127.0.0.1:18000";
 const IDS = { A: "76561198000001001", B: "76561198000001002" };
@@ -150,6 +151,7 @@ test("A assertion with shared B cookie cannot read, refresh CSRF, mutate or logo
 }) => {
   const a = await loginFromAnonymousUi(page, "A");
   await page.goto("/dna");
+  await openDisclosure(page, "Your preferences");
   const draft = page.getByRole("combobox", { name: /^Traditional 2D fighters/ });
   await expect(draft).toBeVisible();
   await draft.selectOption("1.5");
@@ -205,6 +207,7 @@ test("A assertion with shared B cookie cannot read, refresh CSRF, mutate or logo
   await page.bringToFront();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.getByTestId("account-status")).toHaveAttribute("data-steam-id", IDS.B);
+  await openDisclosure(page, "Your preferences");
   await expect(page.getByRole("combobox", { name: /^Traditional 2D fighters/ })).toHaveValue("");
   expect((await identity(second)).body).toEqual(b);
   const evidence = await request.get(`${API}/__test/evidence`, {

@@ -15,6 +15,7 @@ import {
   screenshot,
   focus,
   waitControl,
+  openDisclosure,
 } from "./helpers";
 
 test("plans, visibility and store telemetry are not reported outcomes; exact event replay is once", async ({
@@ -136,9 +137,13 @@ test("B cannot read A run/events and export/profile identity always comes from B
   expect(exported.status).toBe(200);
   expect(exported.body!.steam_id).toBe(IDS.B);
   expect(JSON.stringify(exported.body)).not.toContain(IDS.A);
-  const profile = await privateApi<{ steam_id: string }>(second, `/profile?steam_id=${IDS.A}`);
-  expect(profile.status).toBe(200);
-  expect(profile.body!.steam_id).toBe(IDS.B);
+  // B's first sync is still publishing, so /profile may answer 409 inputs_changed with
+  // retry_after until the inputs settle; the identity it finally reports must be B's.
+  await expect
+    .poll(async () => privateApi<{ steam_id: string }>(second, `/profile?steam_id=${IDS.A}`), {
+      timeout: 20000,
+    })
+    .toMatchObject({ status: 200, body: { steam_id: IDS.B } });
   expect((await identity(second)).account_incarnation).toBe(b.account_incarnation);
 });
 
@@ -156,8 +161,9 @@ test("real export and guarded deletion reject a surviving stale Redis session af
   });
   await page.goto("/dna");
   await expect(
-    page.getByRole("heading", { name: "Your evidence profile", exact: true }),
+    page.getByRole("heading", { name: "Your gaming profile", exact: true }),
   ).toBeVisible();
+  await openDisclosure(page, "Your preferences");
   await page.getByRole("combobox", { name: /^Traditional 2D fighters/ }).selectOption("1.5");
   const updatedProfile = page.waitForResponse(
     (r) => r.url() === `${API}/profile` && r.status() === 200,
@@ -166,7 +172,7 @@ test("real export and guarded deletion reject a surviving stale Redis session af
   await expect(page.getByText(/corrections saved/i)).toBeVisible();
   await (await updatedProfile).finished();
   await expect(
-    page.getByRole("heading", { name: "Your evidence profile", exact: true }),
+    page.getByRole("heading", { name: "Your gaming profile", exact: true }),
   ).toBeVisible();
   const downloadPending = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download my data", exact: true }).click();
@@ -226,6 +232,11 @@ test("real Redis session expiry clears private UI without erasing persisted acco
 }) => {
   await login(page);
   await ready(page, request);
+  // The lead card posts a one-shot impression_visible event a second after it is visible. Let
+  // that authenticated request land first, or it renews the idle TTL right after the expiry.
+  await expect
+    .poll(async () => (await evidence(request)).workflow.A.events.impression_visible ?? 0)
+    .toBeGreaterThan(0);
   await control(request, "expire", { account: "A" });
   // Token-only readback does not renew the actual idle session TTL.
   await expect.poll(async () => (await evidence(request)).session_counts.A).toBe(0);
@@ -282,8 +293,9 @@ test("export overlapping real post-correction profile activity completes without
   await ready(page, request);
   await page.goto("/dna");
   await expect(
-    page.getByRole("heading", { name: "Your evidence profile", exact: true }),
+    page.getByRole("heading", { name: "Your gaming profile", exact: true }),
   ).toBeVisible();
+  await openDisclosure(page, "Your preferences");
   await page
     .getByRole("combobox", { name: "Traditional 2D fighters", exact: true })
     .selectOption("1.5");
@@ -302,7 +314,7 @@ test("export overlapping real post-correction profile activity completes without
     await control(request, "export_race", { phase: "release" });
     // A pre-header server failure may close the network request without a response event.
     // Observe the actual UI outcome, retaining the product regression without timeout/xfail.
-    const success = "Export download started. Keep the downloaded JSON private.";
+    const success = "Export download started. Keep the file somewhere private.";
     const failure =
       "We could not download your complete export. Check your connection and try Download my data again.";
     const outcome = page

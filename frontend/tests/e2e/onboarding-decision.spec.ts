@@ -10,6 +10,7 @@ import {
   evidence,
   privateApi,
   focus,
+  openDisclosure,
 } from "./helpers";
 
 test.describe("partial first value", () => {
@@ -66,6 +67,7 @@ test("saved/history reloads are free, preferences cause one free current update"
   });
   const before = (await evidence(request)).workflow.A.runs.length;
   await page.goto("/dna");
+  await openDisclosure(page, "Your preferences");
   await page.getByRole("combobox", { name: /^Traditional 2D fighters/ }).selectOption("1.5");
   await page.getByRole("button", { name: "Save corrections", exact: true }).click();
   await expect(page.getByText(/corrections saved/i)).toBeVisible();
@@ -297,6 +299,7 @@ test("preference revision conflict retains draft and explicit review causes one 
   const original = await ready(page, request);
   const before = (await evidence(request)).workflow.A.runs.length;
   await page.goto("/dna");
+  await openDisclosure(page, "Your preferences");
   const facet = page.getByRole("combobox", { name: "Traditional 2D fighters", exact: true });
   await facet.selectOption("0.5");
   const write = await privateApi(page, "/preferences", "PATCH", {

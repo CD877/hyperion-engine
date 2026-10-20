@@ -10,6 +10,7 @@ import {
   focus,
   screenshot,
   noOverflow,
+  openDisclosure,
 } from "./helpers";
 
 for (const width of [375, 1280]) {
@@ -63,6 +64,7 @@ for (const width of [375, 1280]) {
         .poll(async () => (await evidence(request)).workflow.A.events.intended_play ?? 0)
         .toBe(1);
       await page.goto("/dna");
+      await openDisclosure(page, "Your preferences", { keyboard: true });
       const preference = page.getByRole("combobox", { name: /^Traditional 2D fighters/ });
       await preference.focus();
       await page.keyboard.press("End");
@@ -72,7 +74,7 @@ for (const width of [375, 1280]) {
       await expect(page.getByText(/corrections saved/i)).toBeVisible();
       await noOverflow(page);
       await expect(
-        page.getByRole("heading", { name: "Your evidence profile", exact: true }),
+        page.getByRole("heading", { name: "Your gaming profile", exact: true }),
       ).toBeVisible();
       await expect(page.getByText("Loading your evidence profile…", { exact: true })).toHaveCount(
         0,
@@ -113,6 +115,7 @@ test("until-tomorrow expiry uses confirmed zone and restores eligible choices wi
   await login(page);
   await ready(page, request);
   await page.goto("/dna");
+  await openDisclosure(page, "Your preferences");
   await page
     .getByRole("textbox", { name: "Confirmed IANA timezone", exact: true })
     .fill("Europe/London");

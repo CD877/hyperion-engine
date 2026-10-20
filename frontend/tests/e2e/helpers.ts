@@ -1,4 +1,10 @@
-import { test as base, expect, type Page, type APIRequestContext } from "@playwright/test";
+import {
+  test as base,
+  expect,
+  type Locator,
+  type Page,
+  type APIRequestContext,
+} from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import type { RunEnvelope } from "../../src/lib/decision-api";
@@ -151,6 +157,28 @@ export async function ready(page: Page, request: APIRequestContext, partial = fa
 export async function focus(page: Page) {
   await page.bringToFront();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+}
+/** Open a <details> by its summary text (no-op when already open); keyboard uses Enter. */
+export async function openDisclosure(
+  page: Page,
+  summary: string,
+  {
+    keyboard = false,
+    within = page as Page | Locator,
+  }: { keyboard?: boolean; within?: Page | Locator } = {},
+) {
+  const details = within
+    .locator("details")
+    .filter({ has: page.locator("summary", { hasText: summary }) })
+    .first();
+  await expect(details).toBeVisible();
+  if (await details.evaluate((element) => (element as HTMLDetailsElement).open)) return;
+  const toggle = details.locator("summary").first();
+  if (keyboard) {
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+  } else await toggle.click();
+  await expect(details).toHaveJSProperty("open", true);
 }
 export async function noOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(

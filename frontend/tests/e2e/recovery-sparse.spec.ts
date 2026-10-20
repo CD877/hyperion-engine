@@ -13,6 +13,7 @@ import {
   identity,
   waitControl,
   privateApi,
+  openDisclosure,
 } from "./helpers";
 
 test("current503 preserves no-saved absence and does not manufacture an automatic POST", async ({
@@ -118,6 +119,7 @@ for (const scenario of ["blocked", "empty"] as const) {
         expect(saved.run.items.every((item) => item.pool === "unknown")).toBe(true);
       else expect(saved.run.items.every((item) => item.pool === "unowned")).toBe(true);
       await page.goto("/dna");
+      await openDisclosure(page, "Your preferences");
       await page.getByRole("combobox", { name: /^Traditional 2D fighters/ }).selectOption("1.5");
       await page.getByRole("combobox", { name: /^JRPGs/ }).selectOption("1.5");
       await page.getByRole("button", { name: "Save corrections", exact: true }).click();
@@ -176,6 +178,9 @@ test("blocked later attempts preserve the older successful library source timest
     Date.parse(original.stages.library.last_success_at!),
   );
   await page.goto("/");
+  // Per-stage rows live under the Steam card's "Advanced details" since 5ae8eec.
+  const steamCard = page.locator("section[aria-labelledby='sync-title']");
+  await openDisclosure(page, "Advanced details", { within: steamCard });
   await expect(page.getByText(/Couldn't read from Steam · last updated /).first()).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Steam privacy settings", exact: true }),
