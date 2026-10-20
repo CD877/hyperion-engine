@@ -6,11 +6,13 @@ to ``GET /callback`` where the state is consumed, the code exchanged server-side
 browser sent back to the profile page. Codes and states are never logged.
 """
 
+import json
 import secrets
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 from urllib.parse import urlencode
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -18,6 +20,7 @@ from fastapi.responses import RedirectResponse
 from itsdangerous import BadSignature, TimestampSigner
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from hyperion import db as _db
 from hyperion import redis_client
 from hyperion.auth.deps import optional_session, require_account_context, require_private_csrf
 from hyperion.auth.session import CurrentUser
@@ -26,7 +29,7 @@ from hyperion.data_versions import AccountChanged
 from hyperion.db import get_session
 from hyperion.security.ratelimit import rate_limit
 from hyperion.xbox import service
-from hyperion.xbox.client import Data, XboxClient, XboxError
+from hyperion.xbox.client import GAMERTAG, Data, XboxClient, XboxError
 
 STATE_TTL = 600  # Matches service.CONNECT_WINDOW.
 RETURN_PATH = "/dna"
@@ -55,13 +58,29 @@ def failure(error: AccountChanged | XboxError) -> HTTPException:
         )
         else 400
     )
-    if code in ("provider_unavailable", "provider_rate_limited", "connector_not_configured"):
+    if code in (
+        "provider_unavailable",
+        "provider_rate_limited",
+        "connector_not_configured",
+        "reader_not_configured",
+        "reader_reauth_required",
+    ):
         status = 503
+    if code == "operator_required":
+        status = 403
     return HTTPException(status, detail={"code": code})
+
+
+def require_operator(user: CurrentUser) -> None:
+    """Only the configured operator may sign Hyperion's reader account in or out."""
+    operator = get_settings().xbox_reader_operator_steam_id
+    if operator is None or operator != user.steam_id:
+        raise XboxError("operator_required")
 
 
 @dataclass(frozen=True)
 class BoundState:
+    kind: str  # "link": the owner's own connection; "reader": Hyperion's reader account.
     owner: int
     generation: UUID
     connection_id: UUID
@@ -72,11 +91,13 @@ def _signer() -> TimestampSigner:
     return TimestampSigner(get_settings().nonce_secret.get_secret_value(), salt="hyperion.xbox")
 
 
-async def issue_state(user: CurrentUser, connection_id: UUID, attempt: UUID) -> str:
+async def issue_state(
+    user: CurrentUser, connection_id: UUID, attempt: UUID, kind: str = "link"
+) -> str:
     nonce = secrets.token_urlsafe(32)
     await redis_client.get_redis().set(
         f"xbox:oauth:{nonce}",
-        f"{user.steam_id}:{user.auth_generation}:{connection_id}:{attempt}",
+        f"{kind}:{user.steam_id}:{user.auth_generation}:{connection_id}:{attempt}",
         ex=STATE_TTL,
     )
     return _signer().sign(nonce).decode("utf-8")
@@ -99,10 +120,12 @@ async def consume_state(state: str, user: CurrentUser) -> BoundState | None:
     if value is None:
         return None
     try:
-        owner, generation, connection_id, attempt = (
+        kind, owner, generation, connection_id, attempt = (
             value.decode("utf-8") if isinstance(value, bytes) else str(value)
         ).split(":")
-        bound = BoundState(int(owner), UUID(generation), UUID(connection_id), UUID(attempt))
+        if kind not in ("link", "reader"):
+            raise ValueError
+        bound = BoundState(kind, int(owner), UUID(generation), UUID(connection_id), UUID(attempt))
     except ValueError:
         return None
     if bound.owner != user.steam_id or bound.generation != user.auth_generation:
@@ -156,6 +179,8 @@ async def callback(
         return _landing(xbox_error="connection_changed")
     code = params.get("code", "")
     outcome = "reauth_required" if params.get("error") or not code or len(code) > 4096 else None
+    if bound.kind == "reader":
+        return await _complete_reader(session, user, code, outcome)
     if outcome is None:
         try:
             async with httpx.AsyncClient() as http:
@@ -188,14 +213,93 @@ async def callback(
     return _landing(xbox_error=outcome)
 
 
+async def _complete_reader(
+    session: AsyncSession, user: CurrentUser, code: str, outcome: str | None
+) -> RedirectResponse:
+    try:
+        require_operator(user)
+        if outcome is None:
+            async with httpx.AsyncClient() as http:
+                tokens, identity = await XboxClient(http).exchange(code)
+            del code
+            await service.store_reader(session, identity, tokens)
+            await session.commit()
+            return _landing(xbox_reader="connected")
+    except XboxError as error:
+        await session.rollback()
+        outcome = error.code
+    return _landing(xbox_reader_error=outcome or "reauth_required")
+
+
+@router.post(
+    "/reader",
+    status_code=202,
+    dependencies=[Depends(rate_limit("xbox_connect", limit=5, window_s=60))],
+)
+async def reader_sign_in(user: Writer) -> dict[str, str]:
+    """Operator-only: start the sign-in of Hyperion's own reader account."""
+    try:
+        require_operator(user)
+        XboxClient.authorize_url("probe")
+    except XboxError as error:
+        raise failure(error) from None
+    state = await issue_state(user, uuid4(), uuid4(), kind="reader")
+    return {"authorize_url": XboxClient.authorize_url(state)}
+
+
+@router.delete("/reader", status_code=204)
+async def reader_remove(user: Writer, session: Session) -> None:
+    try:
+        require_operator(user)
+        await service.remove_reader(session)
+        await session.commit()
+    except (AccountChanged, XboxError) as error:
+        raise failure(error) from None
+
+
+@router.post(
+    "/gamertag",
+    status_code=202,
+    dependencies=[Depends(rate_limit("xbox_connect", limit=5, window_s=60))],
+)
+async def link_gamertag(request: Request, user: Writer, session: Session) -> dict[str, bool]:
+    """Link a public gamertag's history, read with Hyperion's reader account."""
+    # Manual bounded parsing keeps FastAPI's 422 input echo out of the response.
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw.extend(chunk)
+        if len(raw) > 512:
+            raise HTTPException(400, detail={"code": "invalid_gamertag"})
+    try:
+        payload = json.loads(raw)
+        gamertag = payload.get("gamertag") if isinstance(payload, dict) else None
+        if not isinstance(gamertag, str) or not GAMERTAG.fullmatch(gamertag.strip()):
+            raise ValueError
+        gamertag = gamertag.strip()
+    except (ValueError, UnicodeError):
+        raise HTTPException(400, detail={"code": "invalid_gamertag"}) from None
+    try:
+        async with httpx.AsyncClient() as http:
+            client = XboxClient(http)
+            tokens = await service.reader_tokens(_db.get_sessionmaker(), client, datetime.now(UTC))
+            identity = await client.gamertag(tokens["access_token"], gamertag)
+        await service.connect_gamertag(session, user.steam_id, user.auth_generation, identity)
+        await session.commit()
+        return {"accepted": True}
+    except (AccountChanged, XboxError) as error:
+        await session.rollback()
+        raise failure(error) from None
+
+
 @router.post(
     "/sync", status_code=202, dependencies=[Depends(rate_limit("xbox_sync", limit=5, window_s=60))]
 )
 async def sync(user: Writer, session: Session) -> dict[str, bool]:
     try:
         connection = await service.owned(session, user.steam_id, user.auth_generation, lock=True)
-        if connection is None or connection.credentials is None:
+        if not service.linked(connection):
             raise XboxError("reauth_required")
+        assert connection is not None
         await service.queue(session, connection)
         await session.commit()
         return {"accepted": True}

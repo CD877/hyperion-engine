@@ -47,6 +47,7 @@ EXPORT_COLUMNS = {
         "auth_generation",
         "account_id",
         "online_id",
+        "link_mode",
         "created_at",
     ),
     "xbox_streams": (

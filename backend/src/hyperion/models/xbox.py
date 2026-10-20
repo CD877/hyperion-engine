@@ -10,11 +10,13 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    CheckConstraint,
     DateTime,
     ForeignKeyConstraint,
     Index,
     Integer,
     LargeBinary,
+    SmallInteger,
     Text,
     UniqueConstraint,
     Uuid,
@@ -33,10 +35,18 @@ class XboxConnection(AccountOwned, Base):
         account_fk("fk_xbox_connection_account"),
         UniqueConstraint("steam_id", "auth_generation", name="uq_xbox_owner"),
         UniqueConstraint("steam_id", "auth_generation", "id", name="uq_xbox_owner_id"),
+        CheckConstraint(
+            "link_mode IN ('signed_in', 'gamertag')", name="ck_xbox_connection_link_mode"
+        ),
     )
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     account_id: Mapped[str | None] = mapped_column(Text)  # XUID
     online_id: Mapped[str | None] = mapped_column(Text)  # gamertag
+    # "signed_in": the owner's own Microsoft sign-in, credentials sealed below.
+    # "gamertag": public lookup read with Hyperion's reader account; credentials stay None.
+    link_mode: Mapped[str] = mapped_column(
+        Text, nullable=False, default="signed_in", server_default="signed_in"
+    )
     credentials: Mapped[bytes | None] = mapped_column(LargeBinary)
     connect_attempt: Mapped[UUID | None] = mapped_column(Uuid)
     lease_token: Mapped[UUID | None] = mapped_column(Uuid)
@@ -85,3 +95,21 @@ class XboxEvidence(AccountOwned, Base):
     source_key: Mapped[str] = mapped_column(Text)
     data: Mapped[dict[str, Any]] = mapped_column(JSONB)
     observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class XboxReaderCredential(Base):
+    """Hyperion's own Xbox account, used to read public gamertag history.
+
+    Operator infrastructure: a single sealed row, owned by no user, so it is outside the
+    owner export/erasure inventory. The lease serialises token rotation across workers.
+    """
+
+    __tablename__ = "xbox_reader_credentials"
+    __table_args__ = (CheckConstraint("id = 1", name="ck_xbox_reader_single_row"),)
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, default=1)
+    account_id: Mapped[str | None] = mapped_column(Text)  # XUID of the reader account
+    online_id: Mapped[str | None] = mapped_column(Text)  # its gamertag
+    credentials: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    lease_token: Mapped[UUID | None] = mapped_column(Uuid)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

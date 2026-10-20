@@ -50,6 +50,10 @@ one quiet line that says what just got better. After that the card goes silent.
 - Reward rule (per card): the card observed its streams active during this mount, then
   observed them settled; the reward is the count delta between the first active poll and the
   settled poll. A zero delta shows nothing. Reloading the page shows the quiet steady state.
+- Xbox has a second connect mode (2026-10-20): gamertag public-history lookup via Hyperion's
+  reader account, folded under the sign-in button with a short warning (privacy setting,
+  playtime usually unavailable, no proof of ownership) and a "Sign in instead" action once
+  linked. Same card, same streams, same reward line.
 - Xbox copy: "+N games and M achievements imported from Xbox." PlayStation copy: "+N games and
   M trophies now shape your profile." with "See what changed" linking to the profile card.
 - Steam's profile-page card uses the same frame; the home-page variant keeps its onboarding

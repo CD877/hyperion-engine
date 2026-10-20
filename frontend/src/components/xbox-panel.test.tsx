@@ -308,3 +308,122 @@ it("uses the shared frame: region named by the platform, pill, one primary actio
   expect(screen.getByText("Not connected")).toBeVisible();
   expect(screen.getAllByRole("button")).toHaveLength(1);
 });
+
+const withReader = {
+  ...disconnected,
+  link_mode: null,
+  reader: { available: true, online_id: "HyperionReader", operator: false },
+};
+
+it("offers a gamertag link, with its warning, only when Hyperion's reader is available", async () => {
+  mocks.request.mockResolvedValue({
+    ...disconnected,
+    reader: { available: false, online_id: null, operator: false },
+  });
+  render(<XboxPanel />);
+  await screen.findByRole("button", { name: "Connect Xbox" });
+  expect(screen.queryByText(/sync a gamertag/i)).toBeNull();
+  cleanup();
+  mocks.request.mockImplementation(async (_url: string, init: RequestInit) =>
+    init.method === "POST" ? { accepted: true } : withReader,
+  );
+  render(<XboxPanel />);
+  const summary = await screen.findByText(/sync a gamertag/i);
+  expect(screen.getByText(/Others can see your game and app history/)).not.toBeVisible();
+  fireEvent.click(summary);
+  expect(screen.getByText(/Others can see your game and app history/)).toBeVisible();
+  expect(screen.getByText(/does not prove the account is yours/i)).toBeVisible();
+  const input = screen.getByLabelText("Gamertag");
+  fireEvent.change(input, { target: { value: "Major Nelson" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sync gamertag" }));
+  await waitFor(() =>
+    expect(mocks.request).toHaveBeenCalledWith(
+      "/connections/xbox/gamertag",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ gamertag: "Major Nelson" }),
+      }),
+      expect.objectContaining({ accountIncarnation: "account-a" }),
+    ),
+  );
+  expect(mocks.navigate).not.toHaveBeenCalled();
+});
+
+it("explains a gamertag link honestly and offers signing in instead", async () => {
+  mocks.request.mockResolvedValue({
+    ...withReader,
+    connected: true,
+    online_id: "Gamer",
+    link_mode: "gamertag",
+    counts: { title: 2, unlocked: 3 },
+    streams: [
+      {
+        kind: "titles",
+        status: "blocked",
+        error_code: "private_or_unavailable",
+        last_success_at: null,
+      },
+    ],
+  });
+  render(<XboxPanel />);
+  expect(await screen.findByText("Gamer")).toBeVisible();
+  expect(screen.getByText(/read with Hyperion’s own Xbox account/)).toBeVisible();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    /set .*Others can see your game and app history.* to Everybody/,
+  );
+  expect(screen.getByRole("button", { name: "Sign in instead" })).toBeVisible();
+  fireEvent.click(screen.getByText("Manage connection"));
+  expect(screen.queryByRole("button", { name: "Renew connection" })).toBeNull();
+  expect(screen.getByRole("button", { name: /Disconnect & remove/ })).toBeVisible();
+});
+
+it("shows the reader account controls to the operator only", async () => {
+  mocks.request.mockResolvedValue(withReader);
+  render(<XboxPanel />);
+  await screen.findByRole("button", { name: "Connect Xbox" });
+  expect(screen.queryByText(/Hyperion reader account/)).toBeNull();
+  cleanup();
+  mocks.request.mockImplementation(async (_url: string, init: RequestInit) =>
+    init.method === "POST"
+      ? { authorize_url: "https://login.live.com/oauth20_authorize.srf?state=reader" }
+      : { ...withReader, reader: { available: false, online_id: null, operator: true } },
+  );
+  render(<XboxPanel />);
+  fireEvent.click(await screen.findByText(/Hyperion reader account/));
+  expect(screen.getByText(/Not signed in/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Sign in reader account" }));
+  await waitFor(() =>
+    expect(mocks.request).toHaveBeenCalledWith(
+      "/connections/xbox/reader",
+      expect.objectContaining({ method: "POST" }),
+      expect.anything(),
+    ),
+  );
+  await waitFor(() =>
+    expect(mocks.navigate).toHaveBeenCalledWith(
+      "https://login.live.com/oauth20_authorize.srf?state=reader",
+    ),
+  );
+});
+
+it("lets the operator remove the reader and reports a reader sign-in outcome from the URL", async () => {
+  window.history.replaceState({}, "", "/dna?xbox_reader_error=operator_required");
+  mocks.request.mockImplementation(async (_url: string, init: RequestInit) =>
+    init.method === "DELETE"
+      ? undefined
+      : { ...withReader, reader: { available: true, online_id: "HyperionReader", operator: true } },
+  );
+  render(<XboxPanel />);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/reader account/i);
+  expect(window.location.search).toBe("");
+  fireEvent.click(screen.getByText(/Hyperion reader account/));
+  expect(screen.getByText(/Signed in as HyperionReader/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Remove reader account" }));
+  await waitFor(() =>
+    expect(mocks.request).toHaveBeenCalledWith(
+      "/connections/xbox/reader",
+      expect.objectContaining({ method: "DELETE" }),
+      expect.anything(),
+    ),
+  );
+});

@@ -1,19 +1,27 @@
 import json
 from datetime import UTC, datetime, timedelta
-from typing import cast
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
 from hyperion.config import get_settings
 from hyperion.data_versions import bump_ingestion_revision, lock_account
-from hyperion.models.xbox import XboxConnection, XboxEvidence, XboxStream
+from hyperion.models.xbox import (
+    XboxConnection,
+    XboxEvidence,
+    XboxReaderCredential,
+    XboxStream,
+)
 from hyperion.xbox.client import Data, Tokens, XboxError
 
 STREAMS = ("titles", "achievements")
+READER_ID = 1
+# Serialises reader token rotation across workers and routes; never spans network I/O.
+READER_LEASE = timedelta(seconds=120)
 # A Microsoft sign-in round trip can take minutes; the reservation must outlive it.
 CONNECT_WINDOW = timedelta(seconds=600)
 
@@ -42,6 +50,91 @@ def configured() -> bool:
         bool(getattr(settings, name).get_secret_value())
         for name in ("xbox_token_key", "xbox_client_id", "xbox_client_secret")
     )
+
+
+async def reader(session: AsyncSession) -> XboxReaderCredential | None:
+    return await session.get(XboxReaderCredential, READER_ID, populate_existing=True)
+
+
+async def store_reader(session: AsyncSession, identity: dict[str, str], tokens: Tokens) -> None:
+    """Replace Hyperion's single reader credential (operator action, never a user's)."""
+    row = await session.get(XboxReaderCredential, READER_ID, with_for_update=True)
+    if row is None:
+        row = XboxReaderCredential(id=READER_ID, credentials=seal(tokens))
+        session.add(row)
+    row.account_id = identity["account_id"]
+    row.online_id = identity["online_id"][:128]
+    row.credentials = seal(tokens)
+    row.lease_token = None
+    row.lease_until = None
+    row.updated_at = datetime.now(UTC)
+    await session.flush()
+
+
+async def remove_reader(session: AsyncSession) -> None:
+    row = await session.get(XboxReaderCredential, READER_ID, with_for_update=True)
+    if row is not None:
+        await session.delete(row)
+
+
+def reader_status(owner: int, row: XboxReaderCredential | None) -> Data:
+    operator = get_settings().xbox_reader_operator_steam_id
+    return {
+        "available": row is not None,
+        "online_id": row.online_id if row is not None else None,
+        "operator": operator is not None and operator == owner,
+    }
+
+
+async def reader_tokens(
+    factory: async_sessionmaker[AsyncSession], provider: Any, now: datetime
+) -> Tokens:
+    """Current reader tokens, refreshing and persisting them under the reader lease.
+
+    Fixed codes only: ``reader_not_configured`` (no row), ``reader_reauth_required``
+    (refresh token gone or rejected), ``provider_unavailable`` (another rotation in
+    flight; callers retry with their normal backoff).
+    """
+    cipher()  # Fail before any provider round trip when encryption is unavailable.
+    async with factory.begin() as session:
+        row = await session.get(
+            XboxReaderCredential, READER_ID, with_for_update=True, populate_existing=True
+        )
+        if row is None:
+            raise XboxError("reader_not_configured")
+        try:
+            tokens = unseal(row.credentials)
+        except XboxError:
+            raise XboxError("reader_reauth_required") from None
+        if datetime.fromisoformat(tokens["expires_at"]) > now + timedelta(seconds=120):
+            return tokens
+        if datetime.fromisoformat(tokens["refresh_expires_at"]) <= now:
+            raise XboxError("reader_reauth_required")
+        if row.lease_until is not None and row.lease_until > now:
+            raise XboxError("provider_unavailable")
+        lease = uuid4()
+        row.lease_token = lease
+        row.lease_until = now + READER_LEASE
+    try:
+        fresh: Tokens = await provider.refresh(tokens["refresh_token"])
+    except XboxError as error:
+        async with factory.begin() as session:
+            row = await session.get(XboxReaderCredential, READER_ID, with_for_update=True)
+            if row is not None and row.lease_token == lease:
+                row.lease_token = None
+                row.lease_until = None
+        if error.code == "reauth_required":
+            raise XboxError("reader_reauth_required") from None
+        raise
+    async with factory.begin() as session:
+        row = await session.get(XboxReaderCredential, READER_ID, with_for_update=True)
+        if row is None or row.lease_token != lease:
+            raise XboxError("provider_unavailable")
+        row.credentials = seal(fresh)
+        row.lease_token = None
+        row.lease_until = None
+        row.updated_at = datetime.now(UTC)
+    return fresh
 
 
 async def owned(
@@ -103,12 +196,43 @@ async def connect_verified(
         await session.flush()
     connection.account_id = identity["account_id"]
     connection.online_id = identity["online_id"]
+    connection.link_mode = "signed_in"  # A sign-in always upgrades a gamertag link.
     connection.credentials = seal(tokens)
     connection.connect_attempt = None
     connection.lease_token = None
     connection.lease_until = None
     await queue(session, connection, reset=True)
     return connection.id
+
+
+async def connect_gamertag(
+    session: AsyncSession, owner: int, generation: UUID, identity: dict[str, str]
+) -> UUID:
+    """Link a public gamertag: no credential of the owner's is held; the reader does the work."""
+    connection = await owned(session, owner, generation, lock=True)
+    if connection and connection.account_id not in (None, identity["account_id"]):
+        raise XboxError("different_xbox_account")
+    if connection is not None and connection.credentials is not None:
+        return connection.id  # Already signed in for this account: keep the richer link.
+    if connection is None:
+        connection = XboxConnection(steam_id=owner, auth_generation=generation)
+        session.add(connection)
+        await session.flush()
+    connection.account_id = identity["account_id"]
+    connection.online_id = identity["online_id"]
+    connection.link_mode = "gamertag"
+    connection.credentials = None
+    connection.connect_attempt = None
+    connection.lease_token = None
+    connection.lease_until = None
+    await queue(session, connection, reset=True)
+    return connection.id
+
+
+def linked(connection: XboxConnection | None) -> bool:
+    return connection is not None and (
+        connection.credentials is not None or connection.link_mode == "gamertag"
+    )
 
 
 async def queue(session: AsyncSession, connection: XboxConnection, *, reset: bool = False) -> None:
@@ -158,16 +282,20 @@ async def disconnect(session: AsyncSession, owner: int, generation: UUID) -> Non
 
 async def status(session: AsyncSession, owner: int, generation: UUID) -> Data:
     connection = await owned(session, owner, generation)
-    if connection is None or connection.credentials is None:
+    reader_row = await reader(session)
+    if not linked(connection):
         return {
             "connected": False,
             "configured": configured(),
             "online_id": None,
+            "link_mode": None,
+            "reader": reader_status(owner, reader_row),
             "counts": {},
             "streams": [],
             "titles": [],
             "recent_achievements": [],
         }
+    assert connection is not None
     streams = (
         await session.scalars(
             select(XboxStream)
@@ -245,6 +373,8 @@ async def status(session: AsyncSession, owner: int, generation: UUID) -> Data:
         "connected": True,
         "configured": configured(),
         "online_id": connection.online_id,
+        "link_mode": connection.link_mode,
+        "reader": reader_status(owner, reader_row),
         "counts": counts,
         "streams": [
             {

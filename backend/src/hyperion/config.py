@@ -75,6 +75,9 @@ class Settings(BaseSettings):
     xbox_client_secret: SecretStr = SecretStr("")
     # Must match a redirect URI registered on the Entra app; the backend hosts the callback.
     xbox_redirect_uri: str = "http://localhost:8000/connections/xbox/callback"
+    # The one account allowed to sign Hyperion's own Xbox "reader" account in and out.
+    # Unset disables gamertag (public-history) linking; signed-in linking is unaffected.
+    xbox_reader_operator_steam_id: int | None = None
     # ---- GOG (public profile; username only, nothing stored) ----
     # Reserved for the private-profile fallback (sealed gog.com website-session cookie).
     # Empty keeps the public route fully working and only disables that fallback.
@@ -103,7 +106,7 @@ class Settings(BaseSettings):
             )
         return v
 
-    @field_validator("steam_id")
+    @field_validator("steam_id", "xbox_reader_operator_steam_id")
     @classmethod
     def _steam_id_range(cls, v: int | None) -> int | None:
         if v is not None and not (1 <= v < _STEAM_ID_MAX):

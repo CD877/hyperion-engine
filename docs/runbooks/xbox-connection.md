@@ -15,6 +15,32 @@ This private connector imports Xbox Live evidence into the existing Hyperion acc
 
 Alternative if the Entra registration is not available: an [OpenXBL](https://xbl.io) API key (`X-Authorization` header, 150 requests/hour free tier). The worker only talks to a `Provider` protocol (`refresh`, `titles`, `achievements`, `stats`), so an OpenXBL provider can be swapped in behind it; its `refresh` is a no-op and connect becomes a pasted-key flow like PSN's. That provider is not written yet.
 
+## Two ways to link
+
+**Sign in (default, richest).** The owner signs in at Microsoft through Hyperion's Entra app;
+Hyperion holds their sealed credential and reads their own account. Proves ownership, reads
+private profiles, and is the only route that returns MinutesPlayed reliably.
+
+**Gamertag (public history).** The owner types a gamertag and Hyperion reads what that profile
+shows to everyone, using Hyperion's own *reader* account. Nothing is installed and no consent
+screen is shown, but: it works only when the Xbox privacy setting "Others can see your game and
+app history" is Everybody; playtime is usually unavailable; and nothing proves the gamertag is
+theirs. The card says all three before the field. Migration 0019 adds
+`xbox_connections.link_mode` (`signed_in` | `gamertag`) and the reader table.
+
+### Reader account (operator, once)
+
+Create a dedicated Microsoft account for Hyperion (never a personal one), with an Xbox profile
+(adult account). Set `XBOX_READER_OPERATOR_STEAM_ID` in the protected runtime env to the Steam
+ID of the one Hyperion account allowed to manage it. That account then sees a "Hyperion reader
+account" section on the Xbox card: **Sign in reader account** runs the same Microsoft sign-in
+through the same callback and stores the reader's sealed tokens in the single-row
+`xbox_reader_credentials` table (operator infrastructure, outside the owner export/erasure
+inventory); **Remove reader account** deletes them. Unset the setting to disable gamertag links
+entirely; signed-in links are unaffected. The worker rotates the reader's refresh token under
+its own 120-second lease; a rejected refresh blocks gamertag streams with
+`reader_reauth_required` until the operator signs the reader in again.
+
 ## Connect
 
 Open the evidence profile at `/dna#xbox` and press *Connect Xbox*. The server reserves the connection, mints a signed one-time `state` bound to the current session and account incarnation (10-minute Redis TTL), and returns Microsoft's sign-in URL; the browser follows it only when its origin is `login.live.com`. After sign-in Microsoft redirects to `GET /connections/xbox/callback`, which consumes the state (a foreign session can neither complete nor burn it; a replay fails), exchanges the code server-side, derives the XSTS identity (XUID and gamertag) and sends the browser back to `/dna?xbox=connected` or `/dna?xbox_error=<fixed code>`. The frontend shows that outcome once and strips it from the URL. No Microsoft password or authorization code is persisted or logged.
@@ -39,7 +65,7 @@ The existing worker runs one bounded Xbox page per iteration after the PSN page.
 
 Connection-wide 120-second leases serialize token rotation; a connect reservation holds a 600-second lease so the Microsoft round trip cannot race the worker, and a newer reservation supersedes an abandoned one. Only fixed error codes cross the provider boundary. Account generation, connection ID, connect attempt and lease tokens fence every commit after erasure, disconnect or reconnect. External calls never hold database locks.
 
-`GET /connections/xbox` returns status, counts (including `unlocked` and `quarantined_unlocks`), recent titles with minutes played and the latest unlocked achievements. `GET /connections/xbox/evidence?kind=title|achievement|stat|timepoint&after=...` exposes paginated normalized records to the authenticated owner. Every route requires the captured account incarnation; `POST`, `POST /sync` and `DELETE` also require CSRF and share the PSN rate limits (5/min); the callback is limited to 10/min and is bound by the signed state instead of a header. Private export includes evidence and connection metadata, excluding credentials and connection-attempt/lease secrets.
+`GET /connections/xbox` returns status, `link_mode`, `reader` availability (and whether the caller is the operator), counts (including `unlocked` and `quarantined_unlocks`), recent titles with minutes played and the latest unlocked achievements. `POST /connections/xbox/gamertag` links a gamertag (CSRF, bounded body, fixed codes `invalid_gamertag`, `gamertag_not_found`, `reader_not_configured`); `POST`/`DELETE /connections/xbox/reader` are operator-only (`operator_required`). `GET /connections/xbox/evidence?kind=title|achievement|stat|timepoint&after=...` exposes paginated normalized records to the authenticated owner. Every route requires the captured account incarnation; `POST`, `POST /sync` and `DELETE` also require CSRF and share the PSN rate limits (5/min); the callback is limited to 10/min and is bound by the signed state instead of a header. Private export includes evidence and connection metadata, excluding credentials and connection-attempt/lease secrets.
 
 Diagnostics: `xbox.provider.response` events carry an allowlisted stage (`exchange`, `user_auth`, `xsts`), HTTP status, JSON shape, the types of fixed expected fields and the numeric XSTS `XErr` when present. They never log request headers, query strings, bodies, field values, codes, states, claims or credentials.
 

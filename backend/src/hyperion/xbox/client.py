@@ -11,6 +11,7 @@ import re
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from typing import Any, TypedDict
+from urllib.parse import quote
 
 import httpx
 import structlog
@@ -22,6 +23,7 @@ TOKEN = "https://login.live.com/oauth20_token.srf"
 USER_AUTH = "https://user.auth.xboxlive.com/user/authenticate"
 XSTS_AUTH = "https://xsts.auth.xboxlive.com/xsts/authorize"
 ACHIEVEMENTS = "https://achievements.xboxlive.com"
+PROFILE = "https://profile.xboxlive.com"
 USERSTATS = "https://userstats.xboxlive.com/batch"
 SCOPE = "XboxLive.signin XboxLive.offline_access"
 PAGE_SIZE = 100
@@ -34,6 +36,9 @@ Data = dict[str, Any]  # Provider JSON is validated at the boundary below.
 _log = structlog.get_logger("hyperion.xbox")
 _XUID = re.compile(r"[0-9]{1,20}")
 _SCID = re.compile(r"[A-Za-z0-9-]{1,64}")
+# Classic gamertags (letters, digits, single spaces, up to 15) plus the optional #suffix
+# that modern gamertags carry; nothing that could change the lookup path.
+GAMERTAG = re.compile(r"(?=.*[A-Za-z0-9])[A-Za-z0-9](?:[A-Za-z0-9 ]{0,14})(?:#[0-9]{1,4})?")
 # Fixed OAuth 2.0 / Microsoft error enums that are safe to log; anything else is "other".
 _OAUTH_ERRORS = frozenset(
     {
@@ -570,6 +575,54 @@ class XboxClient:
                 headers=self._headers(token, "1" if legacy else "2"),
             )
         )
+
+    async def gamertag(self, token: str, gamertag: str) -> dict[str, str]:
+        """Resolve a public gamertag to its XUID with Hyperion's reader token.
+
+        Only the numeric XUID and the gamertag Xbox reports back are returned; the
+        caller never trusts the typed value as the identity.
+        """
+        if not isinstance(gamertag, str) or not GAMERTAG.fullmatch(gamertag):
+            raise XboxError("invalid_gamertag")
+        response = await self.request(
+            "GET",
+            f"{PROFILE}/users/gt({quote(gamertag, safe='')})/profile/settings",
+            tolerate=(404,),
+            params={"settings": "Gamertag"},
+            headers=self._headers(token, "2"),
+        )
+        if response.status_code == 404:
+            raise XboxError("gamertag_not_found")
+        body = self.body(response)
+        users = body.get("profileUsers")
+        first = (
+            users[0] if isinstance(users, list) and users and isinstance(users[0], dict) else None
+        )
+        if first is None:
+            raise XboxError("malformed_response")
+        xuid = first.get("id")
+        settings = first.get("settings")
+        reported = (
+            next(
+                (
+                    s.get("value")
+                    for s in settings
+                    if isinstance(s, dict) and s.get("id") == "Gamertag"
+                ),
+                None,
+            )
+            if isinstance(settings, list)
+            else None
+        )
+        if (
+            not isinstance(xuid, str)
+            or not _XUID.fullmatch(xuid)
+            or not isinstance(reported, str)
+            or not reported
+            or len(reported) > 128
+        ):
+            raise XboxError("malformed_response")
+        return {"account_id": xuid, "online_id": reported}
 
     async def stats(self, token: str, xuid: str, scids: list[str]) -> Data:
         xuid = _identifier(xuid, _XUID)

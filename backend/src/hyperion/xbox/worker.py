@@ -30,7 +30,7 @@ from hyperion.xbox.client import (
     normalize,
     page_token,
 )
-from hyperion.xbox.service import seal, unseal
+from hyperion.xbox.service import reader_tokens, seal, unseal
 
 Factory = async_sessionmaker[AsyncSession]
 Rows = list[tuple[str, str, Data]]
@@ -43,6 +43,8 @@ TERMINAL = (
     "xbox_profile_required",
     "xbox_adult_account_required",
     "xbox_profile_unavailable",
+    "reader_not_configured",
+    "reader_reauth_required",
 )
 
 
@@ -63,8 +65,9 @@ class Job(TypedDict):
     stream_id: UUID
     kind: str
     checkpoint: Data
-    credentials: bytes
+    credentials: bytes | None
     account_id: str
+    link_mode: str
 
 
 async def claim(factory: Factory, now: datetime) -> Job | None:
@@ -79,7 +82,10 @@ async def claim(factory: Factory, now: datetime) -> Job | None:
                 )
                 .join(XboxStream, XboxStream.connection_id == XboxConnection.id)
                 .where(
-                    XboxConnection.credentials.is_not(None),
+                    or_(
+                        XboxConnection.credentials.is_not(None),
+                        XboxConnection.link_mode == "gamertag",
+                    ),
                     XboxConnection.account_id.is_not(None),
                     or_(XboxConnection.connect_attempt.is_(None), XboxConnection.lease_until < now),
                     XboxStream.available_at <= now,
@@ -101,7 +107,7 @@ async def claim(factory: Factory, now: datetime) -> Job | None:
         )
         if (
             connection is None
-            or connection.credentials is None
+            or (connection.credentials is None and connection.link_mode != "gamertag")
             or connection.account_id is None
             or (connection.lease_until and connection.lease_until >= now)
         ):
@@ -127,6 +133,7 @@ async def claim(factory: Factory, now: datetime) -> Job | None:
             "checkpoint": dict(stream.checkpoint),
             "credentials": connection.credentials,
             "account_id": connection.account_id,
+            "link_mode": connection.link_mode,
         }
 
 
@@ -304,14 +311,20 @@ async def execute(factory: Factory, provider: Provider, job: Job, now: datetime)
     checkpoint, done = dict(job["checkpoint"]), False
     try:
         async with asyncio.timeout(90):
-            tokens = unseal(job["credentials"])
-            if datetime.fromisoformat(tokens["expires_at"]) <= now + timedelta(seconds=120):
-                if datetime.fromisoformat(tokens["refresh_expires_at"]) <= now:
+            if job["link_mode"] == "gamertag":
+                # Public lookups run with Hyperion's reader credential, never the owner's.
+                tokens = await reader_tokens(factory, provider, now)
+            else:
+                if job["credentials"] is None:
                     raise XboxError("reauth_required")
-                tokens = await provider.refresh(tokens["refresh_token"])
-                async with factory.begin() as session:
-                    connection = await fenced(session, job, datetime.now(UTC))
-                    connection.credentials = seal(tokens)
+                tokens = unseal(job["credentials"])
+                if datetime.fromisoformat(tokens["expires_at"]) <= now + timedelta(seconds=120):
+                    if datetime.fromisoformat(tokens["refresh_expires_at"]) <= now:
+                        raise XboxError("reauth_required")
+                    tokens = await provider.refresh(tokens["refresh_token"])
+                    async with factory.begin() as session:
+                        connection = await fenced(session, job, datetime.now(UTC))
+                        connection.credentials = seal(tokens)
             rows, checkpoint, done = await fetch_slice(
                 factory, provider, job, tokens["access_token"], now
             )

@@ -104,7 +104,11 @@ OAuth redirect: `POST` returns the sign-in URL carrying a signed one-time
 session-bound state, `GET /callback` consumes it and exchanges server-side.
 Unlock times that are future, pre-2005-11-22, epoch-zero, missing or unparseable
 are stored as `null` with a quarantine reason so they never reach session
-inference. The frontend card is `components/xbox-panel.tsx` on `/dna`.
+inference. The frontend card is `components/xbox-panel.tsx` on `/dna`. Migration 0019
+adds a second link mode: a gamertag's public history read with Hyperion's own
+reader account (`xbox_reader_credentials`, operator-only sign-in gated by
+`XBOX_READER_OPERATOR_STEAM_ID`), shown with a privacy/playtime/ownership warning;
+signing in always upgrades a gamertag link.
 See `docs/runbooks/xbox-connection.md`.
 
 Human dependencies before live sign-in: Entra app registration (personal

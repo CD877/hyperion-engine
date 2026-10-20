@@ -42,6 +42,8 @@ type Status = {
   streams: Feed[];
   titles: Title[];
   recent_achievements?: Achievement[];
+  link_mode?: "signed_in" | "gamertag" | null;
+  reader?: { available: boolean; online_id: string | null; operator: boolean };
 };
 
 const MICROSOFT_SIGN_IN = "https://login.live.com";
@@ -66,6 +68,30 @@ const messages: Record<string, string> = {
   connection_busy: "A sync is finishing. Please wait a moment, then connect again.",
   connection_changed: "The sign-in could not be matched to this session. Please try again.",
   account_context_changed: "Your account changed. Please try again from the current page.",
+  reader_not_configured:
+    "Gamertag sync isn’t available until Hyperion’s reader account is signed in.",
+  reader_reauth_required:
+    "Hyperion’s reader account needs renewing before gamertag syncs can continue.",
+  gamertag_not_found: "No Xbox profile has that gamertag.",
+  invalid_gamertag:
+    "Enter the gamertag as Xbox shows it: letters, numbers, spaces and an optional #number.",
+  operator_required: "Only Hyperion’s operator can change the reader account.",
+};
+// A gamertag link reads what the profile shows to everyone, so privacy failures mean one thing.
+const gamertagMessages: Record<string, string> = {
+  private_or_unavailable:
+    "This gamertag’s game history isn’t visible to everyone. On xbox.com set “Others can see your game and app history” to Everybody, or sign in instead.",
+};
+const WARNING =
+  "Reads only what this gamertag shows to everyone on Xbox, using Hyperion’s own account. It works when the Xbox privacy setting “Others can see your game and app history” is Everybody; playtime is usually unavailable; and it does not prove the account is yours. Signing in gives the fuller set.";
+type Action = "connect" | "sync" | "disconnect" | "gamertag" | "reader_connect" | "reader_remove";
+const routes: Record<Action, { path: string; method: "POST" | "DELETE" }> = {
+  connect: { path: "/connections/xbox", method: "POST" },
+  sync: { path: "/connections/xbox/sync", method: "POST" },
+  disconnect: { path: "/connections/xbox", method: "DELETE" },
+  gamertag: { path: "/connections/xbox/gamertag", method: "POST" },
+  reader_connect: { path: "/connections/xbox/reader", method: "POST" },
+  reader_remove: { path: "/connections/xbox/reader", method: "DELETE" },
 };
 const feedNames: Record<string, string> = {
   titles: "Game history & playtime",
@@ -116,16 +142,19 @@ const tally = (status: Status) => ({
 // The callback lands on this page with ?xbox=connected or ?xbox_error=<code>; read it once.
 function takeSignInOutcome(): string | null {
   const params = new URLSearchParams(window.location.search);
+  const keys = ["xbox", "xbox_error", "xbox_reader", "xbox_reader_error"];
+  if (!keys.some((key) => params.has(key))) return null;
   const error = params.get("xbox_error");
-  if (!params.has("xbox") && error === null) return null;
-  params.delete("xbox");
-  params.delete("xbox_error");
+  const readerError = params.get("xbox_reader_error");
+  for (const key of keys) params.delete(key);
   const query = params.toString();
   window.history.replaceState(
     window.history.state,
     "",
     `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`,
   );
+  if (readerError !== null)
+    return `Reader account: ${messages[readerError] ?? messages.connection_changed}`;
   return error === null ? null : (messages[error] ?? messages.connection_changed);
 }
 
@@ -147,6 +176,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [reward, setReward] = useState<string | null>(null);
+  const [gamertag, setGamertag] = useState("");
   const previousData = useRef<string | null>(null);
   const importing = useRef(false);
   const baseline = useRef<{ games: number; unlocks: number } | null>(null);
@@ -244,23 +274,22 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
     };
   }, [scope, revision]); // The parent remounts this component when the account changes.
 
-  async function mutate(action: "connect" | "sync" | "disconnect") {
+  async function mutate(action: Action) {
     if (starting.current) return;
     starting.current = true;
     setBusy(true);
     setError(null);
+    const body = action === "gamertag" ? JSON.stringify({ gamertag: gamertag.trim() }) : undefined;
+    if (action === "gamertag") setGamertag("");
     try {
       const result = await jsonRequest<{ authorize_url?: string } | undefined>(
-        "/connections/xbox" + (action === "sync" ? "/sync" : ""),
-        {
-          method: action === "disconnect" ? "DELETE" : "POST",
-          headers: { "Content-Type": "application/json" },
-        },
+        routes[action].path,
+        { method: routes[action].method, headers: { "Content-Type": "application/json" }, body },
         scope,
       );
       assertAccountScope(scope);
       if (!alive.current) return;
-      if (action === "connect") {
+      if (action === "connect" || action === "reader_connect") {
         // Only ever leave for Microsoft's sign-in page, whatever the response says.
         const target = result?.authorize_url;
         let allowed = false;
@@ -280,8 +309,9 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
       if (action === "disconnect") setStatus(null);
       setReward(null);
       baseline.current = null;
-      // A manual sync only adds data; a disconnect must clear the profile at once.
-      notifyConnectedHistoryChanged(scope, { quiet: action === "sync" });
+      // A manual sync or a new link only adds data; a disconnect must clear the profile at once.
+      if (action !== "reader_remove")
+        notifyConnectedHistoryChanged(scope, { quiet: action !== "disconnect" });
       setRevision((n) => n + 1);
     } catch (failure) {
       if (!alive.current) return;
@@ -290,10 +320,11 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
       } catch {
         return;
       }
+      const code = failure instanceof ApiError ? failure.code : undefined;
       setError(
-        failure instanceof ApiError && failure.code && messages[failure.code]
-          ? messages[failure.code]
-          : "Could not update the connection. Please try again.",
+        (code && status?.link_mode === "gamertag" ? gamertagMessages[code] : undefined) ??
+          (code ? messages[code] : undefined) ??
+          "Could not update the connection. Please try again.",
       );
     } finally {
       starting.current = false;
@@ -314,16 +345,26 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
       </button>
     </>
   ) : feedError ? (
-    (messages[feedError] ?? "Some data could not be updated.")
+    ((status?.link_mode === "gamertag" ? gamertagMessages[feedError] : undefined) ??
+    messages[feedError] ??
+    "Some data could not be updated.")
   ) : null;
+  const viaGamertag = status?.connected === true && status.link_mode === "gamertag";
   const action = !status ? null : !status.configured ? null : !status.connected ? (
     <button className={button} disabled={busy} onClick={() => void mutate("connect")}>
       {busy ? "Starting sign-in…" : "Connect Xbox"}
     </button>
   ) : (
-    <button className={button} disabled={busy || syncing} onClick={() => void mutate("sync")}>
-      {syncing ? "Updating…" : "Sync now"}
-    </button>
+    <>
+      <button className={button} disabled={busy || syncing} onClick={() => void mutate("sync")}>
+        {syncing ? "Updating…" : "Sync now"}
+      </button>
+      {viaGamertag && (
+        <button className={button} disabled={busy} onClick={() => void mutate("connect")}>
+          Sign in instead
+        </button>
+      )}
+    </>
   );
   return (
     <ConnectorCard
@@ -333,9 +374,11 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
       identity={status?.connected ? status.online_id : null}
       status={connectorStatus(status, loadError)}
       body={
-        status?.connected
-          ? "Your Xbox game history and achievements are imported. Updates run daily."
-          : "Adds your Xbox games and achievements to your profile. Nothing to install."
+        viaGamertag
+          ? "Public history for this gamertag, read with Hyperion’s own Xbox account. Updates run daily. Playtime is usually unavailable this way; signing in adds it and proves the account is yours."
+          : status?.connected
+            ? "Your Xbox game history and achievements are imported. Updates run daily."
+            : "Adds your Xbox games and achievements to your profile. Nothing to install."
       }
       alert={alert}
       reward={reward ? { text: reward } : null}
@@ -350,6 +393,41 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
           running. Hyperion never sees your Microsoft password and stores only an encrypted,
           renewable Xbox credential.
         </p>
+      )}
+      {status?.configured && !status.connected && status.reader?.available && (
+        <details className="mt-4 text-sm">
+          <summary className="cursor-pointer rounded text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-400">
+            Or sync a gamertag’s public history
+          </summary>
+          <form
+            className="mt-3 space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void mutate("gamertag");
+            }}
+          >
+            <p role="note" className="text-xs leading-relaxed text-amber-200/90">
+              {WARNING}
+            </p>
+            <label htmlFor="xbox-gamertag" className="block font-medium text-slate-200">
+              Gamertag
+            </label>
+            <input
+              id="xbox-gamertag"
+              type="text"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={20}
+              value={gamertag}
+              onChange={(e) => setGamertag(e.target.value)}
+              disabled={busy}
+              className="w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2 text-slate-100 focus:border-green-400 focus:outline-none"
+            />
+            <button className={button} disabled={busy || !gamertag.trim()}>
+              {busy ? "Linking…" : "Sync gamertag"}
+            </button>
+          </form>
+        </details>
       )}
       {status?.connected && (
         <>
@@ -475,9 +553,11 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
               Manage connection
             </summary>
             <div className="mt-3 space-y-4">
-              <button className={button} disabled={busy} onClick={() => void mutate("connect")}>
-                Renew connection
-              </button>
+              {!viaGamertag && (
+                <button className={button} disabled={busy} onClick={() => void mutate("connect")}>
+                  Renew connection
+                </button>
+              )}
               <div className="space-y-2 border-t border-slate-800 pt-4">
                 <p>
                   Disconnecting removes imported Xbox data from future suggestions. Previously saved
@@ -494,6 +574,40 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
             </div>
           </details>
         </>
+      )}
+      {status?.reader?.operator && (
+        <details className="mt-4 border-t border-slate-800 pt-4 text-sm text-slate-400">
+          <summary className="cursor-pointer rounded text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-400">
+            Hyperion reader account
+          </summary>
+          <div className="mt-3 space-y-3">
+            <p>
+              {status.reader.available
+                ? `Signed in as ${status.reader.online_id ?? "an unnamed account"}.`
+                : "Not signed in. Gamertag sync stays unavailable until it is."}{" "}
+              This account reads public gamertag history on Hyperion’s behalf. Use a dedicated
+              Microsoft account, never a personal one.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                className={button}
+                disabled={busy}
+                onClick={() => void mutate("reader_connect")}
+              >
+                {status.reader.available ? "Renew reader account" : "Sign in reader account"}
+              </button>
+              {status.reader.available && (
+                <button
+                  className={`${button} border-rose-500/40 text-rose-200`}
+                  disabled={busy}
+                  onClick={() => void mutate("reader_remove")}
+                >
+                  Remove reader account
+                </button>
+              )}
+            </div>
+          </div>
+        </details>
       )}
     </ConnectorCard>
   );
