@@ -238,7 +238,9 @@ it("keeps a status fetch failure actionable and focuses it", async () => {
   mocks.fetch.mockRejectedValueOnce(new Error("timeout")).mockResolvedValue(syncFixture());
   render(<SyncPanel />);
   const alert = await screen.findByRole("alert");
-  expect(alert).toHaveFocus();
+  // ActionableError focuses itself in a passive effect after it mounts; the element can be
+  // in the DOM before that effect has flushed on a slow runner, so wait for the focus.
+  await waitFor(() => expect(alert).toHaveFocus());
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByText("Your library hasn't been synced yet")).toBeVisible();
 });
