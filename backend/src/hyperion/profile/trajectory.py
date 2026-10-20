@@ -108,6 +108,8 @@ class GameTrajectory:
     unlock_times: tuple[datetime, ...] = ()  # parallel to percentiles_in_order
     labelled_earned_by_source: ImmutableMapping[str, int] = MappingProxyType({})
     unlock_span_days_by_source: ImmutableMapping[str, int] = MappingProxyType({})
+    # Earliest observed play per source: first unlock or provider first-played.
+    first_play_by_source: Mapping[str, datetime] = MappingProxyType({})
 
     def __post_init__(self) -> None:
         for name in ("facets", "sources", "burst_starts", "percentiles_in_order", "unlock_times"):
@@ -121,6 +123,10 @@ class GameTrajectory:
             "unlock_span_days_by_source",
         ):
             object.__setattr__(self, name, freeze_mapping(dict(getattr(self, name))))
+        # Datetime values are not JSON; freeze them as a read-only view instead.
+        object.__setattr__(
+            self, "first_play_by_source", MappingProxyType(dict(self.first_play_by_source))
+        )
 
 
 def valid_events(
@@ -247,6 +253,15 @@ def game_trajectory(
     )
     starts = [s for s in (facts.first_played, first_unlock) if s is not None]
     starts.extend(m.first_played for m in measured if m.first_played is not None)
+    first_play_by_source: dict[str, datetime] = {}
+    for e in ordered:  # sorted by time, so the first event seen per source is its earliest
+        first_play_by_source.setdefault(e.source, e.at)
+    for m in measured:
+        if m.first_played is None:
+            continue
+        current = first_play_by_source.get(m.source)
+        if current is None or m.first_played < current:
+            first_play_by_source[m.source] = m.first_played
     return GameTrajectory(
         game_key=facts.game_key,
         app_id=facts.app_id,
@@ -280,6 +295,7 @@ def game_trajectory(
             for source in earned_by_source
         },
         labelled_earned_by_source=dict(Counter(e.source for e in ordered if e.labels)),
+        first_play_by_source=first_play_by_source,
     )
 
 
@@ -537,10 +553,16 @@ def play_sequence(trajectories: Sequence[GameTrajectory]) -> PlaySequence:
         if len(chain) >= 2:
             runs.append(_run(stem, chain))
     runs.sort(key=lambda r: (r.started, r.stem))
+    # A game is new once: it counts under the source where it was first played. A game
+    # owned on Steam and PlayStation is never a new game on both in its earliest year.
     yearly: Counter[tuple[int, str]] = Counter()
     for stamp, t in started:
-        for source in t.sources:
+        if t.first_play_by_source:
+            source = min(t.first_play_by_source.items(), key=lambda item: (item[1], item[0]))[0]
             yearly[(stamp.year, source)] += 1
+        else:
+            for source in t.sources:
+                yearly[(stamp.year, source)] += 1
     return PlaySequence(
         starts=tuple((stamp, t.game_key) for stamp, t in started),
         gap_days=gap_days,

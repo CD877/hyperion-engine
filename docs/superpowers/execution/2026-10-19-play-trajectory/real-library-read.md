@@ -23,7 +23,7 @@ PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe scripts/preview_trajectory.py --
 | `measured_session_count` > 2,000 | 2,806 |
 | `mode_lift:online-competitive` ≥ 1.5 | 1.88 (33 earned); local-multiplayer 3.91 |
 | no dropped / bounced / abandoned | none |
-| PSN first-plays 2018–2020 ≥ 10, Steam ≤ 3 | PSN 13 + 8 + 10 = 31; Steam 4, 0, 3 (2018 is one over the guessed bound; the pattern holds) |
+| PSN first-plays 2018–2020 ≥ 10, Steam ≤ 3 | PSN 13 + 8 + 10 = 31; Steam 4, 0, 3 (2018 is one over the guessed bound; the pattern holds). After the wrap-up fix below: PSN 13 + 8 + 10, Steam 2, 0, 3 — within the bound |
 
 ## What the first run got wrong, and the rule changes it forced
 
@@ -34,6 +34,34 @@ The first pass (before the Task 10 fixes) mislabelled four things. Each became a
 3. **Street Fighter V was the spec's own known miss at 140 days.** The span threshold moved from 60 to 150 days; Borderless Gaming (1 of 2 achievements on a utility, 190 h) then needed a floor of 5 defined entries.
 4. **The Walking Dead: Season Two came out `unknown`.** Episodes were played in same-day double sittings, so the median burst gap was 4 days. The rule now counts week-plus waits (≥ 3) instead of a median.
 5. **"Marvel's Spider-Man" stemmed to "marvel s".** Possessive remnants are dropped.
+
+## Wrap-up review fix (2026-10-20): a game is new once
+
+The final whole-branch review found that `first_plays:<year>:<source>` counted a game owned on
+Steam and PlayStation under both platforms in the year of its earliest play on either, so a game
+started on Steam in 2017 whose PSN trophies began in 2021 was reported as a new PlayStation game
+of 2017. `GameTrajectory` now carries `first_play_by_source` (first unlock per source, or the
+provider's first-played) and `play_sequence` counts each game once, under the source where it was
+first played (`test_cross_platform_game_is_one_new_game_under_its_first_platform`).
+
+The preview was rerun on the same data after the fix. No archetype, run, measured or mode
+observation changed; only the per-year counts did. The 15 cross-platform games each lost their
+second count (155 → 140 game-starts), which is also why Steam 2018 was one over the bound above.
+
+| Year | Steam before → after | PSN before → after |
+|---|---|---|
+| 2014 | 8 → 8 | 1 → 0 |
+| 2015 | 8 → 7 | 5 → 5 |
+| 2016 | 8 → 7 | 6 → 5 |
+| 2017 | 11 → 10 | 12 → 10 |
+| 2018 | 4 → 2 | 13 → 13 |
+| 2021 | 3 → 2 | 2 → 2 |
+| 2023 | 5 → 5 | 8 → 7 |
+| 2024 | 2 → 1 | 8 → 8 |
+| 2025 | 5 → 3 | 13 → 12 |
+
+Every other year is unchanged. The output below is the Task 10 run and still shows the earlier
+`first_plays` counts.
 
 ## Output
 

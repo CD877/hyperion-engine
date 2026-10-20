@@ -326,6 +326,32 @@ def test_run_breaks_after_a_year():
     assert [len(r.game_keys) for r in play_sequence(ts).franchise_runs] == [2]
 
 
+def test_cross_platform_game_is_one_new_game_under_its_first_platform():
+    # Tekken 7: the Steam list in 2017, PSN trophies from 2021. One new game, started on
+    # Steam in 2017; never a new PlayStation game of 2017.
+    steam = [ev("app:1", datetime(2017, 6, 3, tzinfo=UTC), 50, "steam")]
+    psn = [ev("app:1", datetime(2021, 2, 1, tzinfo=UTC), 50, "psn")]
+    t = game_trajectory(
+        facts(hours_by_source={"steam": 100.0, "psn": 20.0}), steam + psn, [], [], as_of=NOW
+    )
+    assert t.first_play_by_source == {
+        "steam": datetime(2017, 6, 3, tzinfo=UTC),
+        "psn": datetime(2021, 2, 1, tzinfo=UTC),
+    }
+    assert dict(play_sequence([t]).first_plays_by_year_source) == {(2017, "steam"): 1}
+    # Provider first-played counts for its own source: PSN measured 2018 precedes a 2019 unlock.
+    m = MeasuredPlay("psn", "app:2", 600, 4, datetime(2018, 5, 1, tzinfo=UTC), NOW, ())
+    t2 = game_trajectory(
+        facts("app:2", app_id=2, hours_by_source={"steam": 3.0, "psn": 10.0}),
+        [ev("app:2", datetime(2019, 1, 1, tzinfo=UTC), 50, "steam")],
+        [],
+        [m],
+        as_of=NOW,
+    )
+    assert t2.first_play_by_source["psn"] == datetime(2018, 5, 1, tzinfo=UTC)
+    assert dict(play_sequence([t2]).first_plays_by_year_source) == {(2018, "psn"): 1}
+
+
 # --- player-level observations ---
 
 
