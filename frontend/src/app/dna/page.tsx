@@ -11,16 +11,16 @@ export const metadata: Metadata = {
 };
 export default function DnaPage() {
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col px-4 py-12">
+    <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col px-4 pb-24 pt-12">
       <DnaClient>
-        <section aria-label="Connected accounts" className="space-y-4">
-          <h2 className="text-xl font-semibold text-slate-100">Connected accounts</h2>
+        <section id="accounts" aria-label="Connected accounts" className="scroll-mt-6 space-y-4">
+          <h2 className="text-sm font-medium text-slate-400">Connected accounts</h2>
           <SyncPanel context="profile" />
           <PlaystationPanel />
           <XboxPanel />
           <GogPanel />
         </section>
-        <details className="rounded-2xl border border-slate-800 p-5">
+        <details className="rounded-2xl border border-slate-800/80 p-5">
           <summary className="cursor-pointer text-slate-200">Games you’ve excluded</summary>
           <ExclusionsList />
         </details>

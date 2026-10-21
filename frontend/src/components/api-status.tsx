@@ -23,11 +23,7 @@ export function ApiStatus() {
   }, []);
 
   const color =
-    status === "ok"
-      ? "bg-emerald-500"
-      : status === "error"
-        ? "bg-red-500"
-        : "bg-muted-foreground";
+    status === "ok" ? "bg-emerald-500" : status === "error" ? "bg-red-500" : "bg-muted-foreground";
 
   return (
     <div className="flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm">

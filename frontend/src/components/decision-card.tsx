@@ -45,9 +45,9 @@ const STATE_CHIPS: Record<string, string> = {
   dropped: "You dropped this",
 };
 const POOL_CHIP: Record<RunItem["pool"], string> = {
-  owned: "bg-emerald-500/10 text-emerald-300 ring-emerald-500/30",
-  unowned: "bg-sky-500/10 text-sky-300 ring-sky-500/30",
-  unknown: "bg-slate-500/10 text-slate-300 ring-slate-500/30",
+  owned: "bg-emerald-400/10 text-emerald-200",
+  unowned: "bg-slate-700/40 text-slate-300",
+  unknown: "bg-amber-400/10 text-amber-200",
 };
 export function DecisionCard({
   item,
@@ -81,11 +81,14 @@ export function DecisionCard({
   const e = item.explanation;
   const sources = Array.isArray(e.library_sources) ? e.library_sources : [];
   const psnHistory = item.pool === "owned" && sources.includes("playstation");
+  const xboxHistory = item.pool === "owned" && sources.includes("xbox");
   const steamLibrary = item.pool === "owned" && sources.includes("steam");
-  const libraryLabel = psnHistory
+  const consoles = [psnHistory && "PlayStation", xboxHistory && "Xbox"].filter(Boolean);
+  const played = consoles.length ? `Played on ${consoles.join(" and ")}` : null;
+  const libraryLabel = played
     ? steamLibrary
-      ? "Steam library · Played on PlayStation"
-      : "Played on PlayStation"
+      ? `Steam library · ${played}`
+      : played
     : steamLibrary
       ? "In Steam library"
       : POOL_LABELS[item.pool];
@@ -105,12 +108,14 @@ export function DecisionCard({
         setArt((current) => (current === "portrait" && artwork.portrait ? "header" : "broken"))
       }
       loading={lead ? "eager" : "lazy"}
-      className={`aspect-[460/215] w-full object-cover ${lead ? "md:aspect-auto md:h-full" : ""}`}
+      className={`aspect-[460/215] w-full object-cover ${
+        lead ? "md:aspect-auto md:h-full" : variant === "alternative" ? "sm:h-full" : ""
+      }`}
     />
   );
   const cover =
     art === "broken" || !artwork.cover ? (
-      <div className="flex aspect-[460/215] h-full w-full items-center justify-center bg-gradient-to-br from-slate-800 via-slate-900 to-indigo-950 p-6 text-center text-sm font-medium text-slate-300">
+      <div className="flex aspect-[460/215] h-full w-full items-center justify-center bg-slate-800/60 p-6 text-center text-sm font-medium text-slate-400">
         {item.name} · cover unavailable
       </div>
     ) : art === "portrait" && artwork.portrait ? (
@@ -121,14 +126,19 @@ export function DecisionCard({
     ) : (
       image
     );
-  const storeButtons = links.map((link) => (
+  const storeButtons = links.map((link, index) => (
     <a
       key={link.provider}
       href={link.url}
       onClick={() => track("store_opened")}
       target="_blank"
       rel="noopener noreferrer"
-      className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+      className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 ${
+        // Only the lead pick gets the filled accent, so the page has one primary action.
+        lead && index === 0
+          ? "bg-indigo-600 text-slate-50 hover:bg-indigo-500"
+          : "text-slate-200 ring-1 ring-slate-700 hover:bg-slate-800"
+      }`}
     >
       {storeLabel(link.provider)}
     </a>
@@ -140,13 +150,15 @@ export function DecisionCard({
       data-run-id={runId}
       data-impression-id={item.impression_id}
       data-variant={variant}
-      className={`overflow-hidden rounded-2xl border bg-slate-950 ${
+      className={`overflow-hidden ${
         lead
-          ? "border-indigo-500/40 shadow-lg shadow-indigo-950/40 md:grid md:grid-cols-[13rem_minmax(0,1fr)]"
-          : "border-slate-800"
+          ? "rounded-3xl bg-slate-900/70 ring-1 ring-slate-800 md:grid md:grid-cols-[15rem_minmax(0,1fr)]"
+          : variant === "alternative"
+            ? "rounded-2xl ring-1 ring-slate-800/80 sm:grid sm:grid-cols-[11rem_minmax(0,1fr)]"
+            : "rounded-2xl ring-1 ring-slate-800/80"
       }`}
     >
-      <div className={lead ? "bg-slate-900 md:min-h-[19.5rem]" : ""}>
+      <div className={lead ? "bg-slate-900 md:min-h-[21rem]" : "bg-slate-900"}>
         {store ? (
           <a
             href={store}
@@ -163,13 +175,13 @@ export function DecisionCard({
           cover
         )}
       </div>
-      <div className={`space-y-4 ${lead ? "p-5 md:p-6" : "p-4"}`}>
+      <div className={`space-y-4 ${lead ? "p-6 md:p-8" : "p-4"}`}>
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             {platforms.length > 0 && (
               <span className="text-slate-400">{platforms.join(" · ")}</span>
             )}
-            <span className={`rounded-full px-2 py-0.5 ring-1 ring-inset ${POOL_CHIP[item.pool]}`}>
+            <span className={`rounded-full px-2.5 py-0.5 ${POOL_CHIP[item.pool]}`}>
               {libraryLabel}
             </span>
             {stateChip && (
@@ -180,13 +192,17 @@ export function DecisionCard({
           </div>
           <h3
             tabIndex={-1}
-            className={`font-semibold text-white focus:outline-none ${
-              lead ? "text-2xl md:text-3xl" : variant === "compact" ? "text-base" : "text-lg"
+            className={`font-semibold tracking-tight text-slate-50 [overflow-wrap:anywhere] focus:outline-none ${
+              lead ? "text-2xl md:text-4xl" : variant === "compact" ? "text-base" : "text-lg"
             }`}
           >
             {item.name}
           </h3>
-          <p className={`max-w-prose text-slate-200 ${lead ? "text-base" : "text-sm"}`}>{reason}</p>
+          <p
+            className={`max-w-prose text-slate-300 ${lead ? "text-base leading-relaxed" : "text-sm"}`}
+          >
+            {reason}
+          </p>
           {typeof e.risk === "string" && e.risk && (
             <p className="text-sm text-amber-200">Consider: {e.risk}</p>
           )}
@@ -198,7 +214,7 @@ export function DecisionCard({
             if (event.currentTarget.open) track("why_opened");
           }}
         >
-          <summary className="w-fit cursor-pointer list-none rounded text-slate-300 underline-offset-4 before:mr-2 before:inline-block before:transition-transform before:content-['›'] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 group-open/why:before:rotate-90 [&::-webkit-details-marker]:hidden">
+          <summary className="w-fit cursor-pointer list-none rounded px-1 text-slate-500 before:mr-1.5 before:inline-block before:transition-transform before:duration-200 before:content-['›'] hover:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 group-open/why:before:rotate-90 [&::-webkit-details-marker]:hidden">
             Why this pick
           </summary>
           <div className="mt-2 max-w-prose space-y-2">
@@ -222,10 +238,10 @@ export function DecisionCard({
             )}
           </div>
         </details>
-        {psnHistory && !steamLibrary && (
-          <p className="text-xs text-slate-400">
-            Current access on PlayStation isn&apos;t verified. Check the listed edition before
-            buying.
+        {played && !steamLibrary && (
+          <p className="text-xs text-slate-500">
+            Current access on {consoles.join(" or ")} isn&apos;t verified. Check the listed edition
+            before buying.
           </p>
         )}
         {scope && valid ? (

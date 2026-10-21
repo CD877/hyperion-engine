@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { Gamepad2, LogOut, UserRound } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ApiError, nextAccountEpoch, setAccountSession, subscribeClientSession } from "@/lib/api";
@@ -121,42 +122,49 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
     }
   }
   const navClass = (href: string) =>
-    `rounded-md px-3 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
-      pathname === href ? "bg-slate-800 text-white" : "text-slate-300 hover:text-white"
+    `inline-flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-2 text-sm transition-colors sm:px-3.5 duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+      pathname === href
+        ? "bg-slate-800 text-slate-50"
+        : "text-slate-400 hover:bg-slate-900 hover:text-slate-100"
     }`;
   return (
     <Context.Provider value={scope}>
-      <header className="border-b border-slate-900">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3">
+      <header className="border-b border-slate-800/70 bg-background">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
           <Link
             href="/"
-            className="rounded font-semibold tracking-tight text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+            className="inline-flex items-center gap-2.5 rounded-md font-semibold tracking-tight text-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
           >
-            Hyperion
+            <BrandMark />
+            <span className="max-[400px]:sr-only">Hyperion</span>
           </Link>
-          <nav aria-label="Main navigation" className="flex flex-wrap items-center gap-1 text-sm">
+          <nav aria-label="Main navigation" className="flex items-center gap-0.5 sm:gap-1">
             <Link
               href="/decision-report"
               aria-current={pathname === "/decision-report" ? "page" : undefined}
               className={navClass("/decision-report")}
             >
-              Help me choose
+              <Gamepad2 aria-hidden className="h-4 w-4" />
+              Play next
             </Link>
             <Link
               href="/dna"
               aria-current={pathname === "/dna" ? "page" : undefined}
               className={navClass("/dna")}
             >
-              My profile
+              <UserRound aria-hidden className="h-4 w-4" />
+              Profile
             </Link>
             {scope.accountIncarnation && (
               <button
                 type="button"
                 disabled={scope.checking || busy}
                 onClick={() => void signOut()}
-                className="ml-2 rounded-md border border-slate-800 px-3 py-1.5 text-slate-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50"
+                title="Sign out"
+                className="ml-1 inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-500 transition-colors duration-200 hover:bg-slate-900 hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50"
               >
-                {busy ? "Signing out…" : "Sign out"}
+                <LogOut aria-hidden className="h-4 w-4" />
+                <span className="sr-only">{busy ? "Signing out…" : "Sign out"}</span>
               </button>
             )}
           </nav>
@@ -168,13 +176,13 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
           aria-live="polite"
           data-testid="account-status"
           data-steam-id={!scope.checking && scope.steamId ? scope.steamId : undefined}
-          className="text-xs text-slate-500"
+          className="text-xs text-slate-600"
         >
           {scope.checking ? (
             "Checking Steam connection…"
           ) : scope.steamId ? (
             <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-emerald-400/80" />
               Steam connected
             </span>
           ) : (
@@ -196,7 +204,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
         {!scope.checking && !scope.accountIncarnation && (
           <a
             href={steamLoginUrl()}
-            className="inline-block rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+            className="inline-block rounded-full bg-indigo-600 px-6 py-3 text-sm font-semibold text-slate-50 hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
           >
             Connect Steam
           </a>
@@ -212,5 +220,22 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
     </Context.Provider>
+  );
+}
+
+function BrandMark() {
+  // A rising arc over a horizon line: "what's next".
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" className="h-6 w-6">
+      <rect width="24" height="24" rx="7" className="fill-indigo-600" />
+      <path
+        d="M6 15.5a6 6 0 0 1 12 0"
+        fill="none"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        className="stroke-slate-50"
+      />
+      <path d="M5 18h14" strokeWidth="2.2" strokeLinecap="round" className="stroke-slate-50/60" />
+    </svg>
   );
 }

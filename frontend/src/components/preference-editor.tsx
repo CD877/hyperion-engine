@@ -234,10 +234,12 @@ function Editor({
   return (
     <section
       aria-labelledby="preferences"
-      className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-6"
+      className="space-y-5 border-t border-slate-800/80 px-5 py-5 sm:px-6"
     >
       <div className="space-y-2">
-        <h2 id="preferences" className="text-xl font-semibold text-slate-100">
+        {/* The disclosure summary already names this section; keep the heading for
+            screen readers and focus without repeating it on screen. */}
+        <h2 id="preferences" className="sr-only">
           Your preferences
         </h2>
         <p className="max-w-[70ch] text-sm text-slate-400">

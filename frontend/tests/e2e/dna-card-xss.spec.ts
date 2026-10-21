@@ -22,6 +22,8 @@ for (const width of [375, 1280]) {
     }) => {
       await login(page);
       await ready(page, request);
+      // Context controls live behind the collapsed Filters disclosure.
+      await openDisclosure(page, "Filters", { keyboard: true });
       const social = page.getByRole("combobox", { name: /^Social preference/ });
       await page.getByRole("combobox", { name: /^Discovery/ }).focus();
       await page.keyboard.press("Tab");
@@ -76,9 +78,7 @@ for (const width of [375, 1280]) {
       await expect(
         page.getByRole("heading", { name: "Your gaming profile", exact: true }),
       ).toBeVisible();
-      await expect(page.getByText("Loading your evidence profile…", { exact: true })).toHaveCount(
-        0,
-      );
+      await expect(page.getByText("Loading your gaming profile…", { exact: true })).toHaveCount(0);
       await screenshot(page, `profile-${width}-synthetic`);
       await page.getByRole("button", { name: "Delete my Hyperion data", exact: true }).focus();
       await page.keyboard.press("Enter");

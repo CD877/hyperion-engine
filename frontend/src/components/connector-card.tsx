@@ -63,15 +63,16 @@ const tones: Record<ConnectorTone, { frame: string; pill: string; reward: string
     pill: "bg-slate-400/10 text-slate-200",
     reward: "border-slate-500/40 bg-slate-400/10",
   },
+  // Brand colours: PlayStation blue and Xbox green, strong enough to read at a glance.
   psn: {
-    frame: "border-blue-400/25 bg-blue-950/15",
-    pill: "bg-blue-400/10 text-blue-200",
-    reward: "border-blue-400/30 bg-blue-400/10",
+    frame: "border-playstation/60 bg-playstation-deep/30",
+    pill: "bg-playstation/25 text-playstation-light",
+    reward: "border-playstation/50 bg-playstation/15",
   },
   xbox: {
-    frame: "border-green-400/25 bg-green-950/15",
-    pill: "bg-green-400/10 text-green-200",
-    reward: "border-green-400/30 bg-green-400/10",
+    frame: "border-xbox/60 bg-xbox-deep/30",
+    pill: "bg-xbox/25 text-xbox-light",
+    reward: "border-xbox/50 bg-xbox/15",
   },
   gog: {
     frame: "border-purple-400/25 bg-purple-950/15",
