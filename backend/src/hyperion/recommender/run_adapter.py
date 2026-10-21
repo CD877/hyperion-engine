@@ -159,6 +159,7 @@ def _item(
             for platform, present in (
                 ("steam", trace.app_id in (inputs.current_owned_app_ids or ())),
                 ("playstation", trace.app_id in inputs.playstation_app_ids),
+                ("xbox", trace.app_id in inputs.xbox_app_ids),
             )
             if present
         ),
