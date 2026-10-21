@@ -100,31 +100,50 @@ export function DecisionCard({
   const coverage = coveragePercent(item);
   const state = reportedState(item);
   const stateChip = state ? STATE_CHIPS[state.status] : undefined;
-  const image = (
-    <img
-      src={artwork.cover ?? undefined}
-      alt={item.name}
-      onError={() =>
-        setArt((current) => (current === "portrait" && artwork.portrait ? "header" : "broken"))
-      }
-      loading={lead ? "eager" : "lazy"}
-      className={`aspect-[460/215] w-full object-cover ${
-        lead ? "md:aspect-auto md:h-full" : variant === "alternative" ? "sm:h-full" : ""
-      }`}
-    />
+  // Art comes in different shapes (Steam's landscape header, its portrait capsule, square
+  // console icons). The frame has a fixed shape per layout and the art is contained, never
+  // cropped; a blurred copy of the same art fills any spare space.
+  const frame = `relative w-full overflow-hidden bg-slate-800/60 ${
+    lead ? "aspect-[460/215] md:aspect-[2/3] md:rounded-xl" : "aspect-[460/215]"
+  } ${variant === "alternative" ? "sm:rounded-lg" : ""}`;
+  const portrait = art === "portrait" && artwork.portrait;
+  const picture = (img: React.ReactElement) => (
+    <picture className="absolute inset-0 block">
+      {portrait && <source media="(min-width: 768px)" srcSet={artwork.portrait!} />}
+      {img}
+    </picture>
   );
   const cover =
     art === "broken" || !artwork.cover ? (
-      <div className="flex aspect-[460/215] h-full w-full items-center justify-center bg-slate-800/60 p-6 text-center text-sm font-medium text-slate-400">
+      <div
+        className={`${frame} flex items-center justify-center p-6 text-center text-sm font-medium text-slate-400`}
+      >
         {item.name} · cover unavailable
       </div>
-    ) : art === "portrait" && artwork.portrait ? (
-      <picture>
-        <source media="(min-width: 768px)" srcSet={artwork.portrait} />
-        {image}
-      </picture>
     ) : (
-      image
+      <div className={frame}>
+        {picture(
+          <img
+            src={artwork.cover}
+            alt=""
+            aria-hidden
+            className="h-full w-full scale-110 object-cover opacity-40 blur-2xl"
+          />,
+        )}
+        {picture(
+          <img
+            src={artwork.cover}
+            alt={item.name}
+            onError={() =>
+              setArt((current) =>
+                current === "portrait" && artwork.portrait ? "header" : "broken",
+              )
+            }
+            loading={lead ? "eager" : "lazy"}
+            className="h-full w-full object-contain"
+          />,
+        )}
+      </div>
     );
   const storeButtons = links.map((link, index) => (
     <a
@@ -152,13 +171,13 @@ export function DecisionCard({
       data-variant={variant}
       className={`overflow-hidden ${
         lead
-          ? "rounded-3xl bg-slate-900/70 ring-1 ring-slate-800 md:grid md:grid-cols-[15rem_minmax(0,1fr)]"
+          ? "rounded-3xl bg-slate-900/70 ring-1 ring-slate-800 md:grid md:grid-cols-[14rem_minmax(0,1fr)] md:items-start"
           : variant === "alternative"
-            ? "rounded-2xl ring-1 ring-slate-800/80 sm:grid sm:grid-cols-[11rem_minmax(0,1fr)]"
+            ? "rounded-2xl ring-1 ring-slate-800/80 sm:grid sm:grid-cols-[11rem_minmax(0,1fr)] sm:items-start"
             : "rounded-2xl ring-1 ring-slate-800/80"
       }`}
     >
-      <div className={lead ? "bg-slate-900 md:min-h-[21rem]" : "bg-slate-900"}>
+      <div className={lead ? "md:p-6 md:pr-0" : variant === "alternative" ? "sm:p-4 sm:pr-0" : ""}>
         {store ? (
           <a
             href={store}
@@ -167,7 +186,7 @@ export function DecisionCard({
             rel="noopener noreferrer"
             tabIndex={-1}
             aria-hidden="true"
-            className="block h-full [&>picture]:block [&>picture]:h-full"
+            className="block"
           >
             {cover}
           </a>

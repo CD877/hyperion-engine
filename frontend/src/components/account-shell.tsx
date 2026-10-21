@@ -121,12 +121,20 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
       if (current.current.epoch === originating.epoch) setBusy(false);
     }
   }
-  const navClass = (href: string) =>
-    `inline-flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-2 text-sm transition-colors sm:px-3.5 duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
-      pathname === href
-        ? "bg-slate-800 text-slate-50"
-        : "text-slate-400 hover:bg-slate-900 hover:text-slate-100"
-    }`;
+  // Play next is the product's main destination, so it always carries the accent: a
+  // quiet coral outline that fills in when it is the current page.
+  const navClass = (href: string) => {
+    const current = pathname === href;
+    const tone =
+      href === "/decision-report"
+        ? current
+          ? "bg-indigo-500/20 font-medium text-indigo-50 ring-1 ring-indigo-400/60"
+          : "text-indigo-200 ring-1 ring-indigo-400/35 hover:bg-indigo-500/15 hover:text-indigo-50"
+        : current
+          ? "bg-slate-800 text-slate-50"
+          : "text-slate-300 hover:bg-slate-900 hover:text-slate-50";
+    return `inline-flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-2 text-sm transition-colors duration-200 sm:px-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${tone}`;
+  };
   return (
     <Context.Provider value={scope}>
       <header className="border-b border-slate-800/70 bg-background">
