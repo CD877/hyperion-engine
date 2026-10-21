@@ -68,11 +68,10 @@ export function DecisionCard({
     events,
   );
   const [editing, setEditing] = useState(false);
-  // Lead cards try Steam's portrait capsule on wide screens, then the landscape
-  // header, then a text fallback. Not every app publishes the portrait asset.
-  const [art, setArt] = useState<"portrait" | "header" | "broken">(
-    variant === "lead" ? "portrait" : "header",
-  );
+  // Every card shows its art in one shape, a 2:3 portrait. Steam's portrait capsule is
+  // tried first, then the landscape header, then a text fallback. Not every app
+  // publishes the portrait asset.
+  const [art, setArt] = useState<"portrait" | "header" | "broken">("portrait");
   const valid = validCatalogKey(item.app_id);
   const links = catalogLinks(item, platform);
   const store = links[0]?.url;
@@ -100,49 +99,38 @@ export function DecisionCard({
   const coverage = coveragePercent(item);
   const state = reportedState(item);
   const stateChip = state ? STATE_CHIPS[state.status] : undefined;
-  // Art comes in different shapes (Steam's landscape header, its portrait capsule, square
-  // console icons). The frame has a fixed shape per layout and the art is contained, never
-  // cropped; a blurred copy of the same art fills any spare space.
-  const frame = `relative w-full overflow-hidden bg-slate-800/60 ${
-    lead ? "aspect-[460/215] md:aspect-[2/3] md:rounded-xl" : "aspect-[460/215]"
-  } ${variant === "alternative" ? "sm:rounded-lg" : ""}`;
-  const portrait = art === "portrait" && artwork.portrait;
-  const picture = (img: React.ReactElement) => (
-    <picture className="absolute inset-0 block">
-      {portrait && <source media="(min-width: 768px)" srcSet={artwork.portrait!} />}
-      {img}
-    </picture>
-  );
+  // The art is contained, never cropped; a blurred copy of the same art fills the frame
+  // when its shape differs (a landscape header or a square console icon).
+  const source = art === "portrait" && artwork.portrait ? artwork.portrait : artwork.cover;
+  const frame = `relative aspect-[2/3] overflow-hidden rounded-lg bg-slate-800/60 ${
+    lead ? "w-32 md:w-full md:rounded-xl" : "w-full"
+  }`;
   const cover =
-    art === "broken" || !artwork.cover ? (
+    art === "broken" || !source ? (
       <div
-        className={`${frame} flex items-center justify-center p-6 text-center text-sm font-medium text-slate-400`}
+        className={`${frame} flex items-center justify-center p-2 text-center text-xs font-medium text-slate-400`}
       >
         {item.name} · cover unavailable
       </div>
     ) : (
       <div className={frame}>
-        {picture(
-          <img
-            src={artwork.cover}
-            alt=""
-            aria-hidden
-            className="h-full w-full scale-110 object-cover opacity-40 blur-2xl"
-          />,
-        )}
-        {picture(
-          <img
-            src={artwork.cover}
-            alt={item.name}
-            onError={() =>
-              setArt((current) =>
-                current === "portrait" && artwork.portrait ? "header" : "broken",
-              )
-            }
-            loading={lead ? "eager" : "lazy"}
-            className="h-full w-full object-contain"
-          />,
-        )}
+        <img
+          src={source}
+          alt=""
+          aria-hidden
+          className="absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-2xl"
+        />
+        <img
+          src={source}
+          alt={item.name}
+          onError={() =>
+            setArt((current) =>
+              current === "portrait" && artwork.portrait && artwork.cover ? "header" : "broken",
+            )
+          }
+          loading={lead ? "eager" : "lazy"}
+          className="absolute inset-0 h-full w-full object-contain"
+        />
       </div>
     );
   const storeButtons = links.map((link, index) => (
@@ -171,13 +159,13 @@ export function DecisionCard({
       data-variant={variant}
       className={`overflow-hidden ${
         lead
-          ? "rounded-3xl bg-slate-900/70 ring-1 ring-slate-800 md:grid md:grid-cols-[14rem_minmax(0,1fr)] md:items-start"
+          ? "rounded-3xl bg-slate-900/70 ring-1 ring-slate-800 md:grid md:grid-cols-[13rem_minmax(0,1fr)] md:items-start"
           : variant === "alternative"
-            ? "rounded-2xl ring-1 ring-slate-800/80 sm:grid sm:grid-cols-[11rem_minmax(0,1fr)] sm:items-start"
-            : "rounded-2xl ring-1 ring-slate-800/80"
+            ? "grid grid-cols-[5.5rem_minmax(0,1fr)] items-start rounded-2xl ring-1 ring-slate-800/80 sm:grid-cols-[8rem_minmax(0,1fr)]"
+            : "grid grid-cols-[4.5rem_minmax(0,1fr)] items-start rounded-2xl ring-1 ring-slate-800/80"
       }`}
     >
-      <div className={lead ? "md:p-6 md:pr-0" : variant === "alternative" ? "sm:p-4 sm:pr-0" : ""}>
+      <div className={lead ? "px-6 pt-6 md:p-6 md:pr-0" : "py-4 pl-4"}>
         {store ? (
           <a
             href={store}
