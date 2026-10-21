@@ -94,7 +94,7 @@ if [[ ! -f ".env" ]]; then
     cp .env.example .env
     generate_defaults .env
     sops --encrypt --in-place .env
-    log ".env created and encrypted. Run 'just edit-secrets' to fill in STEAM_API_KEY + STEAM_ID, then re-run 'just bootstrap'."
+    log ".env created and encrypted. Run 'just edit-secrets' to fill in STEAM_API_KEY, STEAM_ID, ENCODER_DIRECTORY and the two ERASURE_JOURNAL_* paths, then re-run 'just bootstrap'."
     exit 0
 fi
 
@@ -113,8 +113,12 @@ write_tier() {
     tmp="$(mktemp)"
     for key in "$@"; do
         # Expand through this shell so DATABASE_URL etc. get ${POSTGRES_PASSWORD}
-        # substituted. If the key is unset, empty string is written.
+        # substituted. Unset or empty keys are omitted so the Settings default
+        # applies: pydantic rejects `KEY=` for optional integers such as
+        # STEAM_ID and XBOX_READER_OPERATOR_STEAM_ID, and `str | None` fields
+        # would otherwise read "" instead of None.
         value="${!key:-}"
+        [[ -n "$value" ]] || continue
         printf '%s=%s\n' "$key" "$value" >> "$tmp"
     done
     mkdir -p "$(dirname "$target")"
@@ -130,6 +134,11 @@ BACKEND_KEYS=(
     ENVIRONMENT FRONTEND_URL
     STEAM_API_KEY STEAM_ID STEAM_OPENID_REALM
     IGDB_CLIENT_ID IGDB_CLIENT_SECRET
+    PSN_TOKEN_KEY
+    XBOX_TOKEN_KEY XBOX_CLIENT_ID XBOX_CLIENT_SECRET XBOX_REDIRECT_URI
+    XBOX_READER_OPERATOR_STEAM_ID
+    GOG_TOKEN_KEY
+    ENCODER_DIRECTORY ERASURE_JOURNAL_PATH ERASURE_JOURNAL_COPY_PATH
     SESSION_SECRET NONCE_SECRET CSRF_SECRET
     DATABASE_URL REDIS_URL
 )

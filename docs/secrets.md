@@ -10,7 +10,8 @@ After installing the prerequisite tools (below), four commands get you from a fr
 
 ```bash
 just bootstrap          # 1. verifies tooling, seeds encrypted .env with placeholders
-just edit-secrets       # 2. fill in STEAM_API_KEY, STEAM_ID, POSTGRES_PASSWORD, REDIS_PASSWORD
+just edit-secrets       # 2. fill in STEAM_API_KEY, STEAM_ID, POSTGRES_PASSWORD, REDIS_PASSWORD,
+                        #    ENCODER_DIRECTORY, ERASURE_JOURNAL_PATH, ERASURE_JOURNAL_COPY_PATH
 just bootstrap          # 3. decrypts root .env and splits into per-tier files
 just dev                # 4. start services
 ```
@@ -73,7 +74,7 @@ On first run with no encrypted `.env`, this creates one from `.env.example`, aut
 just edit-secrets
 ```
 
-This opens the decrypted `.env` in your `$EDITOR`. Fill in `STEAM_API_KEY`, `STEAM_ID`, and anything else you want to override from the generated defaults. Save and close; sops re-encrypts on exit.
+This opens the decrypted `.env` in your `$EDITOR`. Fill in `STEAM_API_KEY`, `STEAM_ID`, `ENCODER_DIRECTORY` (the verified MiniLM `model/` directory), the two `ERASURE_JOURNAL_*` paths, and anything else you want to override from the generated defaults. Connector keys (`PSN_TOKEN_KEY`, `XBOX_*`, `GOG_TOKEN_KEY`) can stay empty; each empty key disables only its own connector. Keys left empty are omitted from the per-tier files so the backend's defaults apply. Save and close; sops re-encrypts on exit.
 
 ### 6. Re-bootstrap
 
