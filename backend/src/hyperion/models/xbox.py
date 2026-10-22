@@ -30,17 +30,23 @@ from hyperion.models._private import AccountOwned, account_fk
 
 
 class XboxConnection(AccountOwned, Base):
+    """One Xbox identity (XUID) of an owner; an owner may hold several.
+
+    A row with no ``account_id`` is a sign-in reservation: Microsoft has not yet said which
+    account it is. The callback resolves it by XUID into an existing identity or a new one.
+    """
+
     __tablename__ = "xbox_connections"
     __table_args__ = (
         account_fk("fk_xbox_connection_account"),
-        UniqueConstraint("steam_id", "auth_generation", name="uq_xbox_owner"),
+        UniqueConstraint("steam_id", "auth_generation", "account_id", name="uq_xbox_owner_account"),
         UniqueConstraint("steam_id", "auth_generation", "id", name="uq_xbox_owner_id"),
         CheckConstraint(
             "link_mode IN ('signed_in', 'gamertag')", name="ck_xbox_connection_link_mode"
         ),
     )
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
-    account_id: Mapped[str | None] = mapped_column(Text)  # XUID
+    account_id: Mapped[str | None] = mapped_column(Text)  # XUID; None while a sign-in is pending
     online_id: Mapped[str | None] = mapped_column(Text)  # gamertag
     # "signed_in": the owner's own Microsoft sign-in, credentials sealed below.
     # "gamertag": public lookup read with Hyperion's reader account; credentials stay None.

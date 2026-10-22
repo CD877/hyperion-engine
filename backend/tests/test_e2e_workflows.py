@@ -91,3 +91,34 @@ def test_failure_summary_retains_driver_class_without_exception_credentials():
         }
     ]
     assert "synthetic-private-value" not in json.dumps(summary)
+
+
+class _Orig(Exception):
+    def __init__(self, sqlstate):
+        super().__init__(sqlstate)
+        self.sqlstate = sqlstate
+
+
+async def test_reset_truncate_retries_only_deadlocks():
+    from sqlalchemy.exc import DBAPIError
+
+    from tests.e2e_workflows import WorkflowState
+
+    calls = []
+
+    async def deadlock_once(engine, target):
+        calls.append(1)
+        if len(calls) == 1:
+            raise DBAPIError("TRUNCATE", None, _Orig("40P01"))
+
+    await WorkflowState._truncate_with_retry(deadlock_once, None, None)
+    assert len(calls) == 2
+
+    async def other_failure(engine, target):
+        calls.append(1)
+        raise DBAPIError("TRUNCATE", None, _Orig("42P01"))
+
+    calls.clear()
+    with pytest.raises(DBAPIError):
+        await WorkflowState._truncate_with_retry(other_failure, None, None)
+    assert len(calls) == 1

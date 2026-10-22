@@ -274,6 +274,24 @@ class WorkflowState:
                     self.enabled = False
             await asyncio.sleep(0.05)
 
+    @staticmethod
+    async def _truncate_with_retry(truncate, engine, target, attempts=5):
+        """Requests still in flight from the previous browser test can deadlock with the
+        all-table TRUNCATE. Postgres aborts the TRUNCATE as the victim, so retry it."""
+        from sqlalchemy.exc import DBAPIError
+
+        for attempt in range(attempts):
+            try:
+                await truncate(engine, target)
+                return
+            except DBAPIError as error:
+                deadlock = getattr(error.orig, "sqlstate", None) == "40P01" or (
+                    "DeadlockDetected" in repr(error.orig)
+                )
+                if not deadlock or attempt == attempts - 1:
+                    raise
+                await asyncio.sleep(0.2 * (attempt + 1))
+
     async def reset(self, target, body):
         import os
         from urllib.parse import urlparse
@@ -299,7 +317,7 @@ class WorkflowState:
         await self.stop_work()
         verify_compose_target(target)
         verify_redis_target(target, urlparse(os.environ["REDIS_URL"]).port)
-        await truncate_test_tables(get_engine(), target)
+        await self._truncate_with_retry(truncate_test_tables, get_engine(), target)
         await (
             get_redis().flushdb()
         )  # Exactly the repeatedly verified dedicated D0 Redis, never shared.

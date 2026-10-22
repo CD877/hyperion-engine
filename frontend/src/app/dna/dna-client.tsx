@@ -138,14 +138,12 @@ export function DnaClient({ children }: { children?: ReactNode } = {}) {
   }, [account.accountIncarnation, account.epoch, account.checking, retry]);
   if (!account.accountIncarnation) return null;
   return (
-    <div className="w-full space-y-8">
+    <div className="w-full space-y-12">
       <header className="space-y-2">
-        <h1 className="text-3xl font-semibold tracking-tight text-slate-100">
+        <h1 className="text-3xl font-semibold tracking-tight text-slate-50 sm:text-4xl">
           Your gaming profile
         </h1>
-        <p className="max-w-[70ch] text-slate-400">
-          Your games, your interests, and the accounts that keep them up to date.
-        </p>
+        <p className="max-w-[60ch] text-slate-400">What you play, and the accounts behind it.</p>
         {completed.map((c) => (
           <p key={c.platform} className="text-sm text-emerald-200/90">
             {platformNames[c.platform]} connected · {c.games.toLocaleString("en-GB")}{" "}
@@ -183,8 +181,8 @@ export function DnaClient({ children }: { children?: ReactNode } = {}) {
           onRetry={() => setRetry((n) => n + 1)}
         />
       )}
-      <details className="rounded-2xl border border-slate-800 bg-slate-900/40">
-        <summary className="cursor-pointer rounded-2xl px-5 py-4 font-medium text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
+      <details className="group rounded-2xl border border-slate-800/80">
+        <summary className="cursor-pointer rounded-2xl px-5 py-4 font-medium text-slate-100 transition-colors duration-200 hover:bg-slate-900/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
           Your preferences
         </summary>
         {preferences ? (

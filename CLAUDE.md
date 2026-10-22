@@ -111,6 +111,21 @@ reader account (`xbox_reader_credentials`, operator-only sign-in gated by
 signing in always upgrades a gamertag link.
 See `docs/runbooks/xbox-connection.md`.
 
+2026-10-22: two fixes on top. (1) **Xbox 360 history was never imported**: the
+`history/titles` endpoint lists Xbox 360 titles only under contract version 1 (verified
+live: 19 titles under v2, 104 under v1 for the same account), so the worker's title
+phase now walks v2 then a `legacy_titles` v1 walk with its own item shape (`normalize`
+maps it; `platform: Xbox360`, no service config ID, `last_unlock` null, `lastPlayed`
+kept apart as batch-stamped noise); the profile takes a legacy title's last play from its
+latest unlocked achievement (`load_xbox_rows` now also returns timed unlocks). (2)
+**Several Xbox identities per account** (migration 0020, `uq_xbox_owner_account` on
+XUID): one `xbox_connections` row per XUID, a sign-in reservation is a placeholder row
+resolved by the callback's XUID, status/evidence aggregate every identity (`connections`
+list, per-identity `POST /{id}/sync` and `DELETE /{id}`, `connection_not_found`), the
+projection folds the same title across identities, and the card lists identities with
+their own Remove and keeps the gamertag form open while connected. `different_xbox_account`
+no longer exists. Deploy needs migration 0020 then a *Sync now* to pull the 360 history.
+
 Human dependencies before live sign-in: Entra app registration (personal
 Microsoft accounts only, redirect URI = `XBOX_REDIRECT_URI`, scopes
 `XboxLive.signin XboxLive.offline_access`) giving `XBOX_CLIENT_ID` and

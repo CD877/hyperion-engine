@@ -2,10 +2,13 @@
 
 Streams and phases (checkpointed, resumable):
 
-* ``titles``: ``titles`` (title history, continuation-paged) -> ``stats`` (MinutesPlayed in
-  batches over stored titles; an absent stat is stored as unknown, never zero) -> done.
-* ``achievements``: ``titles`` (same history walk, so this stream never depends on the other
-  having run) -> ``details`` (next stored title) -> ``achievement`` (per-title, continuation-
+* ``titles``: ``titles`` (Xbox One and later history, continuation-paged) ->
+  ``legacy_titles`` (the Xbox 360 history, a separate contract-version-1 walk; a refused
+  surface is recorded as ``legacy_history=unavailable`` and skipped) -> ``stats``
+  (MinutesPlayed in batches over stored titles; an absent stat is stored as unknown, never
+  zero; Xbox 360 titles have no service config ID and are never asked) -> done.
+* ``achievements``: the same two history walks, so this stream never depends on the other
+  having run -> ``details`` (next stored title) -> ``achievement`` (per-title, continuation-
   paged; v1 endpoint for Xbox 360 titles) -> ... -> done.
 """
 
@@ -50,7 +53,9 @@ TERMINAL = (
 
 class Provider(Protocol):
     async def refresh(self, refresh_token: str) -> Tokens: ...
-    async def titles(self, token: str, xuid: str, continuation: str | None) -> Data: ...
+    async def titles(
+        self, token: str, xuid: str, continuation: str | None, *, legacy: bool = False
+    ) -> Data: ...
     async def achievements(
         self, token: str, xuid: str, title_id: str, *, legacy: bool, continuation: str | None
     ) -> Data: ...
@@ -181,6 +186,10 @@ def _clear_page(checkpoint: Data) -> None:
         checkpoint.pop(field, None)
 
 
+def _after_titles(job: Job) -> str:
+    return "stats" if job["kind"] == "titles" else "details"
+
+
 async def fetch_slice(
     factory: Factory, provider: Provider, job: Job, token: str, now: datetime
 ) -> tuple[Rows, Data, bool]:
@@ -188,8 +197,18 @@ async def fetch_slice(
     phase = checkpoint.get("phase", "titles")
     continuation = checkpoint.get("continuation") or None
     xuid = job["account_id"]
-    if phase == "titles":
-        body = await provider.titles(token, xuid, continuation)
+    if phase in ("titles", "legacy_titles"):
+        legacy = phase == "legacy_titles"
+        try:
+            body = await provider.titles(token, xuid, continuation, legacy=legacy)
+        except XboxError as error:
+            # The modern walk has already succeeded for this account, so a refused legacy
+            # surface means no Xbox 360 history is offered, not a private profile.
+            if legacy and error.code == "private_or_unavailable":
+                _clear_page(checkpoint)
+                checkpoint.update(phase=_after_titles(job), after="", legacy_history="unavailable")
+                return [], checkpoint, False
+            raise
         items = body.get("titles")
         if not isinstance(items, list):
             raise XboxError("malformed_response")
@@ -197,10 +216,14 @@ async def fetch_slice(
         rows: Rows = [("title", *normalize("title", item, observed_at=now)) for item in items]
         seen = _guard_page(rows, checkpoint)
         if next_token is not None:
-            checkpoint.update(phase="titles", continuation=next_token, seen_keys=sorted(seen))
+            checkpoint.update(phase=phase, continuation=next_token, seen_keys=sorted(seen))
             return rows, checkpoint, False
         _clear_page(checkpoint)
-        checkpoint.update(phase="stats" if job["kind"] == "titles" else "details", after="")
+        if legacy:
+            checkpoint.update(phase=_after_titles(job), after="")
+        else:
+            # Xbox 360 titles are listed only by the contract-version-1 history: walk it next.
+            checkpoint.update(phase="legacy_titles")
         return rows, checkpoint, False
     if phase == "stats":
         titles = await stored_titles(factory, job, checkpoint.get("after", ""), STATS_BATCH)

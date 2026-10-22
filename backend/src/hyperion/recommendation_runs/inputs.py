@@ -7,6 +7,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from hyperion.models.catalog_game import CatalogGame
 from hyperion.models.owned_game import OwnedGame
 from hyperion.models.recommendation_run import (
     RecommendationImpression,
@@ -20,6 +21,7 @@ from hyperion.profile.external import current_external_sources
 from hyperion.recommendation_events.service import get_active_dismissals
 from hyperion.recommendation_runs.service import CapturedInputs, ProfilePreparationRequired
 from hyperion.recommender.contracts import GenerationKey, RankingInputs, RunRequest
+from hyperion.recommender.editions import edition_base_key
 from hyperion.recommender.version import EVIDENCE_POLICY_VERSION
 from hyperion.sync.service import get_sync_status
 
@@ -117,6 +119,17 @@ async def load_inputs(
                     )
                 ).all()
             )
+    membership = await profiles.current_membership(session, steam_id, expected_auth_generation)
+    known = (membership or frozenset()) | connected.app_ids
+    played_names = (
+        await session.scalars(select(CatalogGame.name).where(CatalogGame.app_id.in_(known)))
+        if known
+        else ()
+    )
+    played_edition_keys = frozenset(
+        edition_base_key(name)
+        for name in (*played_names, *(source.name for source in connected.native_games))
+    )
     captures = [g.observed_at for g in connected.games if g.recent_weight(request.as_of) > 0]
     captures.extend(
         g.observed_at for g in connected.native_games if g.current_recent_weight(request.as_of) > 0
@@ -139,10 +152,12 @@ async def load_inputs(
         dismissed.digest,
         max(captures, default=None),
         status.stages["achievements"].last_success_at,
-        await profiles.current_membership(session, steam_id, expected_auth_generation),
-        connected.app_ids,
+        membership,
+        connected.playstation_app_ids,
         previous,
         uncertain_app_ids=connected.uncertain_app_ids,
+        xbox_app_ids=connected.xbox_app_ids,
+        played_edition_keys=played_edition_keys,
     )
     return CapturedInputs(ranking, EVIDENCE_POLICY_VERSION)
 

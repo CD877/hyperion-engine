@@ -57,9 +57,10 @@ from hyperion.profile.trajectory_sources import (
     steam_unlock_events,
     trophy_game_keys,
 )
+from hyperion.profile.xbox_history import is_xbox_key
 from hyperion.recommender.tag_idf import get_tag_idf
 
-BUILDER_VERSION = "evidence-v1.4.0-play-trajectory"
+BUILDER_VERSION = "evidence-v1.5.0-xbox-history"
 
 
 def _public_feature(game: CatalogGame) -> CatalogFeatureData:
@@ -571,9 +572,12 @@ async def build_evidence_profile(
         tag_idf=tag_idf,
     )
     refs = [r for r in result.profile.evidence if r.kind != "observed_play"]
-    by_psn = {g.app_id: g for g in connected.games}
+    by_connected = {g.app_id: g for g in connected.games}
     for ref in affinity.evidence:
-        psn = by_psn.get(ref.app_ids[0]) if ref.app_ids else None
+        played = by_connected.get(ref.app_ids[0]) if ref.app_ids else None
+        on_xbox = bool(played and any(is_xbox_key(k) for k in played.source_keys))
+        on_psn = bool(played and any(not is_xbox_key(k) for k in played.source_keys))
+        psn = played if on_psn else None
         refs.append(
             replace(
                 ref,
@@ -583,7 +587,8 @@ async def build_evidence_profile(
                         p
                         for p, present in (
                             ("steam", bool(ref.app_ids and ref.app_ids[0] in steam_by_id)),
-                            ("playstation", psn is not None),
+                            ("playstation", on_psn),
+                            ("xbox", on_xbox),
                         )
                         if present
                     ),
@@ -594,11 +599,33 @@ async def build_evidence_profile(
                 },
             )
         )
+    if connected.xbox_app_ids or any(s.platform == "xbox" for s in connected.native_games):
+        xbox_native = sum(s.platform == "xbox" for s in connected.native_games)
+        refs.append(
+            observation(
+                "xbox_catalog_matches",
+                "Xbox games matched to the recommendation catalog",
+                len(connected.xbox_app_ids),
+                unit="games",
+                source="xbox_history",
+                sample_size=len(connected.xbox_app_ids) + xbox_native,
+                eligible_count=len(connected.xbox_app_ids) + xbox_native,
+                observed_at=max(
+                    (s.observed_at for s in connected.native_games if s.platform == "xbox"),
+                    default=None,
+                ),
+                limitations=(
+                    "Titles join only on an exact name match to one catalog game.",
+                    "Minutes come from Xbox's MinutesPlayed stat; missing means unknown.",
+                    "Played history does not confirm current ownership or access.",
+                ),
+            )
+        )
     refs.append(
         observation(
             "playstation_catalog_matches",
             "PlayStation games matched to the recommendation catalog",
-            len(connected.games),
+            len(connected.playstation_app_ids),
             unit="games",
             source="playstation_history",
             sample_size=connected.matched_records,

@@ -48,15 +48,7 @@ Session = Annotated[AsyncSession, Depends(get_session)]
 def failure(error: AccountChanged | XboxError) -> HTTPException:
     code = "account_context_changed" if isinstance(error, AccountChanged) else error.code
     status = (
-        409
-        if code
-        in (
-            "account_context_changed",
-            "connection_changed",
-            "different_xbox_account",
-            "connection_busy",
-        )
-        else 400
+        409 if code in ("account_context_changed", "connection_changed", "connection_busy") else 400
     )
     if code in (
         "provider_unavailable",
@@ -68,7 +60,19 @@ def failure(error: AccountChanged | XboxError) -> HTTPException:
         status = 503
     if code == "operator_required":
         status = 403
+    if code == "connection_not_found":
+        status = 404
     return HTTPException(status, detail={"code": code})
+
+
+def identity_id(raw: str) -> UUID:
+    """A path segment naming one of the caller's identities; anything else is not found."""
+    if len(raw) > 36:
+        raise XboxError("connection_not_found")
+    try:
+        return UUID(raw)
+    except ValueError:
+        raise XboxError("connection_not_found") from None
 
 
 def require_operator(user: CurrentUser) -> None:
@@ -295,12 +299,25 @@ async def link_gamertag(request: Request, user: Writer, session: Session) -> dic
     "/sync", status_code=202, dependencies=[Depends(rate_limit("xbox_sync", limit=5, window_s=60))]
 )
 async def sync(user: Writer, session: Session) -> dict[str, bool]:
+    """Queue every linked identity."""
     try:
-        connection = await service.owned(session, user.steam_id, user.auth_generation, lock=True)
-        if not service.linked(connection):
-            raise XboxError("reauth_required")
-        assert connection is not None
-        await service.queue(session, connection)
+        await service.queue_all(session, user.steam_id, user.auth_generation)
+        await session.commit()
+        return {"accepted": True}
+    except (AccountChanged, XboxError) as error:
+        raise failure(error) from None
+
+
+@router.post(
+    "/{connection_id}/sync",
+    status_code=202,
+    dependencies=[Depends(rate_limit("xbox_sync", limit=5, window_s=60))],
+)
+async def sync_one(connection_id: str, user: Writer, session: Session) -> dict[str, bool]:
+    try:
+        await service.queue_one(
+            session, user.steam_id, user.auth_generation, identity_id(connection_id)
+        )
         await session.commit()
         return {"accepted": True}
     except (AccountChanged, XboxError) as error:
@@ -309,8 +326,20 @@ async def sync(user: Writer, session: Session) -> dict[str, bool]:
 
 @router.delete("", status_code=204)
 async def remove(user: Writer, session: Session) -> None:
+    """Remove every identity and all imported Xbox data."""
     try:
         await service.disconnect(session, user.steam_id, user.auth_generation)
+        await session.commit()
+    except (AccountChanged, XboxError) as error:
+        raise failure(error) from None
+
+
+@router.delete("/{connection_id}", status_code=204)
+async def remove_one(connection_id: str, user: Writer, session: Session) -> None:
+    try:
+        await service.disconnect(
+            session, user.steam_id, user.auth_generation, identity_id(connection_id)
+        )
         await session.commit()
     except (AccountChanged, XboxError) as error:
         raise failure(error) from None

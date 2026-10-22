@@ -3,15 +3,21 @@
 Similar: preference-adjusted max supported anchor cosine, then overlap.
 Playstyle: adjusted supported tag/facet overlap, then anchor cosine.
 Mood: fresh recent cosine, falling back to lifetime anchors, then overlap.
-Tuple ties use app_id. Distinct tuple tiers map to 1/(tier+1) for MMR,
-never to certainty. MMR uses lambda=.7 across the complete eligible union.
+
+Relevance is continuous: the mode's primary component plus a small secondary
+tiebreak, times declared preferences and the observed play-mode fit, normalised
+to the best eligible candidate. It is an internal ordering signal, never a
+probability. MMR (relevance .75, diversity .25) only chooses among candidates
+within RELEVANCE_FLOOR of the best; weaker ones follow once those run out, so
+diversity can reorder relevant picks but never pull in unrelated ones.
 Series policy is identity; all pilots fail closed pending their own gates.
 """
 
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import replace
 from datetime import timedelta
-from math import isfinite, sqrt
+from math import isfinite, log1p, sqrt
 
 from hyperion.catalog.feature_contracts import platform_matches
 from hyperion.evidence import EvidenceRef
@@ -26,10 +32,68 @@ from hyperion.recommender.contracts import (
     RankingInputs,
     RunRequest,
 )
+from hyperion.recommender.editions import edition_base_key
 from hyperion.recommender.policy import CandidatePolicyFacts, eligibility, preference_adjustments
 
 # Nine observed examples plus the candidate itself keeps cited app IDs <=10.
 MAX_CITED_SOURCE_EXAMPLES = 9
+SECONDARY_WEIGHT = 0.005  # a tiebreak only: the mode's primary signal leads
+RELEVANCE_FLOOR = 0.6
+MMR_RELEVANCE = 0.75
+# How a game is played, not what it is. A title with these tags and no
+# single-player tag is treated as multiplayer-only.
+MULTIPLAYER_TAGS = frozenset(
+    {
+        "multiplayer",
+        "multi-player",
+        "online pvp",
+        "pvp",
+        "co-op",
+        "online co-op",
+        "massively multiplayer",
+        "mmorpg",
+        "battle royale",
+    }
+)
+MIN_MULTIPLAYER_FIT = 0.35
+
+
+def _multiplayer_only(tags: Iterable[str]) -> bool:
+    folded = {t.casefold() for t in tags}
+    return bool(folded & MULTIPLAYER_TAGS) and "singleplayer" not in folded
+
+
+def multiplayer_only_share(
+    sources: Iterable[ProfileSourceContribution], native: Iterable[ExternalGameSource]
+) -> float | None:
+    """Share of observed play weight spent in multiplayer-only titles; None without play."""
+    total = multiplayer = 0.0
+    for source in sources:
+        total += source.base_weight
+        if _multiplayer_only(t for t, _ in source.tag_contributions):
+            multiplayer += source.base_weight
+    for game in native:
+        if not game.tags:
+            continue  # No public attributes: its play mode is unknown, not solo.
+        weight = log1p(max(0.0, game.playtime_minutes))
+        total += weight
+        if _multiplayer_only(game.tags):
+            multiplayer += weight
+    return multiplayer / total if total > 0 else None
+
+
+def mode_fit(candidate: Candidate, share: float | None) -> float:
+    """Down-weight multiplayer-only titles for players whose history rarely includes them."""
+    verified_online_only = any(
+        e.kind == "catalog_capability"
+        and e.strength == "supported"
+        and e.detail.get("verified") is True
+        and e.detail.get("capability") == "multiplayer_only"
+        for e in candidate.evidence
+    )
+    if share is None or not (verified_online_only or _multiplayer_only(candidate.tags)):
+        return 1.0
+    return min(1.0, MIN_MULTIPLAYER_FIT + 2.0 * share)
 
 
 def cosine(left: tuple[float, ...], right: tuple[float, ...]) -> float | None:
@@ -101,8 +165,12 @@ def rank_candidates(
         for tag, weight in affinity.genre_fingerprint.items()
         if tag.casefold() not in _MODE_TAGS
     }
+    share = multiplayer_only_share(
+        (s for s in inputs.profile_snapshot.source_contributions if s.app_id in supported),
+        native_sources,
+    )
     traces: dict[int, CandidateTrace] = {}
-    orders: dict[int, tuple[float, float]] = {}
+    scores: dict[int, float] = {}
     vectors = {c.app_id: c.embedding for c in candidates}
     for candidate in sorted(candidates, key=lambda c: c.app_id):
         state = inputs.game_states.get(candidate.app_id)
@@ -119,6 +187,15 @@ def rank_candidates(
         pool = ownership(candidate.app_id, inputs)
         if candidate.app_id in inputs.active_dismissed_app_ids:
             codes += ("active_dismissal",)
+        if (
+            pool != "owned"
+            # Uncertain membership keeps its own honest "unknown" presentation.
+            and candidate.app_id not in inputs.uncertain_app_ids
+            and inputs.played_edition_keys
+            and edition_base_key(candidate.name) in inputs.played_edition_keys
+        ):
+            # Another edition of something already owned or played is not a discovery.
+            codes += ("edition_of_played",)
         if request.scope != "either" and pool != (
             "owned" if request.scope == "library" else "unowned"
         ):
@@ -159,7 +236,8 @@ def rank_candidates(
             if request.mode == "playstyle"
             else (similarity or 0.0, overlap)
         )
-        orders[candidate.app_id] = (primary * factor, secondary * factor)
+        fit = mode_fit(candidate, share)
+        scores[candidate.app_id] = (primary + SECONDARY_WEIGHT * secondary) * factor * fit
         vector_support_ids: set[int] = set()
         if similarity is not None and similarity > 0:
             if request.mode == "mood" and recent is not None:
@@ -378,7 +456,7 @@ def rank_candidates(
             not codes,
             codes,
             primary,
-            primary * factor,
+            primary * factor * fit,
             0.0,
             adjustments,
             tuple(refs),
@@ -389,6 +467,7 @@ def rank_candidates(
                 "facet_overlap": facet_overlap,
                 "overlap": overlap,
                 "preference_multiplier": factor,
+                "mode_fit": fit,
                 "series_multiplier": 1.0,
                 "supporting_source_count": float(len(combined)),
                 "cited_source_count": float(len(cited)),
@@ -396,39 +475,34 @@ def rank_candidates(
             candidate.feature_hash,
         )
     remaining = [app for app, trace in traces.items() if trace.eligible]
-    tiers = {
-        order: index
-        for index, order in enumerate(sorted({orders[a] for a in remaining}, reverse=True))
-    }
+    best = max((scores[a] for a in remaining), default=0.0)
+    relevance = {app: scores[app] / best if best > 0 else 0.0 for app in remaining}
     selected: list[int] = []
     penalties: dict[int, float] = defaultdict(float)
-    relevance = {app: 1.0 / (1 + tiers[orders[app]]) for app in remaining}
+    previous = inputs.previous_suggested_app_ids
 
-    def refresh_priority(app: int) -> int:
-        # Prefer supported alternatives, never unrelated zero-evidence filler.
-        return int(
-            not (
-                request.force_refresh
-                and inputs.previous_suggested_app_ids
-                and app not in inputs.previous_suggested_app_ids
-                and max(orders[app]) > 0
-            )
-        )
+    def tier(app: int) -> int:
+        # Relevant picks first; a refresh prefers relevant ones not already shown.
+        # Below-floor candidates only follow once every relevant one is used.
+        relevant = relevance[app] >= RELEVANCE_FLOOR
+        if not relevant:
+            return 2
+        return int(bool(request.force_refresh and previous and app in previous))
+
+    def selection(app: int) -> float:
+        return MMR_RELEVANCE * relevance[app] - (1 - MMR_RELEVANCE) * penalties[app]
 
     while remaining:
-        app = min(
-            remaining,
-            key=lambda a: (refresh_priority(a), -(0.7 * relevance[a] - 0.3 * penalties[a]), a),
-        )
+        app = min(remaining, key=lambda a: (tier(a), -selection(a), a))
         trace = traces[app]
         traces[app] = replace(
             trace,
-            selection_score=0.7 * relevance[app] - 0.3 * penalties[app],
+            selection_score=selection(app),
             features={
                 **trace.features,
-                "ordinal_relevance": relevance[app],
+                "relevance": relevance[app],
                 "diversity_penalty": penalties[app],
-                "previously_suggested": float(app in inputs.previous_suggested_app_ids),
+                "previously_suggested": float(app in previous),
             },
         )
         selected.append(app)

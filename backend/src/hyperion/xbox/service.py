@@ -1,10 +1,11 @@
 import json
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from uuid import UUID, uuid4
 
 from cryptography.fernet import Fernet, InvalidToken
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
@@ -137,12 +138,35 @@ async def reader_tokens(
     return fresh
 
 
-async def owned(
+async def connections(
     session: AsyncSession, owner: int, generation: UUID, *, lock: bool = False
+) -> list[XboxConnection]:
+    """Every Xbox identity of the owner's current account incarnation, oldest first."""
+    await lock_account(session, owner, expected_auth_generation=generation, read=not lock)
+    query = (
+        select(XboxConnection)
+        .where(XboxConnection.steam_id == owner, XboxConnection.auth_generation == generation)
+        .order_by(XboxConnection.created_at, XboxConnection.id)
+    )
+    if lock:
+        query = query.with_for_update()
+    return list(await session.scalars(query.execution_options(populate_existing=True)))
+
+
+async def owned(
+    session: AsyncSession,
+    owner: int,
+    generation: UUID,
+    connection_id: UUID,
+    *,
+    lock: bool = False,
 ) -> XboxConnection | None:
+    """One identity by id, only when the owner holds it; the owner is never client-supplied."""
     await lock_account(session, owner, expected_auth_generation=generation, read=not lock)
     query = select(XboxConnection).where(
-        XboxConnection.steam_id == owner, XboxConnection.auth_generation == generation
+        XboxConnection.steam_id == owner,
+        XboxConnection.auth_generation == generation,
+        XboxConnection.id == connection_id,
     )
     if lock:
         query = query.with_for_update()
@@ -152,17 +176,30 @@ async def owned(
     )
 
 
-async def reserve(session: AsyncSession, owner: int, generation: UUID) -> tuple[UUID, UUID]:
-    cipher()  # Fail before starting any provider round trip when encryption is unavailable.
-    connection = await owned(session, owner, generation, lock=True)
-    now = datetime.now(UTC)
-    if (
-        connection
-        and connection.lease_token is not None
-        and connection.lease_until
+def linked(connection: XboxConnection | None) -> bool:
+    return connection is not None and (
+        connection.credentials is not None or connection.link_mode == "gamertag"
+    )
+
+
+def _busy(connection: XboxConnection, now: datetime) -> bool:
+    """A worker page is in flight under this identity's lease; never swap state beneath it."""
+    return (
+        connection.lease_token is not None
+        and connection.lease_until is not None
         and connection.lease_until > now
-    ):
-        raise XboxError("connection_busy")
+    )
+
+
+def _by_account(rows: Sequence[XboxConnection], account_id: str) -> XboxConnection | None:
+    return next((c for c in rows if c.account_id == account_id), None)
+
+
+async def reserve(session: AsyncSession, owner: int, generation: UUID) -> tuple[UUID, UUID]:
+    """Reserve a sign-in as a placeholder: which identity it is only Microsoft can say."""
+    cipher()  # Fail before starting any provider round trip when encryption is unavailable.
+    rows = await connections(session, owner, generation, lock=True)
+    connection = next((c for c in rows if c.account_id is None), None)
     if connection is None:
         connection = XboxConnection(steam_id=owner, auth_generation=generation)
         session.add(connection)
@@ -170,7 +207,7 @@ async def reserve(session: AsyncSession, owner: int, generation: UUID) -> tuple[
     # A newer attempt supersedes an abandoned sign-in; the old state can no longer complete.
     connection.connect_attempt = uuid4()
     connection.lease_token = None
-    connection.lease_until = now + CONNECT_WINDOW
+    connection.lease_until = datetime.now(UTC) + CONNECT_WINDOW
     return connection.id, connection.connect_attempt
 
 
@@ -183,20 +220,31 @@ async def connect_verified(
     expected_id: UUID | None,
     attempt: UUID | None = None,
 ) -> UUID:
-    connection = await owned(session, owner, generation, lock=True)
-    if expected_id is not None and (connection is None or connection.id != expected_id):
+    """Complete a sign-in. The XUID Microsoft reports decides which identity this is: an
+    already linked one is upgraded in place (a sign-in always beats a gamertag link),
+    anything else becomes a new identity. The reservation placeholder is consumed."""
+    rows = await connections(session, owner, generation, lock=True)
+    placeholder = next((c for c in rows if c.id == expected_id), None) if expected_id else None
+    if expected_id is not None and placeholder is None:
         raise XboxError("connection_changed")
-    if attempt is not None and (connection is None or connection.connect_attempt != attempt):
+    if attempt is not None and (placeholder is None or placeholder.connect_attempt != attempt):
         raise XboxError("connection_changed")
-    if connection and connection.account_id not in (None, identity["account_id"]):
-        raise XboxError("different_xbox_account")
+    if placeholder is not None and placeholder.account_id not in (None, identity["account_id"]):
+        raise XboxError("connection_changed")
+    connection = _by_account(rows, identity["account_id"])
+    if connection is None:
+        connection = placeholder
+    elif _busy(connection, datetime.now(UTC)):
+        raise XboxError("connection_busy")
+    elif placeholder is not None and placeholder is not connection:
+        await session.delete(placeholder)
     if connection is None:
         connection = XboxConnection(steam_id=owner, auth_generation=generation)
         session.add(connection)
         await session.flush()
     connection.account_id = identity["account_id"]
     connection.online_id = identity["online_id"]
-    connection.link_mode = "signed_in"  # A sign-in always upgrades a gamertag link.
+    connection.link_mode = "signed_in"
     connection.credentials = seal(tokens)
     connection.connect_attempt = None
     connection.lease_token = None
@@ -208,12 +256,13 @@ async def connect_verified(
 async def connect_gamertag(
     session: AsyncSession, owner: int, generation: UUID, identity: dict[str, str]
 ) -> UUID:
-    """Link a public gamertag: no credential of the owner's is held; the reader does the work."""
-    connection = await owned(session, owner, generation, lock=True)
-    if connection and connection.account_id not in (None, identity["account_id"]):
-        raise XboxError("different_xbox_account")
+    """Link a public gamertag beside any other identity; no credential of the owner's is held."""
+    rows = await connections(session, owner, generation, lock=True)
+    connection = _by_account(rows, identity["account_id"])
     if connection is not None and connection.credentials is not None:
         return connection.id  # Already signed in for this account: keep the richer link.
+    if connection is not None and _busy(connection, datetime.now(UTC)):
+        raise XboxError("connection_busy")
     if connection is None:
         connection = XboxConnection(steam_id=owner, auth_generation=generation)
         session.add(connection)
@@ -227,12 +276,6 @@ async def connect_gamertag(
     connection.lease_until = None
     await queue(session, connection, reset=True)
     return connection.id
-
-
-def linked(connection: XboxConnection | None) -> bool:
-    return connection is not None and (
-        connection.credentials is not None or connection.link_mode == "gamertag"
-    )
 
 
 async def queue(session: AsyncSession, connection: XboxConnection, *, reset: bool = False) -> None:
@@ -263,27 +306,66 @@ async def queue(session: AsyncSession, connection: XboxConnection, *, reset: boo
         stream.available_at = datetime.now(UTC)
 
 
+async def queue_all(session: AsyncSession, owner: int, generation: UUID) -> None:
+    rows = [c for c in await connections(session, owner, generation, lock=True) if linked(c)]
+    if not rows:
+        raise XboxError("reauth_required")
+    for connection in rows:
+        await queue(session, connection)
+
+
+async def queue_one(
+    session: AsyncSession, owner: int, generation: UUID, connection_id: UUID
+) -> None:
+    connection = await owned(session, owner, generation, connection_id, lock=True)
+    if connection is None or not linked(connection):
+        raise XboxError("connection_not_found")
+    await queue(session, connection)
+
+
 async def release_attempt(
     session: AsyncSession, owner: int, generation: UUID, connection_id: UUID, attempt: UUID
 ) -> None:
     """Drop a failed sign-in reservation so the worker and a retry are not held up."""
-    connection = await owned(session, owner, generation, lock=True)
-    if connection and connection.id == connection_id and connection.connect_attempt == attempt:
+    connection = await owned(session, owner, generation, connection_id, lock=True)
+    if connection is not None and connection.connect_attempt == attempt:
         connection.connect_attempt = None
         connection.lease_until = None
 
 
-async def disconnect(session: AsyncSession, owner: int, generation: UUID) -> None:
-    connection = await owned(session, owner, generation, lock=True)
-    if connection:
+async def disconnect(
+    session: AsyncSession, owner: int, generation: UUID, connection_id: UUID | None = None
+) -> None:
+    """Remove one identity, or every identity and pending reservation when no id is given."""
+    if connection_id is None:
+        rows = await connections(session, owner, generation, lock=True)
+    else:
+        connection = await owned(session, owner, generation, connection_id, lock=True)
+        if connection is None:
+            raise XboxError("connection_not_found")
+        rows = [connection]
+    for connection in rows:
         await session.delete(connection)
+    if rows:
         await bump_ingestion_revision(session, owner, expected_auth_generation=generation)
 
 
+def _stream_view(stream: XboxStream, online_id: str | None) -> Data:
+    return {
+        "kind": stream.kind,
+        "status": stream.status,
+        "error_code": stream.error_code,
+        "last_success_at": stream.last_success_at,
+        "next_attempt_at": stream.available_at,
+        "connection_id": str(stream.connection_id),
+        "online_id": online_id,
+    }
+
+
 async def status(session: AsyncSession, owner: int, generation: UUID) -> Data:
-    connection = await owned(session, owner, generation)
+    rows = [c for c in await connections(session, owner, generation) if linked(c)]
     reader_row = await reader(session)
-    if not linked(connection):
+    if not rows:
         return {
             "connected": False,
             "configured": configured(),
@@ -294,59 +376,72 @@ async def status(session: AsyncSession, owner: int, generation: UUID) -> Data:
             "streams": [],
             "titles": [],
             "recent_achievements": [],
+            "connections": [],
         }
-    assert connection is not None
+    ids = [c.id for c in rows]
+    tags = {c.id: c.online_id for c in rows}
     streams = (
         await session.scalars(
             select(XboxStream)
-            .where(XboxStream.connection_id == connection.id)
-            .order_by(XboxStream.kind)
+            .where(XboxStream.connection_id.in_(ids))
+            .order_by(XboxStream.connection_id, XboxStream.kind)
         )
     ).all()
-    counts: dict[str, int | None] = {
-        kind: count
-        for kind, count in (
-            await session.execute(
-                select(XboxEvidence.kind, func.count())
-                .where(XboxEvidence.connection_id == connection.id)
-                .group_by(XboxEvidence.kind)
-            )
-        ).all()
-    }
+    per_counts: dict[UUID, dict[str, int]] = {c.id: {} for c in rows}
+    for connection_id, kind, count in (
+        await session.execute(
+            select(XboxEvidence.connection_id, XboxEvidence.kind, func.count())
+            .where(XboxEvidence.connection_id.in_(ids))
+            .group_by(XboxEvidence.connection_id, XboxEvidence.kind)
+        )
+    ).all():
+        per_counts[connection_id][kind] = count
     achieved = (
-        select(func.count())
-        .select_from(XboxEvidence)
+        select(XboxEvidence.connection_id, func.count())
         .where(
-            XboxEvidence.connection_id == connection.id,
+            XboxEvidence.connection_id.in_(ids),
             XboxEvidence.kind == "achievement",
             XboxEvidence.data["unlocked"].astext == "true",
         )
+        .group_by(XboxEvidence.connection_id)
     )
-    counts["unlocked"] = await session.scalar(achieved)
-    counts["quarantined_unlocks"] = await session.scalar(
-        achieved.where(XboxEvidence.data["time_unlocked_quarantine"].astext.is_not(None))
-    )
+    for block in per_counts.values():
+        block["unlocked"] = 0
+        block["quarantined_unlocks"] = 0
+    for connection_id, count in (await session.execute(achieved)).all():
+        per_counts[connection_id]["unlocked"] = count
+    for connection_id, count in (
+        await session.execute(
+            achieved.where(XboxEvidence.data["time_unlocked_quarantine"].astext.is_not(None))
+        )
+    ).all():
+        per_counts[connection_id]["quarantined_unlocks"] = count
+    counts: dict[str, int] = {}
+    for block in per_counts.values():
+        for kind, count in block.items():
+            counts[kind] = counts.get(kind, 0) + count
     titles = (
         await session.scalars(
             select(XboxEvidence)
-            .where(XboxEvidence.connection_id == connection.id, XboxEvidence.kind == "title")
+            .where(XboxEvidence.connection_id.in_(ids), XboxEvidence.kind == "title")
             .order_by(
                 XboxEvidence.data["last_unlock"].astext.desc().nullslast(),
                 XboxEvidence.source_key,
+                XboxEvidence.connection_id,
             )
             .limit(50)
         )
     ).all()
-    minutes: dict[str, int | None] = {}
+    minutes: dict[tuple[UUID, str], int | None] = {}
     if titles:
         for stat in await session.scalars(
             select(XboxEvidence).where(
-                XboxEvidence.connection_id == connection.id,
+                XboxEvidence.connection_id.in_(ids),
                 XboxEvidence.kind == "stat",
-                XboxEvidence.source_key.in_(tuple(t.source_key for t in titles)),
+                XboxEvidence.source_key.in_(tuple({t.source_key for t in titles})),
             )
         ):
-            minutes[stat.source_key] = stat.data.get("minutes_played")
+            minutes[(stat.connection_id, stat.source_key)] = stat.data.get("minutes_played")
     title = aliased(XboxEvidence)
     achievements = (
         await session.execute(
@@ -358,40 +453,36 @@ async def status(session: AsyncSession, owner: int, generation: UUID) -> Data:
                 & (title.source_key == XboxEvidence.data["title_id"].astext),
             )
             .where(
-                XboxEvidence.connection_id == connection.id,
+                XboxEvidence.connection_id.in_(ids),
                 XboxEvidence.kind == "achievement",
                 XboxEvidence.data["unlocked"].astext == "true",
             )
             .order_by(
                 XboxEvidence.data["time_unlocked"].astext.desc().nullslast(),
                 XboxEvidence.source_key,
+                XboxEvidence.connection_id,
             )
             .limit(10)
         )
     ).all()
+    # The signed-in identity fronts the card; a gamertag-only link fronts itself.
+    primary = next((c for c in rows if c.link_mode == "signed_in"), rows[0])
     return {
         "connected": True,
         "configured": configured(),
-        "online_id": connection.online_id,
-        "link_mode": connection.link_mode,
+        "online_id": primary.online_id,
+        "link_mode": primary.link_mode,
         "reader": reader_status(owner, reader_row),
         "counts": counts,
-        "streams": [
-            {
-                "kind": s.kind,
-                "status": s.status,
-                "error_code": s.error_code,
-                "last_success_at": s.last_success_at,
-                "next_attempt_at": s.available_at,
-            }
-            for s in streams
-        ],
+        "streams": [_stream_view(s, tags.get(s.connection_id)) for s in streams],
         "titles": [
             {
                 **t.data,
                 "source_key": t.source_key,
                 "observed_at": t.observed_at,
-                "minutes_played": minutes.get(t.source_key),
+                "minutes_played": minutes.get((t.connection_id, t.source_key)),
+                "connection_id": str(t.connection_id),
+                "online_id": tags.get(t.connection_id),
             }
             for t in titles
         ],
@@ -400,8 +491,22 @@ async def status(session: AsyncSession, owner: int, generation: UUID) -> Data:
                 **a.data,
                 "source_key": a.source_key,
                 "title_name": t.data.get("name") if t is not None else None,
+                "online_id": tags.get(a.connection_id),
             }
             for a, t in achievements
+        ],
+        "connections": [
+            {
+                "id": str(c.id),
+                "online_id": c.online_id,
+                "link_mode": c.link_mode,
+                "created_at": c.created_at,
+                "counts": per_counts[c.id],
+                "streams": [
+                    _stream_view(s, c.online_id) for s in streams if s.connection_id == c.id
+                ],
+            }
+            for c in rows
         ],
     }
 
@@ -409,25 +514,43 @@ async def status(session: AsyncSession, owner: int, generation: UUID) -> Data:
 async def evidence_page(
     session: AsyncSession, owner: int, generation: UUID, kind: str, after: str = ""
 ) -> Data:
-    connection = await owned(session, owner, generation)
-    if connection is None:
+    """Records of every identity, identity by identity, each in source-key order.
+
+    The cursor is ``<connection id>/<source key>``; the same key under two identities is
+    two records.
+    """
+    rows = [c for c in await connections(session, owner, generation) if linked(c)]
+    if not rows:
         return {"items": [], "next": None}
-    rows = (
-        await session.scalars(
-            select(XboxEvidence)
-            .where(
-                XboxEvidence.connection_id == connection.id,
-                XboxEvidence.kind == kind,
-                XboxEvidence.source_key > after,
+    query = select(XboxEvidence).where(
+        XboxEvidence.connection_id.in_([c.id for c in rows]), XboxEvidence.kind == kind
+    )
+    if after:
+        head, _, key = after.partition("/")
+        try:
+            cursor = UUID(head)
+        except ValueError:
+            return {"items": [], "next": None}
+        query = query.where(
+            or_(
+                XboxEvidence.connection_id > cursor,
+                and_(XboxEvidence.connection_id == cursor, XboxEvidence.source_key > key),
             )
-            .order_by(XboxEvidence.source_key)
-            .limit(101)
+        )
+    page = (
+        await session.scalars(
+            query.order_by(XboxEvidence.connection_id, XboxEvidence.source_key).limit(101)
         )
     ).all()
     return {
         "items": [
-            {"source_key": r.source_key, "observed_at": r.observed_at, "data": r.data}
-            for r in rows[:100]
+            {
+                "connection_id": str(r.connection_id),
+                "source_key": r.source_key,
+                "observed_at": r.observed_at,
+                "data": r.data,
+            }
+            for r in page[:100]
         ],
-        "next": rows[99].source_key if len(rows) > 100 else None,
+        "next": f"{page[99].connection_id}/{page[99].source_key}" if len(page) > 100 else None,
     }

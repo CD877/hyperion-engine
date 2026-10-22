@@ -104,6 +104,49 @@ def test_title_without_verified_numeric_id_is_malformed(title_id):
         normalize("title", {"titleId": title_id, "name": "X"}, observed_at=OBSERVED)
 
 
+def test_legacy_xbox360_title_history_is_normalised_to_the_same_shape():
+    # Contract version 1 (the only history that lists Xbox 360 titles) uses its own shape.
+    key, data = normalize(
+        "title",
+        {
+            "lastPlayed": "2015-10-10T08:52:36.6730000Z",
+            "currentAchievements": 46,
+            "currentGamerscore": 1000,
+            "sequence": 6,
+            "titleId": 1128466428,
+            "titleType": 1,
+            "platforms": [1],
+            "name": "StreetFighter IV",
+            "totalAchievements": 50,
+            "totalGamerscore": 1360,
+        },
+        observed_at=OBSERVED,
+    )
+    assert key == "1128466428" and data["title_id"] == "1128466428"
+    assert data["name"] == "StreetFighter IV"
+    assert data["platform"] == "Xbox360" and data["title_type"] == "Game"
+    assert data["service_config_id"] is None
+    assert data["earned_achievements"] == 46 and data["total_achievements"] == 50
+    assert data["current_gamerscore"] == 1000 and data["max_gamerscore"] == 1360
+    # No per-title unlock time exists here; lastPlayed is kept apart because the service
+    # stamps whole batches of titles with one identical moment, so it is not play evidence.
+    assert data["last_unlock"] is None and data["last_unlock_quarantine"] == "missing"
+    assert data["last_played"] == "2015-10-10T08:52:36.673000+00:00"
+    assert data["legacy_title_type"] == 1 and data["legacy_platforms"] == [1]
+
+
+@pytest.mark.parametrize(
+    ("title_type", "expected"), [(1, "Game"), (3, "DGame"), (5, "App"), (9, None)]
+)
+def test_legacy_title_types_map_to_the_modern_vocabulary_or_stay_unknown(title_type, expected):
+    _, data = normalize(
+        "title",
+        {"titleId": 1, "titleType": title_type, "platforms": [1], "name": "T"},
+        observed_at=OBSERVED,
+    )
+    assert data["title_type"] == expected and data["legacy_title_type"] == title_type
+
+
 def test_v2_achievement_keeps_progress_state_and_unlock_time():
     key, data = normalize(
         "achievement",
@@ -440,14 +483,18 @@ async def test_data_requests_send_xbl3_authorization_and_contract_headers():
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
         client = XboxClient(http)
         await client.titles("XBL3.0 x=h;t", XUID, "next-page")
+        await client.titles("XBL3.0 x=h;t", XUID, None, legacy=True)
         await client.achievements("XBL3.0 x=h;t", XUID, "123", legacy=False, continuation=None)
         await client.achievements("XBL3.0 x=h;t", XUID, "123", legacy=True, continuation=None)
         await client.stats("XBL3.0 x=h;t", XUID, ["scid-a", "scid-b"])
-    titles, modern, legacy, stats = seen
+    titles, legacy_titles, modern, legacy, stats = seen
     assert titles.url.path == f"/users/xuid({XUID})/history/titles"
     assert dict(titles.url.params)["continuationToken"] == "next-page"
     assert titles.headers["authorization"] == "XBL3.0 x=h;t"
     assert titles.headers["x-xbl-contract-version"] == "2"
+    # The Xbox 360 history is the same path read under contract version 1.
+    assert legacy_titles.url.path == f"/users/xuid({XUID})/history/titles"
+    assert legacy_titles.headers["x-xbl-contract-version"] == "1"
     assert modern.url.path == f"/users/xuid({XUID})/achievements"
     assert dict(modern.url.params)["titleId"] == "123"
     assert modern.headers["x-xbl-contract-version"] == "2"

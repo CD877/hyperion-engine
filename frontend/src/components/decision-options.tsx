@@ -24,11 +24,15 @@ export function DecisionOptions({
   disabled?: boolean;
 }) {
   return (
-    <div role="group" aria-labelledby="decision-mode-label" className="space-y-1 text-sm">
-      <span id="decision-mode-label" className="block text-slate-300">
+    <div
+      role="group"
+      aria-labelledby="decision-mode-label"
+      className="w-full text-xs sm:w-auto sm:text-sm"
+    >
+      <span id="decision-mode-label" className="sr-only">
         Match by
       </span>
-      <div className="inline-flex flex-wrap gap-1 rounded-lg border border-slate-800 bg-slate-900 p-1">
+      <div className="flex gap-1 rounded-full bg-slate-900 p-1 ring-1 ring-slate-800 sm:inline-flex">
         {(Object.keys(MODE_LABELS) as Mode[]).map((m) => (
           <button
             key={m}
@@ -37,15 +41,15 @@ export function DecisionOptions({
             disabled={disabled}
             title={MODE_HINTS[m]}
             onClick={() => onModeChange(m)}
-            className={`rounded-md px-3 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50 ${
-              mode === m ? "bg-indigo-600 text-white" : "text-slate-300 hover:bg-slate-800"
+            className={`flex-1 whitespace-nowrap rounded-full px-2 py-1.5 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50 sm:flex-none sm:px-3.5 ${
+              mode === m ? "bg-slate-50 text-slate-900" : "text-slate-400 hover:text-slate-100"
             }`}
           >
             {MODE_LABELS[m]}
           </button>
         ))}
       </div>
-      <p className="text-xs text-slate-500">{MODE_HINTS[mode]}</p>
+      <p className="sr-only">{MODE_HINTS[mode]}</p>
     </div>
   );
 }
@@ -68,11 +72,11 @@ export function CandidateDetails({
   if (groups.length === 0) return null;
   const total = groups.reduce((sum, [, items]) => sum + Math.min(items.length, 12), 0);
   return (
-    <details className="group/candidates rounded-xl border border-slate-800">
-      <summary className="cursor-pointer list-none rounded-xl px-4 py-3 text-sm text-slate-300 before:mr-2 before:inline-block before:transition-transform before:content-['›'] hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 group-open/candidates:before:rotate-90 [&::-webkit-details-marker]:hidden">
+    <details className="group/candidates">
+      <summary className="w-fit cursor-pointer list-none rounded px-1 text-sm text-slate-400 before:mr-1.5 before:inline-block before:transition-transform before:duration-200 before:content-['›'] hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 group-open/candidates:before:rotate-90 [&::-webkit-details-marker]:hidden">
         More to consider ({total})
       </summary>
-      <div className="space-y-6 px-4 pb-4">
+      <div className="mt-4 space-y-6">
         {groups.map(([label, items]) => (
           <section key={label} className="space-y-3">
             <h3 className="text-sm font-medium text-slate-400">{label}</h3>
