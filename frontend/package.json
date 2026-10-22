@@ -19,7 +19,7 @@
     "clsx": "^2.1.1",
     "framer-motion": "^11.11.8",
     "lucide-react": "^0.451.0",
-    "next": "15.5.27",
+    "next": "15.5.28",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "tailwind-merge": "^2.5.4"
@@ -35,7 +35,7 @@
     "@vitejs/plugin-react": "^6.0.2",
     "autoprefixer": "^10.4.20",
     "eslint": "^8.57.1",
-    "eslint-config-next": "15.5.27",
+    "eslint-config-next": "15.5.28",
     "jsdom": "^29.1.1",
     "postcss": "^8.5.23",
     "prettier": "^3.3.3",
