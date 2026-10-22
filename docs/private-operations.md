@@ -69,6 +69,21 @@ Stop API/worker, keep current migrated datastores running, set PRIVATE_CATALOG_M
 
 Historical vectors keep unknown encoder/input provenance; no freshness or verification stamp is invented. Tag/minimal-evidence support remains honest. The existing `python -m hyperion.catalog embed --batch-size 64` may be explicitly run on this private target to rebuild with the packaged local encoder after checking capacity and coordinating performance measurements. It is never a startup operation or a public metadata recrawl. Do not reuse a full account capture to seed personal data. Actual current Steam owned membership/profile comes from authorized login/sync.
 
+## Owned games with only a minimal catalog identity
+
+An owned Steam app missing from the catalog seed is admitted as a name-only `minimal` row with no tags, so it adds nothing to the profile. `python -m hyperion.catalog enrich-minimal` gives those rows real public metadata for apps some account owns: SteamSpy tags, or when SteamSpy has none the Steam store genres and play-mode categories, plus the standard cover URL. A row becomes `ready` only when a provider returned tags; a provider miss leaves it minimal and untouched, an error is retried by the next run, and nothing is invented. It runs under the shared Redis provider budget (one request start per second; a 429 cooldown applies), commits per row, and is safe to interrupt and rerun. It prints aggregate counts only. It is an operator command, never a startup or worker step.
+
+Run it with the stack up (selected env file as for `just private-up`), then re-embed so the enriched rows get vectors; the profile key includes the catalog version, so the next profile build uses the new tags:
+
+```bash
+source scripts/private-common.sh && private_config
+"${compose[@]}" run --rm --no-deps --entrypoint python api -m hyperion.catalog enrich-minimal --check
+"${compose[@]}" run --rm --no-deps --entrypoint python api -m hyperion.catalog enrich-minimal
+"${compose[@]}" run --rm --no-deps --entrypoint python api -m hyperion.catalog embed --batch-size 64
+```
+
+`--check` is read-only (`minimal_owned` / `minimal_total`); `--limit N` bounds a run. Exit code 3 means Redis (the provider budget) was unavailable, so nothing was requested. Re-run `--check` afterwards: `minimal_owned` should fall to the apps neither provider knows.
+
 ## Unlimited recommendation refreshes during private testing
 
 Set `TESTING_UNLIMITED_REFRESHES=true` in the selected private instance's protected

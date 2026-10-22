@@ -17,6 +17,10 @@ def _parse_owners_min(owners_str: str) -> int:
     return int(match.group().replace(",", ""))
 
 
+def steam_cover_url(app_id: int) -> str:
+    return f"https://cdn.akamai.steamstatic.com/steam/apps/{app_id}/header.jpg"
+
+
 @dataclass(frozen=True)
 class SteamSpyApp:
     app_id: int
@@ -37,7 +41,7 @@ class SteamSpyApp:
 
     @property
     def cover_url(self) -> str:
-        return f"https://cdn.akamai.steamstatic.com/steam/apps/{self.app_id}/header.jpg"
+        return steam_cover_url(self.app_id)
 
 
 def parse_steamspy_page(raw: dict[str, object]) -> list[SteamSpyApp]:
