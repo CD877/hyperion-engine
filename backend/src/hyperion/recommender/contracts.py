@@ -99,11 +99,18 @@ class RankingInputs:
     playstation_app_ids: frozenset[int] = frozenset()
     previous_suggested_app_ids: frozenset[int] = frozenset()
     uncertain_app_ids: frozenset[int] = frozenset()
+    xbox_app_ids: frozenset[int] = frozenset()
+    # Edition-insensitive keys of every owned or played title on any platform.
+    played_edition_keys: frozenset[str] = frozenset()
 
     @property
     def library_app_ids(self) -> frozenset[int]:
         """Positive library/history evidence; absence remains independently unknown."""
-        return (self.current_owned_app_ids or frozenset()) | self.playstation_app_ids
+        return (
+            (self.current_owned_app_ids or frozenset())
+            | self.playstation_app_ids
+            | self.xbox_app_ids
+        )
 
     def __post_init__(self) -> None:
         # UserGameState is frozen and contains scalar values only.

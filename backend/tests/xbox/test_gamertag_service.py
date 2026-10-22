@@ -64,9 +64,11 @@ class ReaderProvider(Provider):
 
     expected = "XBL3.0 x=reader-hash;reader-xsts"
 
-    async def titles(self, token, xuid, continuation):
+    async def titles(self, token, xuid, continuation, *, legacy=False):
         assert token == self.expected and xuid == XUID
-        return await super().titles("XBL3.0 x=private-hash;private-xsts", xuid, continuation)
+        return await super().titles(
+            "XBL3.0 x=private-hash;private-xsts", xuid, continuation, legacy=legacy
+        )
 
     async def achievements(self, token, xuid, title_id, *, legacy, continuation):
         assert token == self.expected
@@ -173,7 +175,7 @@ async def test_private_gamertag_history_blocks_with_private_or_unavailable(
     db_factory, account_sessions
 ):
     class Private(ReaderProvider):
-        async def titles(self, token, xuid, continuation):
+        async def titles(self, token, xuid, continuation, *, legacy=False):
             raise XboxError("private_or_unavailable")
 
     await seed_reader(db_factory)
@@ -185,9 +187,7 @@ async def test_private_gamertag_history_blocks_with_private_or_unavailable(
         assert {s["error_code"] for s in result["streams"]} == {"private_or_unavailable"}
 
 
-async def test_switching_between_a_signed_in_account_and_another_gamertag_needs_disconnect(
-    db_factory, account_sessions
-):
+async def test_another_gamertag_links_beside_the_signed_in_account(db_factory, account_sessions):
     async with db_factory.begin() as session:
         await connect_verified(
             session,
@@ -198,18 +198,23 @@ async def test_switching_between_a_signed_in_account_and_another_gamertag_needs_
             None,
         )
     async with db_factory.begin() as session:
-        with pytest.raises(XboxError, match="different_xbox_account"):
-            await connect_gamertag(
-                session, 101, account_sessions[101], {"account_id": XUID, "online_id": "Gamer"}
-            )
+        added = await connect_gamertag(
+            session, 101, account_sessions[101], {"account_id": XUID, "online_id": "Gamer"}
+        )
     # The same account keeps its richer signed-in link when a gamertag lookup repeats it.
     async with db_factory.begin() as session:
-        await connect_gamertag(
+        kept = await connect_gamertag(
             session, 101, account_sessions[101], {"account_id": "1", "online_id": "Me"}
         )
     async with db_factory() as session:
-        connection = await session.scalar(select(XboxConnection))
-        assert connection.link_mode == "signed_in" and connection.credentials is not None
+        rows = {c.online_id: c for c in await session.scalars(select(XboxConnection))}
+        assert rows["Me"].id == kept and rows["Me"].link_mode == "signed_in"
+        assert rows["Me"].credentials is not None
+        assert rows["Gamer"].id == added and rows["Gamer"].link_mode == "gamertag"
+        assert rows["Gamer"].credentials is None
+        result = await status(session, 101, account_sessions[101])
+        assert [c["online_id"] for c in result["connections"]] == ["Me", "Gamer"]
+        assert [c["link_mode"] for c in result["connections"]] == ["signed_in", "gamertag"]
 
 
 async def test_signing_in_upgrades_a_gamertag_link_for_the_same_account(

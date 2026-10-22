@@ -811,7 +811,7 @@ def test_old_contributor_metadata_fails_closed_without_changing_score_order_or_s
         "overlap",
         "preference_multiplier",
         "series_multiplier",
-        "ordinal_relevance",
+        "relevance",
         "diversity_penalty",
     )
     for before, after in zip(current, restored, strict=True):
@@ -841,3 +841,58 @@ def test_old_contributor_metadata_fails_closed_without_changing_score_order_or_s
         assert build_generated_run(
             current, inputs, request, notes=(), sampling_seed=seed
         ) == build_generated_run(restored, inputs, request, notes=(), sampling_seed=seed)
+
+
+def test_diversity_never_promotes_low_relevance_candidates_above_relevant_ones():
+    sources = (feature(1, ("RPG",), V1),)
+    inputs = data(sources)
+    near = (0.9, 0.436) + (0.0,) * 382
+    weak = (0.2, 0.98) + (0.0,) * 382
+    candidates = [
+        cand(10, vector=V1),
+        cand(11, vector=V1),
+        cand(12, vector=near),
+        cand(20, vector=weak),
+    ]
+    traces = rank(candidates, inputs, req(mode="similar"), sources)
+    # Rank-position relevance let the dissimilar weak match jump ahead for diversity.
+    assert eligible_ids(traces) == [10, 11, 12, 20]
+    by_id = {t.app_id: t for t in traces}
+    assert by_id[10].features["relevance"] == 1.0
+    assert by_id[20].features["relevance"] < 0.6
+
+
+def test_multiplayer_only_titles_are_down_weighted_for_single_player_history():
+    solo_history = (
+        feature(1, ("RPG", "Singleplayer"), V1),
+        feature(2, ("RPG", "Singleplayer"), V1),
+    )
+    solo = cand(10, ("RPG", "Singleplayer"), V1)
+    online = cand(11, ("RPG", "Multiplayer", "Online PvP"), V1)
+    traces = rank([solo, online], data(solo_history), req(mode="playstyle"), solo_history)
+    by_id = {t.app_id: t for t in traces}
+    assert by_id[10].features["mode_fit"] == 1.0
+    assert by_id[11].features["mode_fit"] == pytest.approx(0.35)
+    assert eligible_ids(traces)[0] == 10
+    # A history that includes multiplayer-only play keeps those titles at full weight.
+    mixed = (feature(1, ("RPG", "Singleplayer"), V1), feature(2, ("RPG", "Multiplayer"), V1))
+    traces = rank([solo, online], data(mixed), req(mode="playstyle"), mixed)
+    assert {t.app_id: t for t in traces}[11].features["mode_fit"] == 1.0
+
+
+def test_xbox_history_is_owned_membership_with_its_own_label():
+    from hyperion.private_api_contract import issued_ownership_label
+    from hyperion.recommender.channels import ownership
+
+    inputs = replace(data(), xbox_app_ids=frozenset({10}), playstation_app_ids=frozenset({11}))
+    assert ownership(10, inputs) == "owned"
+    generated = build_generated_run(
+        rank([cand(10), cand(11)], inputs), inputs, req(), notes=(), sampling_seed="s"
+    )
+    sources = {i.app_id: i.explanation["library_sources"] for i in generated.items}
+    assert sources[10] == ("xbox",) and sources[11] == ("playstation",)
+    assert issued_ownership_label("owned", {"library_sources": ("xbox",)}) == "Played on Xbox"
+    assert (
+        issued_ownership_label("owned", {"library_sources": ("steam", "playstation", "xbox")})
+        == "Steam library · Played on PlayStation and Xbox"
+    )

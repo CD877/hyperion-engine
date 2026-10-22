@@ -44,6 +44,7 @@ it("keeps unknown membership separate from discovery and has a useful broken-cov
   render(<DecisionCard item={i} runId={runFixture().run.run_id} />);
   expect(screen.getByText("Library status unknown")).toBeVisible();
   fireEvent.error(screen.getByAltText(i.name));
+  fireEvent.error(screen.getByAltText(i.name));
   expect(screen.getByText(`${i.name} · cover unavailable`)).toBeVisible();
 });
 it("omits external action for an invalid app ID", () => {
@@ -92,18 +93,24 @@ it("falls back to a count, never invented names, when titles are unavailable", (
   expect(screen.getAllByText("Shares roguelike with 3 games you've played.")[0]).toBeVisible();
   expect(document.body.textContent).not.toMatch(/Steam app \d+|17460/);
 });
-it("falls back from the lead portrait capsule to the header before the text placeholder", () => {
-  const i = item();
-  const { container } = render(
-    <DecisionCard item={i} runId={runFixture().run.run_id} variant="lead" />,
-  );
-  expect(container.querySelector("source")?.getAttribute("srcset")).toMatch(/library_600x900/);
-  fireEvent.error(screen.getByAltText(i.name));
-  expect(container.querySelector("source")).toBeNull();
-  expect(screen.getByAltText(i.name)).toHaveAttribute("src", expect.stringMatching(/header\.jpg$/));
-  fireEvent.error(screen.getByAltText(i.name));
-  expect(screen.getByText(`${i.name} · cover unavailable`)).toBeVisible();
-});
+it.each(["lead", "alternative", "compact"] as const)(
+  "%s cards fall back from the portrait capsule to the header before the text placeholder",
+  (variant) => {
+    const i = item();
+    render(<DecisionCard item={i} runId={runFixture().run.run_id} variant={variant} />);
+    expect(screen.getByAltText(i.name)).toHaveAttribute(
+      "src",
+      expect.stringMatching(/library_600x900\.jpg$/),
+    );
+    fireEvent.error(screen.getByAltText(i.name));
+    expect(screen.getByAltText(i.name)).toHaveAttribute(
+      "src",
+      expect.stringMatching(/header\.jpg$/),
+    );
+    fireEvent.error(screen.getByAltText(i.name));
+    expect(screen.getByText(`${i.name} · cover unavailable`)).toBeVisible();
+  },
+);
 
 it("names console-only source games without inventing a Steam link for them", () => {
   render(
@@ -311,7 +318,7 @@ it("preserves Steam links, labels and artwork for old reports with serialized me
   );
   expect(container.querySelector("img")).toHaveAttribute(
     "src",
-    "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/10/header.jpg",
+    "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/10/library_600x900.jpg",
   );
 });
 it.each([

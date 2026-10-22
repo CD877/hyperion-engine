@@ -363,12 +363,14 @@ def issued_ownership_label(pool: Ownership, explanation: Mapping[str, object]) -
     sources = explanation.get("library_sources")
     sources = sources if isinstance(sources, (list, tuple)) else ()
     if pool == "owned":
-        if "playstation" in sources:
-            return (
-                "Steam library · Played on PlayStation"
-                if "steam" in sources
-                else "Played on PlayStation"
-            )
+        consoles = [
+            name
+            for key, name in (("playstation", "PlayStation"), ("xbox", "Xbox"))
+            if key in sources
+        ]
+        if consoles:
+            played = "Played on " + " and ".join(consoles)
+            return f"Steam library · {played}" if "steam" in sources else played
         return "In Steam library" if "steam" in sources else "In connected library or history"
     if pool == "unowned":
         return "Not found in connected library or history"

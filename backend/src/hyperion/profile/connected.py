@@ -136,6 +136,18 @@ class ConnectedHistory:
     def app_ids(self) -> frozenset[int]:
         return frozenset(g.app_id for g in self.games)
 
+    @property
+    def xbox_app_ids(self) -> frozenset[int]:
+        return frozenset(
+            g.app_id for g in self.games if any(k.startswith("xbox:") for k in g.source_keys)
+        )
+
+    @property
+    def playstation_app_ids(self) -> frozenset[int]:
+        return frozenset(
+            g.app_id for g in self.games if any(not k.startswith("xbox:") for k in g.source_keys)
+        )
+
 
 def project_history(
     rows: Sequence[PsnEvidence],
@@ -416,6 +428,14 @@ async def load_connected_projection(
         )
     if generation is None:
         return ConnectedProjection()
+    from hyperion.profile.xbox_history import (
+        XboxProjection,
+        load_xbox_rows,
+        merge_history,
+        project_xbox,
+    )
+
+    xbox_titles, xbox_stats, xbox_unlocks = await load_xbox_rows(session, steam_id, generation)
     rows = (
         await session.scalars(
             select(PsnEvidence)
@@ -429,15 +449,29 @@ async def load_connected_projection(
             )
         )
     ).all()
-    if not rows:
+    if not rows and not xbox_titles:
         return ConnectedProjection()
     # Public names/aliases only, never vectors or credentials. No provider I/O.
-    catalog = (
-        await session.execute(
-            select(CatalogGame.app_id, CatalogGame.name, CatalogGame.playstation_catalog_id)
+    catalog: list[tuple[int, str, str | None]] = [
+        (app, name, identity)
+        for app, name, identity in (
+            await session.execute(
+                select(CatalogGame.app_id, CatalogGame.name, CatalogGame.playstation_catalog_id)
+            )
+        ).all()
+    ]
+    projection = project_connected(rows, catalog) if rows else ConnectedProjection()
+    xbox = (
+        project_xbox(
+            xbox_titles,
+            xbox_stats,
+            [(app, name) for app, name, _ in catalog],
+            unlocks=xbox_unlocks,
         )
-    ).all()
-    return project_connected(rows, [tuple(row) for row in catalog])
+        if xbox_titles
+        else XboxProjection()
+    )
+    return replace(projection, history=merge_history(projection.history, xbox))
 
 
 def current_recent_sources(

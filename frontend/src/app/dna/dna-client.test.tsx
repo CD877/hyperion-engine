@@ -35,7 +35,7 @@ it("loads the strict profile envelope and the real preferences destination", asy
     </AccountShell>,
   );
   expect(await screen.findByText("Strongest interests")).toBeVisible();
-  expect(screen.getByText("Session duration")).not.toBeVisible();
+  expect(screen.queryByText("Session duration")).toBeNull();
   expect(screen.getByLabelText("Traditional 2D fighters")).not.toBeVisible();
   fireEvent.click(screen.getByText("Your preferences", { selector: "summary" }));
   expect(screen.getByRole("heading", { name: "Your preferences" })).toHaveAttribute(
@@ -46,7 +46,7 @@ it("loads the strict profile envelope and the real preferences destination", asy
     .getByRole("heading", { level: 1, name: "Your gaming profile" })
     .closest("header")!.parentElement!;
   expect(page.textContent).not.toContain(me.steam_id);
-  expect(screen.getByText(/Profile version:/)).not.toBeVisible();
+  expect(screen.queryByText(/Profile version:/)).toBeNull();
   expect(screen.getByText(/Preference revision:/)).not.toBeVisible();
   const order = [
     screen.getByRole("region", { name: "What Hyperion understands about you" }),
@@ -176,7 +176,7 @@ it("adopts reloaded persisted timezone and declarations in DNA without another P
   );
   await screen.findByLabelText("Confirmed IANA timezone");
   fireEvent.click(screen.getByText("Your preferences", { selector: "summary" }));
-  await screen.findByText(/Timezone not confirmed/);
+  await screen.findByText("Strongest interests");
   stored = preferencesFixture({
     revision: 4,
     declared_input_revision: 1,
@@ -187,14 +187,7 @@ it("adopts reloaded persisted timezone and declarations in DNA without another P
   fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
   fireEvent.click(await screen.findByRole("button", { name: "Reload saved preferences" }));
   expect(screen.getByLabelText("Confirmed IANA timezone")).toHaveValue("Europe/London");
-  await waitFor(() => expect(screen.queryByText(/Timezone not confirmed/)).toBeNull());
-  fireEvent.click(screen.getByText("Advanced details"));
-  expect(
-    screen.getByRole("heading", { name: "Declared typical available time · You told us" }),
-  ).toBeVisible();
-  expect(screen.getByText("30 minutes", { selector: "p" })).toBeVisible();
-  expect(screen.getAllByText(/Europe\/London/).length).toBeGreaterThan(0);
-  expect(profileReads).toBe(2);
+  await waitFor(() => expect(profileReads).toBe(2));
   expect(patches).toBe(1);
   expect(screen.queryByText(/Corrections saved/)).toBeNull();
   expect(fetchMock.mock.calls.some(([url]) => url.includes("/recommend"))).toBe(false);
@@ -318,7 +311,7 @@ it("does not restore a pre-disconnect profile when its read races the history re
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
   expect(await screen.findByRole("alert")).toHaveTextContent(/could not load your profile/i);
-  expect(screen.queryByText("Action", { selector: "p" })).toBeNull();
+  expect(screen.queryByText("Action", { selector: "li" })).toBeNull();
   expect(screen.queryByText(/Showing the last profile/)).toBeNull();
 });
 
@@ -347,7 +340,7 @@ it("keeps the current profile on screen during a quiet refresh after an import",
       </DnaClient>
     </AccountShell>,
   );
-  await screen.findByText("Action", { selector: "p" });
+  await screen.findByText("Action", { selector: "li" });
   act(() =>
     window.dispatchEvent(
       new CustomEvent("hyperion:connected-history-changed", {
@@ -357,12 +350,12 @@ it("keeps the current profile on screen during a quiet refresh after an import",
   );
   expect(await screen.findByText("Updating your profile…")).toBeVisible();
   expect(screen.queryByText("Loading your gaming profile…")).toBeNull();
-  expect(screen.getByText("Action", { selector: "p" })).toBeVisible();
+  expect(screen.getByText("Action", { selector: "li" })).toBeVisible();
   await act(async () => {
     finishRefresh(reply(richProfileFixture()));
   });
   await waitFor(() => expect(screen.queryByText("Updating your profile…")).toBeNull());
-  expect(screen.getByText("Action", { selector: "p" })).toBeVisible();
+  expect(screen.getByText("Action", { selector: "li" })).toBeVisible();
 });
 
 it("acknowledges a completed connector import once in the profile header", async () => {

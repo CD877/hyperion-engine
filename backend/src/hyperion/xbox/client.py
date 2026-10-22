@@ -240,6 +240,54 @@ def _gamerscore(item: Data) -> int | None:
     return None
 
 
+# Xbox 360 title types as the contract-version-1 history reports them: retail disc, Arcade
+# (digital) and application. Anything else stays unknown rather than guessed.
+_LEGACY_TITLE_TYPES = {1: "Game", 3: "DGame", 5: "App"}
+
+
+def _is_legacy_title(item: Data) -> bool:
+    """Contract version 1 lists ``platforms`` and an integer ``titleType``; version 2 never does."""
+    return isinstance(item.get("platforms"), list) or type(item.get("titleType")) is int
+
+
+def _legacy_title(item: Data, title_id: str, observed_at: datetime) -> Data:
+    """An Xbox 360 history row (contract version 1) in the modern row's vocabulary.
+
+    These titles come only from the legacy history, so ``platform`` is ``Xbox360`` by
+    construction. No ``serviceConfigId`` or ``lastUnlock`` exists: MinutesPlayed can never
+    be asked for them, and ``lastPlayed`` is kept apart because the service stamps whole
+    batches of titles with one identical moment, so it is not evidence of play.
+    """
+    title_type = item.get("titleType")
+    if title_type is not None and type(title_type) is not int:
+        raise XboxError("malformed_response")
+    platforms = item.get("platforms")
+    if platforms is not None and (
+        not isinstance(platforms, list)
+        or len(platforms) > 8
+        or any(type(p) is not int for p in platforms)
+    ):
+        raise XboxError("malformed_response")
+    last_played, played_reason = quarantine_unlock_time(item.get("lastPlayed"), observed_at)
+    return {
+        "title_id": title_id,
+        "service_config_id": None,
+        "name": _text(item, "name"),
+        "platform": "Xbox360",
+        "title_type": _LEGACY_TITLE_TYPES.get(title_type) if title_type is not None else None,
+        "legacy_title_type": title_type,
+        "legacy_platforms": platforms,
+        "earned_achievements": _count(item, "currentAchievements"),
+        "total_achievements": _count(item, "totalAchievements"),
+        "current_gamerscore": _count(item, "currentGamerscore"),
+        "max_gamerscore": _count(item, "totalGamerscore"),
+        "last_unlock": None,
+        "last_unlock_quarantine": "missing",
+        "last_played": last_played,
+        "last_played_quarantine": played_reason,
+    }
+
+
 def normalize(
     kind: str, item: Data, namespace: str = "", *, observed_at: datetime
 ) -> tuple[str, Data]:
@@ -247,6 +295,8 @@ def normalize(
         raise XboxError("malformed_response")
     if kind == "title":
         title_id = _identifier(item.get("titleId"), _XUID)
+        if _is_legacy_title(item):
+            return title_id, _legacy_title(item, title_id, observed_at)
         last_unlock, reason = quarantine_unlock_time(item.get("lastUnlock"), observed_at)
         data: Data = {
             "title_id": title_id,
@@ -544,7 +594,12 @@ class XboxClient:
             "Accept-Language": "en-US",
         }
 
-    async def titles(self, token: str, xuid: str, continuation: str | None) -> Data:
+    async def titles(
+        self, token: str, xuid: str, continuation: str | None, *, legacy: bool = False
+    ) -> Data:
+        """Title history. Contract version 2 lists Xbox One and later titles only; the Xbox
+        360 history is the same path under contract version 1 (``legacy``), with its own
+        item shape and its own paging."""
         xuid = _identifier(xuid, _XUID)
         params: dict[str, Any] = {"maxItems": PAGE_SIZE}
         if continuation:
@@ -554,7 +609,7 @@ class XboxClient:
                 "GET",
                 f"{ACHIEVEMENTS}/users/xuid({xuid})/history/titles",
                 params=params,
-                headers=self._headers(token, "2"),
+                headers=self._headers(token, "1" if legacy else "2"),
             )
         )
 

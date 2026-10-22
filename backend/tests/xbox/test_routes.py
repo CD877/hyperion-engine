@@ -227,6 +227,48 @@ async def test_sync_delete_and_evidence_are_owner_scoped(app_client, account_ses
     assert response.json()["connected"] is False
 
 
+async def test_per_identity_sync_and_remove_are_owner_scoped(
+    app_client, account_sessions, db_factory
+):
+    headers = await signed_in(app_client, 101, account_sessions)
+    async with db_factory.begin() as session:
+        for xuid, tag in ((XUID, "Gamer"), ("2533274800000002", "OldTag")):
+            await connect_verified(
+                session,
+                101,
+                account_sessions[101],
+                {"account_id": xuid, "online_id": tag},
+                tokens(),
+                None,
+            )
+    status = (await app_client.get("/connections/xbox", headers=headers)).json()
+    identities = {c["online_id"]: c["id"] for c in status["connections"]}
+    assert set(identities) == {"Gamer", "OldTag"}
+    response = await app_client.post(
+        f"/connections/xbox/{identities['OldTag']}/sync", headers=headers
+    )
+    assert response.status_code == 202 and response.json() == {"accepted": True}
+    # Another owner, an unknown id and a malformed id all look the same: not found, no echo.
+    other = await signed_in(app_client, 202, account_sessions)
+    for path in (
+        f"/connections/xbox/{identities['OldTag']}/sync",
+        "/connections/xbox/00000000-0000-0000-0000-000000000000/sync",
+        "/connections/xbox/not-a-uuid/sync",
+    ):
+        response = await app_client.post(path, headers=other)
+        assert response.status_code == 404, path
+        assert response.json() == {"detail": {"code": "connection_not_found"}}
+        assert "not-a-uuid" not in response.text
+    response = await app_client.delete(f"/connections/xbox/{identities['OldTag']}", headers=other)
+    assert response.status_code == 404
+    headers = await signed_in(app_client, 101, account_sessions)
+    response = await app_client.delete(f"/connections/xbox/{identities['OldTag']}", headers=headers)
+    assert response.status_code == 204
+    status = (await app_client.get("/connections/xbox", headers=headers)).json()
+    assert [c["online_id"] for c in status["connections"]] == ["Gamer"]
+    assert status["connected"] is True and status["online_id"] == "Gamer"
+
+
 def test_xbox_export_excludes_credentials_and_log_redacts_token_material():
     from hyperion.observability.logging import _redact
     from hyperion.privacy.tables import EXPORT_COLUMNS

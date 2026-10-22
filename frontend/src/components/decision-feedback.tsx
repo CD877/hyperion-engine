@@ -118,7 +118,7 @@ export function DecisionFeedback({
     }
   }
   const actionClass =
-    "rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-100 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50 disabled:hover:bg-transparent";
+    "rounded-full px-3.5 py-2 text-sm text-slate-300 transition-colors duration-200 hover:bg-slate-800/80 hover:text-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50 disabled:hover:bg-transparent";
   const intents = (
     ownership === "unowned"
       ? [
@@ -147,12 +147,11 @@ export function DecisionFeedback({
           </button>
         ))}
       </div>
-      <p className="text-xs text-slate-500">
-        {ownership === "unknown"
-          ? "Hyperion can't tell whether you own this. Check your libraries before buying. "
-          : ""}
-        Plans stay in Hyperion; your store accounts stay unchanged.
-      </p>
+      {ownership === "unknown" && (
+        <p className="text-xs text-amber-200/90">
+          Hyperion can&apos;t tell whether you own this. Check your libraries before buying.
+        </p>
+      )}
       {message && (
         <p role="status" className="text-sm text-emerald-300">
           {message}
@@ -173,11 +172,14 @@ export function DecisionFeedback({
           )}
         </div>
       )}
-      <details className="group/more rounded-lg border border-slate-800">
-        <summary className="cursor-pointer list-none rounded-lg px-3 py-2 text-sm text-slate-300 before:mr-2 before:inline-block before:transition-transform before:content-['›'] hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 group-open/more:before:rotate-90 [&::-webkit-details-marker]:hidden">
+      <details className="group/more text-sm">
+        <summary className="w-fit cursor-pointer list-none rounded px-1 text-slate-500 before:mr-1.5 before:inline-block before:transition-transform before:duration-200 before:content-['›'] hover:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 group-open/more:before:rotate-90 [&::-webkit-details-marker]:hidden">
           More options
         </summary>
-        <div className="space-y-5 border-t border-slate-800 p-3">
+        <div className="mt-3 space-y-5 rounded-2xl border border-slate-800/80 p-4">
+          <p className="text-xs text-slate-500">
+            Plans stay in Hyperion; your store accounts stay unchanged.
+          </p>
           <ReportedOutcome
             onReport={(kind) => void submit(kind)}
             disabled={busy || !!retry}

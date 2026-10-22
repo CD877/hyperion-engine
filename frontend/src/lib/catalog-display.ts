@@ -82,10 +82,15 @@ export function catalogArtwork(item: CatalogPresentation): {
   const supplied = publicHttps(item.cover_url);
   const steamAsset =
     supplied && /(^|\.)(steamstatic\.com|steamcdn-a\.akamaihd\.net)$/.test(supplied.hostname);
-  if (supplied && (id !== null || !steamAsset)) return { cover: supplied.href, portrait: null };
-  if (!id) return { cover: null, portrait: null };
-  const root = `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${id}`;
-  return { cover: `${root}/header.jpg`, portrait: `${root}/library_600x900.jpg` };
+  const root = id
+    ? `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${id}`
+    : null;
+  // Steam's portrait capsule exists for most apps even when the catalog supplies its own
+  // landscape cover; the card falls back to the cover when it does not.
+  const portrait = root ? `${root}/library_600x900.jpg` : null;
+  if (supplied && (id !== null || !steamAsset)) return { cover: supplied.href, portrait };
+  if (!root) return { cover: null, portrait: null };
+  return { cover: `${root}/header.jpg`, portrait };
 }
 export const storeLabel = (provider: StoreLink["provider"]): string =>
   provider === "playstation" ? "View on PlayStation" : "Check on Steam";

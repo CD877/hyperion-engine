@@ -88,7 +88,33 @@ def test_gamertag_migration_follows_gog_on_a_single_chain():
     from alembic.script import ScriptDirectory
 
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert script.get_heads() == ["0019"]
+    assert len(script.get_heads()) == 1
     revision = script.get_revision("0019")
     assert revision is not None and revision.down_revision == "0018"
     assert "gamertag" in (revision.doc or "").lower()
+
+
+def test_identities_migration_follows_gamertag_on_a_single_chain():
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    script = ScriptDirectory.from_config(Config("alembic.ini"))
+    assert script.get_heads() == ["0020"]
+    revision = script.get_revision("0020")
+    assert revision is not None and revision.down_revision == "0019"
+    assert "xuid" in (revision.doc or "").lower()
+
+
+def test_connections_are_unique_per_xbox_account_not_per_owner():
+    # One Hyperion account may hold several Xbox identities (an old gamertag's history
+    # beside the signed-in account); the same XUID can be linked only once.
+    from hyperion.db import Base
+
+    constraints = {
+        c.name: set(c.columns.keys())
+        for c in Base.metadata.tables["xbox_connections"].constraints
+        if hasattr(c, "columns") and c.name
+    }
+    assert "uq_xbox_owner" not in constraints
+    assert constraints["uq_xbox_owner_account"] == {"steam_id", "auth_generation", "account_id"}
+    assert constraints["uq_xbox_owner_id"] == {"steam_id", "auth_generation", "id"}

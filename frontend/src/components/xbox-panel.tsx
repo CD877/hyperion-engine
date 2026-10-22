@@ -13,12 +13,23 @@ type Feed = {
   error_code: string | null;
   last_success_at: string | null;
   next_attempt_at: string;
+  connection_id?: string;
+  online_id?: string | null;
+};
+// One Xbox account (XUID) linked to this Hyperion account; several may be linked.
+type Identity = {
+  id: string;
+  online_id: string | null;
+  link_mode: "signed_in" | "gamertag";
+  counts: Record<string, number>;
+  streams: Feed[];
 };
 type Title = {
   source_key: string;
   title_id?: string;
   name?: string | null;
   platform?: string | null;
+  online_id?: string | null;
   minutes_played: number | null;
   last_unlock?: string | null;
   earned_achievements?: number | null;
@@ -44,6 +55,7 @@ type Status = {
   recent_achievements?: Achievement[];
   link_mode?: "signed_in" | "gamertag" | null;
   reader?: { available: boolean; online_id: string | null; operator: boolean };
+  connections?: Identity[];
 };
 
 const MICROSOFT_SIGN_IN = "https://login.live.com";
@@ -63,9 +75,8 @@ const messages: Record<string, string> = {
   provider_unavailable: "Xbox is temporarily unavailable. Try again shortly.",
   malformed_response:
     "Hyperion could not read Xbox’s response. The connection or update did not complete. Please try again.",
-  different_xbox_account:
-    "This is a different Xbox account. Disconnect the current one before switching.",
   connection_busy: "A sync is finishing. Please wait a moment, then connect again.",
+  connection_not_found: "That Xbox account is no longer linked here.",
   connection_changed: "The sign-in could not be matched to this session. Please try again.",
   account_context_changed: "Your account changed. Please try again from the current page.",
   reader_not_configured:
@@ -84,11 +95,19 @@ const gamertagMessages: Record<string, string> = {
 };
 const WARNING =
   "Reads only what this gamertag shows to everyone on Xbox, using Hyperion’s own account. It works when the Xbox privacy setting “Others can see your game and app history” is Everybody; playtime is usually unavailable; and it does not prove the account is yours. Signing in gives the fuller set.";
-type Action = "connect" | "sync" | "disconnect" | "gamertag" | "reader_connect" | "reader_remove";
+type Action =
+  | "connect"
+  | "sync"
+  | "disconnect"
+  | "remove_identity"
+  | "gamertag"
+  | "reader_connect"
+  | "reader_remove";
 const routes: Record<Action, { path: string; method: "POST" | "DELETE" }> = {
   connect: { path: "/connections/xbox", method: "POST" },
   sync: { path: "/connections/xbox/sync", method: "POST" },
   disconnect: { path: "/connections/xbox", method: "DELETE" },
+  remove_identity: { path: "/connections/xbox", method: "DELETE" },
   gamertag: { path: "/connections/xbox/gamertag", method: "POST" },
   reader_connect: { path: "/connections/xbox/reader", method: "POST" },
   reader_remove: { path: "/connections/xbox/reader", method: "DELETE" },
@@ -274,16 +293,19 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
     };
   }, [scope, revision]); // The parent remounts this component when the account changes.
 
-  async function mutate(action: Action) {
+  async function mutate(action: Action, target?: string) {
     if (starting.current) return;
     starting.current = true;
     setBusy(true);
     setError(null);
     const body = action === "gamertag" ? JSON.stringify({ gamertag: gamertag.trim() }) : undefined;
     if (action === "gamertag") setGamertag("");
+    const path = target
+      ? `${routes[action].path}/${encodeURIComponent(target)}`
+      : routes[action].path;
     try {
       const result = await jsonRequest<{ authorize_url?: string } | undefined>(
-        routes[action].path,
+        path,
         { method: routes[action].method, headers: { "Content-Type": "application/json" }, body },
         scope,
       );
@@ -309,9 +331,12 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
       if (action === "disconnect") setStatus(null);
       setReward(null);
       baseline.current = null;
-      // A manual sync or a new link only adds data; a disconnect must clear the profile at once.
+      // A manual sync or a new link only adds data; removing an identity or disconnecting
+      // takes data away and must clear the profile at once.
       if (action !== "reader_remove")
-        notifyConnectedHistoryChanged(scope, { quiet: action !== "disconnect" });
+        notifyConnectedHistoryChanged(scope, {
+          quiet: action !== "disconnect" && action !== "remove_identity",
+        });
       setRevision((n) => n + 1);
     } catch (failure) {
       if (!alive.current) return;
@@ -321,8 +346,12 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
         return;
       }
       const code = failure instanceof ApiError ? failure.code : undefined;
+      const gamertagOnly =
+        status?.connected === true &&
+        (status.connections ?? []).every((i) => i.link_mode === "gamertag") &&
+        (status.connections?.length ? true : status.link_mode === "gamertag");
       setError(
-        (code && status?.link_mode === "gamertag" ? gamertagMessages[code] : undefined) ??
+        (code && gamertagOnly ? gamertagMessages[code] : undefined) ??
           (code ? messages[code] : undefined) ??
           "Could not update the connection. Please try again.",
       );
@@ -333,7 +362,26 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
   }
 
   const syncing = status?.streams.some(busyFeed) ?? false;
-  const feedError = status?.streams.find((s) => s.error_code)?.error_code ?? null;
+  // Older status payloads carry one identity at the top level; newer ones list them all.
+  const identities: Identity[] =
+    status?.connections ??
+    (status?.connected
+      ? [
+          {
+            id: "",
+            online_id: status.online_id,
+            link_mode: status.link_mode ?? "signed_in",
+            counts: status.counts,
+            streams: status.streams,
+          },
+        ]
+      : []);
+  const several = identities.length > 1;
+  const failing = status?.streams.find((s) => s.error_code) ?? null;
+  const feedError = failing?.error_code ?? null;
+  const failingMode = failing?.connection_id
+    ? identities.find((i) => i.id === failing.connection_id)?.link_mode
+    : status?.link_mode;
   const withheld = status?.counts.quarantined_unlocks ?? 0;
   const alert = error ? (
     error
@@ -345,11 +393,14 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
       </button>
     </>
   ) : feedError ? (
-    ((status?.link_mode === "gamertag" ? gamertagMessages[feedError] : undefined) ??
+    ((failingMode === "gamertag" ? gamertagMessages[feedError] : undefined) ??
     messages[feedError] ??
     "Some data could not be updated.")
   ) : null;
-  const viaGamertag = status?.connected === true && status.link_mode === "gamertag";
+  const viaGamertag =
+    status?.connected === true &&
+    identities.length > 0 &&
+    identities.every((i) => i.link_mode === "gamertag");
   const action = !status ? null : !status.configured ? null : !status.connected ? (
     <button className={button} disabled={busy} onClick={() => void mutate("connect")}>
       {busy ? "Starting sign-in…" : "Connect Xbox"}
@@ -371,14 +422,20 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
       id="xbox"
       tone="xbox"
       title="Xbox"
-      identity={status?.connected ? status.online_id : null}
+      identity={
+        status?.connected
+          ? identities.map((i) => i.online_id ?? "Unnamed account").join(" · ")
+          : null
+      }
       status={connectorStatus(status, loadError)}
       body={
-        viaGamertag
-          ? "Public history for this gamertag, read with Hyperion’s own Xbox account. Updates run daily. Playtime is usually unavailable this way; signing in adds it and proves the account is yours."
-          : status?.connected
-            ? "Your Xbox game history and achievements are imported. Updates run daily."
-            : "Adds your Xbox games and achievements to your profile. Nothing to install."
+        several
+          ? `Game history and achievements from ${identities.length} Xbox accounts are imported and combined into one profile. Updates run daily.`
+          : viaGamertag
+            ? "Public history for this gamertag, read with Hyperion’s own Xbox account. Updates run daily. Playtime is usually unavailable this way; signing in adds it and proves the account is yours."
+            : status?.connected
+              ? "Your Xbox game history and achievements are imported. Updates run daily."
+              : "Adds your Xbox games and achievements to your profile. Nothing to install."
       }
       alert={alert}
       reward={reward ? { text: reward } : null}
@@ -394,10 +451,12 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
           renewable Xbox credential.
         </p>
       )}
-      {status?.configured && !status.connected && status.reader?.available && (
+      {status?.configured && status.reader?.available && (
         <details className="mt-4 text-sm">
           <summary className="cursor-pointer rounded text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-400">
-            Or sync a gamertag’s public history
+            {status.connected
+              ? "Add another gamertag’s public history"
+              : "Or sync a gamertag’s public history"}
           </summary>
           <form
             className="mt-3 space-y-3"
@@ -470,6 +529,9 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                           {title.platform && (
                             <span className="block text-xs text-slate-400">{title.platform}</span>
                           )}
+                          {several && title.online_id && (
+                            <span className="block text-xs text-slate-500">{title.online_id}</span>
+                          )}
                         </td>
                         <td className="whitespace-nowrap px-2">{hours(title.minutes_played)}</td>
                         <td className="whitespace-nowrap px-2">{date(title.last_unlock)}</td>
@@ -514,7 +576,8 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
             <div className="mt-3 space-y-3">
               <div aria-live="polite" className="space-y-2">
                 {status.streams.map((feed) => (
-                  <p key={feed.kind} className="text-slate-300">
+                  <p key={`${feed.connection_id ?? ""}:${feed.kind}`} className="text-slate-300">
+                    {several && feed.online_id ? `${feed.online_id} · ` : ""}
                     {feedNames[feed.kind] ?? feed.kind}: {feedStates[feed.status] ?? "Checking…"}
                     {feed.last_success_at && (
                       <span className="block text-xs text-slate-500">
@@ -553,11 +616,53 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
               Manage connection
             </summary>
             <div className="mt-3 space-y-4">
-              {!viaGamertag && (
-                <button className={button} disabled={busy} onClick={() => void mutate("connect")}>
-                  Renew connection
-                </button>
+              {several && (
+                <div className="space-y-2">
+                  {identities.map((identity) => (
+                    <div
+                      key={identity.id || identity.online_id || "identity"}
+                      className="flex flex-wrap items-center gap-x-3 gap-y-1"
+                    >
+                      <span className="text-slate-200">
+                        {identity.online_id ?? "Unnamed account"}
+                      </span>
+                      <span className="text-xs text-slate-500">
+                        {identity.link_mode === "gamertag"
+                          ? "Public gamertag history"
+                          : "Signed in"}
+                        {identity.counts.title !== undefined &&
+                          ` · ${identity.counts.title.toLocaleString()} ${
+                            identity.counts.title === 1 ? "game" : "games"
+                          }`}
+                      </span>
+                      {identity.id && (
+                        <button
+                          aria-label={`Remove ${identity.online_id ?? "account"}`}
+                          className={`${button} border-rose-500/40 text-rose-200`}
+                          disabled={busy}
+                          onClick={() => void mutate("remove_identity", identity.id)}
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
               )}
+              <div className="flex flex-wrap gap-2">
+                {!viaGamertag && (
+                  <button className={button} disabled={busy} onClick={() => void mutate("connect")}>
+                    Renew connection
+                  </button>
+                )}
+                <button className={button} disabled={busy} onClick={() => void mutate("connect")}>
+                  Add another Xbox account (sign in)
+                </button>
+              </div>
+              <p className="text-xs leading-relaxed">
+                Each Xbox account you have ever played on can be linked here: sign in with it, or
+                add its gamertag above. Their histories are combined into one profile.
+              </p>
               <div className="space-y-2 border-t border-slate-800 pt-4">
                 <p>
                   Disconnecting removes imported Xbox data from future suggestions. Previously saved
