@@ -5,6 +5,7 @@ Usage:
     python -m hyperion.catalog enrich [--batch-size N]
     python -m hyperion.catalog embed [--batch-size N]
     python -m hyperion.catalog tag-details [--batch-size N] [--limit N]
+    python -m hyperion.catalog enrich-minimal [--check] [--limit N]
     python -m hyperion.catalog canonical-ids [--batch-size N] [--limit N]
     python -m hyperion.catalog assign-identities [--check]
 
@@ -92,6 +93,32 @@ async def _run_enrich(batch_size: int) -> None:
     )
 
 
+async def _run_enrich_minimal(check: bool, limit: int | None) -> None:
+    from hyperion.catalog.enrich_minimal import enrich_minimal_owned, minimal_report
+    from hyperion.ingestion.errors import ProviderUnavailable
+
+    try:
+        factory = get_sessionmaker()
+        if check:
+            async with factory() as session:
+                report = await minimal_report(session)
+        else:
+            result = await enrich_minimal_owned(factory, limit=limit)
+            report = {
+                "eligible": result.eligible,
+                "enriched": result.enriched,
+                "missed": result.missed,
+                "failed": result.failed,
+            }
+        # Aggregate counts only: no names, provider IDs or account identifiers.
+        print(json.dumps(report, sort_keys=True))
+    except ProviderUnavailable:
+        log.error("enrich-minimal stopped: the shared provider budget (Redis) is unavailable")
+        sys.exit(3)
+    finally:
+        await dispose_engine()
+
+
 async def _run_canonical_ids(batch_size: int, limit: int | None) -> None:
     from hyperion.catalog.canonical_ids import backfill_canonical_ids
     from hyperion.catalog.igdb import IGDBClient
@@ -163,6 +190,16 @@ def _build_parser() -> argparse.ArgumentParser:
     identities_p.add_argument(
         "--check", action="store_true", help="Report coverage read-only without assigning"
     )
+    minimal_p = sub.add_parser(
+        "enrich-minimal",
+        help="Fetch public Steam tags for owned games that only have a minimal catalog identity",
+    )
+    minimal_p.add_argument(
+        "--check", action="store_true", help="Report counts read-only without any provider request"
+    )
+    minimal_p.add_argument(
+        "--limit", type=int, default=None, help="Max rows to process this run (default: all)"
+    )
     seed_p = sub.add_parser("seed", help="Seed catalog from SteamSpy")
     seed_p.add_argument(
         "--limit", type=int, default=20_000, help="Max games to store (default: 20000)"
@@ -225,6 +262,8 @@ def main() -> None:
         asyncio.run(_run_playstation())
     elif args.command == "assign-identities":
         asyncio.run(_run_assign_identities(check=args.check))
+    elif args.command == "enrich-minimal":
+        asyncio.run(_run_enrich_minimal(check=args.check, limit=args.limit))
     elif args.command == "seed":
         asyncio.run(_run_seed(limit=args.limit, delay=args.delay, max_pages=args.max_pages))
     elif args.command == "enrich":
