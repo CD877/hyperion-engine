@@ -1,106 +1,139 @@
+<!-- Portfolio-facing overview. The internal build-status page lives at docs/private-build-status.md -->
+
 # Hyperion
 
-Hyperion helps choose from Steam history and explicit preferences. The default
-scope is **My library**; **Discover** and **Either** are deliberate choices.
-Recommendations contain dated evidence, stated limitations and user corrections.
-Imported playtime and achievement unlocks do not establish session duration,
-enjoyment, difficulty preference, completion or recommendation success.
+**A game recommendation engine that tells you what to play next, and shows its evidence.**
 
-This is a **private Steam-first validation build**. M2 technical acceptance is
-pending final source-scoped runtime and genuine Steam operator evidence. M3
-personal efficacy, M4 friend transfer and public readiness remain unassessed.
-Engineering tests and synthetic browser journeys establish capability, not human
-outcomes. See [release checklist](docs/releases/private-release-checklist.md),
-[product gates](docs/PM_BRIEF.md) and [security posture](docs/SECURITY.md).
+Hyperion builds a player profile from what you have actually done across Steam, PlayStation, Xbox and GOG, ranks candidates against it, and returns decisions rather than a feed: play this next, buy or wishlist that, wait on this one, you already played that elsewhere. Every pick carries the facts that support it. Anything the data cannot support is shown as unknown, not guessed.
+
+[![ci](https://github.com/CD877/Hyperion/actions/workflows/ci.yml/badge.svg?branch=codex%2Fplaystation-ingestion)](https://github.com/CD877/Hyperion/actions/workflows/ci.yml)
+[![security](https://github.com/CD877/Hyperion/actions/workflows/security.yml/badge.svg?branch=codex%2Fplaystation-ingestion)](https://github.com/CD877/Hyperion/actions/workflows/security.yml)
+
+Python 3.12 · FastAPI · SQLAlchemy async · PostgreSQL 16 + pgvector · Redis · sentence-transformers · Next.js 15 · React 19 · TypeScript
+
+<!-- Screenshots: two images from a signed-in session belong here (the decision report and the DNA page). -->
+
+## Why it exists
+
+Storefront recommenders optimise for what you might buy. Hyperion is for the other problem: you own more games than you will ever finish, and you want a defensible answer to "what should I actually play tonight?". That needs a profile grounded in behaviour across every platform you play on, not a purchase history from one store, and it needs honesty about what the data can and cannot show.
+
+## What is in the box
+
+**Cross-platform history, one profile.** Steam imports run through a durable sync worker with leases, checkpoints and bounded retries, so a partial or private response never corrupts what was already known. PlayStation trophies and play history connect through a sealed token and already feed profiles and recommendations. Xbox (Microsoft OAuth, plus a public gamertag mode, including Xbox 360 history) and GOG (public profile, no credential stored) are imported and displayed, and kept out of ranking until their evidence is wired in. Titles are matched across platforms through a game-identity layer.
+
+**An evidence-first profile.** The profile builder produces a versioned profile with per-source contributions and keeps immutable snapshots. Unlock timestamps are stored as observations, never turned into invented play sessions. A play-trajectory layer adds rule-based "how you play" observations with auditable rule firing; it is displayed, and deliberately not yet consumed by ranking.
+
+**Decisions, not a list.** Retrieval is a pgvector nearest-neighbour search over about 19k catalogue titles embedded with a pinned, byte-verified MiniLM encoder. Three modes (Similar: anchor cosine; Playstyle: tag and facet overlap; Mood: recent play) and three scopes (My library, Discover, Either) run through one pipeline: explicit preferences first, then ordering, then diversity, then factual reasons. Each run is saved immutably with its full inputs, so any recommendation can be replayed and audited later.
+
+**Users own their data.** Opaque server-side sessions, CSRF on every mutation, account-context fencing on newer routes. `GET /me/export` streams a complete owner-scoped export. `DELETE /me` is backed by two durable erasure journals written before the database commit, and restores stay quarantined until the journals are reconciled.
+
+**Evaluation that resists self-deception.** A frozen baseline exporter, a candidate-repository port for offline replay, and measurement tooling for latency and storage. Every ranking change ends with a dated human read of the real top 20, because green unit tests have been wrong about this product before.
 
 ## Architecture
 
-FastAPI/SQLAlchemy async, PostgreSQL 16 with pgvector, Redis, a verified local
-384-dimensional MiniLM encoder, and Next.js 15/React 19/Tailwind. The API and durable
-sync worker share the existing datastores; there is no additional broker.
-The canonical pipeline captures versioned profile/preferences/state/membership,
-retrieves and ranks candidates once, generates factual reasons and persists an
-immutable saved run. All recommendation surfaces project that output. Current
-and history reads do not rebuild profiles. See [CLAUDE.md](CLAUDE.md) for current
-producer boundaries and [contracts index](docs/superpowers/execution/2026-10-15-hyperion/contracts-index.md).
+```mermaid
+flowchart LR
+  subgraph sources ["Sources"]
+    S["Steam Web API"]
+    P["PlayStation"]
+    X["Xbox Live"]
+    G["GOG"]
+  end
+  subgraph catalog ["Catalogue pipeline (offline)"]
+    SS["SteamSpy seed"] --> EMB["MiniLM 384-d embeddings"] --> TAGS["Tags, HLTB, IGDB ids"]
+  end
+  W["Durable sync worker<br/>leases, checkpoints, retries"]
+  DB[("PostgreSQL 16 + pgvector")]
+  R[("Redis<br/>sessions, leases, quota")]
+  PB["Profile builder<br/>versioned evidence profile"]
+  RK["Ranking pipeline<br/>retrieve, mode, preferences, diversity, reasons"]
+  RUN[("Immutable saved run")]
+  API["FastAPI"]
+  UI["Next.js<br/>/dna, /recommend, /decision-report"]
+  J[("Erasure journals, two copies")]
+  S --> W
+  P --> W
+  X --> W
+  G --> W
+  W --> DB
+  TAGS --> DB
+  DB --> PB --> RK --> RUN --> API --> UI
+  API <--> R
+  API --> J
+```
 
-## Development
+API and worker are two processes of one application sharing Postgres and Redis; there is no separate broker. Schema migrations (20 so far) are explicit and never run at startup.
 
-Use Python 3.12, uv, pnpm 9.15.9 and the existing frozen lockfiles. The selected
-private runtime Node version and immutable image tuple belong to the accepted Q2
-report; do not infer them from development tooling. Docker Desktop supplies local
-datastores. `just`, sops, age and Gitleaks support the existing development secret
-workflow in [docs/secrets.md](docs/secrets.md).
+## The bug that shaped the project
 
-From the explicitly selected development checkout:
+Early versions inferred a lot: session length from achievement-timestamp clustering, difficulty appetite, completion curves. The unit tests were green. The product was wrong. The genre fingerprint kept only the five heaviest tags, which silently dropped 1,370 hours of fighting games, and a hard-coded 45-minute session constant was standing in for real behaviour.
+
+The response was structural, not a patch. Every inference that could not be evidenced from the data was removed and now returns unknown. Claims in the UI must cite a stored fact. Scores are internal; what the user sees is evidence. The behavioural layer is being rebuilt on top of dated observations (the play-trajectory work above), with a design document, a real-library read and the rule changes it forced recorded before anything reaches ranking. "Tests prove the math, not the product" is a written rule in the handoff document.
+
+## How it was built
+
+One developer, six months, directing AI coding agents (Claude Code and OpenAI Codex) through written specifications, test-first plans, independent review passes and evidence gates. Agents did not get merge authority: a coordinator role selected accepted heads and owned integration. The record is in the repository:
+
+- `docs/superpowers/specs/` design documents, including the trustworthy-Hyperion redesign.
+- `docs/superpowers/plans/` test-first execution plans.
+- `docs/superpowers/reviews/` and `docs/superpowers/execution/` review findings and dated verification evidence.
+- [`docs/SECURITY.md`](docs/SECURITY.md) threat model, implemented defences with their test paths, and an explicit list of what is not yet proven.
+
+Security choices were made deliberately rather than by default. Steam OpenID verification is hand-written and tested against hostile fixtures (forged signatures, replayed nonces, claimed-id bypasses, duplicated fields). Secrets live in a sops+age encrypted file with a drift-detecting pre-commit hook. The packaged release runs read-only, capability-dropped containers with a byte-verified model and no runtime downloads.
+
+## By the numbers
+
+| | |
+|---|---|
+| Commits on the engine branch since 2026-04-14 | about 350 |
+| Backend tests | 139 files; 1,676 passing in the last recorded full run |
+| Frontend tests | 28 files; 301 passing in the last recorded full run |
+| Source | about 28k lines of Python, 15k of TypeScript |
+| Schema migrations | 20 |
+| Design, plan, review and evidence documents | 170 |
+| Catalogue | about 19k titles, all embedded and tagged |
+
+## Status, honestly
+
+This is a **private validation build** with one real user. Engineering tests and scripted browser journeys establish capability, not human outcomes. What is and is not proven is tracked as gates in [`docs/PM_BRIEF.md`](docs/PM_BRIEF.md):
+
+- Technical acceptance of the private release: pending final evidence.
+- Personal efficacy (does it change what the owner actually plays): not yet assessed. The honest target is three recommendations acted on.
+- Friend testers: designed for, not started.
+- Public exposure: closed, behind the gate in [`docs/SECURITY.md`](docs/SECURITY.md) §7.
+
+An LLM narration path exists in the codebase and is disabled in this build; it returns 503 until it has an evaluation of its own. Xbox and GOG evidence is displayed but does not yet influence picks.
+
+## Running it
+
+Development runs the datastores in Docker and the API and web app on the host. Prerequisites and the secrets workflow are in [`docs/secrets.md`](docs/secrets.md); the packaged release is in [`docs/private-operations.md`](docs/private-operations.md).
 
 ```bash
+just bootstrap      # verify tooling, create and encrypt .env, split per-tier env files
+just edit-secrets   # Steam API key and ID, datastore passwords, encoder and journal paths
 just bootstrap
-cd backend
-uv sync --frozen
-# Configure the selected disposable/development environment first.
-uv run uvicorn hyperion.main:create_app --factory --port 8000 --reload
+just dev            # Postgres + Redis in Docker, API on :8000 with reload
+just frontend       # Next.js on :3000, in a second terminal
 ```
 
-In another terminal, `cd frontend`, `pnpm install --frozen-lockfile`, then `pnpm dev`.
-Migrations are explicit (`just migrate`), never startup work. New private startup
-also requires two correctly initialized, protected erasure journals outside the
-database restore set; follow [data lifecycle](docs/runbooks/private-data-lifecycle.md).
-Do not run bootstrap/development commands against a packaged operator environment
-or attach tests to the original database.
+The backend refuses to download its model: `ENCODER_DIRECTORY` must point at the verified MiniLM snapshot. Login fails closed without the two erasure journals. Both are deliberate.
 
-Backend checks are pytest, ruff check/format and mypy. Frontend checks are
-`pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check` and `pnpm build`.
-SQL/browser tests require the guarded disposable environment described in
-[disposable-test-data.md](docs/runbooks/disposable-test-data.md); infrastructure
-failures are errors. Browser mock-provider proof is separately identified from
-real Steam authentication. No remote CI execution or push is implied by a local
-check. A hook that skips missing Gitleaks is not a secret-scan result.
+## Repository map
 
-## Private operation and evidence
-
-Use the accepted [private operations runbook](docs/private-operations.md) and
-[prepared operator proof](docs/releases/private-operator-proof.md), with exact
-runtime/config/schema/model
-identities selected by Q2. Source preparation alone does not certify deployed
-binding, Redis authentication, cookie/origin settings, secret rotation, worker
-recovery or backup restore. Q3 must consume accepted source-scoped proofs and
-complete the genuine origin → Steam → session → sync → correction → decision →
-intent → logout journey before M2 can pass.
-
-`GET /me/export` streams a complete owner-scoped JSON export, including referenced
-public feature blobs once. `DELETE /me` requires captured account context and CSRF;
-acknowledged erasure is backed by two durable generation journals. Offline backups
-expire separately. Restoration stays quarantined until the latest journals are
-verified and reconciled; never reset journals to recover availability. Follow
-[data lifecycle](docs/runbooks/private-data-lifecycle.md) and
-[sync worker](docs/runbooks/private-sync-worker.md). Keep completed exports and
-study records outside Git. Never remove operator volumes as a routine reset.
-
-After evidence is accepted, run:
-
-```bash
-python scripts/release-report.py --input <sanitized-evidence.json> \
-  --output docs/releases/reports/<UTC-date>-<revision>.json
+```
+backend/src/hyperion/
+  auth/ security/ privacy/              sessions, CSRF, rate limits, export, erasure journals
+  ingestion/ sync/                      Steam import and the durable worker
+  psn/ xbox/ gog/                       platform connectors
+  catalog/                              seed, embed, enrich, tag, canonical ids, verified encoder
+  profile/                              evidence profile, play trajectory
+  recommender/ decision/                retrieval, ranking pipeline, verdicts, factual reasons
+  recommendation_runs/ recommendation_events/   immutable saved runs, attributable events
+  evaluation/                           frozen baseline and offline replay
+frontend/src/                           Next.js app: onboarding, /dna, /recommend, /decision-report
+infra/                                  Compose files, pinned images, private overlay
+scripts/                                bootstrap, backup and restore, private package operations
+docs/                                   SECURITY.md, PM_BRIEF.md, runbooks, specs, plans, evidence
 ```
 
-The version 1 schema/evaluator validates supplied evidence and never fills missing
-proofs with passes. It creates a new report exclusively; prior reports are
-immutable evidence. See the checklist for input fields and gate semantics.
-No final-ready report is supplied by the deterministic implementation prefix.
-
-The blank [private study](docs/releases/private-study.md) is handed to R6c for
-prospective collection and day-14 review. Intent, clicks and counter deltas are
-not successful user outcomes. JSON owner export is already separate from optional
-post-core private PNG export (U5). Public sharing/OG routes require explicit
-artifact consent, revocation, authorization and a separate privacy/security
-review. Public deployment, payments, invitations and automations remain separately
-scoped decisions.
-
-## Repository conventions
-
-`.gitattributes` normalizes LF; `.editorconfig` specifies UTF-8 and indentation.
-Use pathlib/Node path utilities for filesystem paths. Preserve the original
-baseline and private captures. Current task evidence is versioned under
-`docs/superpowers/execution/2026-10-15-hyperion/`; older reports retain their exact
-source and data scope, never a certificate for later code.
+Internal build status in the project's own gate vocabulary: [`docs/private-build-status.md`](docs/private-build-status.md). Development handoff for agents and humans: [`CLAUDE.md`](CLAUDE.md).
