@@ -13,6 +13,7 @@ from hyperion.catalog.growth import (
     select_candidates,
 )
 from hyperion.catalog.schemas import SteamSpyApp
+from hyperion.catalog.tag_details import NoPublicTags
 from hyperion.data_versions import get_catalog_version
 from hyperion.ingestion.errors import SteamApiError
 from hyperion.models.catalog_game import CatalogGame
@@ -123,7 +124,7 @@ async def test_tag_fetcher_returns_vote_counts_and_waits_between_requests():
 
 
 async def test_tag_fetcher_treats_steamspy_zero_as_no_tags_and_rejects_malformed():
-    bodies = iter([{"tags": 0}, {"tags": {"Indie": -1}}, {"name": "no tags key"}])
+    bodies = iter([{"tags": 0}, {"tags": {"Indie": -1}}, {"name": "no tags key"}, {"tags": []}])
 
     def handler(request):
         return httpx.Response(200, json=next(bodies))
@@ -138,6 +139,8 @@ async def test_tag_fetcher_treats_steamspy_zero_as_no_tags_and_rejects_malformed
             await fetch(2)
         with pytest.raises(SteamApiError):
             await fetch(3)
+        with pytest.raises(NoPublicTags):  # SteamSpy's empty-list answer for "no tags"
+            await fetch(4)
 
 
 async def test_tag_fetcher_rejects_native_ids_before_any_request():

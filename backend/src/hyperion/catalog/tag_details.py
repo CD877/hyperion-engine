@@ -29,6 +29,10 @@ _CONCURRENCY = 2  # parallel requests (SteamSpy tolerates ~1 req/s per client)
 _REQUEST_DELAY_S = 1.1  # per-worker spacing
 
 
+class NoPublicTags(SteamApiError):
+    """SteamSpy holds no tags for the app (it answers with an empty list, not a map)."""
+
+
 def _is_retryable(exc: BaseException) -> bool:
     if isinstance(exc, httpx.HTTPStatusError):
         return exc.response.status_code in (429,) or exc.response.status_code >= 500
@@ -36,9 +40,13 @@ def _is_retryable(exc: BaseException) -> bool:
 
 
 def parse_tags(raw_tags: object) -> dict[str, int]:
-    """Validate the `tags` member of a SteamSpy appdetails body. SteamSpy sends 0 for none."""
+    """Validate the `tags` member of a SteamSpy appdetails body. SteamSpy sends 0 or [] for none."""
     if raw_tags == 0:
         raw_tags = {}
+    if raw_tags == []:
+        # Still a failed unit for the sync worker (it keeps last-good tags); callers that
+        # can act on "no public tags" catch the subclass.
+        raise NoPublicTags("public app has no tags")
     if not isinstance(raw_tags, dict):
         raise SteamApiError("malformed public app tags")
     tags: dict[str, int] = {}
