@@ -435,7 +435,7 @@ async def load_connected_projection(
         project_xbox,
     )
 
-    xbox_titles, xbox_stats = await load_xbox_rows(session, steam_id, generation)
+    xbox_titles, xbox_stats, xbox_unlocks = await load_xbox_rows(session, steam_id, generation)
     rows = (
         await session.scalars(
             select(PsnEvidence)
@@ -462,7 +462,12 @@ async def load_connected_projection(
     ]
     projection = project_connected(rows, catalog) if rows else ConnectedProjection()
     xbox = (
-        project_xbox(xbox_titles, xbox_stats, [(app, name) for app, name, _ in catalog])
+        project_xbox(
+            xbox_titles,
+            xbox_stats,
+            [(app, name) for app, name, _ in catalog],
+            unlocks=xbox_unlocks,
+        )
         if xbox_titles
         else XboxProjection()
     )

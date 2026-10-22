@@ -315,6 +315,60 @@ const withReader = {
   reader: { available: true, online_id: "HyperionReader", operator: false },
 };
 
+it("lists every linked identity, keeps adding a gamertag open, and removes one on its own", async () => {
+  const feed = (connection_id: string, online_id: string) => ({
+    kind: "titles",
+    status: "succeeded",
+    error_code: null,
+    last_success_at: "2026-10-22T09:00:00Z",
+    connection_id,
+    online_id,
+  });
+  const two = {
+    ...withReader,
+    connected: true,
+    online_id: "Gamer",
+    link_mode: "signed_in",
+    counts: { title: 120, unlocked: 2000 },
+    streams: [feed("a", "Gamer"), feed("b", "OldTag")],
+    connections: [
+      {
+        id: "a",
+        online_id: "Gamer",
+        link_mode: "signed_in",
+        counts: { title: 100, unlocked: 1500 },
+        streams: [feed("a", "Gamer")],
+      },
+      {
+        id: "b",
+        online_id: "OldTag",
+        link_mode: "gamertag",
+        counts: { title: 20, unlocked: 500 },
+        streams: [feed("b", "OldTag")],
+      },
+    ],
+  };
+  mocks.request.mockImplementation(async (_url: string, init: RequestInit) =>
+    init.method === "DELETE" ? undefined : two,
+  );
+  render(<XboxPanel />);
+  expect(await screen.findByText("Gamer · OldTag")).toBeVisible();
+  expect(screen.getByText(/2 Xbox accounts/)).toBeVisible();
+  expect(screen.getByText(/add another gamertag/i)).toBeVisible();
+  fireEvent.click(screen.getByText("Manage connection"));
+  expect(screen.getByText("OldTag", { selector: "span" })).toBeVisible();
+  expect(screen.getByText(/Public gamertag history · 20 games/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Remove OldTag" }));
+  await waitFor(() =>
+    expect(mocks.request).toHaveBeenCalledWith(
+      "/connections/xbox/b",
+      expect.objectContaining({ method: "DELETE" }),
+      expect.anything(),
+    ),
+  );
+  expect(screen.getByRole("button", { name: /Add another Xbox account/ })).toBeVisible();
+});
+
 it("offers a gamertag link, with its warning, only when Hyperion's reader is available", async () => {
   mocks.request.mockResolvedValue({
     ...disconnected,

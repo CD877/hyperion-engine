@@ -16,7 +16,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hyperion.models.xbox import XboxConnection, XboxEvidence
@@ -63,10 +63,32 @@ def _minutes(value: object) -> float:
     return float(value) if type(value) is int and value >= 0 else 0.0
 
 
+Key = tuple[UUID | None, str]  # (identity, title id): the same title may exist per identity.
+
+
+def _latest_unlocks(unlocks: Sequence[XboxEvidence]) -> dict[Key, datetime]:
+    """Per identity and title, the latest unlocked achievement time (Xbox 360 history has
+    no other date)."""
+    latest: dict[Key, datetime] = {}
+    for row in unlocks:
+        if row.data.get("unlocked") is not True:
+            continue
+        when = _time(row.data.get("time_unlocked"))
+        title_id = row.data.get("title_id") or row.source_key.partition(":")[0]
+        if when is None or not isinstance(title_id, str):
+            continue
+        key = (row.connection_id, title_id)
+        if key not in latest or when > latest[key]:
+            latest[key] = when
+    return latest
+
+
 def project_xbox(
     titles: Sequence[XboxEvidence],
     stats: Sequence[XboxEvidence],
     catalog: Sequence[tuple[int, str]],
+    *,
+    unlocks: Sequence[XboxEvidence] = (),
 ) -> XboxProjection:
     index: dict[str, set[int]] = defaultdict(set)
     for app, catalog_name in catalog:
@@ -74,26 +96,45 @@ def project_xbox(
         # PlayStation-native rows (negative IDs) are other releases, never Xbox play.
         if key and app > 0:
             index[key].add(app)
-    minutes = {row.source_key: _minutes(row.data.get("minutes_played")) for row in stats}
+    minutes: dict[Key, float] = {
+        (row.connection_id, row.source_key): _minutes(row.data.get("minutes_played"))
+        for row in stats
+    }
+    latest = _latest_unlocks(unlocks)
+    # One person's several Xbox identities may hold the same title: one history entry,
+    # every play summed, the latest unlock kept.
+    by_title: dict[str, list[XboxEvidence]] = defaultdict(list)
+    for row in titles:
+        by_title[row.source_key].append(row)
     games: list[ConnectedGame] = []
     native: list[ExternalGameSource] = []
     uncertain: set[int] = set()
     considered = matched = 0
-    for row in sorted(titles, key=lambda r: r.source_key):
-        kind = str(row.data.get("title_type") or "").casefold()
-        name = row.data.get("name")
+    for source_key in sorted(by_title):
+        rows = sorted(by_title[source_key], key=lambda r: r.observed_at, reverse=True)
+        head = rows[0]  # The most recently observed record names the title.
+        kind = str(head.data.get("title_type") or "").casefold()
+        name = head.data.get("name")
         if kind not in GAME_TITLE_TYPES or not isinstance(name, str) or not title_key(name):
             continue
         considered += 1
-        played = minutes.get(row.source_key, 0.0)
-        last = _time(row.data.get("last_unlock"))
-        observations = ((row.observed_at, last),) if last is not None else ()
-        keys = (XBOX_KEY_PREFIX + row.source_key,)
+        played = sum(minutes.get((row.connection_id, source_key), 0.0) for row in rows)
+        observations: list[tuple[datetime, datetime]] = []
+        for row in rows:
+            # A title's own last unlock wins; only a title without one (Xbox 360 history)
+            # takes the latest time among its unlocked achievements.
+            last = _time(row.data.get("last_unlock")) or latest.get((row.connection_id, source_key))
+            if last is not None:
+                observations.append((row.observed_at, last))
+        last = max((when for _, when in observations), default=None)
+        keys = (XBOX_KEY_PREFIX + source_key,)
         hits = index.get(xbox_title_key(name), set())
         if len(hits) == 1:
             matched += 1
             games.append(
-                ConnectedGame(next(iter(hits)), played, last, row.observed_at, keys, observations)
+                ConnectedGame(
+                    next(iter(hits)), played, last, head.observed_at, keys, tuple(observations)
+                )
             )
             continue
         if len(hits) > 1:
@@ -107,9 +148,9 @@ def project_xbox(
                 facets=(),
                 playtime_minutes=played,
                 source_keys=keys,
-                observed_at=row.observed_at,
+                observed_at=head.observed_at,
                 last_played_at=last,
-                play_observations=observations,
+                play_observations=tuple(observations),
             )
         )
     return XboxProjection(tuple(games), tuple(native), frozenset(uncertain), considered, matched)
@@ -145,8 +186,9 @@ def merge_history(history: ConnectedHistory, xbox: XboxProjection) -> ConnectedH
 
 async def load_xbox_rows(
     session: AsyncSession, steam_id: int, generation: UUID
-) -> tuple[tuple[XboxEvidence, ...], tuple[XboxEvidence, ...]]:
-    """(title rows, MinutesPlayed rows) for the account's current incarnation only."""
+) -> tuple[tuple[XboxEvidence, ...], tuple[XboxEvidence, ...], tuple[XboxEvidence, ...]]:
+    """(title rows, MinutesPlayed rows, timed unlocked achievements) for the account's
+    current incarnation only. Locked achievements and quarantined times are never loaded."""
     rows = (
         await session.scalars(
             select(XboxEvidence)
@@ -156,13 +198,21 @@ async def load_xbox_rows(
                 XboxEvidence.auth_generation == generation,
                 XboxConnection.steam_id == steam_id,
                 XboxConnection.auth_generation == generation,
-                XboxEvidence.kind.in_(("title", "stat")),
+                or_(
+                    XboxEvidence.kind.in_(("title", "stat")),
+                    and_(
+                        XboxEvidence.kind == "achievement",
+                        XboxEvidence.data["unlocked"].astext == "true",
+                        XboxEvidence.data["time_unlocked"].astext.is_not(None),
+                    ),
+                ),
             )
         )
     ).all()
     return (
         tuple(r for r in rows if r.kind == "title"),
         tuple(r for r in rows if r.kind == "stat"),
+        tuple(r for r in rows if r.kind == "achievement"),
     )
 
 
