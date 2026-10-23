@@ -64,7 +64,8 @@ Credentials sealed with `XBOX_TOKEN_KEY` hold the Microsoft refresh token plus t
 ## What is imported
 
 - Title history, two walks of `GET achievements.xboxlive.com/users/xuid({xuid})/history/titles` (`maxItems=100`, continuation tokens, each with its own paging). **Contract version 2 lists Xbox One and later titles only**: title ID, service config ID, name, platform, title type, last unlock, earned achievements, current and maximum gamerscore. **Contract version 1 is the only history that lists Xbox 360 titles** (verified live 2026-10-22: the same account returned 19 titles under version 2 and 104 under version 1) and has its own shape: integer `titleType` (1 retail game, 3 Arcade, 5 app; mapped to `Game`/`DGame`/`App`, anything else unknown), a `platforms` list, `currentAchievements`/`totalAchievements`, `currentGamerscore`/`totalGamerscore`, no service config ID (so MinutesPlayed can never be asked) and `lastPlayed` instead of `lastUnlock`. `lastPlayed` is stored as `last_played` but never used as play evidence: the service stamps whole batches of titles with one identical moment. Legacy rows carry `platform: Xbox360`, `last_unlock: null`, and the profile takes their last play from the latest unlocked achievement instead. A refused version-1 walk after a successful version-2 walk is recorded as `legacy_history: unavailable` in the stream checkpoint and skipped, never treated as a private profile. Stored as kind `title` keyed by title ID.
-- Achievements per title (`.../achievements?titleId=` contract 2; `.../titleachievements` contract 1 for `Xbox360` titles): achievement ID, name, descriptions, secret flag, progress state, unlock time, gamerscore and, when present, the unverified rarity fields. Stored as kind `achievement` keyed `titleId:achievementId` with `unlocked` derived from `progressState == "Achieved"` (v1: `unlocked`).
+- Achievements per title (`.../achievements?titleId=` contract 2; for `Xbox360` titles two contract-1 reads, see below): achievement ID, name, descriptions, secret flag, progress state, unlock time, gamerscore and, when present, the unverified rarity fields. Stored as kind `achievement` keyed `titleId:achievementId` with `unlocked` derived from `progressState == "Achieved"` (v1: the merged earned state).
+- **Xbox 360 earned state.** Contract-1 `titleachievements` lists a title's definitions only; every row says `unlocked: false` whatever the player earned (seen live on 8e2ce26: 2,259 rows across 40 titles all `NotStarted` while the history summary said 2,160 earned). This player's earned rows come from the same user path as modern titles, `.../users/xuid({xuid})/achievements?titleId=`, under **contract 1**, which returns only earned achievements with `unlocked` and `timeUnlocked` (the approach Playnite's Xbox library plugin uses). For each 360 title the worker reads that earned list in full first (phase `earned`, its own continuation tokens, held in the checkpoint as `earned`, at most 2,000 ids, a repeated id across pages blocks the stream as `malformed_response`), then pages `titleachievements` and writes each definition with the earned state and time applied by id. A definition with no earned entry is written not unlocked. Titles whose history summary says `currentAchievements: 0` skip the earned read. A refused earned read skips that title with `partial: private_or_unavailable` rather than writing it as unearned. Earned times go through the same quarantine as every other unlock time.
 - MinutesPlayed (`POST userstats.xboxlive.com/batch`, contract 2, batches of 50 service config IDs): stored as kind `stat` keyed by title ID with `minutes_played` as an integer or `null`. **Absent means unknown, never zero.** One dated observation per title per day is kept as kind `timepoint` for 90 days.
 
 ### Timestamp quarantine
@@ -82,6 +83,34 @@ Per-identity 120-second leases serialize token rotation; a connect reservation i
 `GET /connections/xbox` returns status across every linked identity: the fronting `online_id`/`link_mode` (the signed-in identity when there is one), `reader` availability (and whether the caller is the operator), combined counts (including `unlocked` and `quarantined_unlocks`), recent titles and the latest unlocked achievements (each tagged with its identity's `online_id`), the streams of every identity, and a `connections` list with each identity's id, link mode, counts and streams. `POST /connections/xbox/gamertag` links a gamertag beside any existing identity (CSRF, bounded body, fixed codes `invalid_gamertag`, `gamertag_not_found`, `reader_not_configured`); `POST`/`DELETE /connections/xbox/reader` are operator-only (`operator_required`). `POST /connections/xbox/sync` and `DELETE /connections/xbox` act on all identities; `POST /connections/xbox/{id}/sync` and `DELETE /connections/xbox/{id}` act on one, answering `404 connection_not_found` for an unknown, malformed or foreign id without echoing it. `GET /connections/xbox/evidence?kind=title|achievement|stat|timepoint&after=...` exposes paginated normalized records to the authenticated owner, identity by identity; each item carries its `connection_id` and the cursor is `<connection id>/<source key>`. Every route requires the captured account incarnation; `POST`, the sync routes and the `DELETE` routes also require CSRF and share the PSN rate limits (5/min); the callback is limited to 10/min and is bound by the signed state instead of a header. Private export includes evidence and connection metadata, excluding credentials and connection-attempt/lease secrets.
 
 Diagnostics: `xbox.provider.response` events carry an allowlisted stage (`exchange`, `user_auth`, `xsts`), HTTP status, JSON shape, the types of fixed expected fields and the numeric XSTS `XErr` when present. They never log request headers, query strings, bodies, field values, codes, states, claims or credentials.
+
+### Re-syncing Xbox 360 rows after the earned-state fix
+
+Rows written before the fix say `NotStarted` for every 360 achievement. No migration or one-off script is needed. Each pass of the `achievements` stream re-walks every stored title from the start (a finished stream's checkpoint is reset on its next claim), and evidence writes replace the stored row's data. So:
+
+1. Deploy the fix through the build session.
+2. If a pass was mid-walk at deploy time, the worker restarts the 360 title it was on, so that title is never written half merged. Titles already walked in that pass keep their old rows until the next pass.
+3. When the Xbox card shows the achievements feed as up to date, press **Sync now** once, or wait for the daily sync. That pass rewrites every 360 title with earned state.
+
+Check, read-only, after that pass. Every Xbox 360 title's Achieved count should equal its history summary's earned count:
+
+```sql
+WITH titles AS (
+  SELECT connection_id, source_key AS title_id, (data->>'earned_achievements')::int AS earned
+  FROM xbox_evidence WHERE kind = 'title' AND data->>'platform' = 'Xbox360'
+), achieved AS (
+  SELECT connection_id, data->>'title_id' AS title_id,
+         count(*) FILTER (WHERE data->>'progress_state' = 'Achieved') AS achieved
+  FROM xbox_evidence WHERE kind = 'achievement' GROUP BY 1, 2
+)
+SELECT count(*) AS titles_360,
+       count(*) FILTER (WHERE coalesce(a.achieved, 0) = t.earned) AS matching,
+       sum(t.earned) AS earned_in_summaries,
+       sum(coalesce(a.achieved, 0)) AS achieved_rows
+FROM titles t LEFT JOIN achieved a USING (connection_id, title_id);
+```
+
+`matching` should equal `titles_360`. A title skipped as `private_or_unavailable` shows as a mismatch with zero rows, and the stream reports `partial`.
 
 ## Verification
 

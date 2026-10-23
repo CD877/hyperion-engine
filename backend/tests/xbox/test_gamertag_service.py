@@ -80,6 +80,12 @@ class ReaderProvider(Provider):
             continuation=continuation,
         )
 
+    async def earned_achievements(self, token, xuid, title_id, continuation):
+        assert token == self.expected
+        return await super().earned_achievements(
+            "XBL3.0 x=private-hash;private-xsts", xuid, title_id, continuation
+        )
+
     async def stats(self, token, xuid, scids):
         assert token == self.expected
         return await super().stats("XBL3.0 x=private-hash;private-xsts", xuid, scids)

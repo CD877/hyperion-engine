@@ -10,6 +10,8 @@ from hyperion.config import get_settings
 from hyperion.xbox.client import (
     XboxClient,
     XboxError,
+    earned_entries,
+    merge_earned,
     normalize,
     page_token,
     quarantine_unlock_time,
@@ -513,3 +515,91 @@ async def test_data_requests_refuse_unverified_xuid(xuid):
     ) as http:
         with pytest.raises(XboxError, match="malformed_response"):
             await XboxClient(http).titles("XBL3.0 x=h;t", xuid, None)
+
+
+# --- Xbox 360 earned state: the definitions list never says what the player earned ---
+
+
+async def test_legacy_earned_achievements_use_the_contract_1_user_endpoint():
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(200, json={"achievements": [], "pagingInfo": {}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        await XboxClient(http).earned_achievements("XBL3.0 x=h;t", XUID, "123", "page-2")
+    request = seen[0]
+    assert request.url.path == f"/users/xuid({XUID})/achievements"
+    assert dict(request.url.params) == {
+        "titleId": "123",
+        "maxItems": "100",
+        "continuationToken": "page-2",
+    }
+    assert request.headers["x-xbl-contract-version"] == "1"
+    assert request.headers["authorization"] == "XBL3.0 x=h;t"
+
+
+def test_earned_entries_map_earned_ids_to_their_raw_unlock_times():
+    entries = earned_entries(
+        [
+            {"id": 7, "unlocked": True, "timeUnlocked": "2009-03-01T10:00:00Z"},
+            {"id": "8", "unlocked": True, "timeUnlocked": None},
+            {"id": 9, "unlocked": False, "timeUnlocked": "2009-03-02T10:00:00Z"},
+        ]
+    )
+    # A "not unlocked" row is never counted; a missing time stays missing, never invented.
+    assert entries == {"7": "2009-03-01T10:00:00Z", "8": None}
+
+
+@pytest.mark.parametrize(
+    "items",
+    [
+        "not-a-list",
+        [{"id": None}],
+        [{"id": "../x"}],
+        [["not", "a", "dict"]],
+        [{"id": 7, "unlocked": "yes"}],
+        # Without the flag a row could be a bare definition: never count it as earned.
+        [{"id": 7, "timeUnlocked": "2009-03-01T10:00:00Z"}],
+    ],
+)
+def test_earned_entries_reject_malformed_rows(items):
+    with pytest.raises(XboxError, match="malformed_response"):
+        earned_entries(items)
+
+
+def test_merge_earned_marks_only_earned_definitions_achieved_with_their_time():
+    definitions = [
+        {"id": 7, "name": "Old", "unlocked": False, "gamerscore": 25, "timeUnlocked": None},
+        {"id": 8, "name": "Never", "unlocked": False, "gamerscore": 10},
+        {"id": 9, "name": "Corrupt", "unlocked": False, "gamerscore": 5},
+        {"id": 10, "name": "Epoch", "unlocked": False, "gamerscore": 5},
+    ]
+    earned = {
+        "7": "2009-03-01T10:00:00Z",
+        "9": "2099-01-01T00:00:00Z",
+        "10": "0001-01-01T00:00:00Z",
+    }
+    rows = {
+        key: data
+        for key, data in (
+            normalize("achievement", merge_earned(item, earned), "987654321", observed_at=OBSERVED)
+            for item in definitions
+        )
+    }
+    assert rows["987654321:7"]["progress_state"] == "Achieved"
+    assert rows["987654321:7"]["time_unlocked"] == "2009-03-01T10:00:00+00:00"
+    assert rows["987654321:8"]["progress_state"] == "NotStarted"
+    assert rows["987654321:8"]["time_unlocked"] is None
+    # Earned with an impossible time: the unlock counts, its timing is quarantined.
+    assert rows["987654321:9"]["unlocked"] is True
+    assert rows["987654321:9"]["time_unlocked_quarantine"] == "future"
+    assert rows["987654321:10"]["unlocked"] is True
+    assert rows["987654321:10"]["time_unlocked_quarantine"] == "epoch_zero"
+
+
+def test_merge_earned_never_marks_a_definition_achieved_without_an_earned_entry():
+    item = {"id": 7, "name": "Old", "unlocked": True, "timeUnlocked": "2009-03-01T10:00:00Z"}
+    merged = merge_earned(item, {})
+    assert merged["unlocked"] is False and merged["timeUnlocked"] is None
