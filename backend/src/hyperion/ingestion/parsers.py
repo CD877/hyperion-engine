@@ -13,6 +13,9 @@ class AchievementRow:
     api_name: str
     achieved: bool
     unlock_time: datetime | None
+    # Steam's localized text (``l=en``); None when the payload omits it, never "".
+    name: str | None = None
+    description: str | None = None
 
 
 @dataclass(frozen=True)
@@ -181,6 +184,7 @@ def parse_player_achievements(payload: object, steam_id: int, app_id: int) -> li
         if flag not in (0, 1) or isinstance(flag, str):
             raise SteamApiError("malformed achievement flag")
         achieved = bool(flag)
+        name, description = item.get("name"), item.get("description")
         rows.append(
             AchievementRow(
                 steam_id,
@@ -188,6 +192,8 @@ def parse_player_achievements(payload: object, steam_id: int, app_id: int) -> li
                 item["apiname"],
                 achieved,
                 _rtime_to_dt(item.get("unlocktime")) if achieved else None,
+                name if isinstance(name, str) and name.strip() else None,
+                description if isinstance(description, str) and description.strip() else None,
             )
         )
     return rows

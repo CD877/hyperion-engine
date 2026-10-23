@@ -51,3 +51,29 @@ def test_complete_empty_vs_missing_and_summary_identity():
             },
             101,
         )
+
+
+def test_achievement_text_is_kept_when_present_and_never_invented():
+    rows = parse_player_achievements(
+        {
+            "playerstats": {
+                "success": True,
+                "achievements": [
+                    {
+                        "apiname": "END",
+                        "achieved": 1,
+                        "unlocktime": 1700000000,
+                        "name": "Bittersweet",
+                        "description": "Complete the game",
+                    },
+                    {"apiname": "BLANK", "achieved": 0, "name": "   ", "description": 7},
+                    {"apiname": "NONE", "achieved": 0},
+                ],
+            }
+        },
+        101,
+        1,
+    )
+    assert (rows[0].name, rows[0].description) == ("Bittersweet", "Complete the game")
+    assert (rows[1].name, rows[1].description) == (None, None)
+    assert (rows[2].name, rows[2].description) == (None, None)

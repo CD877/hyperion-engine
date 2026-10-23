@@ -226,6 +226,8 @@ EXPORT_COLUMNS = {
         "igdb_game_id",
         "achieved",
         "unlock_time",
+        "name",
+        "description",
         "updated_at",
     ),
     "playtime_snapshots": (

@@ -1,4 +1,9 @@
-"""evidence-v1 direct policy. No observed inactivity, duration or dislike heuristic."""
+"""evidence-v1 direct policy. No observed inactivity, duration or dislike heuristic.
+
+The one observed fact that excludes is a cited completion record (an unlock whose own
+text says the game was finished, the platinum, or a complete unlock set). It applies only
+while the reported state is unknown: any state the player reported outranks it.
+"""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -6,6 +11,7 @@ from datetime import datetime
 from math import isfinite
 from typing import Literal
 
+from hyperion.evidence import CompletionSignal
 from hyperion.recommender.contracts import Candidate
 
 
@@ -19,6 +25,7 @@ class CandidatePolicyFacts:
     playtime_minutes: int | None = None
     last_played: datetime | None = None
     hltb_main_hours: float | None = None
+    completion: CompletionSignal | None = None
 
 
 def eligibility(candidate: Candidate, facts: CandidatePolicyFacts) -> tuple[str, ...]:
@@ -30,6 +37,10 @@ def eligibility(candidate: Candidate, facts: CandidatePolicyFacts) -> tuple[str,
             (facts.explicit_state == "completed", "explicit_completed"),
             (facts.explicit_state == "played_elsewhere", "reported_played_elsewhere"),
             (facts.enjoyment == "not_for_me", "reported_not_for_me"),
+            (
+                facts.completion is not None and facts.explicit_state in (None, "unknown"),
+                "observed_completed",
+            ),
         )
         if applies
     )

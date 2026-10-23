@@ -137,6 +137,9 @@ async def test_populated_0009_upgrade_preserves_legacy_rows_and_roundtrips(db_en
                         "store_links",
                     ):
                         row.pop(key)
+                if name == "player_unlocks":
+                    # 0021 adds nullable provider text; legacy rows gain NULLs, nothing else.
+                    assert row.pop("name") is None and row.pop("description") is None
             assert after == before[name], name
         generations = (
             (await conn.execute(text("SELECT auth_generation FROM users"))).scalars().all()

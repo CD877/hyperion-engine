@@ -13,7 +13,7 @@ local MiniLM 384-dimensional encoder, and Next.js 15/React 19/Tailwind. Keep exi
 stack and locks. API and durable worker are separate processes in one application;
 there is no new queue/broker. Development can run host processes; the private
 package and immutable image identities are qualified separately by Q2. Schema
-migrations through 0017 are explicit and never run automatically at startup.
+migrations through 0021 are explicit and never run automatically at startup.
 Do not infer a deployed schema or runtime from repository migration files.
 
 Steam imports enter the guarded durable sync worker. Library/recent stages publish
@@ -35,7 +35,8 @@ supports vectors; legacy vectors are unverified and tag-only support is valid.
 The encoder loads local verified bytes without runtime download. Pinned tzdata
 supports confirmed IANA zones and real DST; timezone-data changes require versioned
 rebuild treatment. Unlock bursts/distributions remain unlock observations, never
-inferred play sessions, difficulty or completion curves.
+inferred play sessions, difficulty or completion curves. The one completion claim is a
+cited record (`profile/completion.py`; see the completion-unlocks handoff below).
 
 `recommendation_runs.inputs` captures incarnation, preference/state revisions,
 complete membership, profile/feature references and dismissals. The canonical
@@ -188,6 +189,28 @@ Real-library read and the rule changes it forced:
 `docs/superpowers/execution/2026-10-19-play-trajectory/real-library-read.md`; rerun with
 `backend/scripts/preview_trajectory.py --steam-id <id>` after any rule change.
 
+## Completion unlocks (2026-10-23 handoff)
+
+`profile/completion.py` turns provider unlock records into cited `CompletionSignal`s
+(`hyperion.evidence`): an unlocked achievement or earned trophy whose own text says the
+game, story or campaign was completed (`completion_unlock`), the earned PlayStation
+platinum (`platinum`), or a complete unlock set of at least five (`all_unlocks`). The text
+rule is a conservative regex over name + description; numbered chapters/missions,
+prologues, tutorials, side/optional content, versus modes, single matches and DLC reject
+the record. Nothing is inferred from playtime, inactivity, HLTB or unlock ratios.
+`recommendation_runs.inputs` loads them per catalog game through the connected history's
+own joins (`RankingInputs.completions`); `recommender.policy.eligibility` emits
+`observed_completed` only while the reported state is unknown (any reported state
+outranks it), and `recommender.pipeline` cites the records as `completion_unlock`
+evidence refs on the excluded trace, counted in `exclusions_summary`. Steam rows gain
+`name`/`description` in migration 0021, filled by the next achievement sync (NULL means
+unobserved), so Steam-side text detection starts after deploy + sync; PSN and Xbox
+evidence already carries text. Policy version is `evidence-v1.5-completion-unlocks`.
+Real-library read (14 catalog games, 2026-10-23):
+`docs/superpowers/execution/2026-10-23-completion-unlocks/real-library-read.md`; rerun with
+`backend/scripts/preview_completions.py --steam-id <id>` after any rule change. No UI change:
+excluded candidates are not issued, exactly like reported completions.
+
 ## Rules that protect factual output
 
 - Server session chooses identity. `/me.account_incarnation` projects internal
@@ -205,15 +228,20 @@ Real-library read and the rule changes it forced:
   shopping fallback or quota charge.
 - Explicit exclusion, completed, played_elsewhere and not_for_me suppress
   actionable picks. Paused/playing/dropped can remain resumable. Rejected sources
-  stop positive support without deleting observations or unrelated interests.
+  stop positive support without deleting observations or unrelated interests. A
+  cited completion unlock suppresses a pick only while its reported state is
+  unknown; any reported state outranks it.
 - Similar uses supported anchor cosine, Playstyle supported tag/facet overlap,
   Mood fresh recent cosine with genuine lifetime fallback. Preferences apply
   before ordering; stable app IDs break ties. The one pipeline applies diversity;
   missing vectors add no diversity penalty. No per-pool normalization remains.
 - Ordering scores are internal. Strength comes from cited facts and the distinct
   title/shared-facet evidence rule. Unsupported minutes/energy/difficulty/device,
-  social-fit, completion and purchase-value claims stay unknown. No score-derived
-  confidence, inactivity-as-dislike or half-HLTB-as-completion rule is supported.
+  social-fit and purchase-value claims stay unknown. Completion is claimed only from
+  a cited provider record (an unlock whose own text says the game was finished, the
+  platinum, or a complete unlock set), never from playtime, inactivity or HLTB. No
+  score-derived confidence, inactivity-as-dislike or half-HLTB-as-completion rule is
+  supported.
 - Candidate social-capability producer is absent; an exposed declaration does
   not establish verified social suitability. Frozen edition grouping is absent
   for the current corpus: semantic duplicates/full-study title counts remain

@@ -49,6 +49,9 @@ class PlayerUnlock(Base):
     igdb_game_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     achieved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     unlock_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Provider text (migration 0021). NULL means not yet observed by a sync, never "no text".
+    name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

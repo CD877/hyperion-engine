@@ -36,6 +36,11 @@ def test_explicit_state_blocks_all_channels(facts, code):
         assert eligibility(candidate(channel=channel), facts) == (code,)
 
 
+def test_a_full_unlock_ratio_alone_is_not_completion():
+    # Only a cited completion record (profile.completion) may exclude; counts never do here.
+    assert eligibility(candidate(), CandidatePolicyFacts(playtime_minutes=6000)) == ()
+
+
 @pytest.mark.parametrize("state", ["playing", "paused", "dropped", "unknown", "unplayed"])
 def test_resume_states_are_eligible(state):
     assert eligibility(candidate(), CandidatePolicyFacts(explicit_state=state)) == ()

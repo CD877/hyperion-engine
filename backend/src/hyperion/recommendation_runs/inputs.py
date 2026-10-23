@@ -16,7 +16,8 @@ from hyperion.models.recommendation_run import (
 )
 from hyperion.preferences.service import list_game_states
 from hyperion.profile import service as profiles
-from hyperion.profile.connected import current_recent_sources, load_connected_history
+from hyperion.profile.completion import load_completions
+from hyperion.profile.connected import current_recent_sources, load_connected_projection
 from hyperion.profile.external import current_external_sources
 from hyperion.recommendation_events.service import get_active_dismissals
 from hyperion.recommendation_runs.service import CapturedInputs, ProfilePreparationRequired
@@ -74,7 +75,9 @@ async def load_inputs(
     status = await get_sync_status(
         session, steam_id, request.as_of, expected_auth_generation=expected_auth_generation
     )
-    connected = await load_connected_history(session, steam_id, expected_auth_generation)
+    projection = await load_connected_projection(session, steam_id, expected_auth_generation)
+    connected = projection.history
+    completions = await load_completions(session, steam_id, expected_auth_generation, projection)
     steam_games = (
         await session.scalars(select(OwnedGame).where(OwnedGame.steam_id == steam_id))
     ).all()
@@ -158,6 +161,7 @@ async def load_inputs(
         uncertain_app_ids=connected.uncertain_app_ids,
         xbox_app_ids=connected.xbox_app_ids,
         played_edition_keys=played_edition_keys,
+        completions=completions,
     )
     return CapturedInputs(ranking, EVIDENCE_POLICY_VERSION)
 

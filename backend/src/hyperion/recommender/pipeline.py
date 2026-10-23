@@ -20,7 +20,7 @@ from datetime import timedelta
 from math import isfinite, log1p, sqrt
 
 from hyperion.catalog.feature_contracts import platform_matches
-from hyperion.evidence import EvidenceRef
+from hyperion.evidence import CompletionSignal, EvidenceRef
 from hyperion.profile.affinity import AffinityProjection, project_affinity
 from hyperion.profile.contracts import ProfileSourceContribution
 from hyperion.profile.external import ExternalGameSource
@@ -37,6 +37,26 @@ from hyperion.recommender.policy import CandidatePolicyFacts, eligibility, prefe
 
 # Nine observed examples plus the candidate itself keeps cited app IDs <=10.
 MAX_CITED_SOURCE_EXAMPLES = 9
+
+
+def completion_refs(app_id: int, signals: tuple[CompletionSignal, ...]) -> tuple[EvidenceRef, ...]:
+    """Cite the provider records behind an observed_completed exclusion in the saved trace."""
+    return tuple(
+        EvidenceRef(
+            f"completion:{app_id}:{signal.platform}:{signal.source_key}",
+            "completion_unlock",
+            "observed_play",
+            (app_id,) if app_id > 0 else (),
+            signal.unlocked_at,
+            1,
+            None,
+            "supported",
+            signal.citation(),
+        )
+        for signal in signals
+    )
+
+
 SECONDARY_WEIGHT = 0.005  # a tiebreak only: the mode's primary signal leads
 RELEVANCE_FLOOR = 0.6
 MMR_RELEVANCE = 0.75
@@ -174,12 +194,14 @@ def rank_candidates(
     vectors = {c.app_id: c.embedding for c in candidates}
     for candidate in sorted(candidates, key=lambda c: c.app_id):
         state = inputs.game_states.get(candidate.app_id)
+        completions = inputs.completions.get(candidate.app_id, ())
         codes = eligibility(
             candidate,
             CandidatePolicyFacts(
                 explicit_state=state.status if state else None,
                 excluded=state.excluded if state else False,
                 enjoyment=state.enjoyment if state else None,
+                completion=completions[0] if completions else None,
             ),
         )
         if not platform_matches(candidate.app_id, candidate.platforms, request.context.platform):
@@ -211,7 +233,9 @@ def rank_candidates(
                 0.0,
                 0.0,
                 (),
-                (),
+                completion_refs(candidate.app_id, completions)
+                if "observed_completed" in codes
+                else (),
                 {},
                 candidate.feature_hash,
             )

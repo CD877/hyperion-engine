@@ -6,7 +6,9 @@ Hyperion helps choose from Steam history and explicit preferences. The default
 scope is **My library**; **Discover** and **Either** are deliberate choices.
 Recommendations contain dated evidence, stated limitations and user corrections.
 Imported playtime and achievement unlocks do not establish session duration,
-enjoyment, difficulty preference, completion or recommendation success.
+enjoyment, difficulty preference or recommendation success. Completion is claimed
+only from a cited record: an unlock whose own text says the game was finished, the
+platinum trophy, or a complete unlock set.
 
 This is a **private Steam-first validation build**. M2 technical acceptance is
 pending final source-scoped runtime and genuine Steam operator evidence. M3

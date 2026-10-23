@@ -333,6 +333,8 @@ async def upsert_achievements(
             "api_name": r.api_name,
             "achieved": r.achieved,
             "unlock_time": r.unlock_time,
+            "name": r.name,
+            "description": r.description,
             "updated_at": observed_at or datetime.now(UTC),
         }
         for r in rows
@@ -344,6 +346,9 @@ async def upsert_achievements(
             set_={
                 "achieved": stmt.excluded.achieved,
                 "unlock_time": stmt.excluded.unlock_time,
+                # A payload without text keeps the text an earlier sync observed.
+                "name": func.coalesce(stmt.excluded.name, PlayerUnlock.name),
+                "description": func.coalesce(stmt.excluded.description, PlayerUnlock.description),
                 "updated_at": stmt.excluded.updated_at,
             },
         )

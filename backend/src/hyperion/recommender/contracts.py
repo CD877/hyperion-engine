@@ -13,6 +13,7 @@ from types import MappingProxyType
 from typing import Literal
 from uuid import UUID
 
+from hyperion.evidence import CompletionSignal as CompletionSignal
 from hyperion.evidence import EvidenceRef as EvidenceRef
 from hyperion.evidence import Ownership as Ownership
 from hyperion.evidence import Strength as Strength
@@ -102,6 +103,8 @@ class RankingInputs:
     xbox_app_ids: frozenset[int] = frozenset()
     # Edition-insensitive keys of every owned or played title on any platform.
     played_edition_keys: frozenset[str] = frozenset()
+    # Cited completion records per catalog game, strongest first (profile.completion).
+    completions: ImmutableMapping[int, tuple[CompletionSignal, ...]] = field(default_factory=dict)
 
     @property
     def library_app_ids(self) -> frozenset[int]:
@@ -115,6 +118,7 @@ class RankingInputs:
     def __post_init__(self) -> None:
         # UserGameState is frozen and contains scalar values only.
         object.__setattr__(self, "game_states", MappingProxyType(dict(self.game_states)))
+        object.__setattr__(self, "completions", MappingProxyType(dict(self.completions)))
 
 
 @dataclass(frozen=True)

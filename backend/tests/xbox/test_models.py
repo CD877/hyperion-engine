@@ -99,7 +99,7 @@ def test_identities_migration_follows_gamertag_on_a_single_chain():
     from alembic.script import ScriptDirectory
 
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert script.get_heads() == ["0020"]
+    assert len(script.get_heads()) == 1  # one chain; 0021 (unlock text) follows 0020
     revision = script.get_revision("0020")
     assert revision is not None and revision.down_revision == "0019"
     assert "xuid" in (revision.doc or "").lower()
