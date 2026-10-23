@@ -18,7 +18,7 @@ from typing import Protocol, TypedDict
 from uuid import UUID, uuid4
 
 import httpx
-from sqlalchemy import or_, select
+from sqlalchemy import case, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -317,14 +317,28 @@ async def store_rows(session: AsyncSession, job: Job, rows: Rows, now: datetime)
                 data=data,
                 observed_at=now,
             )
-            await session.execute(
-                statement.on_conflict_do_update(
-                    constraint="uq_xbox_evidence",
-                    set_={
-                        "data": statement.excluded.data,
-                        "observed_at": statement.excluded.observed_at,
-                    },
+            set_: dict[str, object] = {
+                "data": statement.excluded.data,
+                "observed_at": statement.excluded.observed_at,
+            }
+            if record_kind == "achievement":
+                # An earned achievement is permanent. Microsoft's contract-1
+                # titleachievements endpoint has returned every Xbox 360 achievement of a
+                # title as locked (2002 placeholder time) minutes after returning them
+                # unlocked, while the title history kept reporting them earned (live,
+                # 2026-10-23). A later locked read therefore never revokes an unlock
+                # already observed: the earlier row, data and observed_at, stands.
+                revoking = (XboxEvidence.data["unlocked"].astext == "true") & (
+                    statement.excluded.data["unlocked"].astext == "false"
                 )
+                set_ = {
+                    "data": case((revoking, XboxEvidence.data), else_=statement.excluded.data),
+                    "observed_at": case(
+                        (revoking, XboxEvidence.observed_at), else_=statement.excluded.observed_at
+                    ),
+                }
+            await session.execute(
+                statement.on_conflict_do_update(constraint="uq_xbox_evidence", set_=set_)
             )
 
 

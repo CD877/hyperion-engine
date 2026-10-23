@@ -555,3 +555,65 @@ async def test_evidence_page_is_owner_scoped_and_keyset_paginated(db_factory, ac
         ] + [(str(upper), key) for key in keys]
         other = await evidence_page(session, 202, account_sessions[202], "achievement")
         assert other == {"items": [], "next": None}
+
+
+async def test_a_later_locked_read_never_revokes_an_observed_unlock(db_factory, account_sessions):
+    """Live 2026-10-23: contract-1 titleachievements returned every Xbox 360 achievement as
+    locked (2002 placeholder time) minutes after returning them unlocked, while the title
+    history kept reporting them earned. An earned achievement is permanent: the earlier row
+    stands, and a genuine new unlock still upgrades a locked row."""
+    later = datetime.now(UTC) + timedelta(days=1, hours=1)
+
+    class Revoking(Provider):
+        locked = False
+
+        async def refresh(self, refresh_token):
+            assert refresh_token == "private-refresh"
+            return {
+                "access_token": "XBL3.0 x=private-hash;private-xsts",
+                "refresh_token": "private-refresh-2",
+                "expires_at": (later + timedelta(hours=2)).isoformat(),
+                "refresh_expires_at": (later + timedelta(days=30)).isoformat(),
+            }
+
+        async def achievements(self, token, xuid, title_id, *, legacy, continuation):
+            body = await super().achievements(
+                token, xuid, title_id, legacy=legacy, continuation=continuation
+            )
+            if self.locked and legacy:
+                for item in body["achievements"]:
+                    item.update(unlocked=False, timeUnlocked="2002-01-01T00:00:00Z")
+            if self.locked and not legacy:
+                body["achievements"][2].update(
+                    progressState="Achieved", progression={"timeUnlocked": recent(2)}
+                )
+            return body
+
+    provider = Revoking()
+    await link(db_factory, account_sessions)
+    await drain(db_factory, provider)
+    async with db_factory() as session:
+        first = await session.scalar(
+            select(XboxEvidence).where(XboxEvidence.source_key == f"{LEGACY}:7")
+        )
+        first_observed = first.observed_at
+        assert first.data["unlocked"] is True
+    provider.locked = True
+    for i in range(16):
+        await run_one(db_factory, provider, now=later + timedelta(seconds=2 * i))
+    async with db_factory() as session:
+        rows = {
+            r.source_key: r
+            for r in await session.scalars(
+                select(XboxEvidence).where(XboxEvidence.kind == "achievement")
+            )
+        }
+        kept = rows[f"{LEGACY}:7"]
+        assert kept.data["unlocked"] is True
+        assert kept.data["time_unlocked"] == "2009-03-01T10:00:00+00:00"
+        assert kept.observed_at == first_observed
+        upgraded = rows[f"{MODERN}:3"]
+        assert upgraded.data["unlocked"] is True and upgraded.observed_at > first_observed
+        result = await status(session, 101, account_sessions[101])
+        assert result["counts"]["unlocked"] == 4
+        assert all(s["status"] == "succeeded" for s in result["streams"])

@@ -127,6 +127,12 @@ projection folds the same title across identities, and the card lists identities
 their own Remove and keeps the gamertag form open while connected. `different_xbox_account`
 no longer exists. Deploy needs migration 0020 then a *Sync now* to pull the 360 history.
 
+2026-10-23: the contract-1 `titleachievements` progress is unreliable live (every Xbox 360
+achievement of a title returned locked with 2002 placeholder times minutes after being
+returned unlocked, while the title history kept reporting them earned). `store_rows`
+therefore never revokes an achievement row already observed unlocked; the runbook's
+2026-10-23 live record has the probe and the 654-row restore.
+
 Human dependencies before live sign-in: Entra app registration (personal
 Microsoft accounts only, redirect URI = `XBOX_REDIRECT_URI`, scopes
 `XboxLive.signin XboxLive.offline_access`) giving `XBOX_CLIENT_ID` and
