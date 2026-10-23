@@ -579,10 +579,10 @@ async def test_evidence_page_is_owner_scoped_and_keyset_paginated(db_factory, ac
 
 
 async def test_a_later_locked_read_never_revokes_an_observed_unlock(db_factory, account_sessions):
-    """Live 2026-10-23: contract-1 titleachievements returned every Xbox 360 achievement as
-    locked (2002 placeholder time) minutes after returning them unlocked, while the title
-    history kept reporting them earned. An earned achievement is permanent: the earlier row
-    stands, and a genuine new unlock still upgrades a locked row."""
+    """Live 2026-10-23: a resumed sync stored every Xbox 360 achievement of fully earned
+    titles as locked while the title history kept reporting them earned. An earned
+    achievement is permanent: when a later pass's earned list comes back empty, the earlier
+    row stands (data and observed_at), and a genuine new unlock still upgrades a locked row."""
     later = datetime.now(UTC) + timedelta(days=1, hours=1)
 
     class Revoking(Provider):
@@ -597,13 +597,16 @@ async def test_a_later_locked_read_never_revokes_an_observed_unlock(db_factory, 
                 "refresh_expires_at": (later + timedelta(days=30)).isoformat(),
             }
 
+        async def earned_achievements(self, token, xuid, title_id, continuation):
+            body = await super().earned_achievements(token, xuid, title_id, continuation)
+            if self.locked:
+                body["achievements"] = []  # The provider "forgets" the earned 360 unlock.
+            return body
+
         async def achievements(self, token, xuid, title_id, *, legacy, continuation):
             body = await super().achievements(
                 token, xuid, title_id, legacy=legacy, continuation=continuation
             )
-            if self.locked and legacy:
-                for item in body["achievements"]:
-                    item.update(unlocked=False, timeUnlocked="2002-01-01T00:00:00Z")
             if self.locked and not legacy:
                 body["achievements"][2].update(
                     progressState="Achieved", progression={"timeUnlocked": recent(2)}
