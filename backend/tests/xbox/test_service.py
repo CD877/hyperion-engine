@@ -120,6 +120,25 @@ class Provider:
                 "pagingInfo": {"continuationToken": None, "totalRecords": 3},
             }
         assert title_id == LEGACY and legacy
+        # Contract-1 titleachievements lists the title's definitions; it never reports what
+        # this player earned, so every row says unlocked false.
+        return {
+            "achievements": [
+                {
+                    "id": 7,
+                    "titleId": int(LEGACY),
+                    "name": "Old",
+                    "unlocked": False,
+                    "gamerscore": 25,
+                    "timeUnlocked": "0001-01-01T00:00:00Z",
+                }
+            ],
+            "pagingInfo": {"continuationToken": None, "totalRecords": 1},
+        }
+
+    async def earned_achievements(self, token, xuid, title_id, continuation):
+        assert token == "XBL3.0 x=private-hash;private-xsts" and xuid == XUID
+        assert title_id == LEGACY and continuation is None
         return {
             "achievements": [
                 {
@@ -127,7 +146,6 @@ class Provider:
                     "titleId": int(LEGACY),
                     "name": "Old",
                     "unlocked": True,
-                    "gamerscore": 25,
                     "timeUnlocked": "2009-03-01T10:00:00Z",
                 }
             ],
@@ -161,6 +179,9 @@ class TwoAccounts(Provider):
         return await super().achievements(
             token, XUID, title_id, legacy=legacy, continuation=continuation
         )
+
+    async def earned_achievements(self, token, xuid, title_id, continuation):
+        return await super().earned_achievements(token, XUID, title_id, continuation)
 
     async def stats(self, token, xuid, scids):
         return await super().stats(token, XUID, scids)

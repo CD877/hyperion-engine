@@ -29,6 +29,8 @@ from hyperion.xbox.client import (
     Tokens,
     XboxClient,
     XboxError,
+    earned_entries,
+    merge_earned,
     minutes_played,
     normalize,
     page_token,
@@ -58,6 +60,9 @@ class Provider(Protocol):
     ) -> Data: ...
     async def achievements(
         self, token: str, xuid: str, title_id: str, *, legacy: bool, continuation: str | None
+    ) -> Data: ...
+    async def earned_achievements(
+        self, token: str, xuid: str, title_id: str, continuation: str | None
     ) -> Data: ...
     async def stats(self, token: str, xuid: str, scids: list[str]) -> Data: ...
 
@@ -182,8 +187,12 @@ def _guard_page(rows: Rows, checkpoint: Data) -> set[str]:
 
 
 def _clear_page(checkpoint: Data) -> None:
-    for field in ("seen_keys", "continuation", "title", "legacy"):
+    for field in ("seen_keys", "continuation", "title", "legacy", "earned"):
         checkpoint.pop(field, None)
+
+
+# Bound on one Xbox 360 title's earned list held in the checkpoint between pages.
+MAX_EARNED = 2_000
 
 
 def _after_titles(job: Job) -> str:
@@ -256,15 +265,49 @@ async def fetch_slice(
         titles = await stored_titles(factory, job, checkpoint.get("after", ""), 1)
         if not titles:
             return [], checkpoint, True
-        checkpoint.update(
-            phase="achievement",
-            title=titles[0].source_key,
-            legacy=titles[0].data.get("platform") == "Xbox360",
-            continuation=None,
-        )
-        phase, continuation = "achievement", None
+        legacy = titles[0].data.get("platform") == "Xbox360"
+        checkpoint.update(title=titles[0].source_key, legacy=legacy, continuation=None)
+        if legacy and titles[0].data.get("earned_achievements") != 0:
+            # Xbox 360 definitions never carry earned state: read this player's earned list
+            # in full first, so no definition row is written without it.
+            checkpoint.update(phase="earned", earned={})
+            phase = "earned"
+        else:
+            if legacy:
+                checkpoint.update(earned={})  # The history summary says nothing is earned.
+            checkpoint.update(phase="achievement")
+            phase = "achievement"
+        continuation = None
+    if phase == "earned":
+        title_id = str(checkpoint["title"])
+        try:
+            body = await provider.earned_achievements(token, xuid, title_id, continuation)
+        except XboxError as error:
+            if error.code == "private_or_unavailable":
+                # Never write the title as unearned when its earned list was refused.
+                _clear_page(checkpoint)
+                checkpoint.update(phase="details", after=title_id, partial="private_or_unavailable")
+                return [], checkpoint, False
+            raise
+        page_earned = earned_entries(body.get("achievements"))
+        next_token = page_token(body, continuation or "")
+        earned = dict(checkpoint.get("earned") or {})
+        if page_earned.keys() & earned.keys() or len(earned) + len(page_earned) > MAX_EARNED:
+            raise XboxError("malformed_response")
+        earned.update(page_earned)
+        if next_token is not None:
+            checkpoint.update(continuation=next_token, earned=earned)
+            return [], checkpoint, False
+        checkpoint.update(phase="achievement", continuation=None, earned=earned)
+        return [], checkpoint, False
     if phase == "achievement":
         title_id = str(checkpoint["title"])
+        if checkpoint.get("legacy") and not isinstance(checkpoint.get("earned"), dict):
+            # A walk interrupted before earned state existed (an older checkpoint): restart
+            # this title so it cannot be written half merged.
+            checkpoint.pop("seen_keys", None)
+            checkpoint.update(phase="earned", continuation=None, earned={})
+            return [], checkpoint, False
         try:
             body = await provider.achievements(
                 token,
@@ -283,6 +326,9 @@ async def fetch_slice(
         if not isinstance(items, list):
             raise XboxError("malformed_response")
         next_token = page_token(body, continuation or "")
+        if checkpoint.get("legacy"):
+            earned_map = checkpoint["earned"]
+            items = [merge_earned(item, earned_map) for item in items]
         rows = [
             ("achievement", *normalize("achievement", item, title_id, observed_at=now))
             for item in items
