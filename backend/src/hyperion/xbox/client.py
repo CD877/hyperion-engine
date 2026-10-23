@@ -8,6 +8,7 @@ bodies, tokens, claims or exceptions from this module.
 """
 
 import re
+from collections.abc import Mapping
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from typing import Any, TypedDict
@@ -288,6 +289,50 @@ def _legacy_title(item: Data, title_id: str, observed_at: datetime) -> Data:
     }
 
 
+_ACHIEVEMENT_ID = re.compile(r"[A-Za-z0-9_-]{1,80}")
+
+
+def earned_entries(items: Any) -> dict[str, str | None]:
+    """Earned Xbox 360 achievements from the contract-1 user list: id -> raw unlock time.
+
+    Contract-1 ``titleachievements`` lists a title's definitions and never says what this
+    player earned; the user ``achievements`` list under contract 1 carries only earned rows
+    with ``unlocked`` and ``timeUnlocked``. A row must say ``unlocked`` either way (a row
+    without the flag is malformed, so a list of bare definitions can never count as earned);
+    ``unlocked: false`` is not counted, and a missing or non-text time stays ``None``
+    (quarantined later), never invented.
+    """
+    if not isinstance(items, list):
+        raise XboxError("malformed_response")
+    entries: dict[str, str | None] = {}
+    for item in items:
+        if not isinstance(item, dict):
+            raise XboxError("malformed_response")
+        achievement_id = _identifier(item.get("id"), _ACHIEVEMENT_ID)
+        unlocked = _flag(item, "unlocked")
+        if unlocked is None:
+            raise XboxError("malformed_response")
+        if not unlocked:
+            continue
+        raw = item.get("timeUnlocked")
+        entries[achievement_id] = raw if isinstance(raw, str) and len(raw) <= 64 else None
+    return entries
+
+
+def merge_earned(item: Data, earned: Mapping[str, str | None]) -> Data:
+    """One Xbox 360 definition with this player's earned state and time applied.
+
+    Earned state comes only from ``earned``: a definition without an earned entry is
+    reported as not unlocked whatever the definitions list says.
+    """
+    if not isinstance(item, dict):
+        raise XboxError("malformed_response")
+    achievement_id = _identifier(item.get("id"), _ACHIEVEMENT_ID)
+    if achievement_id in earned:
+        return {**item, "unlocked": True, "timeUnlocked": earned[achievement_id]}
+    return {**item, "unlocked": False, "timeUnlocked": None}
+
+
 def normalize(
     kind: str, item: Data, namespace: str = "", *, observed_at: datetime
 ) -> tuple[str, Data]:
@@ -314,7 +359,7 @@ def normalize(
     if kind == "achievement":
         if not namespace or not _XUID.fullmatch(namespace):
             raise XboxError("malformed_response")
-        achievement_id = _identifier(item.get("id"), re.compile(r"[A-Za-z0-9_-]{1,80}"))
+        achievement_id = _identifier(item.get("id"), _ACHIEVEMENT_ID)
         state = item.get("progressState")
         if state is None:  # v1 (Xbox 360) shape
             unlocked = _flag(item, "unlocked")
@@ -628,6 +673,28 @@ class XboxClient:
                 f"{ACHIEVEMENTS}/users/xuid({xuid})/{path}",
                 params=params,
                 headers=self._headers(token, "1" if legacy else "2"),
+            )
+        )
+
+    async def earned_achievements(
+        self, token: str, xuid: str, title_id: str, continuation: str | None
+    ) -> Data:
+        """This player's earned Xbox 360 achievements for one title (contract version 1).
+
+        Same path as the modern list, but under contract 1 it returns only earned rows with
+        ``unlocked`` and ``timeUnlocked``; ``titleachievements`` supplies the definitions.
+        """
+        xuid = _identifier(xuid, _XUID)
+        title_id = _identifier(title_id, _XUID)
+        params: dict[str, Any] = {"titleId": title_id, "maxItems": PAGE_SIZE}
+        if continuation:
+            params["continuationToken"] = continuation
+        return self.body(
+            await self.request(
+                "GET",
+                f"{ACHIEVEMENTS}/users/xuid({xuid})/achievements",
+                params=params,
+                headers=self._headers(token, "1"),
             )
         )
 
