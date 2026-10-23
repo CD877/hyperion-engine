@@ -39,6 +39,30 @@ def _is_retryable(exc: BaseException) -> bool:
     return isinstance(exc, httpx.TransportError)
 
 
+def parse_tags(raw_tags: object) -> dict[str, int]:
+    """Validate the `tags` member of a SteamSpy appdetails body. SteamSpy sends 0 or [] for none."""
+    if raw_tags == 0:
+        raw_tags = {}
+    if raw_tags == []:
+        # Still a failed unit for the sync worker (it keeps last-good tags); callers that
+        # can act on "no public tags" catch the subclass.
+        raise NoPublicTags("public app has no tags")
+    if not isinstance(raw_tags, dict):
+        raise SteamApiError("malformed public app tags")
+    tags: dict[str, int] = {}
+    for tag, count in raw_tags.items():
+        if not isinstance(tag, str) or not tag or isinstance(count, bool):
+            raise SteamApiError("malformed public tag entry")
+        try:
+            value = int(count)
+        except (TypeError, ValueError, OverflowError):
+            raise SteamApiError("malformed public tag count") from None
+        if value < 0:
+            raise SteamApiError("malformed public tag count")
+        tags[tag] = value
+    return tags
+
+
 @dataclass
 class TagDetailsResult:
     total_processed: int
@@ -74,27 +98,7 @@ async def _fetch_tags(client: httpx.AsyncClient, app_id: int) -> dict[str, int]:
         raise SteamApiError("malformed public app metadata") from None
     if not isinstance(data, dict) or "tags" not in data:
         raise SteamApiError("missing public app tags")
-    raw_tags = data["tags"]
-    if raw_tags == 0:
-        raw_tags = {}
-    if raw_tags == []:
-        # Still a failed unit for the sync worker (it keeps last-good tags); callers that
-        # can act on "no public tags" catch the subclass.
-        raise NoPublicTags("public app has no tags")
-    if not isinstance(raw_tags, dict):
-        raise SteamApiError("malformed public app tags")
-    tags: dict[str, int] = {}
-    for tag, count in raw_tags.items():
-        if not isinstance(tag, str) or not tag or isinstance(count, bool):
-            raise SteamApiError("malformed public tag entry")
-        try:
-            value = int(count)
-        except (TypeError, ValueError, OverflowError):
-            raise SteamApiError("malformed public tag count") from None
-        if value < 0:
-            raise SteamApiError("malformed public tag count")
-        tags[tag] = value
-    return tags
+    return parse_tags(data["tags"])
 
 
 async def fetch_tag_details(

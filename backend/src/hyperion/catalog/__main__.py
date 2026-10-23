@@ -2,6 +2,8 @@
 
 Usage:
     python -m hyperion.catalog seed [--limit N] [--delay S] [--max-pages N]
+    python -m hyperion.catalog grow [--limit N] [--dry-run] [--min-reviews N] ...
+    python -m hyperion.catalog refresh-index
     python -m hyperion.catalog enrich [--batch-size N]
     python -m hyperion.catalog embed [--batch-size N]
     python -m hyperion.catalog tag-details [--batch-size N] [--limit N]
@@ -21,6 +23,7 @@ import asyncio
 import json
 import logging
 import sys
+from dataclasses import asdict
 
 from hyperion.config import get_settings
 from hyperion.db import dispose_engine, get_sessionmaker
@@ -51,6 +54,58 @@ async def _run_seed(limit: int, delay: float, max_pages: int) -> None:
         result.total_upserted,
         result.elapsed_s,
     )
+
+
+async def _run_grow(args: argparse.Namespace) -> None:
+    import httpx
+
+    from hyperion.catalog.client import SteamSpyClient
+    from hyperion.catalog.growth import (
+        GrowthFloor,
+        RedisSkipStore,
+        grow_catalog,
+        make_steamspy_tag_fetcher,
+    )
+    from hyperion.redis_client import close_redis, get_redis
+
+    floor = GrowthFloor(
+        min_reviews=args.min_reviews,
+        min_positive_ratio=args.min_positive,
+        min_tags=args.min_tags,
+    )
+    try:
+        async with (
+            SteamSpyClient(request_delay_s=args.page_delay) as spy,
+            httpx.AsyncClient(
+                timeout=httpx.Timeout(30.0), headers={"Accept": "application/json"}
+            ) as http,
+        ):
+            result = await grow_catalog(
+                get_sessionmaker(),
+                spy.stream_pages(max_pages=args.max_pages),
+                make_steamspy_tag_fetcher(http, delay_s=args.delay),
+                RedisSkipStore(get_redis()),
+                floor=floor,
+                limit=args.limit,
+                commit_every=args.commit_every,
+                dry_run=args.dry_run,
+            )
+    finally:
+        await dispose_engine()
+        await close_redis()
+    # Aggregate counts only.
+    print(json.dumps(asdict(result), sort_keys=True))
+
+
+async def _run_refresh_index() -> None:
+    from hyperion.catalog.growth import refresh_catalog_index
+
+    try:
+        async with get_sessionmaker()() as session, session.begin():
+            report = await refresh_catalog_index(session)
+        print(json.dumps(report, sort_keys=True))
+    finally:
+        await dispose_engine()
 
 
 async def _run_embed(batch_size: int) -> None:
@@ -177,6 +232,8 @@ async def _run_assign_identities(check: bool) -> None:
 
 
 def _build_parser() -> argparse.ArgumentParser:
+    from hyperion.catalog.growth import GrowthFloor
+
     parser = argparse.ArgumentParser(prog="python -m hyperion.catalog")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser(
@@ -209,6 +266,61 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     seed_p.add_argument(
         "--max-pages", type=int, default=100, help="Max SteamSpy pages to fetch (default: 100)"
+    )
+
+    floor = GrowthFloor()
+    grow_p = sub.add_parser(
+        "grow",
+        help="Add long-tail games from SteamSpy's full list, tags first (resumable, paced)",
+    )
+    grow_p.add_argument(
+        "--limit",
+        type=int,
+        default=5_000,
+        help="Max tag requests this run; ~1 per second (default: 5000, about 1.5 hours)",
+    )
+    grow_p.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Fetch the listing and report how many apps would be added; write nothing",
+    )
+    grow_p.add_argument(
+        "--min-reviews", type=int, default=floor.min_reviews, help="Review floor (default: 20)"
+    )
+    grow_p.add_argument(
+        "--min-positive",
+        type=float,
+        default=floor.min_positive_ratio,
+        help="Minimum positive-review ratio (default: 0.6)",
+    )
+    grow_p.add_argument(
+        "--min-tags",
+        type=int,
+        default=floor.min_tags,
+        help="Minimum distinct SteamSpy tags to store a game (default: 3)",
+    )
+    grow_p.add_argument(
+        "--delay", type=float, default=1.1, help="Seconds between tag requests (default: 1.1)"
+    )
+    grow_p.add_argument(
+        "--page-delay",
+        type=float,
+        default=2.0,
+        help="Seconds between SteamSpy listing pages (default: 2.0)",
+    )
+    grow_p.add_argument(
+        "--max-pages", type=int, default=100, help="Max SteamSpy listing pages (default: 100)"
+    )
+    grow_p.add_argument(
+        "--commit-every",
+        type=int,
+        default=250,
+        help="Games per transaction; each commit bumps the catalog version (default: 250)",
+    )
+
+    sub.add_parser(
+        "refresh-index",
+        help="ANALYZE the catalog and recompute tag IDF for the current version (aggregates)",
     )
 
     enrich_p = sub.add_parser("enrich", help="Enrich catalog with HLTB hours")
@@ -262,6 +374,10 @@ def main() -> None:
         asyncio.run(_run_playstation())
     elif args.command == "assign-identities":
         asyncio.run(_run_assign_identities(check=args.check))
+    elif args.command == "grow":
+        asyncio.run(_run_grow(args))
+    elif args.command == "refresh-index":
+        asyncio.run(_run_refresh_index())
     elif args.command == "enrich-minimal":
         asyncio.run(_run_enrich_minimal(check=args.check, limit=args.limit))
     elif args.command == "seed":
