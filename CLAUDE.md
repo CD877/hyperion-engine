@@ -202,8 +202,10 @@ Real-library read and the rule changes it forced:
 game, story or campaign was completed (`completion_unlock`), the earned PlayStation
 platinum (`platinum`), or a complete unlock set of at least five (`all_unlocks`). The text
 rule is a conservative regex over name + description; numbered chapters/missions,
-prologues, tutorials, side/optional content, versus modes, single matches and DLC reject
-the record. Nothing is inferred from playtime, inactivity, HLTB or unlock ratios.
+prologues, tutorials, side/optional content, versus modes, single matches, DLC, a unit
+right after the object ("Story Mode chapter"), quoted chapter names, partial percentages
+and "credits" without end-credits context (in-game currency) reject the record. Nothing
+is inferred from playtime, inactivity, HLTB or unlock ratios.
 `recommendation_runs.inputs` loads them per catalog game through the connected history's
 own joins (`RankingInputs.completions`); `recommender.policy.eligibility` emits
 `observed_completed` only while the reported state is unknown (any reported state
@@ -211,8 +213,11 @@ outranks it), and `recommender.pipeline` cites the records as `completion_unlock
 evidence refs on the excluded trace, counted in `exclusions_summary`. Steam rows gain
 `name`/`description` in migration 0021, filled by the next achievement sync (NULL means
 unobserved), so Steam-side text detection starts after deploy + sync; PSN and Xbox
-evidence already carries text. Policy version is `evidence-v1.5-completion-unlocks`.
-Real-library read (14 catalog games, 2026-10-23):
+evidence already carries text. Policy version is `evidence-v1.5.1-completion-unlocks`
+(1.5.1 added the currency/chapter/percentage negatives after the first synced read).
+Real-library read (26 catalog games after the 2026-10-26 syncs; the owner's saved library
+runs that day excluded 17 to 20 candidates as `observed_completed` with zero finished games
+among the picks):
 `docs/superpowers/execution/2026-10-23-completion-unlocks/real-library-read.md`; rerun with
 `backend/scripts/preview_completions.py --steam-id <id>` after any rule change. No UI change:
 excluded candidates are not issued, exactly like reported completions.
