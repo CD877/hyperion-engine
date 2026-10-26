@@ -44,12 +44,17 @@ EARLIER = NOW - timedelta(days=400)
         ),
         ("Bearer of the Curse", "Complete the Game on any Difficulty"),
         (None, "Beat the final boss"),
-        ("Credits", None),
+        ("Roll Credits", None),
+        (None, "Watch the end credits"),
         (None, "See the true ending"),
         (None, "Reach the end of the game"),
         (None, "Complete the game for the first time"),
         (None, "Complete every chapter"),
+        (None, "Complete all story chapters"),
         (None, "Clear the main storyline on Hard"),
+        ("Recruit", "Complete all chapters on Amateur."),
+        ("Promising Agent", "Complete the main story on Standard mode or higher."),
+        ("Just A Memory Now", "Get ending 2."),
     ],
 )
 def test_text_that_says_finished_matches(name, description):
@@ -74,6 +79,12 @@ def test_text_that_says_finished_matches(name, description):
         (None, "Complete the campaign in New Game+"),
         (None, "Beat any boss"),
         ("Chapter 12 Done", "Complete the game"),  # a negative anywhere rejects the record
+        # Real false positives caught on the 2026-10-26 live read:
+        ("Worth Every Penny", "Acquire 1000 credits in one month."),
+        ("Worlds Collide", 'Complete Story Mode chapter "Rescue Mission."'),
+        ("Halfway There!", "Complete Story Mode 50%"),
+        (None, "Complete the story mission"),
+        (None, "Complete a campaign level"),
         (None, ""),
         (None, None),
         ("", "   "),

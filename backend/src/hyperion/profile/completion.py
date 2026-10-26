@@ -59,7 +59,12 @@ _OBJECT = (
     r"every\s+(?:story\s+)?(?:act|chapter|mission|level|episode|stage|world|case))"
 )
 _FINISH = re.compile(rf"\b{_VERB}\s+{_QUALIFIER}{_OBJECT}\b")
-_CREDITS = re.compile(r"\bcredits\b")
+# End credits only: "credits" is also an in-game currency ("Acquire 1000 credits").
+_CREDITS = re.compile(
+    r"\b(?:end|ending|final|closing|game)\s+credits\b|\bcredits\s+roll\w*\b|"
+    r"\b(?:watch|view|see|saw|seen|sit\s+through|roll|reach)\w*\s+(?:the\s+)?"
+    r"(?:end\s+|final\s+|closing\s+)?credits\b"
+)
 _ENDING = re.compile(
     r"\b(?:reach\w*|see|saw|seen|unlock\w*|witness\w*|get|got|achiev\w*|experienc\w*|"
     r"obtain\w*|view\w*|discover\w*|find|found|earn\w*|watch\w*)\s+"
@@ -78,7 +83,14 @@ _NEGATIVE = re.compile(
     r"sector|floor|district|region|part)\s+"
     r"(?:\d+|[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten)\b|"
     r"\b(?:a|an|any|one|single|\d+)\s+(?:story\s+)?"
-    r"(?:chapter|mission|level|quest|stage|game|games|story|stories|boss|bosses)\b"
+    r"(?:chapter|mission|level|quest|stage|game|games|story|stories|boss|bosses)\b|"
+    # A unit right after the object is a part of it ("Story Mode chapter"), unless the
+    # phrase is "all/every story chapters"; a quoted or bracketed name is one chapter.
+    r"\b(?<!all )(?<!every )(?:story|campaign|game)\s+(?:mode\s+)?"
+    r"(?:chapter|mission|level|episode|stage|act|quest)s?\b|"
+    r"\b(?:chapter|mission|level|episode|stage|act)\s+[\"“'(]|"
+    # A share of the story is not the story ("Complete Story Mode 50%").
+    r"\b\d{1,2}(?:\.\d+)?\s*%|\bhalf(?:way)?\b"
 )
 
 _BASIS_ORDER: dict[CompletionBasis, int] = {"completion_unlock": 0, "platinum": 1, "all_unlocks": 2}
