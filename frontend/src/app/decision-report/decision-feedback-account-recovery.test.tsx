@@ -227,6 +227,10 @@ it("returns keyboard focus to the promoted saved card after dismissal", async ()
 });
 
 it("keeps the item until dismissal receipt, uses server temporary expiry and free invalidation", async () => {
+  // The receipt below carries a fixed expiry, so pin "now" to the day before it: the client
+  // drops a dismissal whose expiry has already passed, and from 26 Oct 2026 the real clock
+  // would have expired this one on arrival.
+  vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-10-25T12:00:00Z"));
   const fetcher = vi.mocked(globalThis.fetch);
   const original = fetcher.getMockImplementation()!;
   fetcher.mockImplementation(async (input, init) =>
