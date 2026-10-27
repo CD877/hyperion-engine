@@ -57,6 +57,26 @@ An unavailable budget pauses provider calls with provider_unavailable; it is nev
 PostgreSQL remains authoritative for jobs/checkpoints. Metadata enrichment uses the existing
 stage_checkpoints pendingIDs/retry state and adapters, not another broker or queue service.
 
+Metadata enrichment (`stage_checkpoints.metadata_enrichment`) covers owned apps whose catalog
+row is still a name-only `minimal` identity. Each gets the same providers in the same order as
+`python -m hyperion.catalog enrich-minimal`: SteamSpy tags, else the Steam store's genres and
+play-mode categories. Three outcomes, each written in the job's own fenced transaction:
+
+- Tags from a provider: the row becomes `ready` with those tags and the standard cover URL
+  (`enriched_ids`). It is no longer minimal, so no later job asks for it.
+- No provider has public metadata (betas, playtests, delisted apps): the row stays `minimal`
+  and untouched (no tags, no cover, no catalog-version bump) with
+  `catalog_games.metadata_outcome = 'no_public_metadata'` and `metadata_checked_at` set
+  (`no_public_metadata_ids`). It leaves `pending_ids` for the job and is asked again only
+  after 30 days. Nothing is invented; a terminal miss is a recorded fact, not a failure.
+- A provider error: retried within the job with the same 30/120/600 second backoff, at most
+  4 attempts, the last error code kept per app in `errors`. An exhausted app stays in
+  `pending_ids`, the job ends `partial` and carries that error code.
+
+A job is `succeeded` only when every stage succeeded and `pending_ids` is empty. Live
+2026-10-27, 14 of the owner's apps had no public metadata anywhere; the miss was retried
+like an outage, so every job ended `partial` and hid genuine partial outcomes.
+
 Periodic daily library work is limited to accounts with genuine authenticated app activity in
 the prior30days. Unknown historical activity is inactive. Status polling never records use.
 Manual authenticated sync is allowed for a dormant account. Weekly per-app achievement due
@@ -80,6 +100,15 @@ Operator health query (read-only, selected private DB):
       WHERE status='queued' AND available_at<=now();
     SELECT count(*) FROM sync_jobs
       WHERE status='running' AND lease_until<now();
+    SELECT metadata_outcome, count(*) FROM catalog_games
+      WHERE metadata_status='minimal' GROUP BY 1;
+
+The last query separates owned apps known to have no public metadata (`no_public_metadata`,
+re-checked every 30 days) from minimal rows the worker has not completed a check for (NULL).
+A job that is `partial` with an empty achievements backlog and a non-empty
+`stage_checkpoints->'metadata_enrichment'->'pending_ids'` has exhausted provider retries for
+those apps; `->'errors'` names the last error per app. `enrich-minimal` re-checks every owned
+minimal row explicitly, regardless of `metadata_checked_at`.
 
 Investigate growing due backlog, expired leases, repeated profile_build_failed or persistent
 provider/credentials codes. Inspect structured job_id/stage/error_class logs; do not add persona,

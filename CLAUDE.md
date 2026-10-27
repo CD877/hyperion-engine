@@ -13,7 +13,7 @@ local MiniLM 384-dimensional encoder, and Next.js 15/React 19/Tailwind. Keep exi
 stack and locks. API and durable worker are separate processes in one application;
 there is no new queue/broker. Development can run host processes; the private
 package and immutable image identities are qualified separately by Q2. Schema
-migrations through 0021 are explicit and never run automatically at startup.
+migrations through 0022 are explicit and never run automatically at startup.
 Do not infer a deployed schema or runtime from repository migration files.
 
 Steam imports enter the guarded durable sync worker. Library/recent stages publish
@@ -27,7 +27,12 @@ provider admission, bounded retry/checkpoints and lease fencing remain authorita
 A Steam app without an achievement schema (`Requested app has no stats`, or `success`
 with a game name and no `achievements` key) completes as `no_schema` and is never asked
 for public percentages, which Steam answers with an empty 403 for such an app.
-See `docs/runbooks/private-sync-worker.md`.
+Metadata enrichment asks SteamSpy, then the Steam store, for each owned minimal app:
+real tags make the row `ready`; a miss everywhere is recorded on the row
+(`metadata_outcome = 'no_public_metadata'`, `metadata_checked_at`, migration 0022),
+leaves it untouched, drops it from the job's pending set and re-asks after 30 days,
+so a job ends `partial` only for exhausted provider errors. See
+`docs/runbooks/private-sync-worker.md`.
 
 `profile.builder.build_evidence_profile` produces a versioned observed profile and
 per-app source contributions; `profile.service` owns retained snapshots/current

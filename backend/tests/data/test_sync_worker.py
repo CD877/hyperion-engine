@@ -664,3 +664,175 @@ async def test_a_game_without_achievement_schema_completes_as_no_schema_without_
         assert job.stage_checkpoints["achievements"]["status"] == "succeeded"
         assert job.stage_checkpoints["achievements"]["completed_count"] == 1
         assert job.stage_checkpoints["achievements"]["error_code"] is None
+
+
+class NoMetadata(Provider):
+    """One owned app that no public provider knows; every other stage succeeds cleanly."""
+
+    def __init__(self):
+        super().__init__()
+        self.tag_calls = []
+
+    async def get_owned_games(self, user):
+        return [OwnedGameRow(user, 1, 100, 100, 0, 0, 0, None, "Open Beta Test")]
+
+    async def get_player_achievements(self, user, app):
+        return []
+
+    async def get_catalog_tags(self, app):
+        self.tag_calls.append(app)
+        return {}
+
+
+async def _run_job(db_factory, provider, generation, at):
+    async with db_factory.begin() as s:
+        accepted = await enqueue_sync(s, 101, uuid4(), at, expected_auth_generation=generation)
+    async with db_factory.begin() as s:
+        claim = await claim_job(s, "worker", at)
+    assert claim
+    await run_claimed_job(
+        claim,
+        lambda: provider,
+        at,
+        session_factory=db_factory,
+        profile_builder=build,
+        builder_version="synthetic-v1",
+    )
+    async with db_factory() as s:
+        return await s.get(SyncJob, accepted.job_id)
+
+
+async def test_an_app_with_no_public_metadata_anywhere_is_terminal_and_the_job_succeeds(
+    db_factory, account_generations
+):
+    """Live 2026-10-27: 14 owned betas, playtests and delisted apps have no SteamSpy tags and
+    no store genres. A provider miss was retried like an outage, so every sync job ended
+    partial forever. A miss everywhere is a recorded terminal outcome; nothing is invented."""
+    from hyperion.data_versions import get_catalog_version
+    from hyperion.ingestion.store import reconcile_library
+    from hyperion.models.catalog_game import CatalogGame
+
+    provider = NoMetadata()
+    generation = account_generations[101]
+    async with db_factory.begin() as s:
+        await reconcile_library(
+            s,
+            101,
+            [OwnedGameRow(101, 1, 100, 100, 0, 0, 0, None, "Open Beta Test")],
+            uuid4(),
+            NOW - timedelta(days=1),
+            expected_auth_generation=generation,
+        )
+    async with db_factory() as s:
+        original = await s.get(CatalogGame, 1)
+        version = await get_catalog_version(s)
+
+    job = await _run_job(db_factory, provider, generation, NOW)
+
+    assert provider.tag_calls == [1]
+    assert job.status == "succeeded" and job.error_code is None
+    state = job.stage_checkpoints["metadata_enrichment"]
+    assert state["pending_ids"] == [] and state["no_public_metadata_ids"] == [1]
+    assert state["attempts"] == {"1": 1}
+    async with db_factory() as s:
+        game = await s.get(CatalogGame, 1)
+        assert (game.metadata_status, game.tags, game.cover_url) == ("minimal", {}, "")
+        assert game.metadata_outcome == "no_public_metadata"
+        assert game.metadata_checked_at == NOW
+        # The app's own metadata did not change: no catalog version bump, no row update.
+        assert game.updated_at == original.updated_at
+        assert await get_catalog_version(s) == version
+
+
+async def test_a_no_public_metadata_app_is_rechecked_only_after_thirty_days(
+    db_factory, account_generations
+):
+    provider = NoMetadata()
+    generation = account_generations[101]
+
+    for days in (0, 1, 29):
+        job = await _run_job(db_factory, provider, generation, NOW + timedelta(days=days))
+        assert job.status == "succeeded", days
+        assert job.stage_checkpoints["metadata_enrichment"]["pending_ids"] == []
+    assert provider.tag_calls == [1]
+
+    job = await _run_job(db_factory, provider, generation, NOW + timedelta(days=30))
+
+    assert provider.tag_calls == [1, 1]
+    assert job.status == "succeeded"
+    assert job.stage_checkpoints["metadata_enrichment"]["no_public_metadata_ids"] == [1]
+
+
+async def test_public_tags_make_the_owned_row_ready_with_the_standard_cover(
+    db_factory, account_generations
+):
+    from hyperion.catalog.schemas import steam_cover_url
+    from hyperion.models.catalog_game import CatalogGame
+
+    class Tagged(NoMetadata):
+        async def get_catalog_tags(self, app):
+            self.tag_calls.append(app)
+            return {"Fighting": 9}
+
+    provider = Tagged()
+    generation = account_generations[101]
+
+    job = await _run_job(db_factory, provider, generation, NOW)
+
+    assert job.status == "succeeded"
+    state = job.stage_checkpoints["metadata_enrichment"]
+    assert state["enriched_ids"] == [1]
+    assert state["pending_ids"] == [] and state["no_public_metadata_ids"] == []
+    async with db_factory() as s:
+        game = await s.get(CatalogGame, 1)
+        assert (game.metadata_status, game.tags) == ("ready", {"Fighting": 9})
+        assert game.cover_url == steam_cover_url(1)
+        assert game.metadata_outcome is None and game.metadata_checked_at == NOW
+    # A ready row is no longer a minimal identity, so the next job asks nothing for it.
+    job = await _run_job(db_factory, provider, generation, NOW + timedelta(days=1))
+    assert provider.tag_calls == [1]
+    assert job.stage_checkpoints["metadata_enrichment"]["pending_ids"] == []
+
+
+async def test_a_provider_error_during_enrichment_keeps_retrying_and_exhaustion_is_partial(
+    db_factory, account_generations
+):
+    from hyperion.models.catalog_game import CatalogGame
+
+    class Outage(NoMetadata):
+        async def get_catalog_tags(self, app):
+            self.tag_calls.append(app)
+            raise ProviderUnavailable("provider_unavailable")
+
+    provider = Outage()
+    generation = account_generations[101]
+    async with db_factory.begin() as s:
+        accepted = await enqueue_sync(s, 101, uuid4(), NOW, expected_auth_generation=generation)
+
+    # 30/120/600 second backoff between the four attempts, like every other provider retry.
+    for seconds in (0, 30, 150, 750):
+        at = NOW + timedelta(seconds=seconds)
+        async with db_factory.begin() as s:
+            claim = await claim_job(s, "worker", at)
+        assert claim, seconds
+        await run_claimed_job(
+            claim,
+            lambda: provider,
+            at,
+            session_factory=db_factory,
+            profile_builder=build,
+            builder_version="synthetic-v1",
+        )
+
+    assert provider.tag_calls == [1, 1, 1, 1]
+    async with db_factory() as s:
+        job = await s.get(SyncJob, accepted.job_id)
+        game = await s.get(CatalogGame, 1)
+    assert job.status == "partial" and job.error_code == "provider_unavailable"
+    state = job.stage_checkpoints["metadata_enrichment"]
+    assert state["pending_ids"] == [1] and state["attempts"] == {"1": 4}
+    assert state["errors"] == {"1": "provider_unavailable"}
+    assert state["no_public_metadata_ids"] == [] and state["enriched_ids"] == []
+    # An outage is not a miss: nothing is recorded against the app itself.
+    assert game.metadata_status == "minimal"
+    assert game.metadata_outcome is None and game.metadata_checked_at is None

@@ -47,6 +47,12 @@ class CatalogGame(Base):
     embedding_input_hash: Mapped[str | None] = mapped_column(Text)
     embedding_encoder_version: Mapped[str | None] = mapped_column(Text)
     metadata_status: Mapped[str] = mapped_column(Text, server_default="minimal")
+    # The sync worker's last completed public-metadata check (hit or miss), and why the row
+    # is still minimal: 'no_public_metadata' when no provider had any. NULL = not yet checked.
+    metadata_checked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    metadata_outcome: Mapped[str | None] = mapped_column(Text, nullable=True)
     name: Mapped[str] = mapped_column(Text, nullable=False)
     tags: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, server_default="{}")
     positive: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")

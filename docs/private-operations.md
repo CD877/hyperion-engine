@@ -84,6 +84,8 @@ source scripts/private-common.sh && private_config
 
 `--check` is read-only (`minimal_owned` / `minimal_total`); `--limit N` bounds a run. Exit code 3 means Redis (the provider budget) was unavailable, so nothing was requested. Re-run `--check` afterwards: `minimal_owned` should fall to the apps neither provider knows.
 
+The sync worker's metadata enrichment stage applies the same providers, order and miss semantics to each account's owned minimal apps during a job, and additionally records a miss everywhere on the row (`metadata_outcome = 'no_public_metadata'`, `metadata_checked_at`) so the job can finish and the app is re-asked only after 30 days. `enrich-minimal` ignores that stamp and re-checks every owned minimal row; see `runbooks/private-sync-worker.md`.
+
 ## Unlimited recommendation refreshes during private testing
 
 Set `TESTING_UNLIMITED_REFRESHES=true` in the selected private instance's protected

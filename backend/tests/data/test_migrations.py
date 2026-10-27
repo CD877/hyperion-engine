@@ -137,6 +137,9 @@ async def test_populated_0009_upgrade_preserves_legacy_rows_and_roundtrips(db_en
                         "store_links",
                     ):
                         row.pop(key)
+                    # 0022 adds the worker's nullable metadata check; legacy rows gain NULLs.
+                    assert row.pop("metadata_checked_at") is None
+                    assert row.pop("metadata_outcome") is None
                 if name == "player_unlocks":
                     # 0021 adds nullable provider text; legacy rows gain NULLs, nothing else.
                     assert row.pop("name") is None and row.pop("description") is None
