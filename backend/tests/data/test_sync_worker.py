@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import select
 
 from hyperion.ingestion.errors import ProviderUnavailable
-from hyperion.ingestion.parsers import OwnedGameRow, PlayerSummaryRow
+from hyperion.ingestion.parsers import AchievementRow, OwnedGameRow, PlayerSummaryRow
 from hyperion.models.achievement_sync_coverage import AchievementSyncCoverage
 from hyperion.models.playtime_snapshot import PlaytimeSnapshot
 from hyperion.models.sync_job import SyncJob
@@ -558,6 +558,12 @@ async def test_two_121_app_cycles_with_material_library_change_reuse_public_cach
                 for i in range(1, self.size + 1)
             ]
 
+        async def get_player_achievements(self, user, app):
+            # Every app has an achievement schema here; public percentages are only
+            # requested for apps that do (a no-schema answer asks for nothing more).
+            await super().get_player_achievements(user, app)
+            return [AchievementRow(user, app, "one", False, None)]
+
         async def get_achievement_percentages(self, app):
             return await public.get_achievement_percentages(app)
 
@@ -600,3 +606,61 @@ async def test_two_121_app_cycles_with_material_library_change_reuse_public_cach
             assert all(provider.attempts.count(i) == 1 for i in range(2, provider.size + 1))
     assert len(public_calls) == 122
     assert len(set(public_calls)) == 122
+
+
+async def test_a_game_without_achievement_schema_completes_as_no_schema_without_a_percentages_call(
+    db_factory, account_generations
+):
+    """Live 2026-10-27: 16 owned apps answered "Requested app has no stats" and then failed as
+    private_or_unavailable because the public percentages endpoint returns an empty 403 for
+    such an app. A no-schema answer completes the app and asks nothing more."""
+    from hyperion.ingestion.parsers import parse_player_achievements
+    from hyperion.ingestion.store import reconcile_library
+
+    class NoSchema(Provider):
+        async def get_owned_games(self, user):
+            return [OwnedGameRow(user, 1, 100, 100, 0, 0, 0, None, "One")]
+
+        async def get_player_achievements(self, user, app):
+            return parse_player_achievements(
+                {"playerstats": {"error": "Requested app has no stats", "success": False}},
+                user,
+                app,
+            )
+
+        async def get_achievement_percentages(self, app):
+            raise AssertionError("no percentages request for a game without an achievement schema")
+
+    generation = account_generations[101]
+    async with db_factory.begin() as s:
+        await reconcile_library(
+            s,
+            101,
+            [OwnedGameRow(101, 1, 100, 100, 0, 0, 0, None, "One")],
+            uuid4(),
+            NOW - timedelta(days=2),
+            expected_auth_generation=generation,
+        )
+        s.add(
+            AchievementSyncCoverage(
+                steam_id=101, auth_generation=generation, app_id=1, next_due_at=NOW
+            )
+        )
+        accepted = await enqueue_sync(s, 101, uuid4(), NOW, expected_auth_generation=generation)
+    async with db_factory.begin() as s:
+        claim = await claim_job(s, "worker", NOW)
+    await run_claimed_job(
+        claim,
+        lambda: NoSchema(),
+        NOW,
+        session_factory=db_factory,
+        profile_builder=build,
+        builder_version="synthetic-v1",
+    )
+    async with db_factory() as s:
+        coverage = await s.get(AchievementSyncCoverage, (101, generation, 1))
+        job = await s.get(SyncJob, accepted.job_id)
+        assert coverage.last_outcome == "no_schema" and coverage.last_success_at == NOW
+        assert job.stage_checkpoints["achievements"]["status"] == "succeeded"
+        assert job.stage_checkpoints["achievements"]["completed_count"] == 1
+        assert job.stage_checkpoints["achievements"]["error_code"] is None

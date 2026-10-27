@@ -24,6 +24,9 @@ receive minimal identities, without invented metadata. Periodic work is limited
 to genuine authenticated app activity in the prior 30 days; polling is not use.
 Public achievement metadata is shared safely by app/version/freshness. Existing
 provider admission, bounded retry/checkpoints and lease fencing remain authoritative.
+A Steam app without an achievement schema (`Requested app has no stats`, or `success`
+with a game name and no `achievements` key) completes as `no_schema` and is never asked
+for public percentages, which Steam answers with an empty 403 for such an app.
 See `docs/runbooks/private-sync-worker.md`.
 
 `profile.builder.build_evidence_profile` produces a versioned observed profile and

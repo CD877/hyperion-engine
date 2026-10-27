@@ -509,7 +509,10 @@ async def _achievements(
             achievements = await client.get_player_achievements(job.steam_id, app_id)
             if any(a.steam_id != job.steam_id or a.app_id != app_id for a in achievements):
                 raise SteamApiError("mismatched achievement identity")
-            percentages = await client.get_achievement_percentages(app_id)
+            # No achievement schema means no public percentages either. Steam answers that
+            # request for such an app with an empty HTTP 403 (live 2026-10-27), which must
+            # never be read as a private profile after the app itself answered "no stats".
+            percentages = await client.get_achievement_percentages(app_id) if achievements else []
         except EXPECTED as exc:
             failure = exc
             achievements, percentages = [], []

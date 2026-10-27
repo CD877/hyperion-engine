@@ -77,3 +77,22 @@ def test_achievement_text_is_kept_when_present_and_never_invented():
     assert (rows[0].name, rows[0].description) == ("Bittersweet", "Complete the game")
     assert (rows[1].name, rows[1].description) == (None, None)
     assert (rows[2].name, rows[2].description) == (None, None)
+
+
+def test_a_named_game_without_achievements_is_an_explicit_empty_never_malformed():
+    # Live 2026-10-27: Dota 2 and two betas answer success with a game name and no
+    # "achievements" key at all. The game has a stats schema but no achievements.
+    assert (
+        parse_player_achievements(
+            {"playerstats": {"steamID": "101", "gameName": "Dota 2", "success": True}}, 101, 570
+        )
+        == []
+    )
+    # Without the game name the body proves nothing and still fails closed.
+    with pytest.raises(SteamApiError):
+        parse_player_achievements({"playerstats": {"steamID": "101", "success": True}}, 101, 570)
+    # An "achievements" key that is present but not a list is still malformed.
+    with pytest.raises(SteamApiError):
+        parse_player_achievements(
+            {"playerstats": {"gameName": "Dota 2", "success": True, "achievements": {}}}, 101, 570
+        )

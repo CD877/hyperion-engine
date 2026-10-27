@@ -172,6 +172,12 @@ def parse_player_achievements(payload: object, steam_id: int, app_id: int) -> li
             return []
         raise ProviderBlocked("private_or_unavailable")
     entries = stats.get("achievements")
+    if "achievements" not in stats and isinstance(stats.get("gameName"), str):
+        # Steam names the game and lists no achievements at all: a game with a stats
+        # schema but no achievements (live 2026-10-27: Dota 2, Magicka: Wizard Wars, a
+        # Skullgirls beta). That is an explicit complete empty, not a malformed body; a
+        # success without a game name still fails closed below.
+        return []
     if not isinstance(entries, list):
         raise SteamApiError("malformed achievements")
     rows = []

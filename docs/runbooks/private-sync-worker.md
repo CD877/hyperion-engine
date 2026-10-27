@@ -41,6 +41,16 @@ Failures get at most4attempts with30/120/600second backoff; exhausted failures r
 Successful/no-schema apps count as completed; failed attempts do not inflate completion.
 Public achievement percentages share an app/version/freshness Redis cache across users.
 
+A Steam app without an achievement schema completes as `no_schema`. Live 2026-10-27, two
+shapes: `GetPlayerAchievements` answers HTTP 400 `Requested app has no stats` for an app
+with no stats at all, and HTTP 200 `success: true` with a `gameName` and **no
+`achievements` key** for an app with a stats schema but no achievements (Dota 2, betas). A
+success without a game name still fails closed as `malformed_response`. The public
+percentages request is made only for apps with a schema: Steam answers it with an empty
+HTTP 403 for a no-stats app, which must never be recorded as `private_or_unavailable`
+after the app itself answered. Before this, 19 of the owner's 126 apps never completed
+and every sync job ended `partial`.
+
 Redis admits one provider HTTP request start persecond across worker processes; every
 transport retry reacquires admission. A429 installs bounded1..900second cooldown.
 An unavailable budget pauses provider calls with provider_unavailable; it is never bypassed.
