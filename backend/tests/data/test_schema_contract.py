@@ -48,12 +48,13 @@ def test_catalog_provenance_does_not_stamp_legacy_vectors_verified():
         assert columns[name].nullable and columns[name].server_default is None
 
 
-def test_linear_migration_head_is_0021():
+def test_linear_migration_head_is_0022():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
 
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert script.get_heads() == ["0021"]
+    assert script.get_heads() == ["0022"]
+    assert script.get_revision("0022").down_revision == "0021"
     assert script.get_revision("0021").down_revision == "0020"
     assert script.get_revision("0020").down_revision == "0019"
     assert script.get_revision("0019").down_revision == "0018"

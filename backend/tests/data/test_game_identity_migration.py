@@ -36,12 +36,18 @@ IDENTITY_TABLES = (
 
 async def existing_rows(engine):
     async with engine.connect() as conn:
-        return {
+        rows = {
             table: (await conn.execute(text(f"SELECT to_jsonb(t) FROM {table} t ORDER BY 1::text")))
             .scalars()
             .all()
             for table in EXISTING
         }
+    # 0022 adds the worker's nullable metadata check to catalog_games; a legacy row gains
+    # NULLs there and nothing else, so only those two keys are left out of the comparison.
+    for row in rows.get("catalog_games", []):
+        assert row.pop("metadata_checked_at", None) is None
+        assert row.pop("metadata_outcome", None) is None
+    return rows
 
 
 async def identity_rows(engine):

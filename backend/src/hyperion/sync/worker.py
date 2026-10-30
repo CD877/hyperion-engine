@@ -12,11 +12,12 @@ from typing import Any, Protocol, cast
 from uuid import NAMESPACE_URL, uuid5
 
 import httpx
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from hyperion.auth.models import User
+from hyperion.catalog.schemas import steam_cover_url
 from hyperion.catalog.store import publish_catalog_changes
 from hyperion.config import get_settings
 from hyperion.data_versions import AccountChanged, bump_ingestion_revision
@@ -49,6 +50,8 @@ from hyperion.sync.service import STAGES, enqueue_sync, heartbeat, locked_job
 log = logging.getLogger(__name__)
 BACKOFF = (30, 120, 600)
 SLICE_APPS = 50
+# An owned app no public provider knows is asked again this long after the recorded miss.
+METADATA_RECHECK = timedelta(days=30)
 EXPECTED = (SteamApiError, httpx.HTTPError)
 
 
@@ -315,8 +318,6 @@ async def _import_stages(
                 if prior_membership is not None and prior_membership != frozenset(
                     game.app_id for game in owned
                 ):
-                    from sqlalchemy import update
-
                     await session.execute(
                         update(AchievementSyncCoverage)
                         .where(
@@ -326,13 +327,19 @@ async def _import_stages(
                         )
                         .values(next_due_at=clock())
                     )
+                # A row recorded as having no public metadata is re-asked only after
+                # METADATA_RECHECK; a never-checked or long-ago-checked minimal row is due.
                 minimal = list(
                     (
                         await session.scalars(
-                            select(CatalogGame.app_id).where(
+                            select(CatalogGame.app_id)
+                            .where(
                                 CatalogGame.app_id.in_([g.app_id for g in owned]),
                                 CatalogGame.metadata_status == "minimal",
+                                CatalogGame.metadata_checked_at.is_(None)
+                                | (CatalogGame.metadata_checked_at <= clock() - METADATA_RECHECK),
                             )
+                            .order_by(CatalogGame.app_id)
                         )
                     ).all()
                 )
@@ -616,9 +623,12 @@ async def _metadata(
             and (str(app) not in retry_at or datetime.fromisoformat(retry_at[str(app)]) <= clock())
         ][:SLICE_APPS]
     for app_id in apps:
-        tags = None
-        with suppress(*EXPECTED):
+        tags: dict[str, int] = {}
+        failure: Exception | None = None
+        try:
             tags = await client.get_catalog_tags(app_id)
+        except EXPECTED as exc:
+            failure = exc
         async with factory.begin() as session:
             row = await locked_job(session, job.job_id, job.lease_token, clock())
             if row is None:
@@ -628,16 +638,65 @@ async def _metadata(
             attempts = dict(state.get("attempts", {}))
             attempts[str(app_id)] = int(attempts.get(str(app_id), 0)) + 1
             retry_at = dict(state.get("retry_at", {}))
-            if tags is not None:
-                await publish_catalog_changes(session, app_id, {"tags": tags})
-                pending.remove(app_id)
-                retry_at.pop(str(app_id), None)
-            else:
+            errors = dict(state.get("errors", {}))
+            enriched = list(state.get("enriched_ids", []))
+            no_metadata = list(state.get("no_public_metadata_ids", []))
+            if failure is not None:
+                # A provider error is retried; an exhausted app stays pending and visible.
+                errors[str(app_id)] = error_code(failure)
                 retry_at[str(app_id)] = (
                     clock() + timedelta(seconds=BACKOFF[min(attempts[str(app_id)] - 1, 2)])
                 ).isoformat()
-            state.update(pending_ids=pending, attempts=attempts, retry_at=retry_at)
+            else:
+                game = await session.get(CatalogGame, app_id)
+                found: dict[str, Any] = tags or (dict(game.tags) if game is not None else {})
+                if game is not None and found:
+                    # The same publication as enrich-minimal: real public tags make the
+                    # row ready, so no later job asks for it again.
+                    changes: dict[str, object] = {
+                        "tags": found,
+                        "metadata_status": "ready",
+                        "metadata_checked_at": clock(),
+                        "metadata_outcome": None,
+                    }
+                    if not game.cover_url:
+                        changes["cover_url"] = steam_cover_url(app_id)
+                    await publish_catalog_changes(session, app_id, changes)
+                    enriched.append(app_id)
+                elif game is not None:
+                    # No provider has public metadata (betas, playtests, delisted apps).
+                    # Record that fact on the row and leave its tags, cover, status and
+                    # catalog version untouched; it is asked again after METADATA_RECHECK.
+                    await session.execute(
+                        update(CatalogGame)
+                        .where(CatalogGame.app_id == app_id)
+                        .values(metadata_checked_at=clock(), metadata_outcome="no_public_metadata")
+                    )
+                    no_metadata.append(app_id)
+                pending.remove(app_id)
+                retry_at.pop(str(app_id), None)
+                errors.pop(str(app_id), None)
+            state.update(
+                pending_ids=pending,
+                attempts=attempts,
+                retry_at=retry_at,
+                errors=errors,
+                enriched_ids=sorted(enriched),
+                no_public_metadata_ids=sorted(no_metadata),
+            )
             row.stage_checkpoints = {**row.stage_checkpoints, "metadata_enrichment": state}
+    if apps:
+        # Aggregate counts only: no app IDs next to an account.
+        log.info(
+            "sync.metadata_enrichment",
+            extra={
+                "job_id": str(job.job_id),
+                "attempted": len(apps),
+                "enriched": len(state.get("enriched_ids", [])),
+                "no_public_metadata": len(state.get("no_public_metadata_ids", [])),
+                "pending": len(state.get("pending_ids", [])),
+            },
+        )
 
 
 async def _finish(
@@ -702,7 +761,19 @@ async def _finish(
                 else ("blocked" if stages["library"].status == "blocked" else "partial")
             )
             row.finished_at = clock()
-        row.error_code = next((s.error_code for s in stages.values() if s.error_code), None)
+        # An enrichment app still pending after a provider error carries that error so a
+        # partial job says why; stage errors keep precedence.
+        stage_error = next((s.error_code for s in stages.values() if s.error_code), None)
+        metadata_errors = cast(dict[str, SyncError], metadata.get("errors", {}))
+        pending_error = next(
+            (
+                metadata_errors[str(app)]
+                for app in metadata.get("pending_ids", [])
+                if str(app) in metadata_errors
+            ),
+            None,
+        )
+        row.error_code = stage_error or pending_error
         row.lease_token = None
         row.lease_until = None
 

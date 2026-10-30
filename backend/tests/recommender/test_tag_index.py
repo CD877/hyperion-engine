@@ -111,12 +111,13 @@ async def test_tag_index_0012_upgrade_downgrade_reupgrade_preserves_catalog(db_e
     for cycle in range(2):
         await migration(db_engine, "upgrade", "head")
         async with db_engine.connect() as conn:
-            assert await conn.scalar(text("SELECT version_num FROM alembic_version")) == "0021"
+            assert await conn.scalar(text("SELECT version_num FROM alembic_version")) == "0022"
             assert (
                 await conn.scalar(
                     text(
                         "SELECT to_jsonb(c) - 'catalog_id' - 'playstation_catalog_id' "
-                        "- 'platforms' - 'store_links' FROM catalog_games c WHERE app_id=10"
+                        "- 'platforms' - 'store_links' - 'metadata_checked_at' "
+                        "- 'metadata_outcome' FROM catalog_games c WHERE app_id=10"
                     )
                 )
                 == before

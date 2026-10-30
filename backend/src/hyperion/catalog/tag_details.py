@@ -44,8 +44,9 @@ def parse_tags(raw_tags: object) -> dict[str, int]:
     if raw_tags == 0:
         raw_tags = {}
     if raw_tags == []:
-        # Still a failed unit for the sync worker (it keeps last-good tags); callers that
-        # can act on "no public tags" catch the subclass.
+        # Still a failed unit for the bulk tag-details run (it keeps last-good tags); callers
+        # that can act on "no public tags" (enrich-minimal, the sync worker's catalog fetch)
+        # catch the subclass.
         raise NoPublicTags("public app has no tags")
     if not isinstance(raw_tags, dict):
         raise SteamApiError("malformed public app tags")

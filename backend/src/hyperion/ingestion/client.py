@@ -206,8 +206,16 @@ class SteamApiClient:
         return [replace(row, observed_at=captured) for row in parsed]
 
     async def get_catalog_tags(self, app_id: int) -> dict[str, int]:
-        # Reuse the existing public SteamSpy adapter with the same shared start budget.
-        from hyperion.catalog.tag_details import _fetch_tags
+        """Public metadata for an owned app: SteamSpy tags, else the Steam store's genres and
+        play modes, else {} when no provider has any. The same providers and order as
+        `python -m hyperion.catalog enrich-minimal`; a provider error raises for retry."""
+        # Reuse the existing public adapters with the same shared start budget.
+        from hyperion.catalog.enrich_minimal import _fetch_store_tags
+        from hyperion.catalog.tag_details import NoPublicTags, _fetch_tags
 
         assert self._client is not None
-        return await _fetch_tags(self._client, app_id)
+        try:
+            tags = await _fetch_tags(self._client, app_id)
+        except NoPublicTags:
+            tags = {}
+        return tags or await _fetch_store_tags(self._client, app_id)
