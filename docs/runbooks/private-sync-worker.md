@@ -50,6 +50,12 @@ percentages request is made only for apps with a schema: Steam answers it with a
 HTTP 403 for a no-stats app, which must never be recorded as `private_or_unavailable`
 after the app itself answered. Before this, 19 of the owner's 126 apps never completed
 and every sync job ended `partial`.
+Verified 2026-10-28 on the first pass after the fix: 18 of the 19 completed as `no_schema`
+(107 `succeeded`, 125 of 126 in all). The remaining app, a playtest (4180540), is answered
+by Steam with HTTP 403 `Profile is not public` for that app alone while the profile is
+public and every other app answers; it stays `private_or_unavailable`, which is Steam's own
+word for it, and is retried weekly. Jobs still end `partial` until the metadata-enrichment
+change for apps without public metadata is deployed.
 
 Redis admits one provider HTTP request start persecond across worker processes; every
 transport retry reacquires admission. A429 installs bounded1..900second cooldown.
