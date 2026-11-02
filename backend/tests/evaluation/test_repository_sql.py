@@ -18,6 +18,7 @@ from hyperion.recommender.run_adapter import (
     generate_ranked_run,
     generate_ranked_run_from_repository,
 )
+from hyperion.recommender.tag_idf import get_tag_idf
 
 
 async def test_frozen_storage_matches_actual_sql_predicates_order_and_paging(
@@ -95,6 +96,7 @@ async def test_frozen_storage_matches_actual_sql_predicates_order_and_paging(
         req,
         data,
         expected_encoder_version=IDENTITY,
+        tag_idf=await get_tag_idf(db_session),
     )
 
     def stable(value):

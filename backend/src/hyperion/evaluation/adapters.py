@@ -2,7 +2,7 @@
 
 import hashlib
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from math import sqrt
 from typing import Any
@@ -59,9 +59,13 @@ class FrozenInputs:
     coverage: ImmutableMapping[str, object]
     source_manifest_sha256: str
     title_groups: tuple[tuple[int, str], ...] = ()
+    # The captured catalog's IDF: frozen generation selects its fingerprint with it,
+    # exactly as SQL generation selects with the live catalog's.
+    tag_idf: ImmutableMapping[str, float] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "coverage", freeze_mapping(self.coverage))
+        object.__setattr__(self, "tag_idf", freeze_mapping(self.tag_idf))
 
 
 def build_frozen_inputs(capture: Mapping[str, Any]) -> FrozenInputs:
@@ -200,6 +204,7 @@ def build_frozen_inputs(capture: Mapping[str, Any]) -> FrozenInputs:
         coverage,
         capture["manifest_sha256"],
         tuple(sorted(groups.items())),
+        tag_idf={str(tag): float(idf) for tag, idf in data["tag_idf.json"].items()},
     )
 
 

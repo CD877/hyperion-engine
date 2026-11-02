@@ -261,6 +261,7 @@ async def test_repository_generator_has_exact_sql_policy_reason_seed_and_owner_p
     from hyperion.recommender.contracts import RunContext, RunRequest
     from hyperion.recommender.retrieval import SQLCandidateRepository
     from hyperion.recommender.run_adapter import generate_ranked_run_from_repository
+    from hyperion.recommender.tag_idf import get_tag_idf
 
     monkeypatch.setattr(encoder, "verified_encoder_version", lambda: None)
     monkeypatch.setattr(channels, "perf_counter", lambda: 0.0)
@@ -270,15 +271,16 @@ async def test_repository_generator_has_exact_sql_policy_reason_seed_and_owner_p
     async with db_factory.begin() as db:
         captured = await inputs.load_inputs(db, 101, request, expected_auth_generation=catalog)
         repo = SQLCandidateRepository(db, captured.ranking, request, None)
+        idf = await get_tag_idf(db)
         offline = await generate_ranked_run_from_repository(
-            repo, 101, request, captured.ranking, expected_encoder_version=None
+            repo, 101, request, captured.ranking, expected_encoder_version=None, tag_idf=idf
         )
         sql = await generate_ranked_run(db, 101, request, captured.ranking)
         assert offline == sql
         assert offline.items and offline.sampling_seed
         with pytest.raises(ValueError, match="owner mismatch"):
             await generate_ranked_run_from_repository(
-                repo, 202, request, captured.ranking, expected_encoder_version=None
+                repo, 202, request, captured.ranking, expected_encoder_version=None, tag_idf=idf
             )
 
 

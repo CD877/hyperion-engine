@@ -34,6 +34,7 @@ from hyperion.recommender.contracts import (
     RankingInputs,
     RunRequest,
 )
+from hyperion.recommender.tag_idf import get_tag_idf
 from hyperion.recommender.version import EVIDENCE_POLICY_VERSION
 
 CHANNEL_ORDER: tuple[Channel, ...] = (
@@ -230,11 +231,14 @@ async def retrieve_from_repository(
     *,
     expected_encoder_version: str | None,
     policy_version: str = EVIDENCE_POLICY_VERSION,
+    tag_idf: Mapping[str, float] | None = None,
 ) -> RetrievalResult:
     started = perf_counter()
     seed = sampling_seed(inputs, request, policy_version=policy_version)
     sources = inputs.profile_snapshot.source_contributions
     features = await repository.load_sources(s.feature_hash for s in sources)
+    # The same catalog IDF the profile page projects: it selects which observed tags
+    # form the fingerprint and the interest anchors, never how much they weigh.
     affinity = project_affinity(
         sources,
         features,
@@ -242,6 +246,7 @@ async def retrieve_from_repository(
         game_states=inputs.game_states,
         preferences=inputs.preferences,
         expected_encoder_version=expected_encoder_version,
+        tag_idf=tag_idf,
     )
     supported = [
         features[s.feature_hash] for s in sources if s.app_id in affinity.supporting_app_ids
@@ -600,6 +605,7 @@ async def retrieve_candidates_detailed(
         request,
         expected_encoder_version=expected,
         policy_version=policy_version,
+        tag_idf=await get_tag_idf(session),
     )
 
 

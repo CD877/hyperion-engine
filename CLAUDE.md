@@ -230,6 +230,25 @@ among the picks):
 `backend/scripts/preview_completions.py --steam-id <id>` after any rule change. No UI change:
 excluded candidates are not issued, exactly like reported completions.
 
+## Analysis loop (2026-11-02 handoff, branch claude/analysis-loop)
+
+Iteration 1 wired the catalog IDF into ranking. `profile.service.get_profile_affinity`
+(the `/profile` page) already projected affinity with `tag_idf`, but
+`recommender.channels.retrieve_from_repository` did not, so the DNA card showed an
+IDF-selected fingerprint while ranking and the eight interest anchors used the raw support
+order, where sixteen ubiquitous tags outrank Fighting for an owner with 3,000+ fighting
+hours. `retrieve_from_repository(..., tag_idf=)`, `retrieve_candidates_detailed`
+(`get_tag_idf(session)`), `generate_ranked_run_from_repository(..., tag_idf=)` and
+`FrozenInputs.tag_idf` now carry the same IDF; weights stay the observed support share.
+Policy version is `evidence-v1.6-idf-fingerprint` (saved runs show `policy_changed` and
+regenerate). Real-library read, before/after per mode and scope, and the observed items
+left for later iterations (4X invisible under `log1p` title weighting, "action" as the
+most-shared reason facet, mode tags among interest anchors, explore quota in library
+scope): `docs/superpowers/execution/2026-11-02-analysis-loop/real-library-read.md`.
+Read-only probes of live data run by streaming a script into the api container
+(`docker exec -i -w /opt/hyperion/backend ... .venv/bin/python - < script.py`; the rootfs
+is read-only, so `docker cp` fails). Not deployed: the stack still runs `f91007c`.
+
 ## Rules that protect factual output
 
 - Server session chooses identity. `/me.account_incarnation` projects internal
@@ -251,7 +270,9 @@ excluded candidates are not issued, exactly like reported completions.
   cited completion unlock suppresses a pick only while its reported state is
   unknown; any reported state outranks it.
 - Similar uses supported anchor cosine, Playstyle supported tag/facet overlap,
-  Mood fresh recent cosine with genuine lifetime fallback. Preferences apply
+  Mood fresh recent cosine with genuine lifetime fallback. The fingerprint and
+  interest anchors behind them are selected with the catalog IDF the profile page
+  uses; their weights stay observed support. Preferences apply
   before ordering; stable app IDs break ties. The one pipeline applies diversity;
   missing vectors add no diversity penalty. No per-pool normalization remains.
 - Ordering scores are internal. Strength comes from cited facts and the distinct

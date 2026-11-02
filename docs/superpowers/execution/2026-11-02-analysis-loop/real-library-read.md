@@ -1,0 +1,80 @@
+# Analysis loop, iteration 1: catalog IDF in ranking (2026-11-02)
+
+Branch `claude/analysis-loop` (worktree `X:\Projects\Hyperion-worktrees\analysis-loop`), cut
+from `codex/playstation-ingestion` at `558ab06`. Policy `evidence-v1.6-idf-fingerprint`.
+
+## What the saved runs showed
+
+Read through `recommendation_runs.repository.read_saved_content` on the owner's 88 saved runs
+(latest per mode and scope, read-only, inside the private api container). The owner's
+largest observed bucket is fighting games: over 3,000 hours across UMvC3, DBFZ, USF4, SF6, SFV,
+MARVEL Tōkon, Tekken 7/8, BBTAG, MvC:I, MK11, KOF XIV, GG Strive. Yet:
+
+- `playstyle/library` (2026-10-27 01:49) issued twelve picks with **no fighting game**;
+  eleven of twelve reasons read "Shares action catalog tags or facets with played titles".
+- `playstyle/discovery` (2026-10-30 15:07): twelve picks, eleven reasoned on "action", none a
+  fighter.
+- `similar/library` (2026-10-21) reached fighters only through anchor cosine (BlazBlue
+  Centralfiction, Mortal Kombat X).
+
+## Cause
+
+`profile.service.get_profile_affinity` (the `/profile` page) projects affinity with
+`tag_idf=await get_tag_idf(session)`, so the DNA card shows an IDF-selected fingerprint.
+`recommender.channels.retrieve_from_repository` called `project_affinity` **without** it, so
+ranking and the eight interest anchors used the raw support order, where sixteen ubiquitous
+tags (Action, Singleplayer, Adventure, Story Rich, Atmospheric, Great Soundtrack...) outrank
+Fighting. The product showed one taste and ranked on another.
+
+## Fix
+
+`retrieve_from_repository(..., tag_idf=...)` passes the catalog IDF to `project_affinity`;
+`retrieve_candidates_detailed` supplies `get_tag_idf(session)`;
+`generate_ranked_run_from_repository(..., tag_idf=...)` and `FrozenInputs.tag_idf` carry the
+captured catalog's IDF through the frozen evaluation path. IDF selects which observed tags
+form the fingerprint and anchors; weights remain the normalised observed support share
+(`compute_genre_fingerprint` is unchanged). Tests: `tests/recommender/test_channels_idf.py`.
+
+## Real-library read (rollback-only, live data, both variants in one process)
+
+Method: `scratchpad/probe_idf.py` streamed into the api container, `load_inputs` +
+`generate_ranked_run` with and without `tag_idf`, every session rolled back, nothing saved.
+
+Fingerprint (top 15, weight = observed support share):
+
+| | raw support (before) | catalog IDF (after) |
+|---|---|---|
+| selected | Action .128, Singleplayer .120, Adventure .097, Multiplayer .090, Story Rich .081, Atmospheric .071, Great Soundtrack .067, Third Person .054, RPG .049, Open World .047, Female Protagonist .041, Fighting .040, Fantasy .039, Local Multiplayer .038, Co-op .038 | Action .155, Multiplayer .109, Story Rich .098, Atmospheric .086, Great Soundtrack .082, Third Person .066, Open World .057, Female Protagonist .050, Fighting .049, Local Multiplayer .046, Arcade .043, 2D Fighter .042, Gore .041, Competitive .040, Action RPG .037 |
+| interest anchors | Action, Singleplayer, Adventure, Multiplayer, Story Rich, Atmospheric, Great Soundtrack, Third Person | Great Soundtrack, Fighting, Third Person, Multiplayer, Story Rich, Local Multiplayer, 2D Fighter, Competitive |
+
+Issued picks (rank order, first twelve):
+
+| mode/scope | before | after |
+|---|---|---|
+| playstyle/library | KOTOR, Skyrim SE, Witcher 3, FFX/X-2, Fable Anniversary, Sekiro, Ori, GreedFall, FF VIII, Jedi: Survivor, Shadow of the Tomb Raider, GoW Ragnarök | Shadow of the Tomb Raider, **TEKKEN 7**, Skyrim SE, **Mortal Kombat X**, KOTOR, Witcher 3, Sekiro, RDR2, Resident Evil 0, **Mortal Kombat 11**, GoW Ragnarök, Fallout 3 |
+| playstyle/discovery | FFXV, Risen 2, Sacred 2, Darksiders III, Fallout 4, Dark Souls III, CONTROL, WarriOrb, Avowed, BIOMUTANT, Darksiders II, Two Worlds | CONTROL, Dark Souls III, FFXV, Fallout 4, Resident Evil 3, Darksiders III, Vampyr, Darksiders II, Silent Hill Homecoming, FFXVI, **BlazBlue: Continuum Shift Extend**, BIOMUTANT |
+| similar/library | Ghost of Tsushima, SF6, DMC3, Shadow of the TR, MH: World, Fallout 3, God of War, RE2, MK11, FF VII Rebirth, Cyberpunk, SoulCalibur VI | **Street Fighter V**, Ghost of Tsushima, **BlazBlue Centralfiction**, DMC3, **KOF XIII**, SF6, Shadow of the TR, **Ultra SF IV**, MH: World, **DBFZ**, **TEKKEN 7**, Fallout 3 |
+| similar/discovery | Steelrising, JUMP FORCE, Mortal Shell, My Friendly Neighborhood, Avowed, Lovely Planet, Darksiders II, Potentia, Brutal Legend, RE3, Soulstice, Immortal: Unchained | **BlazBlue: Calamity Trigger**, Vampyr, Potentia, JUMP FORCE, Steelrising, **Final Vendetta**, **Vanguard Princess**, **GUILTY GEAR**, RE3, **MELTY BLOOD: TYPE LUMINA**, Darksiders II, Avowed |
+| mood/library | UMvC3, SF6, USF4, SFV, DBFZ, BBTAG, Injustice 2, Fatal Fury CotW, Tekken 7, MvC Fighting Collection, KOF XIII, MvC:I | same order (recent play is all fighters); anchor cosines rise, e.g. SFV 0.795 → 0.920 |
+| mood/discovery | UNIB, Samurai Gunn 2, JUMP FORCE, BlazBlue CT, Fighting EX Layer, DOA5LR, Fantasy Strike, GUILTY GEAR, The Last Blade, Killer Instinct, Sumo Revise, Final Vendetta | same order |
+
+Fighting games enter playstyle/library (three of twelve) and similar/library (seven of
+twelve) where there were none or two. Mood is unchanged because the recent anchor already
+was fighters. Action-adventure and RPG picks remain where the observed support is real.
+
+## Left for later iterations (observed, not changed here)
+
+1. **4X/Strategy is invisible in every fingerprint** despite ~1,100 h in Civilization V/VI/VII:
+   source weight is `log1p(minutes)`, so three 700-hour titles weigh about 3 × 10.7 against
+   roughly eighty action titles at about 7 each. Title count beats hours. A weighting change
+   is a policy decision; measure before touching.
+2. **Reason facet is the most-shared tag**, which is almost always "action"
+   (`evidence_rules.resolve_reason_refs` picks `max(len(sources))`). Preferring the most
+   specific shared tag with at least two supporting sources would make the sentence say
+   "Shares 2D fighter with Street Fighter V and 8 more" without changing any ordering.
+3. Three of eight interest anchors are mode tags (Multiplayer, Local Multiplayer,
+   Competitive); `_MODE_TAGS` are excluded from overlap but not from anchor selection.
+4. The explore quota (20) is unowned-only, so every library-scope run carries
+   `explore_no_candidates`; transferring it to backlog/familiar in library scope is free.
+5. Trajectory read: ELDEN RING (PlayStation, 283 h) has no trophy rows at all; check PSN
+   trophy coverage for that title.

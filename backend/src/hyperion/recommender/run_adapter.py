@@ -302,8 +302,12 @@ async def generate_ranked_run_from_repository(
     inputs: RankingInputs,
     *,
     expected_encoder_version: str | None,
+    tag_idf: Mapping[str, float] | None = None,
 ) -> GeneratedRun:
-    """Offline port into the same retrieval/policy/reason path; no input capture here."""
+    """Offline port into the same retrieval/policy/reason path; no input capture here.
+
+    `tag_idf` is the frozen catalog's IDF; SQL generation reads the live catalog's.
+    """
     if inputs.profile_snapshot.profile.steam_id != steam_id:
         raise ValueError("Captured profile owner mismatch")
     detailed = await retrieve_from_repository(
@@ -311,6 +315,7 @@ async def generate_ranked_run_from_repository(
         inputs,
         request,
         expected_encoder_version=expected_encoder_version,
+        tag_idf=tag_idf,
     )
     return _generate_from_retrieval(detailed, request, inputs)
 
