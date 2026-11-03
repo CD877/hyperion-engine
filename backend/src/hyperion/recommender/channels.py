@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from time import perf_counter
 from types import MappingProxyType
@@ -112,10 +112,13 @@ class RetrievalResult:
     sampling_seed: str
     context_assessments: tuple[ContextAssessment, ...]
     affinity: AffinityProjection
+    # The catalog IDF the affinity was selected with; reasons name shared tags by it.
+    tag_idf: ImmutableMapping[str, float] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "effective_quotas", freeze_mapping(self.effective_quotas))
         object.__setattr__(self, "coverage", MappingProxyType(dict(self.coverage)))
+        object.__setattr__(self, "tag_idf", freeze_mapping(self.tag_idf))
 
 
 def ownership(app_id: int, inputs: RankingInputs) -> Ownership:
@@ -586,6 +589,7 @@ async def retrieve_from_repository(
         seed,
         assessments,
         affinity,
+        tag_idf=dict(tag_idf or {}),
     )
 
 

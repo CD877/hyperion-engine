@@ -62,19 +62,55 @@ Fighting games enter playstyle/library (three of twelve) and similar/library (se
 twelve) where there were none or two. Mood is unchanged because the recent anchor already
 was fighters. Action-adventure and RPG picks remain where the observed support is real.
 
+## Iteration 2: the cited reason names the most specific shared property
+
+Policy `evidence-v1.6.1-specific-reason`. `decision.evidence_rules.resolve_reason_refs`
+chose the shared tag with the most supporting titles, which for this library is "action"
+on 38 of the 48 picks across playstyle/similar × library/discovery (after iteration 1).
+It now takes `tag_idf` (carried on `RetrievalResult` and through `build_generated_run`)
+and, among properties shared with at least two titles, cites the most specific one: a
+facet ranks at the IDF ceiling, a tag by its catalog IDF, and reception/presentation/
+content-rating/store-meta tags (`_DESCRIPTOR_TAGS`: beautiful, cinematic, e-sports, great
+soundtrack, gore, indie, remaster...) rank after every other supported property. The
+two-title support rule, the cited app IDs, the audit's shared-tag check and every score
+and order are unchanged (`tests/decision/test_reason_specificity.py`). Without an IDF
+the previous most-shared rule still applies.
+
+Read on the same four runs (rollback-only, the branch module executed against live
+inputs, 48 picks):
+
+| cited property | before | after |
+|---|---|---|
+| action | 38 | 0 |
+| 2d fighter | 7 | 7 |
+| fighting | 0 | 10 |
+| souls-like | 0 | 10 |
+| third-person shooter / stealth / zombies | 0 | 4 / 3 / 3 |
+| dark fantasy / magic / action rpg / party-based rpg / jrpg / beat 'em up / drama | 0 | 3 / 2 / 2 / 1 / 1 / 1 / 1 |
+| open world / adventure | 2 / 1 | 0 |
+
+As the card renders them: "Shares souls-like with games you've played, like DARK SOULS II
+and Sekiro: Shadows Die Twice and 6 more." (Sekiro, God of War Ragnarök, Dark Souls III,
+Darksiders III, Vampyr, Steelrising, Monster Hunter: World); "Shares party-based rpg with
+games you've played, like Dragon Age: Origins and FINAL FANTASY IX and 1 more." (KOTOR);
+"Shares zombies with games you've played, like Resident Evil 5 and Resident Evil
+Revelations and 6 more." (Resident Evil 0). Before the descriptor rule RDR2 cited
+"beautiful" and BlazBlue Centralfiction "e-sports"; they now cite "third-person shooter"
+and "fighting". "magic" (Skyrim, Avowed) and "drama" (FINAL FANTASY XVI) remain: true,
+specific, a little thin.
+
 ## Left for later iterations (observed, not changed here)
 
 1. **4X/Strategy is invisible in every fingerprint** despite ~1,100 h in Civilization V/VI/VII:
    source weight is `log1p(minutes)`, so three 700-hour titles weigh about 3 × 10.7 against
    roughly eighty action titles at about 7 each. Title count beats hours. A weighting change
    is a policy decision; measure before touching.
-2. **Reason facet is the most-shared tag**, which is almost always "action"
-   (`evidence_rules.resolve_reason_refs` picks `max(len(sources))`). Preferring the most
-   specific shared tag with at least two supporting sources would make the sentence say
-   "Shares 2D fighter with Street Fighter V and 8 more" without changing any ordering.
+2. ~~Reason facet is the most-shared tag~~ Done in iteration 2.
 3. Three of eight interest anchors are mode tags (Multiplayer, Local Multiplayer,
    Competitive); `_MODE_TAGS` are excluded from overlap but not from anchor selection.
 4. The explore quota (20) is unowned-only, so every library-scope run carries
    `explore_no_candidates`; transferring it to backlog/familiar in library scope is free.
 5. Trajectory read: ELDEN RING (PlayStation, 283 h) has no trophy rows at all; check PSN
    trophy coverage for that title.
+6. The facet text is casefolded ("2d fighter", "jrpg"); the card would read better with the
+   catalog's own casing, but the evaluation audit compares the casefolded shared tag.

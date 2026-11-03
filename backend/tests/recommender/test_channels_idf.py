@@ -59,6 +59,32 @@ async def test_catalog_idf_selects_distinctive_tags_without_reweighting():
     fighting = next(a for a in weighted.affinity.anchors if a.tags == ("Fighting",))
     assert fighting.evidence_ids == ("play:10", "play:11")
     assert fighting.vector_app_ids == (10, 11)
+    # The result carries the IDF it selected with, frozen, so reasons can name tags by it.
+    assert dict(weighted.tag_idf) == IDF and dict(plain.tag_idf) == {}
+    with pytest.raises(TypeError):
+        weighted.tag_idf["Fighting"] = 1.0  # type: ignore[index]
+
+
+async def test_generated_reasons_name_the_specific_shared_tag():
+    from hyperion.recommender.run_adapter import generate_ranked_run_from_repository
+
+    played = _sources()
+    data = inputs(tuple(source(f) for f in played), membership=frozenset())
+    rows = [feature(20, (GENERIC[0], "Fighting"), V1)]
+    plain = await generate_ranked_run_from_repository(
+        Repository(rows, played), 101, request(), data, expected_encoder_version=IDENTITY
+    )
+    specific = await generate_ranked_run_from_repository(
+        Repository(rows, played),
+        101,
+        request(),
+        data,
+        expected_encoder_version=IDENTITY,
+        tag_idf=IDF,
+    )
+    assert plain.items[0].app_id == specific.items[0].app_id == 20
+    assert "generic 00" in plain.items[0].shown_reason
+    assert "fighting" in specific.items[0].shown_reason
 
 
 async def test_sql_retrieval_passes_the_catalog_idf_to_affinity(monkeypatch):

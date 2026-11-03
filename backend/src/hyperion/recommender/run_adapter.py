@@ -103,8 +103,9 @@ def _item(
     inputs: RankingInputs,
     request: RunRequest,
     candidate: Candidate | None,
+    tag_idf: Mapping[str, float] | None = None,
 ) -> GeneratedItem:
-    refs = resolve_reason_refs(trace, inputs, candidate)
+    refs = resolve_reason_refs(trace, inputs, candidate, tag_idf=tag_idf)
     state = inputs.game_states.get(trace.app_id)
     assessment = classify_evidence(
         DecisionEvidence(
@@ -220,15 +221,19 @@ def build_generated_run(
     sampling_seed: str,
     retrieval_metadata: Mapping[str, object] | None = None,
     candidates: tuple[Candidate, ...] = (),
+    tag_idf: Mapping[str, float] | None = None,
 ) -> GeneratedRun:
-    """Bound canonical presentation without recomputing any scores or evidence."""
+    """Bound canonical presentation without recomputing any scores or evidence.
+
+    `tag_idf` only chooses which shared property a reason names; it never reorders.
+    """
     by_id = {candidate.app_id: candidate for candidate in candidates}
     counts: Counter[str] = Counter()
     items: list[GeneratedItem] = []
     for trace in traces:
         if not trace.eligible or counts[trace.pool] >= 12 or len(items) >= 24:
             continue
-        item = _item(trace, len(items) + 1, inputs, request, by_id.get(trace.app_id))
+        item = _item(trace, len(items) + 1, inputs, request, by_id.get(trace.app_id), tag_idf)
         if item.explanation["actionable"] is not True:
             continue
         items.append(item)
@@ -335,6 +340,7 @@ def _generate_from_retrieval(
         notes=detailed.notes,
         sampling_seed=detailed.sampling_seed,
         candidates=detailed.candidates,
+        tag_idf=detailed.tag_idf,
         retrieval_metadata={
             "effective_quotas": dict(detailed.effective_quotas),
             "coverage": {

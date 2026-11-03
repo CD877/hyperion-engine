@@ -15,6 +15,7 @@ from hyperion.evidence import EvidenceRef, Ownership, Strength
 from hyperion.preferences.contracts import Enjoyment, GameStatus
 from hyperion.recommender.channels import _MODE_TAGS
 from hyperion.recommender.contracts import Candidate, CandidateTrace, RankingInputs
+from hyperion.recommender.tag_idf import _IDF_CEILING
 
 AffinityReasonCode = Literal["explicit_interest", "played_tag_overlap", "aggregate_similarity"]
 ReasonCode = Literal[
@@ -163,8 +164,92 @@ def render_reason(refs: tuple[EvidenceRef, ...]) -> str:
     return "An exploratory pick; evidence is limited."
 
 
+# Reception, presentation, content-rating and store-meta tags. They are true shared
+# properties and stay citable, but they say nothing about what a game is like to
+# play, so they lead a reason only when no other shared property is supported.
+_DESCRIPTOR_TAGS = frozenset(
+    {
+        "1980's",
+        "1990's",
+        "2000's",
+        "addictive",
+        "atmospheric",
+        "beautiful",
+        "benchmark",
+        "blood",
+        "captions available",
+        "cinematic",
+        "classic",
+        "colorful",
+        "controller",
+        "cult classic",
+        "cute",
+        "dark",
+        "difficult",
+        "e-sports",
+        "early access",
+        "emotional",
+        "epic",
+        "family friendly",
+        "free to play",
+        "funny",
+        "gore",
+        "great soundtrack",
+        "indie",
+        "linear",
+        "masterpiece",
+        "mature",
+        "moddable",
+        "nudity",
+        "old school",
+        "psychological",
+        "relaxing",
+        "remake",
+        "remaster",
+        "replay value",
+        "retro",
+        "sequel",
+        "sexual content",
+        "short",
+        "soundtrack",
+        "violent",
+    }
+)
+
+
+def _select_claim(
+    shared: Mapping[tuple[str, str], set[int | str]], tag_idf: Mapping[str, float] | None
+) -> tuple[tuple[str, str], set[int | str]]:
+    """The most specific property shared with at least two titles, else the most shared.
+
+    Specificity is the catalog IDF of a tag; a facet is subgenre-level by construction
+    and ranks at the IDF ceiling; descriptor tags rank after every other supported
+    property. "Action" is shared with nearly everything a player owns, so without this
+    rule it names almost every reason. Without an IDF (offline callers that have none)
+    the most-shared property is kept, exactly as before.
+    """
+    if tag_idf:
+        idf = {tag.casefold(): float(value) for tag, value in tag_idf.items()}
+        supported = [(key, ids) for key, ids in shared.items() if len(ids) >= 2]
+        if supported:
+            return min(
+                supported,
+                key=lambda pair: (
+                    pair[0][0] == "tag" and pair[0][1] in _DESCRIPTOR_TAGS,
+                    -(_IDF_CEILING if pair[0][0] == "facet" else idf.get(pair[0][1], 1.0)),
+                    -len(pair[1]),
+                    pair[0],
+                ),
+            )
+    return min(shared.items(), key=lambda pair: (-len(pair[1]), pair[0]))
+
+
 def resolve_reason_refs(
-    trace: CandidateTrace, inputs: RankingInputs, candidate: Candidate | None
+    trace: CandidateTrace,
+    inputs: RankingInputs,
+    candidate: Candidate | None,
+    *,
+    tag_idf: Mapping[str, float] | None = None,
 ) -> tuple[EvidenceRef, ...]:
     """Resolve cited examples only; source-count/sample_size cannot prove a facet.
 
@@ -282,7 +367,7 @@ def resolve_reason_refs(
                 if weight > 0 and facet in candidate.facets:
                     shared[("facet", facet)].add(native_source.source_id)
     if shared:
-        (kind, facet), ids = min(shared.items(), key=lambda pair: (-len(pair[1]), pair[0]))
+        (kind, facet), ids = _select_claim(shared, tag_idf)
         selected = tuple(sorted(app for app in ids if isinstance(app, int)))
         native_selected = tuple(s for s in external if s.source_id in ids)
         return (

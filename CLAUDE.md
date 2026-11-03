@@ -240,11 +240,18 @@ order, where sixteen ubiquitous tags outrank Fighting for an owner with 3,000+ f
 hours. `retrieve_from_repository(..., tag_idf=)`, `retrieve_candidates_detailed`
 (`get_tag_idf(session)`), `generate_ranked_run_from_repository(..., tag_idf=)` and
 `FrozenInputs.tag_idf` now carry the same IDF; weights stay the observed support share.
-Policy version is `evidence-v1.6-idf-fingerprint` (saved runs show `policy_changed` and
-regenerate). Real-library read, before/after per mode and scope, and the observed items
-left for later iterations (4X invisible under `log1p` title weighting, "action" as the
-most-shared reason facet, mode tags among interest anchors, explore quota in library
-scope): `docs/superpowers/execution/2026-11-02-analysis-loop/real-library-read.md`.
+Iteration 2: a reason named the shared tag with the most supporting titles, which was
+"action" on 38 of 48 picks. `evidence_rules.resolve_reason_refs(..., tag_idf=)` (the IDF
+rides on `RetrievalResult.tag_idf` through `build_generated_run`) now cites, among
+properties shared with at least two titles, the most specific one: facets at the IDF
+ceiling, tags by catalog IDF, and `_DESCRIPTOR_TAGS` (reception, presentation, content
+rating, store meta) after everything else. Support rule, cited app IDs, audit and
+ordering are unchanged; without an IDF the old rule applies. Policy version is
+`evidence-v1.6.1-specific-reason` (saved runs show `policy_changed` and regenerate).
+Real-library reads, before/after per mode and scope, and the items left for later
+iterations (4X invisible under `log1p` title weighting, mode tags among interest
+anchors, explore quota in library scope, casefolded facet text):
+`docs/superpowers/execution/2026-11-02-analysis-loop/real-library-read.md`.
 Read-only probes of live data run by streaming a script into the api container
 (`docker exec -i -w /opt/hyperion/backend ... .venv/bin/python - < script.py`; the rootfs
 is read-only, so `docker cp` fails). Not deployed: the stack still runs `f91007c`.
