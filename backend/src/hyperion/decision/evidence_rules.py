@@ -271,6 +271,7 @@ def resolve_reason_refs(
         s
         for s in inputs.profile_snapshot.source_contributions
         if s.app_id in observed.app_ids
+        and s.app_id != trace.app_id  # a title never cites itself
         and hashes.get(s.app_id) == s.feature_hash
         and s.base_weight > 0
         and not (

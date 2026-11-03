@@ -1,3 +1,3 @@
 """Single producer for the evidence policy version; activation remains R3-owned."""
 
-EVIDENCE_POLICY_VERSION = "evidence-v1.7.2-retrieval-paging"
+EVIDENCE_POLICY_VERSION = "evidence-v1.7.3-no-self-citation"

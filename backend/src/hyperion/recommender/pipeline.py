@@ -278,6 +278,9 @@ def rank_candidates(
                     if value == lifetime
                     for app in anchor.vector_app_ids
                 )
+        # A played title is never evidence for itself: its own membership of an anchor
+        # or its own tags say nothing about whether it fits the rest of the history.
+        vector_support_ids.discard(candidate.app_id)
         vector_external_ids: set[str] = set()
         if similarity is not None and similarity > 0:
             if request.mode == "mood" and recent is not None:
@@ -296,7 +299,7 @@ def rank_candidates(
                 )
         overlap_support_ids: set[int] = set()
         for source in inputs.profile_snapshot.source_contributions:
-            if source.app_id not in supported:
+            if source.app_id not in supported or source.app_id == candidate.app_id:
                 continue
             tag_support = (
                 tag_overlap > 0

@@ -271,8 +271,14 @@ filled; `collect` now keeps a per-channel `seen` set and every page omits it
 (`RetrievalQuery.omit_app_ids`, honoured by every query kind in the SQL, frozen and test
 repositories; offsets unused), so the channel fills 140 of 140 in 9 queries and a short
 page means the pool ran out. Within a channel the first spec reaching a row cites it.
-Policy version is `evidence-v1.7.2-retrieval-paging`, builder `evidence-v1.5.1-facet-anchors`
-(profiles rebuild on the next request; saved runs regenerate). Real-library reads,
+Iteration 7: a library candidate is usually also a retained source and counted toward its
+own support and citation ("Mortal Kombat X, like Ultra Street Fighter IV and Mortal Kombat
+X"); `pipeline.rank_candidates` drops the candidate from its own vector/overlap support
+and `evidence_rules.resolve_reason_refs` never cites it, so the two-title rule counts
+other titles only. Policy version is `evidence-v1.7.3-no-self-citation`, builder
+`evidence-v1.5.1-facet-anchors` (profiles rebuild on the next request; saved runs
+regenerate). `backend/scripts/preview_runs.py` is the rollback-only real-library read
+used by every iteration (snapshot built in-session, runs generated, nothing saved). Real-library reads,
 before/after per mode and scope, and the items left for later iterations (fingerprint
 still ranks tags by per-title `log1p` support, casefolded facet text):
 `docs/superpowers/execution/2026-11-02-analysis-loop/real-library-read.md`. A read of

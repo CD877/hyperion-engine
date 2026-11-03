@@ -212,11 +212,25 @@ Every run's notes are now empty. The twelve issued picks are unchanged in simila
 in playstyle/discovery; playstyle/library gains Mass Effect (2007) at #3 from the wider
 familiar set.
 
-Observed in this read, not changed here: a library pick can cite **itself** among its
-supporting titles (Mortal Kombat X "like Ultra Street Fighter IV and Mortal Kombat X",
-Sekiro "like DARK SOULS II and Sekiro", Mass Effect "like Mass Effect and Mass Effect 2"),
-because a played candidate's own source contribution counts toward its overlap support and
-its citation. Next iteration.
+Observed in this read: a library pick could cite **itself** among its supporting titles
+(Mortal Kombat X "like Ultra Street Fighter IV and Mortal Kombat X", Sekiro "like DARK
+SOULS II and Sekiro", Mass Effect "like Mass Effect and Mass Effect 2"). Iteration 7.
+
+## Iteration 7: a title is never evidence for itself
+
+Policy `evidence-v1.7.3-no-self-citation`. In library scope a candidate is usually also a
+retained source, and its own anchor membership and tags counted toward its support and
+appeared among its cited titles. `pipeline.rank_candidates` now drops the candidate from
+its own vector and overlap support (so `supporting_app_count` and the observed-affinity
+citation count other titles only) and `evidence_rules.resolve_reason_refs` never cites the
+candidate; the two-title support rule therefore counts other titles only. Scores and
+ordering are unchanged. Tests: `tests/decision/test_self_citation.py`.
+
+Read with the branch code against live data (library scope, both modes): Mortal Kombat X
+cites Ultra Street Fighter IV and Street Fighter V (+7); Sekiro cites DARK SOULS: Prepare
+To Die Edition and DARK SOULS II (+6); Mass Effect (2007) cites Mass Effect 2 and FINAL
+FANTASY X/X-2 ("romance", two titles, still supported); Fable Anniversary cites The
+Witcher 2 and Skyrim; every count drops by exactly the self-citation. Picks unchanged.
 
 ## Left for later iterations (observed, not changed here)
 
