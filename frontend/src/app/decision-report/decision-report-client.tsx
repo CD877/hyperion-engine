@@ -9,7 +9,14 @@ import {
   DecisionContextControls,
   PLATFORM_LABELS,
 } from "@/components/decision-context";
-import { CandidateDetails, DecisionOptions, MODE_LABELS } from "@/components/decision-options";
+import {
+  CandidateDetails,
+  DecisionOptions,
+  MODE_HINTS,
+  MODE_LABELS,
+  SCOPE_HINTS,
+  SCOPE_LABELS,
+} from "@/components/decision-options";
 import { RunProvenance } from "@/components/run-provenance";
 import { durationLabel, noteMessages, timeLabel } from "@/lib/evidence-display";
 import { fetchPreferences } from "@/lib/preferences-api";
@@ -35,13 +42,6 @@ import {
   type DismissalScope,
   type EventReceipt,
 } from "@/lib/feedback-api";
-const scopeLabels = { library: "My library", discovery: "Discover", either: "Either" };
-const scopeHints = {
-  library: "Games found in your connected library or played history.",
-  discovery:
-    "Games not found in connected data. Unmatched titles or other libraries may still contain them.",
-  either: "Connected library, played history, and discoveries; current access may be unknown.",
-};
 function emptyPicks(platform: RunSelection["context"]["platform"]): string {
   if (platform && platform !== "all")
     return `No supported ${PLATFORM_LABELS[platform]} picks for these settings yet. Try All platforms, another library setting, or update your connected history.`;
@@ -532,28 +532,27 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
         )}
       </header>
       <section aria-label="Suggestion settings" className="flex flex-wrap items-center gap-3">
-        <label htmlFor="decision-scope" className="sr-only">
-          Choose from
-        </label>
-        <select
-          id="decision-scope"
-          aria-describedby="decision-scope-hint"
-          className="rounded-full bg-slate-900 py-2 pl-4 pr-9 text-sm text-slate-100 ring-1 ring-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50"
-          value={selection.scope}
-          disabled={controlsDisabled}
-          onChange={(e) =>
-            apply({ ...selected.current, scope: e.target.value as RunSelection["scope"] })
-          }
-        >
-          {Object.entries(scopeLabels).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-        <p id="decision-scope-hint" className="sr-only">
-          {scopeHints[selection.scope]}
-        </p>
+        <div className="flex items-center gap-2 text-sm">
+          <label htmlFor="decision-scope" className="text-slate-400">
+            Choose from
+          </label>
+          <select
+            id="decision-scope"
+            aria-describedby="decision-selection-hint"
+            className="rounded-full bg-slate-900 py-2 pl-4 pr-9 text-sm text-slate-100 ring-1 ring-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50"
+            value={selection.scope}
+            disabled={controlsDisabled}
+            onChange={(e) =>
+              apply({ ...selected.current, scope: e.target.value as RunSelection["scope"] })
+            }
+          >
+            {Object.entries(SCOPE_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
         <DecisionOptions
           mode={selection.mode}
           onModeChange={(mode) => apply({ ...selected.current, mode })}
@@ -572,6 +571,9 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
             />
           </div>
         </details>
+        <p id="decision-selection-hint" className="basis-full text-sm text-slate-400">
+          {SCOPE_HINTS[selection.scope]} {MODE_HINTS[selection.mode]}
+        </p>
       </section>
       {historical && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-900/70 p-4 text-sm text-slate-200 ring-1 ring-slate-800">
@@ -646,7 +648,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
                   apply({ ...selected.current, scope: error.noEligible!.suggested_scope! })
                 }
               >
-                Try {scopeLabels[error.noEligible.suggested_scope]}
+                Try {SCOPE_LABELS[error.noEligible.suggested_scope]}
               </button>
             )}
             <a href="/dna" className="underline">
@@ -657,7 +659,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
       )}
       {data && selectionKey(data.run) !== selectionKey(selection) && (
         <p role="status" className="text-sm text-amber-200/90">
-          Showing your previous report for {scopeLabels[data.run.scope]}. The requested selection
+          Showing your previous report for {SCOPE_LABELS[data.run.scope]}. The requested selection
           has not replaced it.
         </p>
       )}
@@ -682,7 +684,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
             />
             <section className="space-y-4" aria-label="Suggested next">
               <h2 id="suggested-next-heading" tabIndex={-1} className="sr-only focus:outline-none">
-                Suggested next · {scopeLabels[data.run.scope]} ·{" "}
+                Suggested next · {SCOPE_LABELS[data.run.scope]} ·{" "}
                 {PLATFORM_LABELS[data.run.context.platform ?? "all"]} · {MODE_LABELS[data.run.mode]}
               </h2>
               {visibleRun.lead ? (

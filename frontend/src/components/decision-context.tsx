@@ -9,12 +9,12 @@ export const PLATFORM_LABELS = {
   pc: "PC",
 } as const;
 export const DISCOVERY_LABELS: Record<DecisionContext["discovery"], string> = {
-  familiar: "Familiar",
+  familiar: "Stay familiar",
   balanced: "Balanced",
-  adventurous: "Adventurous",
+  adventurous: "Try new things",
 };
 export const SOCIAL_LABELS: Record<DecisionContext["social"], string> = {
-  any: "Any",
+  any: "No preference",
   solo: "Solo",
   coop: "Co-op",
   competitive: "Competitive",
@@ -61,14 +61,16 @@ export function DecisionContextControls({
         </select>
       </label>
       <p id="decision-platform-hint" className="basis-full text-xs text-slate-500">
-        Filters the games suggested. All connected gaming history still helps shape your picks.
+        Only shows games released on this platform. All connected gaming history still shapes your
+        picks.
       </p>
       <label className="space-y-1 text-sm text-slate-300">
-        <span>Discovery</span>
+        <span>Adventurousness</span>
         <select
           className={fieldClass}
           value={draft.discovery}
           disabled={disabled}
+          aria-describedby="decision-discovery-hint"
           onChange={(e) =>
             setDraft({ ...draft, discovery: e.target.value as DecisionContext["discovery"] })
           }
@@ -80,8 +82,12 @@ export function DecisionContextControls({
           ))}
         </select>
       </label>
+      <p id="decision-discovery-hint" className="basis-full text-xs text-slate-500">
+        How far from your usual games to look. &quot;Stay familiar&quot; keeps picks close to what
+        you already play.
+      </p>
       <label className="space-y-1 text-sm text-slate-300">
-        <span>Social preference</span>
+        <span>Playing with others</span>
         <select
           id="decision-social"
           aria-describedby="decision-social-hint"
@@ -109,8 +115,8 @@ export function DecisionContextControls({
         Update suggestions
       </button>
       <p id="decision-social-hint" className="basis-full text-xs text-slate-500">
-        Social preference doesn&apos;t filter suggestions. It only flags games with a known
-        conflict.
+        This doesn&apos;t filter suggestions. It only warns you about a game that&apos;s known not
+        to fit.
       </p>
     </form>
   );
@@ -119,8 +125,8 @@ const FIELD_LABELS: Record<ContextAssessment["field"], string> = {
   platform: "Platform",
   available_minutes: "Time available",
   energy: "Energy",
-  social: "Social preference",
-  discovery: "Discovery",
+  social: "Playing with others",
+  discovery: "Adventurousness",
 };
 // Copy keyed on typed field/status. Only conflicts carry server reasons into
 // the default view, because they ask the player to make a deliberate choice.
@@ -171,16 +177,16 @@ export function ContextAssessments({
       {conflicts.length > 0 && !showAll && (
         <div className="flex flex-wrap gap-3 text-amber-200">
           {acknowledged ? (
-            <p>Exploring with this context conflict. Compatibility is not confirmed.</p>
+            <p>Showing these anyway. We can&apos;t confirm they fit your filters.</p>
           ) : (
             <>
               {onChangeContext && (
                 <button type="button" onClick={onChangeContext} className="underline">
-                  Change context
+                  Change filters
                 </button>
               )}
               <button type="button" onClick={() => setAcknowledged(true)} className="underline">
-                Explore anyway
+                Show anyway
               </button>
             </>
           )}

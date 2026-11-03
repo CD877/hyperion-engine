@@ -82,11 +82,11 @@ it.each(["scope", "context", "mode"] as const)(
     if (field === "scope")
       await userEvent.selectOptions(screen.getByLabelText("Choose from"), "discovery");
     if (field === "context") {
-      await userEvent.selectOptions(screen.getByLabelText("Social preference"), "coop");
+      await userEvent.selectOptions(screen.getByLabelText("Playing with others"), "coop");
       await userEvent.click(screen.getByRole("button", { name: "Update suggestions" }));
     }
     if (field === "mode") {
-      await userEvent.click(screen.getByRole("button", { name: "Recent games" }));
+      await userEvent.click(screen.getByRole("button", { name: "Recent play" }));
     }
     await screen.findByRole("alert");
     const original = posts[0];
@@ -96,9 +96,10 @@ it.each(["scope", "context", "mode"] as const)(
     fireEvent.focus(window);
     await screen.findByText(/1 refresh remaining/);
     if (field === "scope") expect(screen.getByLabelText("Choose from")).toHaveValue("discovery");
-    if (field === "context") expect(screen.getByLabelText("Social preference")).toHaveValue("coop");
+    if (field === "context")
+      expect(screen.getByLabelText("Playing with others")).toHaveValue("coop");
     if (field === "mode")
-      expect(screen.getByRole("button", { name: "Recent games" })).toHaveAttribute(
+      expect(screen.getByRole("button", { name: "Recent play" })).toHaveAttribute(
         "aria-pressed",
         "true",
       );
@@ -222,8 +223,8 @@ it("adopts a genuine server current selection on same-account focus when no unre
   current = async () => response(latest);
   fireEvent.focus(window);
   await waitFor(() => expect(screen.getByLabelText("Choose from")).toHaveValue("either"));
-  await waitFor(() => expect(screen.getByLabelText("Social preference")).toHaveValue("solo"));
-  expect(screen.getByRole("button", { name: "Recent games" })).toHaveAttribute(
+  await waitFor(() => expect(screen.getByLabelText("Playing with others")).toHaveValue("solo"));
+  expect(screen.getByRole("button", { name: "Recent play" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );

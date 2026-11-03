@@ -6,8 +6,7 @@ import {
   SOCIAL_LABELS,
   PLATFORM_LABELS,
 } from "./decision-context";
-import { MODE_LABELS } from "./decision-options";
-const SCOPE_LABELS = { library: "My library", discovery: "Discover", either: "Either" };
+import { MODE_LABELS, SCOPE_LABELS } from "./decision-options";
 export function RunProvenance({
   run,
   historical,
@@ -53,11 +52,11 @@ export function RunProvenance({
           <dd>{SCOPE_LABELS[run.scope]}</dd>
           <dt className="text-slate-500">Platform</dt>
           <dd>{PLATFORM_LABELS[run.context.platform ?? "all"]}</dd>
-          <dt className="text-slate-500">Match by</dt>
+          <dt className="text-slate-500">Based on</dt>
           <dd>{MODE_LABELS[run.mode]}</dd>
-          <dt className="text-slate-500">Discovery</dt>
+          <dt className="text-slate-500">Adventurousness</dt>
           <dd>{DISCOVERY_LABELS[run.context.discovery]}</dd>
-          <dt className="text-slate-500">Social preference</dt>
+          <dt className="text-slate-500">Playing with others</dt>
           <dd>{SOCIAL_LABELS[run.context.social]}</dd>
           <dt className="text-slate-500">Evidence as of</dt>
           <dd>{timeLabel(run.as_of, timezone)}</dd>

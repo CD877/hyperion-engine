@@ -21,7 +21,7 @@ it("labels PlayStation history without claiming Steam ownership or purchase need
 });
 it("does not claim a discovery is unowned everywhere", () => {
   render(<DecisionCard item={{ ...item(), pool: "unowned" }} runId="discovery-run" />);
-  expect(screen.getByText("Not found in connected library or history")).toBeVisible();
+  expect(screen.getByText("Not in your connected accounts")).toBeVisible();
   expect(screen.queryByText("Not in your library")).not.toBeInTheDocument();
 });
 it("renders persisted impression identity, plain ownership and a fixed Steam CTA without diagnostics", () => {
@@ -31,7 +31,7 @@ it("renders persisted impression identity, plain ownership and a fixed Steam CTA
     "data-impression-id",
     i.impression_id,
   );
-  expect(screen.getByText("In connected library or history")).toBeVisible();
+  expect(screen.getByText("In your connected accounts")).toBeVisible();
   expect(screen.getByRole("link", { name: "Check on Steam" })).toHaveAttribute(
     "href",
     "https://store.steampowered.com/app/10",
@@ -42,7 +42,7 @@ it("renders persisted impression identity, plain ownership and a fixed Steam CTA
 it("keeps unknown membership separate from discovery and has a useful broken-cover fallback", () => {
   const i = { ...item(), pool: "unknown" as const, ownership_label: "Library membership unknown" };
   render(<DecisionCard item={i} runId={runFixture().run.run_id} />);
-  expect(screen.getByText("Library status unknown")).toBeVisible();
+  expect(screen.getByText("Not sure if you have it")).toBeVisible();
   fireEvent.error(screen.getByAltText(i.name));
   fireEvent.error(screen.getByAltText(i.name));
   expect(screen.getByText(`${i.name} · cover unavailable`)).toBeVisible();
