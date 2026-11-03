@@ -246,11 +246,15 @@ rides on `RetrievalResult.tag_idf` through `build_generated_run`) now cites, amo
 properties shared with at least two titles, the most specific one: facets at the IDF
 ceiling, tags by catalog IDF, and `_DESCRIPTOR_TAGS` (reception, presentation, content
 rating, store meta) after everything else. Support rule, cited app IDs, audit and
-ordering are unchanged; without an IDF the old rule applies. Policy version is
-`evidence-v1.6.1-specific-reason` (saved runs show `policy_changed` and regenerate).
+ordering are unchanged; without an IDF the old rule applies.
+Iteration 3: the explore channel is unowned-only, so in library scope its slots could
+never return anything and every library run carried `explore_no_candidates`;
+`retrieve_from_repository` now transfers that quota to backlog in library scope (to
+familiar when the library is empty). Policy version is
+`evidence-v1.6.2-library-explore-quota` (saved runs show `policy_changed` and regenerate).
 Real-library reads, before/after per mode and scope, and the items left for later
 iterations (4X invisible under `log1p` title weighting, mode tags among interest
-anchors, explore quota in library scope, casefolded facet text):
+anchors, casefolded facet text):
 `docs/superpowers/execution/2026-11-02-analysis-loop/real-library-read.md`.
 Read-only probes of live data run by streaming a script into the api container
 (`docker exec -i -w /opt/hyperion/backend ... .venv/bin/python - < script.py`; the rootfs

@@ -99,6 +99,27 @@ Revelations and 6 more." (Resident Evil 0). Before the descriptor rule RDR2 cite
 and "fighting". "magic" (Skyrim, Avowed) and "drama" (FINAL FANTASY XVI) remain: true,
 specific, a little thin.
 
+## Iteration 3: library scope spends the explore slots on the backlog
+
+Policy `evidence-v1.6.2-library-explore-quota`. The explore channel retrieves unowned
+titles only (`SQLCandidateRepository.fetch`: `app_id NOT IN owned`), while library scope
+restricts every query to owned titles, so in library scope its 20 slots (40 under
+"adventurous") could never return anything: every saved library run carried
+`explore_no_candidates`, and the UI rendered it as "Some suggestion sources had no eligible
+games this time". `retrieve_from_repository` now transfers the explore quota to backlog in
+library scope (to familiar when the library is empty); discovery and either keep it.
+
+Read (rollback-only, branch `channels.py` executed against live inputs, `as_of` 2026-11-02):
+
+| mode/scope | quotas before → after | candidates / eligible | notes |
+|---|---|---|---|
+| playstyle/library | explore 20, backlog 60 → explore 0, backlog 80 | 143 / 127 → 150 / 134 | `explore_no_candidates` gone |
+| similar/library | same | same | same |
+
+Picks: similar/library unchanged; playstyle/library keeps its first seven and gains
+Dragon's Dogma: Dark Arisen (#8) and Life is Strange: Before the Storm (#12) from the wider
+backlog, displacing God of War Ragnarök and Fallout 3 to the next page.
+
 ## Left for later iterations (observed, not changed here)
 
 1. **4X/Strategy is invisible in every fingerprint** despite ~1,100 h in Civilization V/VI/VII:
@@ -108,8 +129,7 @@ specific, a little thin.
 2. ~~Reason facet is the most-shared tag~~ Done in iteration 2.
 3. Three of eight interest anchors are mode tags (Multiplayer, Local Multiplayer,
    Competitive); `_MODE_TAGS` are excluded from overlap but not from anchor selection.
-4. The explore quota (20) is unowned-only, so every library-scope run carries
-   `explore_no_candidates`; transferring it to backlog/familiar in library scope is free.
+4. ~~The explore quota is wasted in library scope~~ Done in iteration 3.
 5. Trajectory read: ELDEN RING (PlayStation, 283 h) has no trophy rows at all; check PSN
    trophy coverage for that title.
 6. The facet text is casefolded ("2d fighter", "jrpg"); the card would read better with the

@@ -311,6 +311,10 @@ async def retrieve_from_repository(
     if not inputs.library_app_ids or request.scope == "discovery":
         quotas["backlog"] = 0
     quotas["explore"] = min(120, quotas["explore"])
+    if request.scope == "library":
+        # Explore retrieves unowned titles only, so in library scope its slots could
+        # serve nothing; they widen the backlog instead of being lost.
+        transfer("explore", "backlog" if inputs.library_app_ids else "familiar")
     candidates: dict[Channel, list[Candidate]] = {c: [] for c in CHANNEL_ORDER}
     coverage: dict[Channel, ChannelCoverage] = {}
     retained: dict[str, CatalogFeatureData] = {}

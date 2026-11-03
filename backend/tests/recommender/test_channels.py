@@ -387,6 +387,41 @@ async def test_display_independent_full_raw_quotas_and_discovery_variants(discov
 
 
 @pytest.mark.parametrize(
+    "discovery,backlog", [("familiar", 60), ("balanced", 80), ("adventurous", 100)]
+)
+async def test_library_scope_widens_the_backlog_with_the_explore_slots(discovery, backlog):
+    observed = feature(10, ("Singleplayer", "JRPG"), V1)
+    rows = [feature(i, ("Singleplayer", "JRPG"), V1) for i in range(20, 24)]
+    data = inputs((source(observed, recent=1.0),), membership=frozenset({20, 21, 22, 23}))
+    result = await run(
+        Repository(rows, (observed,)),
+        data,
+        request(scope="library", context=RunContext(discovery=discovery)),
+    )
+    assert result.effective_quotas["explore"] == 0
+    assert result.effective_quotas["backlog"] == backlog
+    assert sum(result.effective_quotas.values()) == 300
+    assert "explore_no_candidates" not in result.notes
+    # Discovery scope keeps the explore slots: it is the only scope they can serve.
+    discovery_result = await run(
+        Repository(rows, (observed,)),
+        replace(data, current_owned_app_ids=frozenset()),
+        request(scope="discovery", context=RunContext(discovery=discovery)),
+    )
+    assert discovery_result.effective_quotas["explore"] == backlog - 60
+    assert discovery_result.effective_quotas["backlog"] == 0
+    # An empty library in library scope has no backlog to widen; familiar takes the slots.
+    empty = await run(
+        Repository(rows, (observed,)),
+        replace(data, current_owned_app_ids=frozenset()),
+        request(scope="library", context=RunContext(discovery=discovery)),
+    )
+    assert empty.effective_quotas["explore"] == 0
+    assert empty.effective_quotas["backlog"] == 0
+    assert sum(empty.effective_quotas.values()) <= 300
+
+
+@pytest.mark.parametrize(
     "absent,expected",
     [
         (
