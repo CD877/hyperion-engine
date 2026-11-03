@@ -181,6 +181,43 @@ every issued label is the catalog's casing, e.g. "4X", "2D Fighter", "Souls-like
 "Fighting", "Zombies", "Stealth", "Dark Fantasy", "Party-Based RPG", "Third-Person
 Shooter", "JRPG", "Magic", "Drama", "Spectacle fighter".
 
+## Iteration 6: a channel's pages skip the rows it already fetched
+
+Policy `evidence-v1.7.2-retrieval-paging`. Every saved run carried
+`familiar_retrieval_budget_exhausted`. Measured rollback-only on live inputs: the familiar
+channel's nine anchor queries (lifetime, four facets, four tags) return heavily
+overlapping neighbours, so of 540 rows fetched 431 were duplicates in library scope and 370
+in discovery; each spec paged by offset four times over the same rows, gave up, and the
+channel returned 95 of 140 slots (library) or 120 (discovery) with `rejected=0`. In library
+scope the note was simply false: the owned pool was far from exhausted.
+
+Change: `retrieve_from_repository.collect` keeps a per-channel `seen` set and every page
+omits it (`RetrievalQuery.omit_app_ids`, now honoured by every query kind in
+`SQLCandidateRepository`, `FrozenRepository` and the test repository; offsets are no
+longer used), so overlapping anchors add new rows and a short page means the pool, not
+the budget, ran out. Cross-channel provenance is unchanged (`seen` is per channel); within a
+channel the first spec that reaches a row cites it and later specs never refetch it.
+Tests: `tests/recommender/test_channel_paging.py` (nine overlapping anchors: 200 of 220
+before the pool ends, no exhaustion; the old code returned 96), the rewritten provenance
+pin in `test_channels.py`, and omit queries of every kind in the SQL/frozen parity test.
+
+Read with the branch code against live data:
+
+| run | familiar returned / inspected / queries | exhausted | candidates |
+|---|---|---|---|
+| similar + playstyle / library | 95 / 406 / 32 → **140 / 140 / 9** | yes → no | 165 → 178 |
+| similar + playstyle / discovery | 120 / 381 / 32 → **140 / 140 / 9** | yes → no | 178 → 190 |
+
+Every run's notes are now empty. The twelve issued picks are unchanged in similar mode and
+in playstyle/discovery; playstyle/library gains Mass Effect (2007) at #3 from the wider
+familiar set.
+
+Observed in this read, not changed here: a library pick can cite **itself** among its
+supporting titles (Mortal Kombat X "like Ultra Street Fighter IV and Mortal Kombat X",
+Sekiro "like DARK SOULS II and Sekiro", Mass Effect "like Mass Effect and Mass Effect 2"),
+because a played candidate's own source contribution counts toward its overlap support and
+its citation. Next iteration.
+
 ## Left for later iterations (observed, not changed here)
 
 1. ~~4X/Strategy is invisible~~ Addressed for similar mode in iteration 4 through facet

@@ -264,7 +264,14 @@ tag) and `facet_id` for a curated-subgenre claim; the audited `facet` key stays 
 `frontend/src/lib/evidence-display.ts` prints the subgenre's display name from `FACETS`,
 else the label, else the key, and phrases subgenre claims as a category ("JRPGs, like ...
 you've played.") and tag claims as a property ("Shares 2D Fighter with ...").
-Policy version is `evidence-v1.7.1-facet-label`, builder `evidence-v1.5.1-facet-anchors`
+Iteration 6: the familiar channel's nine anchor queries overlap heavily, so offset paging
+refetched the same rows (431 of 540 duplicates in library scope), each spec gave up after
+four pages and every run carried `familiar_retrieval_budget_exhausted` with 95 of 140 slots
+filled; `collect` now keeps a per-channel `seen` set and every page omits it
+(`RetrievalQuery.omit_app_ids`, honoured by every query kind in the SQL, frozen and test
+repositories; offsets unused), so the channel fills 140 of 140 in 9 queries and a short
+page means the pool ran out. Within a channel the first spec reaching a row cites it.
+Policy version is `evidence-v1.7.2-retrieval-paging`, builder `evidence-v1.5.1-facet-anchors`
 (profiles rebuild on the next request; saved runs regenerate). Real-library reads,
 before/after per mode and scope, and the items left for later iterations (fingerprint
 still ranks tags by per-title `log1p` support, casefolded facet text):

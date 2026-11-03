@@ -247,6 +247,7 @@ class FrozenRepository:
             for f in self.rows
             if is_eligible(f.app_id, self.inputs, self.request)
             and platform_matches(f.app_id, f.platforms, self.request.context.platform)
+            and f.app_id not in query.omit_app_ids
         ]
 
         def attributes(f: CatalogFeatureData) -> bool:
@@ -287,12 +288,7 @@ class FrozenRepository:
             rows = [f for f in rows if f.app_id in self.inputs.library_app_ids]
             rows.sort(key=lambda f: (not attributes(f), self.playtime.get(f.app_id, 0), f.app_id))
         else:
-            rows = [
-                f
-                for f in rows
-                if f.app_id not in self.inputs.library_app_ids
-                and f.app_id not in query.omit_app_ids
-            ]
+            rows = [f for f in rows if f.app_id not in self.inputs.library_app_ids]
             rows.sort(
                 key=lambda f: (
                     hashlib.md5(f"{query.sampling_seed}:{f.app_id}".encode()).hexdigest(),

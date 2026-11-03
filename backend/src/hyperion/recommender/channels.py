@@ -321,17 +321,22 @@ async def retrieve_from_repository(
         count = bad = query_count = 0
         exhausted = False
         by_app: dict[int, Candidate] = {}
+        # Every page omits what this channel has already fetched, accepted or rejected,
+        # so overlapping anchors add new rows instead of refetching the same ones, and a
+        # short page means the pool ran out, not the budget.
+        seen: set[int] = set()
         budget = min(4 * quota, max(0, MAX_INSPECTED_ROWS - inspected - reserve))
         for index, (base, ref_ids) in enumerate(specs):
             target = quota // len(specs) + int(index < quota % len(specs))
             matched = 0
-            offset = 0
-            for _ in range(4):
+            for page in range(4):
                 limit = min(target - matched, budget - count)
                 if limit <= 0 or queries >= MAX_RETRIEVAL_QUERIES:
                     exhausted |= matched < target
                     break
-                query = replace(base, limit=limit, offset=offset)
+                query = replace(
+                    base, limit=limit, offset=0, omit_app_ids=base.omit_app_ids | frozenset(seen)
+                )
                 rows = await repository.fetch(query)
                 if len(rows) > limit:
                     raise ValueError("repository exceeded bounded query limit")
@@ -339,8 +344,8 @@ async def retrieve_from_repository(
                 query_count += 1
                 count += len(rows)
                 inspected += len(rows)
-                offset += len(rows)
-                if channel == "familiar" and index == 0 and query.offset == 0:
+                seen.update(f.app_id for f in rows)
+                if channel == "familiar" and index == 0 and page == 0:
                     familiar_first.update(f.app_id for f in rows)
                 for feature in rows:
                     verified = bool(expected_encoder_version) and is_embedding_verified(

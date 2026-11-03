@@ -94,7 +94,7 @@ class Repository:
 
     async def fetch(self, query):
         self.queries.append(query)
-        rows = list(self.rows)
+        rows = [f for f in self.rows if f.app_id not in query.omit_app_ids]
         if query.kind == "vector":
             rows = [f for f in rows if f.embedding is not None]
             rows.sort(
@@ -111,7 +111,6 @@ class Repository:
             ]
             rows.sort(key=lambda f: (-f.reviews, f.app_id))
         elif query.kind == "explore":
-            rows = [f for f in rows if f.app_id not in query.omit_app_ids]
             rows.sort(
                 key=lambda f: (
                     hashlib.md5(f"{query.sampling_seed}:{f.app_id}".encode()).hexdigest(),
@@ -338,17 +337,23 @@ async def test_missing_source_ref_fails_closed_and_rejected_source_needs_no_ref(
     assert "no_usable_evidence" in result.notes
 
 
-async def test_familiar_retains_both_vector_and_tag_retrieval_evidence():
+async def test_familiar_cites_the_first_spec_that_reaches_a_row_and_never_refetches_it():
     a, b = feature(10, ("RPG",), V1), feature(11, ("JRPG",))
-    repo = Repository([feature(20, ("JRPG",), V1)], (a, b))
+    repo = Repository([feature(20, ("JRPG",), V1), feature(21, ("JRPG",))], (a, b))
     result = await run(repo, inputs((source(a), source(b))))
-    familiar = next(c for c in result.candidates if c.app_id == 20)
-    bases = {
-        e.detail["basis"]
-        for e in familiar.evidence
-        if e.kind == "retrieval" and e.detail["channel"] == "familiar"
-    }
-    assert bases == {"vector", "attributes"}
+
+    def bases(app):
+        candidate = next(c for c in result.candidates if c.app_id == app)
+        return {
+            e.detail["basis"]
+            for e in candidate.evidence
+            if e.kind == "retrieval" and e.detail["channel"] == "familiar"
+        }
+
+    # The vector anchor reaches 20 first; the tag anchor's page omits it and reaches 21.
+    assert bases(20) == {"vector"} and bases(21) == {"attributes"}
+    attributes = [q for q in repo.queries if q.channel == "familiar" and q.kind == "attributes"]
+    assert attributes and all(20 in q.omit_app_ids for q in attributes)
 
 
 async def test_identical_familiar_vectors_share_one_bounded_query_and_keep_sources():
