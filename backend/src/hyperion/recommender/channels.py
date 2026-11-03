@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from time import perf_counter
 from types import MappingProxyType
@@ -22,6 +22,7 @@ from hyperion.catalog.feature_contracts import (
     is_embedding_verified,
     platform_matches,
 )
+from hyperion.catalog.tag_classes import MODE_TAGS
 from hyperion.decision.facets import ALL_FACETS
 from hyperion.evidence import EvidenceRef, Ownership
 from hyperion.immutable import ImmutableMapping, freeze_mapping
@@ -34,6 +35,7 @@ from hyperion.recommender.contracts import (
     RankingInputs,
     RunRequest,
 )
+from hyperion.recommender.tag_idf import get_tag_idf
 from hyperion.recommender.version import EVIDENCE_POLICY_VERSION
 
 CHANNEL_ORDER: tuple[Channel, ...] = (
@@ -46,20 +48,6 @@ CHANNEL_ORDER: tuple[Channel, ...] = (
 )
 MAX_INSPECTED_ROWS = 1200
 MAX_RETRIEVAL_QUERIES = 140
-_MODE_TAGS = frozenset(
-    {
-        "singleplayer",
-        "multi-player",
-        "multiplayer",
-        "co-op",
-        "online co-op",
-        "local co-op",
-        "pvp",
-        "online pvp",
-        "local multiplayer",
-        "competitive",
-    }
-)
 
 
 @dataclass(frozen=True)
@@ -111,10 +99,13 @@ class RetrievalResult:
     sampling_seed: str
     context_assessments: tuple[ContextAssessment, ...]
     affinity: AffinityProjection
+    # The catalog IDF the affinity was selected with; reasons name shared tags by it.
+    tag_idf: ImmutableMapping[str, float] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "effective_quotas", freeze_mapping(self.effective_quotas))
         object.__setattr__(self, "coverage", MappingProxyType(dict(self.coverage)))
+        object.__setattr__(self, "tag_idf", freeze_mapping(self.tag_idf))
 
 
 def ownership(app_id: int, inputs: RankingInputs) -> Ownership:
@@ -230,11 +221,14 @@ async def retrieve_from_repository(
     *,
     expected_encoder_version: str | None,
     policy_version: str = EVIDENCE_POLICY_VERSION,
+    tag_idf: Mapping[str, float] | None = None,
 ) -> RetrievalResult:
     started = perf_counter()
     seed = sampling_seed(inputs, request, policy_version=policy_version)
     sources = inputs.profile_snapshot.source_contributions
     features = await repository.load_sources(s.feature_hash for s in sources)
+    # The same catalog IDF the profile page projects: it selects which observed tags
+    # form the fingerprint and the interest anchors, never how much they weigh.
     affinity = project_affinity(
         sources,
         features,
@@ -242,20 +236,23 @@ async def retrieve_from_repository(
         game_states=inputs.game_states,
         preferences=inputs.preferences,
         expected_encoder_version=expected_encoder_version,
+        tag_idf=tag_idf,
     )
     supported = [
         features[s.feature_hash] for s in sources if s.app_id in affinity.supporting_app_ids
     ]
-    anchors = [a for a in affinity.anchors if a.source != "recent" and (a.embedding or a.tags)]
+    anchors = [
+        a for a in affinity.anchors if a.source != "recent" and (a.embedding or a.tags or a.facets)
+    ]
     explicit = tuple(
         sorted(f for f, w in inputs.preferences.facet_weights.items() if w > 1 and f in ALL_FACETS)
     )
     shared_tags = tuple(
-        sorted({t for f in supported for t, _ in f.tags if t.casefold() in _MODE_TAGS})
+        sorted({t for f in supported for t, _ in f.tags if t.casefold() in MODE_TAGS})
     )
     native = inputs.profile_snapshot.profile.external_sources
     shared_tags = tuple(
-        sorted(set(shared_tags) | {t for s in native for t in s.tags if t.casefold() in _MODE_TAGS})
+        sorted(set(shared_tags) | {t for s in native for t in s.tags if t.casefold() in MODE_TAGS})
     )
     shared_facets = tuple(
         sorted(
@@ -303,6 +300,10 @@ async def retrieve_from_repository(
     if not inputs.library_app_ids or request.scope == "discovery":
         quotas["backlog"] = 0
     quotas["explore"] = min(120, quotas["explore"])
+    if request.scope == "library":
+        # Explore retrieves unowned titles only, so in library scope its slots could
+        # serve nothing; they widen the backlog instead of being lost.
+        transfer("explore", "backlog" if inputs.library_app_ids else "familiar")
     candidates: dict[Channel, list[Candidate]] = {c: [] for c in CHANNEL_ORDER}
     coverage: dict[Channel, ChannelCoverage] = {}
     retained: dict[str, CatalogFeatureData] = {}
@@ -319,17 +320,22 @@ async def retrieve_from_repository(
         count = bad = query_count = 0
         exhausted = False
         by_app: dict[int, Candidate] = {}
+        # Every page omits what this channel has already fetched, accepted or rejected,
+        # so overlapping anchors add new rows instead of refetching the same ones, and a
+        # short page means the pool ran out, not the budget.
+        seen: set[int] = set()
         budget = min(4 * quota, max(0, MAX_INSPECTED_ROWS - inspected - reserve))
         for index, (base, ref_ids) in enumerate(specs):
             target = quota // len(specs) + int(index < quota % len(specs))
             matched = 0
-            offset = 0
-            for _ in range(4):
+            for page in range(4):
                 limit = min(target - matched, budget - count)
                 if limit <= 0 or queries >= MAX_RETRIEVAL_QUERIES:
                     exhausted |= matched < target
                     break
-                query = replace(base, limit=limit, offset=offset)
+                query = replace(
+                    base, limit=limit, offset=0, omit_app_ids=base.omit_app_ids | frozenset(seen)
+                )
                 rows = await repository.fetch(query)
                 if len(rows) > limit:
                     raise ValueError("repository exceeded bounded query limit")
@@ -337,8 +343,8 @@ async def retrieve_from_repository(
                 query_count += 1
                 count += len(rows)
                 inspected += len(rows)
-                offset += len(rows)
-                if channel == "familiar" and index == 0 and query.offset == 0:
+                seen.update(f.app_id for f in rows)
+                if channel == "familiar" and index == 0 and page == 0:
                     familiar_first.update(f.app_id for f in rows)
                 for feature in rows:
                     verified = bool(expected_encoder_version) and is_embedding_verified(
@@ -376,7 +382,7 @@ async def retrieve_from_repository(
                             sorted(
                                 f.app_id
                                 for f in supported
-                                if {t.casefold() for t, _ in f.tags if t.casefold() in _MODE_TAGS}
+                                if {t.casefold() for t, _ in f.tags if t.casefold() in MODE_TAGS}
                                 & {t.casefold() for t, _ in feature.tags}
                                 or set(f.facets) & set(feature.facets)
                             )
@@ -486,6 +492,7 @@ async def retrieve_from_repository(
                         0,
                         vector=a.embedding,
                         tags=a.tags,
+                        facets=a.facets,
                     ),
                     a.evidence_ids,
                 )
@@ -581,6 +588,7 @@ async def retrieve_from_repository(
         seed,
         assessments,
         affinity,
+        tag_idf=dict(tag_idf or {}),
     )
 
 
@@ -600,6 +608,7 @@ async def retrieve_candidates_detailed(
         request,
         expected_encoder_version=expected,
         policy_version=policy_version,
+        tag_idf=await get_tag_idf(session),
     )
 
 

@@ -94,7 +94,7 @@ class Repository:
 
     async def fetch(self, query):
         self.queries.append(query)
-        rows = list(self.rows)
+        rows = [f for f in self.rows if f.app_id not in query.omit_app_ids]
         if query.kind == "vector":
             rows = [f for f in rows if f.embedding is not None]
             rows.sort(
@@ -111,7 +111,6 @@ class Repository:
             ]
             rows.sort(key=lambda f: (-f.reviews, f.app_id))
         elif query.kind == "explore":
-            rows = [f for f in rows if f.app_id not in query.omit_app_ids]
             rows.sort(
                 key=lambda f: (
                     hashlib.md5(f"{query.sampling_seed}:{f.app_id}".encode()).hexdigest(),
@@ -338,17 +337,23 @@ async def test_missing_source_ref_fails_closed_and_rejected_source_needs_no_ref(
     assert "no_usable_evidence" in result.notes
 
 
-async def test_familiar_retains_both_vector_and_tag_retrieval_evidence():
+async def test_familiar_cites_the_first_spec_that_reaches_a_row_and_never_refetches_it():
     a, b = feature(10, ("RPG",), V1), feature(11, ("JRPG",))
-    repo = Repository([feature(20, ("JRPG",), V1)], (a, b))
+    repo = Repository([feature(20, ("JRPG",), V1), feature(21, ("JRPG",))], (a, b))
     result = await run(repo, inputs((source(a), source(b))))
-    familiar = next(c for c in result.candidates if c.app_id == 20)
-    bases = {
-        e.detail["basis"]
-        for e in familiar.evidence
-        if e.kind == "retrieval" and e.detail["channel"] == "familiar"
-    }
-    assert bases == {"vector", "attributes"}
+
+    def bases(app):
+        candidate = next(c for c in result.candidates if c.app_id == app)
+        return {
+            e.detail["basis"]
+            for e in candidate.evidence
+            if e.kind == "retrieval" and e.detail["channel"] == "familiar"
+        }
+
+    # The vector anchor reaches 20 first; the tag anchor's page omits it and reaches 21.
+    assert bases(20) == {"vector"} and bases(21) == {"attributes"}
+    attributes = [q for q in repo.queries if q.channel == "familiar" and q.kind == "attributes"]
+    assert attributes and all(20 in q.omit_app_ids for q in attributes)
 
 
 async def test_identical_familiar_vectors_share_one_bounded_query_and_keep_sources():
@@ -384,6 +389,41 @@ async def test_display_independent_full_raw_quotas_and_discovery_variants(discov
     assert dict(result.effective_quotas) == dict(
         zip(channels.CHANNEL_ORDER, (base[0], 40, 40, 40, base[1], 60), strict=True)
     )
+
+
+@pytest.mark.parametrize(
+    "discovery,backlog", [("familiar", 60), ("balanced", 80), ("adventurous", 100)]
+)
+async def test_library_scope_widens_the_backlog_with_the_explore_slots(discovery, backlog):
+    observed = feature(10, ("Singleplayer", "JRPG"), V1)
+    rows = [feature(i, ("Singleplayer", "JRPG"), V1) for i in range(20, 24)]
+    data = inputs((source(observed, recent=1.0),), membership=frozenset({20, 21, 22, 23}))
+    result = await run(
+        Repository(rows, (observed,)),
+        data,
+        request(scope="library", context=RunContext(discovery=discovery)),
+    )
+    assert result.effective_quotas["explore"] == 0
+    assert result.effective_quotas["backlog"] == backlog
+    assert sum(result.effective_quotas.values()) == 300
+    assert "explore_no_candidates" not in result.notes
+    # Discovery scope keeps the explore slots: it is the only scope they can serve.
+    discovery_result = await run(
+        Repository(rows, (observed,)),
+        replace(data, current_owned_app_ids=frozenset()),
+        request(scope="discovery", context=RunContext(discovery=discovery)),
+    )
+    assert discovery_result.effective_quotas["explore"] == backlog - 60
+    assert discovery_result.effective_quotas["backlog"] == 0
+    # An empty library in library scope has no backlog to widen; familiar takes the slots.
+    empty = await run(
+        Repository(rows, (observed,)),
+        replace(data, current_owned_app_ids=frozenset()),
+        request(scope="library", context=RunContext(discovery=discovery)),
+    )
+    assert empty.effective_quotas["explore"] == 0
+    assert empty.effective_quotas["backlog"] == 0
+    assert sum(empty.effective_quotas.values()) <= 300
 
 
 @pytest.mark.parametrize(

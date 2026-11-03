@@ -581,7 +581,7 @@ def test_generated_reasons_use_same_corrected_affinity_as_ranking():
     facts = generated.items[0].explanation["facts"]
     observed = [f for f in facts if f["kind"] == "played_tag_overlap"]
     assert len(observed) == 1 and observed[0]["app_ids"] == (2,)
-    assert generated.items[0].shown_reason.startswith("Shares rts catalog")
+    assert generated.items[0].shown_reason.startswith("Shares RTS catalog")
 
 
 @pytest.mark.parametrize("mode", ["similar", "playstyle", "mood"])
@@ -782,7 +782,7 @@ def test_mood_recent_zero_can_explain_genuine_overlap_without_lifetime_similarit
         sampling_seed="unchanged",
         candidates=(cand(100, ("Shared",), V2),),
     )
-    assert generated.items[0].shown_reason.startswith("Shares shared catalog")
+    assert generated.items[0].shown_reason.startswith("Shares Shared catalog")
 
 
 @pytest.mark.parametrize("vectors", [False, True])

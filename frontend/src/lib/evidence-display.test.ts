@@ -77,6 +77,64 @@ it("summarises long cited lists and only uses verified titles", () => {
   );
   expect(citedTitlesFor(item, titles)).toEqual(["Hollow Knight", "Celeste", "Ori"]);
 });
+it("prints the catalog's own tag casing and the subgenre's display name when issued", () => {
+  const item = base();
+  const titles = { "1": "Ultra Street Fighter IV", "2": "Street Fighter V" };
+  const tag = {
+    ...item,
+    explanation: {
+      facts: [
+        {
+          kind: "played_tag_overlap",
+          app_ids: [1, 2],
+          detail: { facet: "2d fighter", facet_kind: "tag", facet_label: "2D Fighter" },
+        },
+      ],
+    },
+  };
+  expect(primaryReason(tag, titles)).toBe(
+    "Shares 2D Fighter with games you've played, like Ultra Street Fighter IV and Street Fighter V.",
+  );
+  const subgenre = {
+    ...item,
+    explanation: {
+      facts: [
+        {
+          kind: "played_tag_overlap",
+          app_ids: [1, 2, 3],
+          detail: { facet: "jrpg", facet_kind: "facet", facet_id: "jrpg", facet_label: "jrpg" },
+        },
+      ],
+    },
+  };
+  expect(primaryReason(subgenre, titles)).toBe(
+    "JRPGs, like Ultra Street Fighter IV and Street Fighter V and 1 more you've played.",
+  );
+  expect(primaryReason(subgenre, {})).toBe("JRPGs, like 3 games you've played.");
+  const declared = {
+    ...item,
+    explanation: {
+      facts: [{ kind: "explicit_interest", detail: { facet: "4x", facet_id: "4x" } }],
+    },
+  };
+  expect(primaryReason(declared, {})).toBe("Matches your declared interest in 4X strategy.");
+  // An unknown facet id or a blank label never invents a name: the claim key stays.
+  const unknown = {
+    ...item,
+    explanation: {
+      facts: [
+        {
+          kind: "played_tag_overlap",
+          app_ids: [1],
+          detail: { facet: "roguelike", facet_id: "not_a_facet", facet_label: "  " },
+        },
+      ],
+    },
+  };
+  expect(primaryReason(unknown, titles)).toBe(
+    "Shares roguelike with games you've played, like Ultra Street Fighter IV.",
+  );
+});
 it("maps strength without exposing the raw enum", () => {
   expect(strengthLabel({ ...base(), explanation: { strength: "supported" } })).not.toMatch(
     /supported/,

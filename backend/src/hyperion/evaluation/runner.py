@@ -402,6 +402,7 @@ async def run_comparison(dataset: Path, out: Path, policies: tuple[str, ...]) ->
                         request,
                         inputs,
                         expected_encoder_version=None,
+                        tag_idf=frozen.tag_idf,
                     )
                     elapsed = (perf_counter() - start) * 1000
                     name = f"{mode}-{scope}-{arm}.json"

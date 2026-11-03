@@ -20,11 +20,12 @@ from datetime import timedelta
 from math import isfinite, log1p, sqrt
 
 from hyperion.catalog.feature_contracts import platform_matches
+from hyperion.catalog.tag_classes import MODE_TAGS
 from hyperion.evidence import CompletionSignal, EvidenceRef
 from hyperion.profile.affinity import AffinityProjection, project_affinity
 from hyperion.profile.contracts import ProfileSourceContribution
 from hyperion.profile.external import ExternalGameSource
-from hyperion.recommender.channels import _MODE_TAGS, ownership
+from hyperion.recommender.channels import ownership
 from hyperion.recommender.contracts import (
     Candidate,
     CandidateTrace,
@@ -183,7 +184,7 @@ def rank_candidates(
     tag_weights = {
         tag.casefold(): weight
         for tag, weight in affinity.genre_fingerprint.items()
-        if tag.casefold() not in _MODE_TAGS
+        if tag.casefold() not in MODE_TAGS
     }
     share = multiplayer_only_share(
         (s for s in inputs.profile_snapshot.source_contributions if s.app_id in supported),
@@ -243,7 +244,7 @@ def rank_candidates(
         similarities = tuple((cosine(candidate.embedding, a.embedding), a) for a in anchors)
         lifetime = max((v for v, _ in similarities if v is not None), default=None)
         recent = cosine(candidate.embedding, affinity.recent_taste_embedding) if fresh else None
-        tags = {t.casefold() for t in candidate.tags} - _MODE_TAGS
+        tags = {t.casefold() for t in candidate.tags} - MODE_TAGS
         tag_overlap = sum(w for t, w in tag_weights.items() if t in tags) / (
             sum(tag_weights.values()) or 1.0
         )
@@ -278,6 +279,9 @@ def rank_candidates(
                     if value == lifetime
                     for app in anchor.vector_app_ids
                 )
+        # A played title is never evidence for itself: its own membership of an anchor
+        # or its own tags say nothing about whether it fits the rest of the history.
+        vector_support_ids.discard(candidate.app_id)
         vector_external_ids: set[str] = set()
         if similarity is not None and similarity > 0:
             if request.mode == "mood" and recent is not None:
@@ -296,7 +300,7 @@ def rank_candidates(
                 )
         overlap_support_ids: set[int] = set()
         for source in inputs.profile_snapshot.source_contributions:
-            if source.app_id not in supported:
+            if source.app_id not in supported or source.app_id == candidate.app_id:
                 continue
             tag_support = (
                 tag_overlap > 0

@@ -125,6 +125,10 @@ class SQLCandidateRepository:
         owned = self.inputs.library_app_ids
         if self.blocked:
             statement = statement.where(CatalogGame.app_id.not_in(self.blocked))
+        if query.omit_app_ids:
+            # Rows the caller already holds (earlier pages of the channel, familiar firsts
+            # for explore); every kind honours it so paging never refetches them.
+            statement = statement.where(CatalogGame.app_id.not_in(query.omit_app_ids))
         if self.request.scope == "library":
             statement = statement.where(CatalogGame.app_id.in_(owned or ()))
         elif self.request.scope == "discovery":
@@ -170,7 +174,6 @@ class SQLCandidateRepository:
         else:
             statement = statement.where(
                 CatalogGame.app_id.not_in(owned) if owned else true(),
-                CatalogGame.app_id.not_in(query.omit_app_ids) if query.omit_app_ids else true(),
             ).order_by(
                 func.md5(literal(query.sampling_seed + ":") + cast(CatalogGame.app_id, Text)),
                 (CatalogGame.positive + CatalogGame.negative).desc(),

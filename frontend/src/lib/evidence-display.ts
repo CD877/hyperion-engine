@@ -3,14 +3,32 @@
 // from allowlisted fact kinds, with the issued text as the fallback. Unknown
 // evidence stays described as unknown.
 import type { RunItem } from "./decision-api";
+import { FACETS } from "./preferences-api";
 
 export type CitedTitles = Readonly<Record<string, string>>;
 
 interface DisplayFact {
   kind: string;
   appIds: number[];
+  // The audited claim key (casefolded), kept for matching and as the last fallback.
   facet: string | null;
+  // What the card prints: the subgenre's display name, else the catalog's own tag
+  // casing, else the claim key. Never invented; every value comes from the fact.
+  label: string | null;
+  // Set only when the claim is one of the curated subgenre facets.
+  subgenre: string | null;
   sourceTitles: string[];
+}
+
+function text(value: unknown): string | null {
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  return trimmed ? trimmed : null;
+}
+
+function subgenreName(id: string | null): string | null {
+  return id && Object.prototype.hasOwnProperty.call(FACETS, id)
+    ? FACETS[id as keyof typeof FACETS]
+    : null;
 }
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -30,13 +48,15 @@ function facts(item: RunItem): DisplayFact[] {
     const appIds = Array.isArray(fact.app_ids)
       ? fact.app_ids.filter((id): id is number => Number.isSafeInteger(id) && id !== 0)
       : [];
-    const facet = detail && typeof detail.facet === "string" && detail.facet ? detail.facet : null;
+    const facet = text(detail?.facet);
+    const subgenre = subgenreName(text(detail?.facet_id));
+    const label = subgenre ?? text(detail?.facet_label) ?? facet;
     const sourceTitles = Array.isArray(detail?.source_titles)
       ? detail.source_titles.filter(
           (name): name is string => typeof name === "string" && name.trim().length > 0,
         )
       : [];
-    result.push({ kind: fact.kind, appIds, facet, sourceTitles });
+    result.push({ kind: fact.kind, appIds, facet, label, subgenre, sourceTitles });
   }
   return result;
 }
@@ -63,22 +83,27 @@ function listNames(names: string[], total: number): string {
 // whenever the typed facts do not carry an allowlisted claim.
 export function primaryReason(item: RunItem, titles: CitedTitles): string {
   for (const fact of facts(item)) {
-    if (fact.kind === "explicit_interest" && fact.facet)
-      return `Matches your declared interest in ${fact.facet}.`;
-    if (fact.kind === "played_tag_overlap" && fact.facet) {
+    if (fact.kind === "explicit_interest" && fact.label)
+      return `Matches your declared interest in ${fact.label}.`;
+    if (fact.kind === "played_tag_overlap" && fact.label) {
       const mapped = fact.appIds
         .map((id) => titles[String(id)])
         .filter((name): name is string => !!name);
       const names = [...new Set([...mapped, ...fact.sourceTitles])];
       const total =
         fact.appIds.length + fact.sourceTitles.filter((name) => !mapped.includes(name)).length;
+      const count = `${fact.appIds.length} ${fact.appIds.length === 1 ? "game" : "games"}`;
+      // A curated subgenre reads as a category ("JRPGs, like ..."); a shared catalog
+      // tag reads as a property ("Shares 2D Fighter with ...").
+      if (fact.subgenre) {
+        if (names.length) return `${fact.subgenre}, like ${listNames(names, total)} you've played.`;
+        if (fact.appIds.length) return `${fact.subgenre}, like ${count} you've played.`;
+        return `${fact.subgenre}, like games you've played.`;
+      }
       if (names.length)
-        return `Shares ${fact.facet} with games you've played, like ${listNames(names, total)}.`;
-      if (fact.appIds.length)
-        return `Shares ${fact.facet} with ${fact.appIds.length} ${
-          fact.appIds.length === 1 ? "game" : "games"
-        } you've played.`;
-      return `Shares ${fact.facet} with games you've played.`;
+        return `Shares ${fact.label} with games you've played, like ${listNames(names, total)}.`;
+      if (fact.appIds.length) return `Shares ${fact.label} with ${count} you've played.`;
+      return `Shares ${fact.label} with games you've played.`;
     }
     if (fact.kind === "aggregate_similarity")
       return "Similar overall to games you've spent time in. The evidence is limited.";

@@ -230,6 +230,66 @@ among the picks):
 `backend/scripts/preview_completions.py --steam-id <id>` after any rule change. No UI change:
 excluded candidates are not issued, exactly like reported completions.
 
+## Analysis loop (2026-11-02 handoff, branch claude/analysis-loop)
+
+Iteration 1 wired the catalog IDF into ranking. `profile.service.get_profile_affinity`
+(the `/profile` page) already projected affinity with `tag_idf`, but
+`recommender.channels.retrieve_from_repository` did not, so the DNA card showed an
+IDF-selected fingerprint while ranking and the eight interest anchors used the raw support
+order, where sixteen ubiquitous tags outrank Fighting for an owner with 3,000+ fighting
+hours. `retrieve_from_repository(..., tag_idf=)`, `retrieve_candidates_detailed`
+(`get_tag_idf(session)`), `generate_ranked_run_from_repository(..., tag_idf=)` and
+`FrozenInputs.tag_idf` now carry the same IDF; weights stay the observed support share.
+Iteration 2: a reason named the shared tag with the most supporting titles, which was
+"action" on 38 of 48 picks. `evidence_rules.resolve_reason_refs(..., tag_idf=)` (the IDF
+rides on `RetrievalResult.tag_idf` through `build_generated_run`) now cites, among
+properties shared with at least two titles, the most specific one: facets at the IDF
+ceiling, tags by catalog IDF, and `_DESCRIPTOR_TAGS` (reception, presentation, content
+rating, store meta) after everything else. Support rule, cited app IDs, audit and
+ordering are unchanged; without an IDF the old rule applies.
+Iteration 3: the explore channel is unowned-only, so in library scope its slots could
+never return anything and every library run carried `explore_no_candidates`;
+`retrieve_from_repository` now transfers that quota to backlog in library scope (to
+familiar when the library is empty).
+Iteration 4: the owner's four Civilization titles (1,100 h) carried 39 support points
+against 303 for Fighting, so no anchor or candidate ever reached strategy; interest
+anchors now fill up to four of their eight slots with observed subgenre facets first
+(`profile.affinity._facet_anchor_selection`: at least two supporting titles, greedy by
+uncovered titles, one anchor per distinct title set), then tags by support × IDF, never a
+mode tag (`catalog/tag_classes.py` holds `MODE_TAGS`/`DESCRIPTOR_TAGS`). `TasteAnchor.facets`
+drives familiar retrieval by centroid or facet predicate; anchors stay at most 10.
+Civilization VI/IV now lead similar library/discovery; playstyle and mood are unchanged.
+Iteration 5: the cited fact carries `facet_label` (the catalog's own casing of the shared
+tag) and `facet_id` for a curated-subgenre claim; the audited `facet` key stays casefolded.
+`frontend/src/lib/evidence-display.ts` prints the subgenre's display name from `FACETS`,
+else the label, else the key, and phrases subgenre claims as a category ("JRPGs, like ...
+you've played.") and tag claims as a property ("Shares 2D Fighter with ...").
+Iteration 6: the familiar channel's nine anchor queries overlap heavily, so offset paging
+refetched the same rows (431 of 540 duplicates in library scope), each spec gave up after
+four pages and every run carried `familiar_retrieval_budget_exhausted` with 95 of 140 slots
+filled; `collect` now keeps a per-channel `seen` set and every page omits it
+(`RetrievalQuery.omit_app_ids`, honoured by every query kind in the SQL, frozen and test
+repositories; offsets unused), so the channel fills 140 of 140 in 9 queries and a short
+page means the pool ran out. Within a channel the first spec reaching a row cites it.
+Iteration 7: a library candidate is usually also a retained source and counted toward its
+own support and citation ("Mortal Kombat X, like Ultra Street Fighter IV and Mortal Kombat
+X"); `pipeline.rank_candidates` drops the candidate from its own vector/overlap support
+and `evidence_rules.resolve_reason_refs` never cites it, so the two-title rule counts
+other titles only. Policy version is `evidence-v1.7.3-no-self-citation`, builder
+`evidence-v1.5.1-facet-anchors` (profiles rebuild on the next request; saved runs
+regenerate). `backend/scripts/preview_runs.py` is the rollback-only real-library read
+used by every iteration (snapshot built in-session, runs generated, nothing saved). Real-library reads,
+before/after per mode and scope, and the items left for later iterations (fingerprint
+still ranks tags by per-title `log1p` support, casefolded facet text):
+`docs/superpowers/execution/2026-11-02-analysis-loop/real-library-read.md`. A read of
+branch code against live data runs in a throwaway container from the private api image
+(`docker run --rm -i --read-only --entrypoint .venv/bin/python` with the branch `src`
+mounted read-only, `.env` and the two erasure directories mounted as the api mounts them,
+on the compose network); the snapshot is built in-session and rolled back.
+Read-only probes of live data run by streaming a script into the api container
+(`docker exec -i -w /opt/hyperion/backend ... .venv/bin/python - < script.py`; the rootfs
+is read-only, so `docker cp` fails). Not deployed: the stack still runs `f91007c`.
+
 ## Rules that protect factual output
 
 - Server session chooses identity. `/me.account_incarnation` projects internal
@@ -251,7 +311,9 @@ excluded candidates are not issued, exactly like reported completions.
   cited completion unlock suppresses a pick only while its reported state is
   unknown; any reported state outranks it.
 - Similar uses supported anchor cosine, Playstyle supported tag/facet overlap,
-  Mood fresh recent cosine with genuine lifetime fallback. Preferences apply
+  Mood fresh recent cosine with genuine lifetime fallback. The fingerprint and
+  interest anchors behind them are selected with the catalog IDF the profile page
+  uses; their weights stay observed support. Preferences apply
   before ordering; stable app IDs break ties. The one pipeline applies diversity;
   missing vectors add no diversity penalty. No per-pool normalization remains.
 - Ordering scores are internal. Strength comes from cited facts and the distinct

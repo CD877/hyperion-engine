@@ -18,6 +18,7 @@ from hyperion.recommender.run_adapter import (
     generate_ranked_run,
     generate_ranked_run_from_repository,
 )
+from hyperion.recommender.tag_idf import get_tag_idf
 
 
 async def test_frozen_storage_matches_actual_sql_predicates_order_and_paging(
@@ -66,6 +67,10 @@ async def test_frozen_storage_matches_actual_sql_predicates_order_and_paging(
         RetrievalQuery("backlog", "backlog", 3, facets=("jrpg",)),
         RetrievalQuery("explore", "explore", 3, omit_app_ids=frozenset({4}), sampling_seed="fixed"),
         RetrievalQuery("familiar", "vector", 1, offset=1, vector=V1),
+        # Every kind omits rows the caller already holds, exactly as a later page does.
+        RetrievalQuery("familiar", "vector", 3, vector=V1, omit_app_ids=frozenset({1, 2})),
+        RetrievalQuery("interest", "attributes", 4, tags=("rPg",), omit_app_ids=frozenset({1})),
+        RetrievalQuery("backlog", "backlog", 3, facets=("jrpg",), omit_app_ids=frozenset({2})),
     ]
     monkeypatch.setattr(encoder, "verified_encoder_version", lambda: IDENTITY)
     for membership in (frozenset({1, 2, 3}), frozenset(), None):
@@ -95,6 +100,7 @@ async def test_frozen_storage_matches_actual_sql_predicates_order_and_paging(
         req,
         data,
         expected_encoder_version=IDENTITY,
+        tag_idf=await get_tag_idf(db_session),
     )
 
     def stable(value):

@@ -5,16 +5,17 @@ link retained source contributions and public feature hashes without copying tag
 or vectors. Historical issued items and the legacy classifier are untouched.
 """
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
+from hyperion.catalog.tag_classes import DESCRIPTOR_TAGS, MODE_TAGS
 from hyperion.decision.verdicts import Verdict
 from hyperion.evidence import EvidenceRef, Ownership, Strength
 from hyperion.preferences.contracts import Enjoyment, GameStatus
-from hyperion.recommender.channels import _MODE_TAGS
 from hyperion.recommender.contracts import Candidate, CandidateTrace, RankingInputs
+from hyperion.recommender.tag_idf import IDF_CEILING
 
 AffinityReasonCode = Literal["explicit_interest", "played_tag_overlap", "aggregate_similarity"]
 ReasonCode = Literal[
@@ -145,9 +146,8 @@ def render_reason(refs: tuple[EvidenceRef, ...]) -> str:
                     *(str(s["name"]) + " (PlayStation)" for s in native_citations(ref)),
                 ]
             )
-            return (
-                f"Shares {ref.detail['facet']} catalog tags or facets with played titles: {titles}."
-            )
+            label = ref.detail.get("facet_label") or ref.detail["facet"]
+            return f"Shares {label} catalog tags or facets with played titles: {titles}."
         if code == "aggregate_similarity":
             native = native_citations(ref)
             if native:
@@ -163,8 +163,39 @@ def render_reason(refs: tuple[EvidenceRef, ...]) -> str:
     return "An exploratory pick; evidence is limited."
 
 
+def _select_claim(
+    shared: Mapping[tuple[str, str], set[int | str]], tag_idf: Mapping[str, float] | None
+) -> tuple[tuple[str, str], set[int | str]]:
+    """The most specific property shared with at least two titles, else the most shared.
+
+    Specificity is the catalog IDF of a tag; a facet is subgenre-level by construction
+    and ranks at the IDF ceiling; descriptor tags rank after every other supported
+    property. "Action" is shared with nearly everything a player owns, so without this
+    rule it names almost every reason. Without an IDF (offline callers that have none)
+    the most-shared property is kept, exactly as before.
+    """
+    if tag_idf:
+        idf = {tag.casefold(): float(value) for tag, value in tag_idf.items()}
+        supported = [(key, ids) for key, ids in shared.items() if len(ids) >= 2]
+        if supported:
+            return min(
+                supported,
+                key=lambda pair: (
+                    pair[0][0] == "tag" and pair[0][1] in DESCRIPTOR_TAGS,
+                    -(IDF_CEILING if pair[0][0] == "facet" else idf.get(pair[0][1], 1.0)),
+                    -len(pair[1]),
+                    pair[0],
+                ),
+            )
+    return min(shared.items(), key=lambda pair: (-len(pair[1]), pair[0]))
+
+
 def resolve_reason_refs(
-    trace: CandidateTrace, inputs: RankingInputs, candidate: Candidate | None
+    trace: CandidateTrace,
+    inputs: RankingInputs,
+    candidate: Candidate | None,
+    *,
+    tag_idf: Mapping[str, float] | None = None,
 ) -> tuple[EvidenceRef, ...]:
     """Resolve cited examples only; source-count/sample_size cannot prove a facet.
 
@@ -240,6 +271,7 @@ def resolve_reason_refs(
         s
         for s in inputs.profile_snapshot.source_contributions
         if s.app_id in observed.app_ids
+        and s.app_id != trace.app_id  # a title never cites itself
         and hashes.get(s.app_id) == s.feature_hash
         and s.base_weight > 0
         and not (
@@ -255,7 +287,7 @@ def resolve_reason_refs(
         if external_hashes.get(s.source_id) == s.feature_hash
     )
     shared: dict[tuple[str, str], set[int | str]] = defaultdict(set)
-    candidate_tags = {tag.casefold() for tag in candidate.tags} - _MODE_TAGS
+    candidate_tags = {tag.casefold() for tag in candidate.tags} - MODE_TAGS
     # Only a positive actual selected overlap component may supply a claim.
     tag_selected = (trace.features.get("tag_overlap") or 0) > 0 and trace.features.get(
         "tag_overlap"
@@ -282,9 +314,29 @@ def resolve_reason_refs(
                 if weight > 0 and facet in candidate.facets:
                     shared[("facet", facet)].add(native_source.source_id)
     if shared:
-        (kind, facet), ids = min(shared.items(), key=lambda pair: (-len(pair[1]), pair[0]))
+        (kind, facet), ids = _select_claim(shared, tag_idf)
         selected = tuple(sorted(app for app in ids if isinstance(app, int)))
         native_selected = tuple(s for s in external if s.source_id in ids)
+        # The audited claim stays the casefolded shared key; the label is the catalog's
+        # own casing of that tag ("2D Fighter"), taken from the cited sources so every
+        # card that shares the property prints it the same way, or the facet id for the
+        # UI's facet names.
+        casings = Counter(
+            tag
+            for s in sources
+            if s.app_id in ids
+            for tag, _ in s.tag_contributions
+            if tag.casefold() == facet
+        )
+        label = (
+            (
+                casings.most_common(1)[0][0]
+                if casings
+                else next((t for t in candidate.tags if t.casefold() == facet), facet)
+            )
+            if kind == "tag"
+            else facet.replace("_", " ")
+        )
         return (
             EvidenceRef(
                 observed.evidence_id,
@@ -298,6 +350,8 @@ def resolve_reason_refs(
                 {
                     "facet": facet.replace("_", " "),
                     "facet_kind": kind,
+                    "facet_label": label,
+                    **({"facet_id": facet} if kind == "facet" else {}),
                     "external_sources": tuple(s.citation() for s in native_selected),
                     "source_titles": tuple(s.name for s in native_selected),
                     "candidate_feature_hash": trace.feature_hash,

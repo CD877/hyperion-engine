@@ -60,7 +60,7 @@ from hyperion.profile.trajectory_sources import (
 from hyperion.profile.xbox_history import is_xbox_key
 from hyperion.recommender.tag_idf import get_tag_idf
 
-BUILDER_VERSION = "evidence-v1.5.0-xbox-history"
+BUILDER_VERSION = "evidence-v1.5.1-facet-anchors"
 
 
 def _public_feature(game: CatalogGame) -> CatalogFeatureData:

@@ -30,6 +30,8 @@ class TasteAnchor:
     vector_app_ids: tuple[int, ...] = ()
     external_ids: tuple[str, ...] = ()
     vector_external_ids: tuple[str, ...] = ()
+    # An interest anchor over an observed subgenre facet cites the facet, not a tag.
+    facets: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         for name in (
@@ -40,6 +42,7 @@ class TasteAnchor:
             "vector_app_ids",
             "external_ids",
             "vector_external_ids",
+            "facets",
         ):
             object.__setattr__(self, name, tuple(getattr(self, name)))
 
