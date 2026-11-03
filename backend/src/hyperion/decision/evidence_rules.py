@@ -146,9 +146,8 @@ def render_reason(refs: tuple[EvidenceRef, ...]) -> str:
                     *(str(s["name"]) + " (PlayStation)" for s in native_citations(ref)),
                 ]
             )
-            return (
-                f"Shares {ref.detail['facet']} catalog tags or facets with played titles: {titles}."
-            )
+            label = ref.detail.get("facet_label") or ref.detail["facet"]
+            return f"Shares {label} catalog tags or facets with played titles: {titles}."
         if code == "aggregate_similarity":
             native = native_citations(ref)
             if native:
@@ -317,6 +316,13 @@ def resolve_reason_refs(
         (kind, facet), ids = _select_claim(shared, tag_idf)
         selected = tuple(sorted(app for app in ids if isinstance(app, int)))
         native_selected = tuple(s for s in external if s.source_id in ids)
+        # The audited claim stays the casefolded shared key; the label is the catalog's
+        # own casing of that tag ("2D Fighter"), or the facet id for the UI's facet names.
+        label = (
+            next((t for t in candidate.tags if t.casefold() == facet), facet)
+            if kind == "tag"
+            else facet.replace("_", " ")
+        )
         return (
             EvidenceRef(
                 observed.evidence_id,
@@ -330,6 +336,8 @@ def resolve_reason_refs(
                 {
                     "facet": facet.replace("_", " "),
                     "facet_kind": kind,
+                    "facet_label": label,
+                    **({"facet_id": facet} if kind == "facet" else {}),
                     "external_sources": tuple(s.citation() for s in native_selected),
                     "source_titles": tuple(s.name for s in native_selected),
                     "candidate_feature_hash": trace.feature_hash,

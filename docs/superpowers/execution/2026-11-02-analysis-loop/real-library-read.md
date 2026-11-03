@@ -163,6 +163,24 @@ RPG) instead of two. Playstyle stays overlap-driven by contract: Civilization's 
 is 0.2 against 0.7 for action titles, so it does not appear there, and the facet anchors
 only reorder its lower picks through retrieval. Candidates per library run rose 150 → 165.
 
+## Iteration 5: reason sentences use the catalog's casing and the subgenre names
+
+Policy `evidence-v1.7.1-facet-label`. The audited claim key stays the casefolded shared
+tag (`detail.facet`, which the evaluation audit compares), and the fact now also carries
+`facet_label`, the catalog's own casing of that tag ("2D Fighter", "Souls-like",
+"Zombies"), plus `facet_id` for a curated-subgenre claim. The card
+(`frontend/src/lib/evidence-display.ts`) prints the subgenre's display name from the
+preference vocabulary when `facet_id` is one, else `facet_label`, else the claim key, and
+never invents a name; a subgenre claim reads as a category ("JRPGs, like FINAL FANTASY X
+and FINAL FANTASY IX you've played."), a tag claim as a property ("Shares 2D Fighter with
+games you've played, like Ultra Street Fighter IV and Street Fighter V and 7 more."). The
+legacy sentence uses the label too. Nothing about ordering, selection or support changes.
+
+Read with the branch code against live data (same throwaway container as iteration 4):
+every issued label is the catalog's casing, e.g. "4X", "2D Fighter", "Souls-like",
+"Fighting", "Zombies", "Stealth", "Dark Fantasy", "Party-Based RPG", "Third-Person
+Shooter", "JRPG", "Magic", "Drama", "Spectacle fighter".
+
 ## Left for later iterations (observed, not changed here)
 
 1. ~~4X/Strategy is invisible~~ Addressed for similar mode in iteration 4 through facet
@@ -174,5 +192,4 @@ only reorder its lower picks through retrieval. Candidates per library run rose 
 4. ~~The explore quota is wasted in library scope~~ Done in iteration 3.
 5. Trajectory read: ELDEN RING (PlayStation, 283 h) has no trophy rows at all; check PSN
    trophy coverage for that title.
-6. The facet text is casefolded ("2d fighter", "jrpg"); the card would read better with the
-   catalog's own casing, but the evaluation audit compares the casefolded shared tag.
+6. ~~The facet text is casefolded~~ Done in iteration 5 (`facet_label`, audit key unchanged).

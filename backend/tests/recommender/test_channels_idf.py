@@ -83,8 +83,8 @@ async def test_generated_reasons_name_the_specific_shared_tag():
         tag_idf=IDF,
     )
     assert plain.items[0].app_id == specific.items[0].app_id == 20
-    assert "generic 00" in plain.items[0].shown_reason
-    assert "fighting" in specific.items[0].shown_reason
+    assert "Generic 00" in plain.items[0].shown_reason
+    assert "Fighting" in specific.items[0].shown_reason
 
 
 async def test_sql_retrieval_passes_the_catalog_idf_to_affinity(monkeypatch):

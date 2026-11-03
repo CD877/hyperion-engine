@@ -259,7 +259,12 @@ uncovered titles, one anchor per distinct title set), then tags by support × ID
 mode tag (`catalog/tag_classes.py` holds `MODE_TAGS`/`DESCRIPTOR_TAGS`). `TasteAnchor.facets`
 drives familiar retrieval by centroid or facet predicate; anchors stay at most 10.
 Civilization VI/IV now lead similar library/discovery; playstyle and mood are unchanged.
-Policy version is `evidence-v1.7-facet-anchors`, builder `evidence-v1.5.1-facet-anchors`
+Iteration 5: the cited fact carries `facet_label` (the catalog's own casing of the shared
+tag) and `facet_id` for a curated-subgenre claim; the audited `facet` key stays casefolded.
+`frontend/src/lib/evidence-display.ts` prints the subgenre's display name from `FACETS`,
+else the label, else the key, and phrases subgenre claims as a category ("JRPGs, like ...
+you've played.") and tag claims as a property ("Shares 2D Fighter with ...").
+Policy version is `evidence-v1.7.1-facet-label`, builder `evidence-v1.5.1-facet-anchors`
 (profiles rebuild on the next request; saved runs regenerate). Real-library reads,
 before/after per mode and scope, and the items left for later iterations (fingerprint
 still ranks tags by per-title `log1p` support, casefolded facet text):

@@ -38,9 +38,12 @@ def test_specific_tag_shared_by_two_titles_beats_the_ubiquitous_one():
     candidate = cand(10, ("Action", "2D Fighter"))
     item, fact = _pick(sources, candidate, tag_idf=IDF)
     assert fact["detail"]["facet"] == "2d fighter"
+    # The audited claim is casefolded; the label keeps the catalog's own casing.
+    assert fact["detail"]["facet_label"] == "2D Fighter"
+    assert "facet_id" not in fact["detail"]
     assert fact["app_ids"] == (1, 2)
     assert item.explanation["strength"] == "supported"
-    assert "2d fighter" in item.shown_reason
+    assert "2D Fighter" in item.shown_reason
     # Without an IDF the most-shared property is kept, exactly as before.
     item, fact = _pick(sources, candidate, tag_idf=None)
     assert fact["detail"]["facet"] == "action"
@@ -64,6 +67,7 @@ def test_a_shared_facet_ranks_above_any_shared_tag():
     _, fact = _pick(sources, cand(10, ("JRPG",), facets=("jrpg",)), tag_idf=IDF)
     assert fact["detail"]["facet_kind"] == "facet"
     assert fact["detail"]["facet"] == "jrpg"
+    assert fact["detail"]["facet_id"] == "jrpg" and fact["detail"]["facet_label"] == "jrpg"
     assert fact["app_ids"] == (1, 2)
 
 
