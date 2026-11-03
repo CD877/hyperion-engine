@@ -106,7 +106,7 @@ it.each([403, 404, 409, 500])("does not create for unrelated GET failure %s", as
 it("applies social/context, scope and literal secondary modes freely; only explicit refresh forces", async () => {
   render(<DecisionReportClient />);
   await screen.findByRole("heading", { name: "Synthetic Example" });
-  await userEvent.selectOptions(screen.getByLabelText("Social preference"), "coop");
+  await userEvent.selectOptions(screen.getByLabelText("Playing with others"), "coop");
   expect(posts).toHaveLength(0);
   await userEvent.click(screen.getByRole("button", { name: "Update suggestions" }));
   await waitFor(() => expect(posts).toHaveLength(1));
@@ -117,7 +117,7 @@ it("applies social/context, scope and literal secondary modes freely; only expli
   });
   await userEvent.selectOptions(screen.getByLabelText("Choose from"), "either");
   await waitFor(() => expect(posts).toHaveLength(2));
-  await userEvent.click(screen.getByRole("button", { name: "Recent games" }));
+  await userEvent.click(screen.getByRole("button", { name: "Recent play" }));
   await waitFor(() => expect(posts).toHaveLength(3));
   expect(posts[2]).toMatchObject({ mode: "mood", scope: "either", force_refresh: false });
   await userEvent.click(screen.getByRole("button", { name: "Refresh suggestions" }));
@@ -186,7 +186,7 @@ it("keeps history immutable through focus and only Use current profile creates a
   history = async () => response(old);
   render(<DecisionReportClient runId={wire.run.run.run_id} />);
   await screen.findByRole("heading", { name: "Synthetic Example" });
-  await waitFor(() => expect(screen.getByLabelText("Social preference")).toHaveValue("solo"));
+  await waitFor(() => expect(screen.getByLabelText("Playing with others")).toHaveValue("solo"));
   fireEvent.focus(window);
   await waitFor(() =>
     expect(
@@ -220,13 +220,13 @@ it("ignores late current GET after a newer explicit mode selection", async () =>
       finish = r;
     });
   render(<DecisionReportClient />);
-  await userEvent.click(screen.getByRole("button", { name: "Recent games" }));
+  await userEvent.click(screen.getByRole("button", { name: "Recent play" }));
   await waitFor(() => expect(posts).toHaveLength(1));
   await screen.findByRole("heading", { name: "Synthetic Example" });
   await act(async () => {
     finish(response(sample()));
   });
-  expect(screen.getByRole("button", { name: "Recent games" })).toHaveAttribute(
+  expect(screen.getByRole("button", { name: "Recent play" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -251,7 +251,7 @@ it("offers explicit empty-scope correction without silently changing scope", asy
   await screen.findByText("Your imported library is empty.");
   expect(posts).toHaveLength(1);
   expect(screen.getByLabelText("Choose from")).toHaveValue("library");
-  expect(screen.getByRole("button", { name: "Try Either" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Try Both" })).toBeVisible();
 });
 
 it("ignores a late generation after the user applies a newer scope", async () => {
@@ -415,7 +415,7 @@ it("renders supplied lead and two alternatives in producer order with separate o
   expect(
     screen.getAllByTestId("decision-card").map((c) => c.getAttribute("data-impression-id")),
   ).toEqual([wire.run.run.items[0].impression_id, a.impression_id, b.impression_id]);
-  expect(screen.getByText("Library status unknown")).toBeVisible();
+  expect(screen.getByText("Not sure if you have it")).toBeVisible();
 });
 it("labels retained cards as the previous report when a new scope cannot generate", async () => {
   render(<DecisionReportClient />);
@@ -425,7 +425,7 @@ it("labels retained cards as the previous report when a new scope cannot generat
   };
   await userEvent.selectOptions(screen.getByLabelText("Choose from"), "discovery");
   await screen.findByRole("alert");
-  expect(screen.getByText(/Showing your previous report for My library/)).toBeVisible();
+  expect(screen.getByText(/Showing your previous report for My games/)).toBeVisible();
 });
 
 it("passes live catalog identities to cards and keeps IDs inside Advanced details", async () => {
