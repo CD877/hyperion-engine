@@ -10,10 +10,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
+from hyperion.catalog.tag_classes import DESCRIPTOR_TAGS, MODE_TAGS
 from hyperion.decision.verdicts import Verdict
 from hyperion.evidence import EvidenceRef, Ownership, Strength
 from hyperion.preferences.contracts import Enjoyment, GameStatus
-from hyperion.recommender.channels import _MODE_TAGS
 from hyperion.recommender.contracts import Candidate, CandidateTrace, RankingInputs
 from hyperion.recommender.tag_idf import _IDF_CEILING
 
@@ -164,59 +164,6 @@ def render_reason(refs: tuple[EvidenceRef, ...]) -> str:
     return "An exploratory pick; evidence is limited."
 
 
-# Reception, presentation, content-rating and store-meta tags. They are true shared
-# properties and stay citable, but they say nothing about what a game is like to
-# play, so they lead a reason only when no other shared property is supported.
-_DESCRIPTOR_TAGS = frozenset(
-    {
-        "1980's",
-        "1990's",
-        "2000's",
-        "addictive",
-        "atmospheric",
-        "beautiful",
-        "benchmark",
-        "blood",
-        "captions available",
-        "cinematic",
-        "classic",
-        "colorful",
-        "controller",
-        "cult classic",
-        "cute",
-        "dark",
-        "difficult",
-        "e-sports",
-        "early access",
-        "emotional",
-        "epic",
-        "family friendly",
-        "free to play",
-        "funny",
-        "gore",
-        "great soundtrack",
-        "indie",
-        "linear",
-        "masterpiece",
-        "mature",
-        "moddable",
-        "nudity",
-        "old school",
-        "psychological",
-        "relaxing",
-        "remake",
-        "remaster",
-        "replay value",
-        "retro",
-        "sequel",
-        "sexual content",
-        "short",
-        "soundtrack",
-        "violent",
-    }
-)
-
-
 def _select_claim(
     shared: Mapping[tuple[str, str], set[int | str]], tag_idf: Mapping[str, float] | None
 ) -> tuple[tuple[str, str], set[int | str]]:
@@ -235,7 +182,7 @@ def _select_claim(
             return min(
                 supported,
                 key=lambda pair: (
-                    pair[0][0] == "tag" and pair[0][1] in _DESCRIPTOR_TAGS,
+                    pair[0][0] == "tag" and pair[0][1] in DESCRIPTOR_TAGS,
                     -(_IDF_CEILING if pair[0][0] == "facet" else idf.get(pair[0][1], 1.0)),
                     -len(pair[1]),
                     pair[0],
@@ -340,7 +287,7 @@ def resolve_reason_refs(
         if external_hashes.get(s.source_id) == s.feature_hash
     )
     shared: dict[tuple[str, str], set[int | str]] = defaultdict(set)
-    candidate_tags = {tag.casefold() for tag in candidate.tags} - _MODE_TAGS
+    candidate_tags = {tag.casefold() for tag in candidate.tags} - MODE_TAGS
     # Only a positive actual selected overlap component may supply a claim.
     tag_selected = (trace.features.get("tag_overlap") or 0) > 0 and trace.features.get(
         "tag_overlap"

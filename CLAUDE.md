@@ -250,12 +250,24 @@ ordering are unchanged; without an IDF the old rule applies.
 Iteration 3: the explore channel is unowned-only, so in library scope its slots could
 never return anything and every library run carried `explore_no_candidates`;
 `retrieve_from_repository` now transfers that quota to backlog in library scope (to
-familiar when the library is empty). Policy version is
-`evidence-v1.6.2-library-explore-quota` (saved runs show `policy_changed` and regenerate).
-Real-library reads, before/after per mode and scope, and the items left for later
-iterations (4X invisible under `log1p` title weighting, mode tags among interest
-anchors, casefolded facet text):
-`docs/superpowers/execution/2026-11-02-analysis-loop/real-library-read.md`.
+familiar when the library is empty).
+Iteration 4: the owner's four Civilization titles (1,100 h) carried 39 support points
+against 303 for Fighting, so no anchor or candidate ever reached strategy; interest
+anchors now fill up to four of their eight slots with observed subgenre facets first
+(`profile.affinity._facet_anchor_selection`: at least two supporting titles, greedy by
+uncovered titles, one anchor per distinct title set), then tags by support × IDF, never a
+mode tag (`catalog/tag_classes.py` holds `MODE_TAGS`/`DESCRIPTOR_TAGS`). `TasteAnchor.facets`
+drives familiar retrieval by centroid or facet predicate; anchors stay at most 10.
+Civilization VI/IV now lead similar library/discovery; playstyle and mood are unchanged.
+Policy version is `evidence-v1.7-facet-anchors`, builder `evidence-v1.5.1-facet-anchors`
+(profiles rebuild on the next request; saved runs regenerate). Real-library reads,
+before/after per mode and scope, and the items left for later iterations (fingerprint
+still ranks tags by per-title `log1p` support, casefolded facet text):
+`docs/superpowers/execution/2026-11-02-analysis-loop/real-library-read.md`. A read of
+branch code against live data runs in a throwaway container from the private api image
+(`docker run --rm -i --read-only --entrypoint .venv/bin/python` with the branch `src`
+mounted read-only, `.env` and the two erasure directories mounted as the api mounts them,
+on the compose network); the snapshot is built in-session and rolled back.
 Read-only probes of live data run by streaming a script into the api container
 (`docker exec -i -w /opt/hyperion/backend ... .venv/bin/python - < script.py`; the rootfs
 is read-only, so `docker cp` fails). Not deployed: the stack still runs `f91007c`.

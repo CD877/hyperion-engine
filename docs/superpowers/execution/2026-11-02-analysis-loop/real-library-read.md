@@ -120,15 +120,57 @@ Picks: similar/library unchanged; playstyle/library keeps its first seven and ga
 Dragon's Dogma: Dark Arisen (#8) and Life is Strange: Before the Storm (#12) from the wider
 backlog, displacing God of War Ragnarök and Fallout 3 to the next page.
 
+## Iteration 4: interest anchors cover observed subgenre facets
+
+Policy `evidence-v1.7-facet-anchors`, builder `evidence-v1.5.1-facet-anchors`.
+
+Diagnosis (rollback-only, live inputs): the owner's four Civilization titles carry about
+1,100 hours but only 39 support points under per-title `log1p` weighting, so "4X" ranks
+103rd of 261 observed tags (Fighting 2nd at 303 points over ~30 titles). No fingerprint
+slot, no anchor, and not one strategy title among the 169 discovery candidates: Civ IV's
+best anchor cosine was 0.63 (against the "Great Soundtrack" anchor) while fighters reach
+0.9. The second-largest genre by hours was invisible in every mode.
+
+Change: `profile.affinity.project_affinity` now fills the eight interest anchor slots with
+up to four observed-facet anchors first (`_facet_anchor_selection`: facets carried by at
+least two supporting titles, chosen greedily by how many still-uncovered titles each adds,
+then weight, then name, so two facets over the same titles yield one anchor), then the
+most distinctive tags by support × catalog IDF, never a mode tag. `TasteAnchor.facets`
+names the facet; familiar retrieval queries by its centroid, or by the facet predicate
+when no verified vector exists; saved anchor summaries carry `facets`; the anchor count
+stays at most 10 (lifetime + 8 + recent). Weights, the fingerprint, playstyle overlap and
+the DNA page's interests are unchanged. Tests: `tests/profile/test_facet_anchors.py`,
+`tests/recommender/test_facet_anchor_retrieval.py`.
+
+Real-library read of the **branch code** (throwaway container from the private api image
+with the branch `src` mounted read-only, snapshot built in-session and rolled back):
+
+Anchors: lifetime(272), open_world_rpg(40), traditional_2d_fighter(39), action_rpg(37),
+4x(5), Great Soundtrack(83), Fighting(46), Third Person(71), Story Rich(99), recent(2).
+Before: the eight tag anchors were Great Soundtrack, Fighting, Third Person, Multiplayer,
+Story Rich, Local Multiplayer, 2D Fighter, Competitive (three mode tags).
+
+| mode/scope | before (iteration 3) | after |
+|---|---|---|
+| similar/library | SFV, Ghost of Tsushima, BlazBlue CF, DMC3, KOF XIII, SF6, Shadow of the TR, USF4, MH: World, DBFZ, Tekken 7, Fallout 3 | **Civilization VI (cos 0.943)**, SFV, MH: World, **Civilization: Beyond Earth**, BlazBlue CF, RE2, Ghost of Tsushima, **Civilization VII**, SF6, FF VII Rebirth, KOF XIII, God of War |
+| similar/discovery | BlazBlue CT, Vampyr, Potentia, JUMP FORCE, Steelrising, Final Vendetta, Vanguard Princess, GUILTY GEAR, RE3, Melty Blood, Darksiders II, Avowed | **Civilization IV (cos 0.884)**, Mortal Shell, BlazBlue CT, Kingdoms of Amalur, Steelrising, JUMP FORCE, Avowed, Final Vendetta, Stranger of Paradise, Monster Hunter Wilds, Dark Souls III, Vanguard Princess |
+| playstyle/library | Shadow of the TR, Tekken 7, Skyrim SE, MK X, KOTOR, Witcher 3, Sekiro, Dragon's Dogma, RDR2, RE0, MK11, Life is Strange: BtS | Shadow of the TR, Tekken 7, Skyrim SE, MK X, KOTOR, Fable Anniversary, RE Revelations, Sekiro, Dragon's Dogma, RDR2, Witcher 3, MK11 |
+| playstyle/discovery | CONTROL, Dark Souls III, FFXV, Fallout 4, RE3, Darksiders III, Vampyr, Darksiders II, Silent Hill Homecoming, FFXVI, BlazBlue CSE, BIOMUTANT | Kingdoms of Amalur, RE3, Fallout 4, CONTROL, FFXV, Dark Souls III, Amalur Re-Reckoning, Sacred 2, Darksiders III, DMC HD Collection, Tomb Raider: Legend, Vampyr |
+| mood (both scopes) | fighters | unchanged |
+
+Similar mode now spans the owner's three observed families (strategy, fighting, action
+RPG) instead of two. Playstyle stays overlap-driven by contract: Civilization's tag overlap
+is 0.2 against 0.7 for action titles, so it does not appear there, and the facet anchors
+only reorder its lower picks through retrieval. Candidates per library run rose 150 → 165.
+
 ## Left for later iterations (observed, not changed here)
 
-1. **4X/Strategy is invisible in every fingerprint** despite ~1,100 h in Civilization V/VI/VII:
-   source weight is `log1p(minutes)`, so three 700-hour titles weigh about 3 × 10.7 against
-   roughly eighty action titles at about 7 each. Title count beats hours. A weighting change
-   is a policy decision; measure before touching.
+1. ~~4X/Strategy is invisible~~ Addressed for similar mode in iteration 4 through facet
+   anchors. The fingerprint itself still ranks tags by per-title `log1p` support, so 4X
+   stays out of the top 15 and out of playstyle overlap; a weighting change remains a
+   separate policy decision.
 2. ~~Reason facet is the most-shared tag~~ Done in iteration 2.
-3. Three of eight interest anchors are mode tags (Multiplayer, Local Multiplayer,
-   Competitive); `_MODE_TAGS` are excluded from overlap but not from anchor selection.
+3. ~~Mode tags among the interest anchors~~ Done in iteration 4.
 4. ~~The explore quota is wasted in library scope~~ Done in iteration 3.
 5. Trajectory read: ELDEN RING (PlayStation, 283 h) has no trophy rows at all; check PSN
    trophy coverage for that title.

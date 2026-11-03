@@ -463,6 +463,7 @@ async def prepare(
             dict(
                 app_ids=list(anchor.app_ids),
                 tags=list(anchor.tags),
+                facets=list(anchor.facets),
                 source=anchor.source,
                 evidence_ids=list(anchor.evidence_ids),
             )

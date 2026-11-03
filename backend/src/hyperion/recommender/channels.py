@@ -22,6 +22,7 @@ from hyperion.catalog.feature_contracts import (
     is_embedding_verified,
     platform_matches,
 )
+from hyperion.catalog.tag_classes import MODE_TAGS
 from hyperion.decision.facets import ALL_FACETS
 from hyperion.evidence import EvidenceRef, Ownership
 from hyperion.immutable import ImmutableMapping, freeze_mapping
@@ -47,20 +48,7 @@ CHANNEL_ORDER: tuple[Channel, ...] = (
 )
 MAX_INSPECTED_ROWS = 1200
 MAX_RETRIEVAL_QUERIES = 140
-_MODE_TAGS = frozenset(
-    {
-        "singleplayer",
-        "multi-player",
-        "multiplayer",
-        "co-op",
-        "online co-op",
-        "local co-op",
-        "pvp",
-        "online pvp",
-        "local multiplayer",
-        "competitive",
-    }
-)
+_MODE_TAGS = MODE_TAGS
 
 
 @dataclass(frozen=True)
@@ -254,7 +242,9 @@ async def retrieve_from_repository(
     supported = [
         features[s.feature_hash] for s in sources if s.app_id in affinity.supporting_app_ids
     ]
-    anchors = [a for a in affinity.anchors if a.source != "recent" and (a.embedding or a.tags)]
+    anchors = [
+        a for a in affinity.anchors if a.source != "recent" and (a.embedding or a.tags or a.facets)
+    ]
     explicit = tuple(
         sorted(f for f, w in inputs.preferences.facet_weights.items() if w > 1 and f in ALL_FACETS)
     )
@@ -498,6 +488,7 @@ async def retrieve_from_repository(
                         0,
                         vector=a.embedding,
                         tags=a.tags,
+                        facets=a.facets,
                     ),
                     a.evidence_ids,
                 )
