@@ -48,7 +48,6 @@ CHANNEL_ORDER: tuple[Channel, ...] = (
 )
 MAX_INSPECTED_ROWS = 1200
 MAX_RETRIEVAL_QUERIES = 140
-_MODE_TAGS = MODE_TAGS
 
 
 @dataclass(frozen=True)
@@ -249,11 +248,11 @@ async def retrieve_from_repository(
         sorted(f for f, w in inputs.preferences.facet_weights.items() if w > 1 and f in ALL_FACETS)
     )
     shared_tags = tuple(
-        sorted({t for f in supported for t, _ in f.tags if t.casefold() in _MODE_TAGS})
+        sorted({t for f in supported for t, _ in f.tags if t.casefold() in MODE_TAGS})
     )
     native = inputs.profile_snapshot.profile.external_sources
     shared_tags = tuple(
-        sorted(set(shared_tags) | {t for s in native for t in s.tags if t.casefold() in _MODE_TAGS})
+        sorted(set(shared_tags) | {t for s in native for t in s.tags if t.casefold() in MODE_TAGS})
     )
     shared_facets = tuple(
         sorted(
@@ -383,7 +382,7 @@ async def retrieve_from_repository(
                             sorted(
                                 f.app_id
                                 for f in supported
-                                if {t.casefold() for t, _ in f.tags if t.casefold() in _MODE_TAGS}
+                                if {t.casefold() for t, _ in f.tags if t.casefold() in MODE_TAGS}
                                 & {t.casefold() for t, _ in feature.tags}
                                 or set(f.facets) & set(feature.facets)
                             )

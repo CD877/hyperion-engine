@@ -33,9 +33,13 @@ from hyperion.profile import service as profiles
 from hyperion.profile.builder import BUILDER_VERSION
 from hyperion.recommendation_runs.inputs import load_inputs
 from hyperion.recommender import channels
-from hyperion.recommender.contracts import RunContext, RunRequest
-from hyperion.recommender.run_adapter import generate_ranked_run
+from hyperion.recommender.contracts import Mode, PilotFlags, RunContext, RunRequest, Scope
+from hyperion.recommender.pipeline import rank_candidates
+from hyperion.recommender.run_adapter import build_generated_run
 from hyperion.recommender.version import EVIDENCE_POLICY_VERSION
+
+MODES: tuple[Mode, ...] = ("similar", "playstyle", "mood")
+SCOPES: tuple[Scope, ...] = ("library", "discovery", "either")
 
 
 def _num(value: object) -> float:
@@ -51,6 +55,8 @@ def _reason(item: object, names: Mapping[int, str]) -> str:
             continue
         detail = fact.get("detail", {})
         label = detail.get("facet_label") or detail.get("facet") or "-"
+        if detail.get("facet_id"):
+            label = f"{label} (subgenre)"  # the card prints the subgenre's display name
         cited = tuple(a for a in fact.get("app_ids", ()) if isinstance(a, int))
         examples = ", ".join(names.get(a, str(a)) for a in cited[:2])
         extra = f" +{len(cited) - 2}" if len(cited) > 2 else ""
@@ -67,6 +73,12 @@ async def main() -> None:
     args = parser.parse_args()
     if not 1 <= args.steam_id < 2**63:
         parser.error("--steam-id must be a positive signed 64-bit integer")
+    modes = [m for m in args.modes.split(",") if m]
+    scopes = [s for s in args.scopes.split(",") if s]
+    if not modes or any(m not in MODES for m in modes):
+        parser.error(f"--modes must be a comma-separated subset of {', '.join(MODES)}")
+    if not scopes or any(s not in SCOPES for s in scopes):
+        parser.error(f"--scopes must be a comma-separated subset of {', '.join(SCOPES)}")
     print(f"policy={EVIDENCE_POLICY_VERSION} builder={BUILDER_VERSION}")
     factory = get_sessionmaker()
     try:
@@ -77,8 +89,8 @@ async def main() -> None:
             generation = user.auth_generation
             await session.rollback()
         now = datetime.now(UTC)
-        for mode in args.modes.split(","):
-            for scope in args.scopes.split(","):
+        for mode in modes:
+            for scope in scopes:
                 request = RunRequest(uuid4(), mode, RunContext(), now, scope=scope)
                 async with factory() as session:
                     try:
@@ -89,10 +101,27 @@ async def main() -> None:
                             session, args.steam_id, request, expected_auth_generation=generation
                         )
                         inputs = replace(captured.ranking, previous_suggested_app_ids=frozenset())
+                        # One retrieval feeds both the printed anchors and the run, exactly
+                        # as the canonical generator composes them.
                         detailed = await channels.retrieve_candidates_detailed(
                             session, inputs, request
                         )
-                        run = await generate_ranked_run(session, args.steam_id, request, inputs)
+                        traces = rank_candidates(
+                            detailed.candidates,
+                            inputs,
+                            request,
+                            PilotFlags(),
+                            affinity=detailed.affinity,
+                        )
+                        run = build_generated_run(
+                            traces,
+                            inputs,
+                            request,
+                            notes=detailed.notes,
+                            sampling_seed=detailed.sampling_seed,
+                            candidates=detailed.candidates,
+                            tag_idf=detailed.tag_idf,
+                        )
                         needed = {i.app_id for i in run.items[: args.top]}
                         for item in run.items[: args.top]:
                             facts = item.explanation.get("facts", ())
@@ -123,9 +152,9 @@ async def main() -> None:
                 )
                 print(f"coverage: {coverage}")
                 print(f"notes={list(detailed.notes)} candidates={len(detailed.candidates)}")
-                traces = {t.app_id: t for t in run.candidate_snapshot}
+                by_app = {t.app_id: t for t in run.candidate_snapshot}
                 for item in run.items[: args.top]:
-                    f = traces[item.app_id].features
+                    f = by_app[item.app_id].features
                     print(
                         f"{item.rank:>3} {names.get(item.app_id, item.app_id)!s:<42.42} "
                         f"{item.pool:<7} cos={_num(f.get('anchor_cosine')):.3f} "

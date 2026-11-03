@@ -21,7 +21,8 @@ interface DisplayFact {
 }
 
 function text(value: unknown): string | null {
-  return typeof value === "string" && value.trim() ? value : null;
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  return trimmed ? trimmed : null;
 }
 
 function subgenreName(id: string | null): string | null {

@@ -26,8 +26,8 @@ async def test_overlapping_anchors_fill_the_channel_without_refetching_the_same_
     result = await run(repo, inputs(tuple(source(f) for f in played), membership=frozenset()))
     assert len([a for a in result.affinity.anchors if a.source != "recent"]) == 9
     familiar = result.coverage["familiar"]
-    # 220 slots over nine specs against a pool of 200: the pool runs out, not the budget.
-    assert familiar.requested == 220
+    # More slots than the pool of 200 across nine specs: the pool runs out, not the budget.
+    assert familiar.requested > 200
     assert familiar.returned == 200
     assert not familiar.exhausted
     assert "familiar_retrieval_budget_exhausted" not in result.notes

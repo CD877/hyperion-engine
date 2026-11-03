@@ -221,9 +221,9 @@ def project_affinity(
     # by support x catalog IDF. Mode tags say how a game is played, not what it is.
     facet_anchors = _facet_anchor_selection(members)
     for facet in facet_anchors:
-        anchors.append(
-            anchor([m for m in members if facet in dict(m.facets)], (), "interest", facets=(facet,))
-        )
+        # The same positive-weight members the selection counted.
+        carriers = [m for m in members if dict(m.facets).get(facet, 0.0) > 0]
+        anchors.append(anchor(carriers, (), "interest", facets=(facet,)))
     selected = [
         tag
         for tag in sorted(

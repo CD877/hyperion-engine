@@ -13,8 +13,12 @@ from hyperion.models.catalog_game import CatalogGame
 
 _cache: dict[str, dict[str, float]] = {}
 _cache_lock = Lock()
-_IDF_FLOOR = 0.3
-_IDF_CEILING = 3.0
+# Clip bounds of the catalog IDF; the ceiling is also the specificity a curated
+# subgenre facet ranks at when a reason chooses which shared property to name.
+IDF_FLOOR = 0.3
+IDF_CEILING = 3.0
+_IDF_FLOOR = IDF_FLOOR
+_IDF_CEILING = IDF_CEILING
 
 
 async def get_tag_idf(session: AsyncSession) -> dict[str, float]:

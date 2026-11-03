@@ -5,7 +5,7 @@ link retained source contributions and public feature hashes without copying tag
 or vectors. Historical issued items and the legacy classifier are untouched.
 """
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
@@ -15,7 +15,7 @@ from hyperion.decision.verdicts import Verdict
 from hyperion.evidence import EvidenceRef, Ownership, Strength
 from hyperion.preferences.contracts import Enjoyment, GameStatus
 from hyperion.recommender.contracts import Candidate, CandidateTrace, RankingInputs
-from hyperion.recommender.tag_idf import _IDF_CEILING
+from hyperion.recommender.tag_idf import IDF_CEILING
 
 AffinityReasonCode = Literal["explicit_interest", "played_tag_overlap", "aggregate_similarity"]
 ReasonCode = Literal[
@@ -182,7 +182,7 @@ def _select_claim(
                 supported,
                 key=lambda pair: (
                     pair[0][0] == "tag" and pair[0][1] in DESCRIPTOR_TAGS,
-                    -(_IDF_CEILING if pair[0][0] == "facet" else idf.get(pair[0][1], 1.0)),
+                    -(IDF_CEILING if pair[0][0] == "facet" else idf.get(pair[0][1], 1.0)),
                     -len(pair[1]),
                     pair[0],
                 ),
@@ -318,9 +318,22 @@ def resolve_reason_refs(
         selected = tuple(sorted(app for app in ids if isinstance(app, int)))
         native_selected = tuple(s for s in external if s.source_id in ids)
         # The audited claim stays the casefolded shared key; the label is the catalog's
-        # own casing of that tag ("2D Fighter"), or the facet id for the UI's facet names.
+        # own casing of that tag ("2D Fighter"), taken from the cited sources so every
+        # card that shares the property prints it the same way, or the facet id for the
+        # UI's facet names.
+        casings = Counter(
+            tag
+            for s in sources
+            if s.app_id in ids
+            for tag, _ in s.tag_contributions
+            if tag.casefold() == facet
+        )
         label = (
-            next((t for t in candidate.tags if t.casefold() == facet), facet)
+            (
+                casings.most_common(1)[0][0]
+                if casings
+                else next((t for t in candidate.tags if t.casefold() == facet), facet)
+            )
             if kind == "tag"
             else facet.replace("_", " ")
         )
