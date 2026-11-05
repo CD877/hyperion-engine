@@ -24,8 +24,8 @@ for (const width of [375, 1280]) {
       await ready(page, request);
       // Context controls live behind the collapsed Filters disclosure.
       await openDisclosure(page, "Filters", { keyboard: true });
-      const social = page.getByRole("combobox", { name: /^Social preference/ });
-      await page.getByRole("combobox", { name: /^Discovery/ }).focus();
+      const social = page.getByRole("combobox", { name: /^Playing with others/ });
+      await page.getByRole("combobox", { name: /^Adventurousness/ }).focus();
       await page.keyboard.press("Tab");
       await expect(social).toBeFocused();
       await page.keyboard.press("Home");
