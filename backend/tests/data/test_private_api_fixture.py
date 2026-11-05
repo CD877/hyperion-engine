@@ -22,6 +22,7 @@ def test_shared_fixture_is_backend_generated_and_has_string_identity():
         "freshness",
         "cited_titles",
         "catalog_identities",
+        "quick_check",
     }
     assert "quota" not in expected["run"]["run"]
     assert "cited_titles" not in expected["run"]["run"]

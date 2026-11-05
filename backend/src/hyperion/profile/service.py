@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hyperion.catalog.feature_contracts import canonical_json
 from hyperion.catalog.store import retain_public_features
 from hyperion.data_versions import get_catalog_version, get_data_versions
+from hyperion.evidence import EvidenceRef
 from hyperion.models.library_membership import CurrentLibraryMembership, LibraryMembershipSnapshot
 from hyperion.models.profile_snapshot import ProfileSnapshotRow, ProfileSourceFeature
 from hyperion.preferences.contracts import PreferencesOut
@@ -214,6 +215,33 @@ async def get_current_profile_snapshot(
         )
     )
     return CurrentProfileSnapshot(await _hydrate(session, row) if row else None, identity)
+
+
+async def get_current_profile_evidence(
+    session: AsyncSession,
+    steam_id: int,
+    as_of: datetime,
+    *,
+    expected_auth_generation: UUID,
+) -> tuple[EvidenceRef, ...] | None:
+    """The current snapshot's observation refs alone; None when no current snapshot exists.
+
+    Like `get_current_profile_snapshot` it never builds or substitutes an older snapshot,
+    and unlike it, it does not hydrate the per-source arrays a report read never needs.
+    """
+    identity = await get_current_profile_identity(
+        session, steam_id, as_of, expected_auth_generation=expected_auth_generation
+    )
+    stored = await session.scalar(
+        select(ProfileSnapshotRow.profile).where(
+            ProfileSnapshotRow.steam_id == steam_id,
+            ProfileSnapshotRow.auth_generation == expected_auth_generation,
+            ProfileSnapshotRow.profile_version == identity.expected_profile_version,
+        )
+    )
+    if stored is None:
+        return None
+    return TypeAdapter(PlayerProfile).validate_python(stored).evidence
 
 
 async def get_profile_snapshot(

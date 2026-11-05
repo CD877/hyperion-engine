@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from hyperion.auth.session import CurrentUser
 from hyperion.data_versions import AccountChanged
+from hyperion.decision.quick_check import load_quick_check
 from hyperion.preferences.service import AccountContextChanged
 from hyperion.recommendation_runs import repository, service
 from hyperion.recommendation_runs.inputs import load_identity, load_inputs, prepare_inputs
@@ -44,6 +45,7 @@ async def envelope_for(session: AsyncSession, user: CurrentUser, run: RunOut) ->
         datetime.now(UTC),
         expected_auth_generation=user.auth_generation,
         identity_loader=load_identity,
+        quick_check_loader=load_quick_check,
     )
 
 
