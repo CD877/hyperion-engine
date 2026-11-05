@@ -118,6 +118,11 @@ class GameTrajectory:
     # Latest provider-reported last play across sources (None = never reported). Observed,
     # carried so the quick-check question can name how long a game has been idle.
     last_played_at: datetime | None = None
+    # Request-independent facts the quick-check question needs; both change only with
+    # ingestion, so they ride the snapshot. A cited completion record exists for the game /
+    # its connected join is uncertain (the record may belong to another game).
+    has_completion_record: bool = False
+    uncertain_join: bool = False
 
     def __post_init__(self) -> None:
         for name in ("facets", "sources", "burst_starts", "percentiles_in_order", "unlock_times"):

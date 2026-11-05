@@ -3,10 +3,11 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from hyperion.auth.models import User
-from hyperion.decision.quick_check import load_flagged, load_quick_check
+from hyperion.data_versions import bump_ingestion_revision
+from hyperion.decision.quick_check import Flagged, load_flagged, load_quick_check
 from hyperion.models.catalog_game import CatalogGame
 from hyperion.models.owned_game import OwnedGame
 from hyperion.models.profile_snapshot import ProfileSnapshotRow
@@ -103,13 +104,48 @@ async def test_an_answer_removes_the_game_on_the_next_read_without_a_new_snapsho
         assert await db.scalar(select(func.count()).select_from(ProfileSnapshotRow)) == count
 
 
-async def test_reading_never_builds_a_profile(db_factory, library):
-    # No current snapshot: nothing to ask, and no snapshot is created by asking.
+async def test_reading_never_builds_a_profile_but_uses_the_newest_matching_one(db_factory, library):
+    # No snapshot: nothing to ask, and asking creates none.
     assert await asked(db_factory, library) == []
     async with db_factory() as db:
         assert await db.scalar(select(func.count()).select_from(ProfileSnapshotRow)) == 0
     await snapshot(db_factory, library)
-    assert await asked(db_factory, library, now=AT + timedelta(days=1)) == []
+    # The profile version includes the day, but the next day's read still asks.
+    tomorrow = AT + timedelta(days=1)
+    assert {f.app_id for f in await asked(db_factory, library, now=tomorrow)} == {1, 8}
+    async with db_factory() as db:
+        assert await db.scalar(select(func.count()).select_from(ProfileSnapshotRow)) == 1
+    # Fresh ingestion makes the stored observations out of date: ask nothing until a rebuild.
+    async with db_factory.begin() as db:
+        await bump_ingestion_revision(db, 101, expected_auth_generation=library)
+    assert await asked(db_factory, library) == []
+    assert await asked(db_factory, library, now=tomorrow) == []
+
+
+async def test_the_newest_of_several_matching_snapshots_wins(db_factory, library):
+    await snapshot(db_factory, library)
+    async with db_factory.begin() as db:
+        await db.execute(
+            update(OwnedGame)
+            .where(OwnedGame.steam_id == 101, OwnedGame.app_id == 1)
+            .values(playtime_forever=6000)
+        )
+    later = AT + timedelta(days=2)
+    async with db_factory.begin() as db:
+        await profiles.get_profile_snapshot(db, 101, later, expected_auth_generation=library)
+    assert {f.app_id for f in await asked(db_factory, library, now=later)} == {8}
+    # Reading with an older clock still takes the newest stored observations.
+    assert {f.app_id for f in await asked(db_factory, library, now=AT)} == {8}
+
+
+async def test_a_very_short_play_cannot_break_the_report(db_factory, library, monkeypatch):
+    async def tiny(*args, **kwargs):
+        return [Flagged(1, "Chrono Trigger", 0.0049, LONG_AGO)]
+
+    monkeypatch.setattr("hyperion.decision.quick_check.load_flagged", tiny)
+    async with db_factory() as db:
+        [out] = await load_quick_check(db, 101, frozenset(), AT, expected_auth_generation=library)
+    assert out.hours == 0.01
 
 
 async def test_the_envelope_field_is_the_same_list_and_never_stored(db_factory, library):

@@ -53,6 +53,16 @@ def test_exactly_two_hours_and_ninety_days_still_flag():
     assert not flagged(ref(10, hours=1.0, last_played=NOW - timedelta(days=89)))
 
 
+def test_a_completion_record_or_an_uncertain_join_never_flags():
+    plain = ref(10, hours=1.0)
+    assert flagged(plain)
+    assert (
+        plain.detail["has_completion_record"] is False and plain.detail["uncertain_join"] is False
+    )
+    for field in ("has_completion_record", "uncertain_join"):
+        assert not flagged(replace(plain, detail={**plain.detail, field: True}))
+
+
 def test_zero_and_unknown_hours_never_flag():
     assert not flagged(ref(10, hours=0.0))  # unplayed is a different state
     assert not flagged(ref(11, hours_by_source={}))  # unknown
@@ -102,6 +112,7 @@ def test_rows_without_a_catalog_identity_or_other_kinds_are_ignored():
         "Some Game Demo",
         "Some Game: Playtest",
         "Valheim Dedicated Server",
+        "Some Mod-Tools Editor",
         "Source SDK Base 2013",
         "Unigine Heaven Benchmark",
         "Level Editor",
@@ -130,8 +141,6 @@ def rules(**changes):
     base = dict(
         answered=(),
         picked=(),
-        uncertain=(),
-        completed=(),
         catalog={a: (f"Catalog {a}", {}) for a in range(1, 40)},
     )
     base.update(changes)
@@ -145,7 +154,7 @@ def asked(steam_id, flagged_games, **changes):
 def test_each_request_time_rule_removes_the_game():
     games = pool(1, 2, 3, 4, 5, 6, 7)
     assert asked(101, games, limit=7) and len(asked(101, games, limit=7)) == 7
-    for rule in ("answered", "picked", "uncertain", "completed"):
+    for rule in ("answered", "picked"):
         kept = asked(101, games, limit=7, **{rule: [3]})
         assert 3 not in kept and len(kept) == 6, rule
 
@@ -239,3 +248,42 @@ def test_the_script_report_lists_each_flagged_game_with_its_answer():
     assert "flagged: 2" in report and "response rate: 50%" in report
     assert "false-positive share of answers: 100%" in report
     assert "Chrono Trigger" in report and "played_elsewhere" in report
+
+
+def test_the_builder_records_completion_and_uncertain_joins_on_the_trajectory():
+    from hyperion.models.catalog_game import CatalogGame
+    from hyperion.models.owned_game import OwnedGame
+    from hyperion.preferences.contracts import PreferencesOut
+    from hyperion.profile.builder import build_profile_from_data
+    from hyperion.profile.trajectory_sources import TrajectoryInputs
+
+    games = [
+        OwnedGame(app_id=i, playtime_forever=60, rtime_last_played=LONG_AGO, updated_at=NOW)
+        for i in (1, 2, 3)
+    ]
+    catalog = [
+        CatalogGame(app_id=i, name=f"Game {i}", tags={"Action": 10}, positive=100, negative=0)
+        for i in (1, 2, 3)
+    ]
+    result = build_profile_from_data(
+        1,
+        games,
+        [],
+        catalog,
+        [],
+        as_of=NOW,
+        declared_inputs=PreferencesOut(),
+        expected_encoder_version=None,
+        current_owned_app_ids=None,
+        tag_idf={},
+        trajectory_inputs=TrajectoryInputs(
+            completion_app_ids=frozenset({1}), uncertain_app_ids=frozenset({2})
+        ),
+    )
+    found = flagged_from_evidence(result.profile.evidence, NOW)
+    assert [f.app_id for f in found] == [3]
+    by_app = {
+        r.detail["app_id"]: r.detail for r in result.profile.evidence if r.kind == "game_trajectory"
+    }
+    assert by_app[1]["has_completion_record"] is True and by_app[1]["uncertain_join"] is False
+    assert by_app[2]["uncertain_join"] is True and by_app[2]["has_completion_record"] is False

@@ -5,8 +5,9 @@ has been idle a long while. That is an observation used only to choose what to a
 project rules out reading inactivity or low hours as dislike (`recommender/policy.py`), so
 nothing here reaches ranking. Only the user's own answer, saved through `user_game_states`,
 changes anything. The facts that do not depend on the current request ride the profile
-snapshot (the `game_trajectory` refs); the state-row, current-picks and completion filters
-run when the report is read, because a snapshot can be older than the latest answer or run.
+snapshot (the `game_trajectory` refs, including whether a completion record or an uncertain
+join exists); the state-row and current-picks filters run when the report is read, because a
+snapshot can be older than the latest answer or run.
 """
 
 from __future__ import annotations
@@ -27,8 +28,6 @@ from hyperion.preferences.contracts import UserGameState
 from hyperion.preferences.service import list_game_states
 from hyperion.private_api_contract import QuickCheckOut
 from hyperion.profile import service as profiles
-from hyperion.profile.completion import load_completions
-from hyperion.profile.connected import load_connected_projection
 
 MAX_HOURS = 2.0
 MIN_IDLE_DAYS = 90
@@ -37,16 +36,8 @@ QUESTIONS_PER_VISIT = 3
 
 # No catalog type column exists, so a beta client, demo, server or tool is recognised by
 # name and by Steam's own software tags. Best effort: "Not really a game" catches the rest.
-_NOT_A_GAME_WORDS = (
-    "beta",
-    "demo",
-    "playtest",
-    "dedicated server",
-    "server",
-    "sdk",
-    "benchmark",
-    "editor",
-    "dlc",
+_NOT_A_GAME_WORDS = frozenset(
+    {"beta", "demo", "playtest", "server", "sdk", "benchmark", "editor", "dlc"}
 )
 _NOT_A_GAME_TAGS = frozenset(
     {
@@ -95,6 +86,10 @@ def barely_started(detail: Mapping[str, object], as_of: datetime) -> Flagged | N
         or last_played is None
     ):
         return None
+    # A cited completion record or an uncertain join (the record may be another game's) never
+    # flags; both are fixed at profile build, from ingestion.
+    if detail.get("has_completion_record") is True or detail.get("uncertain_join") is True:
+        return None
     # Unknown or zero hours never flag: zero is `unplayed`, a different state.
     if not 0 < hours <= MAX_HOURS or (as_of - last_played).days < MIN_IDLE_DAYS:
         return None
@@ -114,10 +109,8 @@ def flagged_from_evidence(evidence: Iterable[EvidenceRef], as_of: datetime) -> l
 
 
 def looks_like_not_a_game(name: str, tags: Mapping[str, object]) -> bool:
-    lowered = name.casefold()
-    words = {w.strip(".,:;!?()[]\"'") for w in lowered.replace("-", " ").split()}
-    padded = f" {' '.join(words)} "
-    return any(f" {w} " in padded for w in _NOT_A_GAME_WORDS) or any(
+    words = {w.strip(".,:;!?()[]\"'") for w in name.casefold().replace("-", " ").split()}
+    return bool(words & _NOT_A_GAME_WORDS) or any(
         tag.casefold() in _NOT_A_GAME_TAGS for tag in tags
     )
 
@@ -137,8 +130,6 @@ def choose(
     *,
     answered: Collection[int],
     picked: Collection[int],
-    uncertain: Collection[int],
-    completed: Collection[int],
     catalog: Mapping[int, tuple[str, Mapping[str, object]]],
     limit: int = QUESTIONS_PER_VISIT,
 ) -> list[Flagged]:
@@ -148,8 +139,6 @@ def choose(
         for f in flagged
         if f.app_id not in answered  # any state row, so every answer is permanent
         and f.app_id not in picked  # never "Play next: X" beside "is X for you?"
-        and f.app_id not in uncertain  # an uncertain join may be another game
-        and f.app_id not in completed  # a cited completion record exists
         and f.app_id in catalog  # a state needs the catalog identity
         and not looks_like_not_a_game(*catalog[f.app_id])
     }
@@ -167,12 +156,12 @@ async def load_flagged(
     limit: int = QUESTIONS_PER_VISIT,
     include_answered: bool = False,
 ) -> list[Flagged]:
-    """Games to ask about now; empty when there is no current profile.
+    """Games to ask about now; empty when there is no usable profile.
 
     `include_answered` and a large `limit` give the whole flagged set, answered games
     included, for the tally.
     """
-    evidence = await profiles.get_current_profile_evidence(
+    evidence = await profiles.get_latest_profile_evidence(
         session, steam_id, now, expected_auth_generation=expected_auth_generation
     )
     if evidence is None:
@@ -185,8 +174,6 @@ async def load_flagged(
     ahead = [f for f in flagged if f.app_id not in seen and f.app_id not in picked]
     if not ahead:
         return []
-    projection = await load_connected_projection(session, steam_id, expected_auth_generation)
-    completions = await load_completions(session, steam_id, expected_auth_generation, projection)
     catalog = {
         app_id: (name, tags)
         for app_id, name, tags in (
@@ -202,8 +189,6 @@ async def load_flagged(
         ahead,
         answered=seen.keys(),
         picked=picked,
-        uncertain=projection.history.uncertain_app_ids,
-        completed={app for app, signals in completions.items() if signals},
         catalog=catalog,
         limit=limit,
     )
@@ -221,7 +206,10 @@ async def load_quick_check(
     asked = await load_flagged(
         session, steam_id, picked, now, expected_auth_generation=expected_auth_generation
     )
-    return [QuickCheckOut(app_id=f.app_id, name=f.name, hours=round(f.hours, 2)) for f in asked]
+    return [
+        QuickCheckOut(app_id=f.app_id, name=f.name, hours=max(0.01, round(f.hours, 2)))
+        for f in asked
+    ]
 
 
 # --- tally -------------------------------------------------------------------------------

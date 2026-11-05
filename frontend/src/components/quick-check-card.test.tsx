@@ -93,6 +93,14 @@ it("only Not for me confirms; every other answer just removes the question", asy
   );
 });
 
+it("says the Not for me confirmation once, however many games were answered that way", async () => {
+  render(card([chrono, doom]));
+  await click("Not for me");
+  await click("Not for me", "Doom");
+  await waitFor(() => expect(screen.queryByText(/You've played/)).toBeNull());
+  expect(screen.getAllByText(NOT_FOR_ME_CONFIRMATION)).toHaveLength(1);
+});
+
 it("refreshes the report once, after the last question closes", async () => {
   const onClosed = vi.fn();
   const { rerender } = render(card([chrono, doom], none, onClosed));

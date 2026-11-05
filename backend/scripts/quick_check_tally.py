@@ -30,7 +30,7 @@ from hyperion.decision.quick_check import (
 )
 from hyperion.preferences.contracts import UserGameState
 from hyperion.preferences.service import list_game_states
-from hyperion.profile.service import get_current_profile_evidence
+from hyperion.profile.service import get_latest_profile_evidence
 
 
 def tally_report(flagged: list[Flagged], states: dict[int, UserGameState], now: datetime) -> str:
@@ -70,12 +70,15 @@ async def main(steam_id: int) -> int:
                 print(f"no account {steam_id}", file=sys.stderr)
                 return 1
             if (
-                await get_current_profile_evidence(
+                await get_latest_profile_evidence(
                     session, steam_id, now, expected_auth_generation=generation
                 )
                 is None
             ):
-                print("no current profile for today; open the app to build one", file=sys.stderr)
+                print(
+                    "no profile built for the current inputs; open the app to build one",
+                    file=sys.stderr,
+                )
                 return 2
             flagged = await load_flagged(
                 session,

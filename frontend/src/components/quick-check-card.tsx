@@ -122,11 +122,11 @@ export function QuickCheckCard({
           )}
         </div>
       ))}
-      {thanks.map((item) => (
-        <p key={item.app_id} role="status" className="text-emerald-300">
+      {thanks.length > 0 && (
+        <p role="status" className="text-emerald-300">
           {NOT_FOR_ME_CONFIRMATION}
         </p>
-      ))}
+      )}
     </section>
   );
 }

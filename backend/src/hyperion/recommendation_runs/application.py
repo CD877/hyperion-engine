@@ -37,7 +37,10 @@ async def save_run(
         raise HTTPException(401, detail={"code": "account_changed"}) from None
 
 
-async def envelope_for(session: AsyncSession, user: CurrentUser, run: RunOut) -> RunEnvelope:
+async def envelope_for(
+    session: AsyncSession, user: CurrentUser, run: RunOut, *, quick_check: bool = True
+) -> RunEnvelope:
+    """A saved-history read passes quick_check=False: the card is never shown there."""
     return await service.build_run_response(
         session,
         user.steam_id,
@@ -45,7 +48,7 @@ async def envelope_for(session: AsyncSession, user: CurrentUser, run: RunOut) ->
         datetime.now(UTC),
         expected_auth_generation=user.auth_generation,
         identity_loader=load_identity,
-        quick_check_loader=load_quick_check,
+        quick_check_loader=load_quick_check if quick_check else None,
     )
 
 

@@ -64,4 +64,4 @@ async def historical_run(
     )
     if run is None:
         raise HTTPException(404, detail={"code": "no_saved_run"})
-    return await envelope_for(session, user, run)
+    return await envelope_for(session, user, run, quick_check=False)
