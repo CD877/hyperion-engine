@@ -11,7 +11,9 @@ Hyperion builds a player profile from what you have actually done across Steam, 
 
 Python 3.12 · FastAPI · SQLAlchemy async · PostgreSQL 16 + pgvector · Redis · sentence-transformers · Next.js 15 · React 19 · TypeScript
 
-<!-- Screenshots: two images from a signed-in session belong here (the decision report and the DNA page). -->
+![The decision report: one lead pick, with the evidence behind it](docs/images/decision-report.jpg)
+
+<!-- Screenshot still to add: the profile page (/dna), gaming history and strongest interests. -->
 
 ## Why it exists
 
