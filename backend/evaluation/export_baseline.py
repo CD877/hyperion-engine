@@ -274,6 +274,8 @@ def git_value(root, *args):
     return subprocess.check_output(
         ["git", "-C", str(root), *args],
         text=True,
+        encoding="utf-8",
+        errors="surrogateescape",
         stderr=subprocess.DEVNULL,
     ).strip()
 

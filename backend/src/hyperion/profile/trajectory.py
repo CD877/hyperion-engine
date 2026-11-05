@@ -47,6 +47,8 @@ class DefinedAchievement:
     source: str
     game_key: GameKey
     rarity_pct: float | None
+    # Earned, but the provider gave no usable time, so no UnlockEvent exists for it.
+    earned_undated: bool = False
 
 
 @dataclass(frozen=True)
@@ -94,7 +96,10 @@ class GameTrajectory:
     last_unlock_at: datetime | None
     unlock_span_days: int | None
     tail_days: int | None  # last_played - last_unlock_at
-    hours_total: float | None  # max over hours_by_source; None when no source reports > 0
+    # Larger of Steam and the summed consoles, the rule behind taste weights: PlayStation
+    # PC telemetry can repeat Steam minutes, consoles never repeat each other.
+    # None when no source reports > 0.
+    hours_total: float | None
     hours_per_main: float | None
     rarity_rank_corr: float | None  # Spearman(order index, within-game percentile)
     rare_early_share: float | None  # first third of unlocks with percentile <= 20
@@ -129,15 +134,24 @@ class GameTrajectory:
         )
 
 
+_EARLIEST_UNLOCK_YEAR = 2009
+# Xbox 360 achievements date from the console's launch.
+_EARLIEST_UNLOCK_YEAR_BY_SOURCE = {"xbox": 2005}
+
+
 def valid_events(
     events: Sequence[UnlockEvent], as_of: datetime
 ) -> tuple[tuple[UnlockEvent, ...], int]:
-    """Keep tz-aware events from 2009 up to `as_of`, deduplicated; return kept and rejected."""
+    """Keep tz-aware events from the source's first year to `as_of`, deduplicated.
+
+    Returns kept and rejected.
+    """
     if as_of.utcoffset() is None:
         raise ValueError("as_of must be timezone-aware")
     seen: dict[tuple[str, GameKey, datetime, str | None], UnlockEvent] = {}
     for event in events:
-        if event.at.utcoffset() is None or event.at.year < 2009 or event.at > as_of:
+        earliest = _EARLIEST_UNLOCK_YEAR_BY_SOURCE.get(event.source, _EARLIEST_UNLOCK_YEAR)
+        if event.at.utcoffset() is None or event.at.year < earliest or event.at > as_of:
             continue
         stamp = event.at.astimezone(UTC)
         # Several entries can unlock in the same second; only a repeated entry is a duplicate.
@@ -205,6 +219,7 @@ def game_trajectory(
     )
     defined_by_source = Counter(d.source for d in defined)
     earned_by_source = Counter(e.source for e in ordered)
+    earned_by_source.update(d.source for d in defined if d.earned_undated)
     earn_ratio_by_source = {
         source: min(1.0, earned_by_source.get(source, 0) / count)
         for source, count in defined_by_source.items()
@@ -222,8 +237,9 @@ def game_trajectory(
         if facts.last_played is not None and last_unlock is not None
         else None
     )
-    positive_hours = [h for h in facts.hours_by_source.values() if h > 0]
-    hours_total = max(positive_hours) if positive_hours else None
+    steam_hours = facts.hours_by_source.get("steam", 0.0)
+    console_hours = sum(h for s, h in facts.hours_by_source.items() if s != "steam")
+    hours_total = max(steam_hours, console_hours) or None
     hours_per_main = (
         hours_total / facts.hltb_main_hours
         if hours_total is not None and facts.hltb_main_hours
@@ -292,7 +308,7 @@ def game_trajectory(
                 max(e.at for e in ordered if e.source == source)
                 - min(e.at for e in ordered if e.source == source)
             ).days
-            for source in earned_by_source
+            for source in dict.fromkeys(e.source for e in ordered)
         },
         labelled_earned_by_source=dict(Counter(e.source for e in ordered if e.labels)),
         first_play_by_source=first_play_by_source,
@@ -593,6 +609,7 @@ _FACET_TOKENS = {
     "rpg": "RPG",
     "rts": "RTS",
 }
+_SOURCE_NAMES = {"steam": "Steam", "psn": "PlayStation", "xbox": "Xbox"}
 _WINDOW_HISTORY_MIN_DAYS = 30
 _MODE_LIFT_MIN_DEFINED = 10
 _MODE_LIFT_CAP = 10.0
@@ -773,7 +790,7 @@ def trajectory_observations(
         refs.append(
             observation(
                 f"first_plays:{year}:{source}",
-                f"New games started in {year} on {source}",
+                f"New games started in {year} on {_SOURCE_NAMES.get(source, source)}",
                 count,
                 unit="games",
                 source="trajectory",

@@ -96,6 +96,15 @@ def test_mode_tags_never_anchor_and_tag_slots_fill_the_remainder():
     assert len(interest) <= INTEREST_ANCHOR_SLOTS
 
 
+def test_descriptor_tags_never_take_a_tag_anchor_slot():
+    features = [
+        _feature(1, ("Great Soundtrack", "Atmospheric", "Fighting"), (), V1),
+        _feature(2, ("Great Soundtrack", "Atmospheric", "RPG"), (), V2),
+    ]
+    tags = {a.tags[0] for a in _project(features).anchors if a.source == "interest"}
+    assert tags == {"Fighting", "RPG"}
+
+
 def test_without_facets_the_tag_anchors_keep_the_support_order():
     features = [_feature(i, (f"Tag {i % 3}", "Action"), (), V1) for i in range(1, 7)]
     projection = _project(features)

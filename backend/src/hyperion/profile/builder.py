@@ -50,17 +50,24 @@ from hyperion.profile.trajectory_sources import (
     connected_game_facts,
     load_activity_rows,
     load_trophy_rows,
+    load_xbox_achievement_rows,
     psn_measured_play,
     psn_unlock_events,
     resolve_generation,
     steam_play_windows,
     steam_unlock_events,
     trophy_game_keys,
+    xbox_game_keys,
+    xbox_unlock_events,
 )
 from hyperion.profile.xbox_history import is_xbox_key
 from hyperion.recommender.tag_idf import get_tag_idf
 
-BUILDER_VERSION = "evidence-v1.5.1-facet-anchors"
+BUILDER_VERSION = "evidence-v1.5.2-xbox-trajectories"
+
+
+def connected_on_xbox(game: ConnectedGame) -> bool:
+    return any(is_xbox_key(key) for key in game.source_keys)
 
 
 def _public_feature(game: CatalogGame) -> CatalogFeatureData:
@@ -495,6 +502,12 @@ async def build_evidence_profile(
     psn_events, psn_defined, defined_labels, unmapped = psn_unlock_events(
         trophy_rows, trophy_game_keys(projection)
     )
+    xbox_rows = (
+        await load_xbox_achievement_rows(session, steam_id, generation)
+        if generation is not None and connected.source_keys
+        else ()
+    )
+    xbox_events, xbox_defined = xbox_unlock_events(xbox_rows, xbox_game_keys(projection))
     measured = psn_measured_play(projection)
     catalog_by_app = {game.app_id: game for game in catalog}
     connected_features = {
@@ -508,8 +521,8 @@ async def build_evidence_profile(
     )
     inputs = TrajectoryInputs(
         connected_facts=connected_game_facts(projection, measured, connected_features),
-        connected_events=psn_events,
-        connected_defined=psn_defined,
+        connected_events=(*psn_events, *xbox_events),
+        connected_defined=(*psn_defined, *xbox_defined),
         connected_measured=measured,
         defined_labels=defined_labels,
         unmapped_trophy_events=unmapped,
@@ -621,6 +634,50 @@ async def build_evidence_profile(
                 ),
             )
         )
+        xbox_observed = max(
+            (
+                *(g.observed_at for g in connected.games if connected_on_xbox(g)),
+                *(n.observed_at for n in connected.native_games if n.platform == "xbox"),
+            ),
+            default=None,
+        )
+        for identifier, label, value, unit in (
+            (
+                "xbox_playtime_hours",
+                "Reported Xbox playtime",
+                round(
+                    (
+                        sum(g.xbox_minutes for g in connected.games)
+                        + sum(
+                            n.playtime_minutes
+                            for n in connected.native_games
+                            if n.platform == "xbox"
+                        )
+                    )
+                    / 60,
+                    1,
+                ),
+                "hours",
+            ),
+            (
+                "xbox_achievements_earned",
+                "Xbox achievements earned",
+                len(xbox_events) + sum(d.earned_undated for d in xbox_defined),
+                "achievements",
+            ),
+        ):
+            refs.append(
+                observation(
+                    identifier,
+                    label,
+                    value,
+                    unit=unit,
+                    source="xbox_history",
+                    sample_size=len(connected.xbox_app_ids) + xbox_native,
+                    observed_at=xbox_observed,
+                    limitations=("Xbox reports minutes for only some titles.",),
+                )
+            )
     refs.append(
         observation(
             "playstation_catalog_matches",
@@ -660,13 +717,18 @@ async def build_evidence_profile(
             PsnEvidence.data["earned"].astext == "true",
         )
     )
-    all_psn: tuple[ConnectedGame | ExternalGameSource, ...] = (
-        *connected.games,
-        *connected.native_games,
+    psn_games = [g for g in connected.games if any(not is_xbox_key(k) for k in g.source_keys)]
+    psn_native = [n for n in connected.native_games if n.platform != "xbox"]
+    observed = max(
+        (*(g.observed_at for g in psn_games), *(n.observed_at for n in psn_native)), default=None
     )
-    observed = max((g.observed_at for g in all_psn), default=None)
     for identifier, label, value, unit in (
-        ("playstation_games_played", "PlayStation games played", len(all_psn), "games"),
+        (
+            "playstation_games_played",
+            "PlayStation games played",
+            len(psn_games) + len(psn_native),
+            "games",
+        ),
         (
             "playstation_trophy_only_games",
             "Additional games from trophy history",
@@ -676,7 +738,14 @@ async def build_evidence_profile(
         (
             "playstation_playtime_hours",
             "Reported PlayStation playtime",
-            round(sum(g.playtime_minutes for g in all_psn) / 60, 1),
+            round(
+                (
+                    sum(g.playtime_minutes - g.xbox_minutes for g in psn_games)
+                    + sum(n.playtime_minutes for n in psn_native)
+                )
+                / 60,
+                1,
+            ),
             "hours",
         ),
         ("playstation_trophies_earned", "PlayStation trophies earned", earned or 0, "trophies"),

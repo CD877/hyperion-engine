@@ -60,6 +60,8 @@ def _time(value: object) -> datetime | None:
 
 
 def _minutes(value: object) -> float:
+    # Absent stays 0.0 here: taste weights floor at one minute and reported-hours
+    # readers skip zero, so neither reads it as a claim of no play.
     return float(value) if type(value) is int and value >= 0 else 0.0
 
 
@@ -124,6 +126,10 @@ def project_xbox(
             # A title's own last unlock wins; only a title without one (Xbox 360 history)
             # takes the latest time among its unlocked achievements.
             last = _time(row.data.get("last_unlock")) or latest.get((row.connection_id, source_key))
+            # Xbox 360 history also reports when the title was last played.
+            played_at = _time(row.data.get("last_played"))
+            if played_at is not None and (last is None or played_at > last):
+                last = played_at
             if last is not None:
                 observations.append((row.observed_at, last))
         last = max((when for _, when in observations), default=None)
@@ -133,7 +139,13 @@ def project_xbox(
             matched += 1
             games.append(
                 ConnectedGame(
-                    next(iter(hits)), played, last, head.observed_at, keys, tuple(observations)
+                    next(iter(hits)),
+                    played,
+                    last,
+                    head.observed_at,
+                    keys,
+                    tuple(observations),
+                    played,
                 )
             )
             continue
@@ -170,6 +182,7 @@ def merge_history(history: ConnectedHistory, xbox: XboxProjection) -> ConnectedH
         by_app[game.app_id] = replace(
             existing,
             playtime_minutes=existing.playtime_minutes + game.playtime_minutes,
+            xbox_minutes=existing.xbox_minutes + game.xbox_minutes,
             last_played_at=max(dates) if dates else None,
             observed_at=max(existing.observed_at, game.observed_at),
             source_keys=tuple(sorted({*existing.source_keys, *game.source_keys})),

@@ -37,11 +37,13 @@ async def get_tag_idf(session: AsyncSession) -> dict[str, float]:
         )
         result = {}
         if total:
+            # A select() construct, not bare text(): the run generator's guard admits only
+            # statements it can see are reads, and a cold cache fills inside that guard.
             rows = await session.execute(
-                text(
-                    "SELECT k AS tag, COUNT(*) AS doc_count FROM catalog_games, "
-                    "jsonb_object_keys(tags) AS k WHERE tags != '{}' GROUP BY k"
-                )
+                select(text("k AS tag"), text("COUNT(*) AS doc_count"))
+                .select_from(text("catalog_games, jsonb_object_keys(tags) AS k"))
+                .where(text("tags != '{}'"))
+                .group_by(text("k"))
             )
             result = {
                 row.tag: max(

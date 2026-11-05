@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Literal
 
+import numpy as np
+
 from hyperion.catalog.feature_contracts import CatalogFeatureData, is_embedding_verified
-from hyperion.catalog.tag_classes import MODE_TAGS
+from hyperion.catalog.tag_classes import DESCRIPTOR_TAGS, MODE_TAGS
 from hyperion.evidence import EvidenceRef
 from hyperion.immutable import ImmutableMapping, freeze_mapping
 from hyperion.preferences.contracts import PreferencesOut, UserGameState
@@ -19,6 +22,29 @@ from hyperion.profile.traits import compute_genre_fingerprint
 
 
 @dataclass(frozen=True)
+class CentroidBasis:
+    """The weighted sum behind one centroid, so a member can be taken back out of it."""
+
+    weighted_sum: tuple[float, ...] = ()
+    total_weight: float = 0.0
+
+    def without(self, vector: tuple[float, ...], weight: float) -> tuple[float, ...]:
+        """The centroid of the other members; empty when this member stood alone."""
+        if not self.weighted_sum or self.total_weight - weight <= 1e-9:
+            return ()
+        rest = np.array(self.weighted_sum) - weight * np.array(vector)
+        norm = float(np.linalg.norm(rest))
+        return tuple((rest / norm).tolist()) if norm > 1e-9 else ()
+
+
+@dataclass(frozen=True)
+class MemberVector:
+    vector: tuple[float, ...]
+    base_weight: float
+    recent_weight: float
+
+
+@dataclass(frozen=True)
 class AffinityProjection:
     supporting_app_ids: tuple[int, ...]
     taste_embedding: tuple[float, ...]
@@ -27,9 +53,14 @@ class AffinityProjection:
     anchors: tuple[TasteAnchor, ...]
     evidence: tuple[EvidenceRef, ...]
     supporting_external_ids: tuple[str, ...] = ()
+    # Parallel to `anchors`, with the verified catalog members they were built from.
+    anchor_bases: tuple[CentroidBasis, ...] = ()
+    recent_basis: CentroidBasis = CentroidBasis()
+    member_vectors: Mapping[int, MemberVector] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "genre_fingerprint", freeze_mapping(self.genre_fingerprint))
+        object.__setattr__(self, "member_vectors", MappingProxyType(dict(self.member_vectors)))
 
 
 INTEREST_ANCHOR_SLOTS = 8
@@ -191,6 +222,21 @@ def project_affinity(
             tuple(m.external_id for m in positive if m.external_id is not None),
         )
 
+    def basis(selected: Sequence[_Member], recent: bool = False) -> CentroidBasis:
+        vectors = [
+            (m.embedding, m.recent_weight if recent else m.base_weight)
+            for m in selected
+            if m.embedding is not None and (m.recent_weight if recent else m.base_weight) > 0
+        ]
+        if not vectors:
+            return CentroidBasis()
+        total = np.zeros(len(vectors[0][0]))
+        for vector, weight in vectors:
+            total += weight * np.array(vector)
+        return CentroidBasis(tuple(total.tolist()), sum(weight for _, weight in vectors))
+
+    anchor_bases: list[CentroidBasis] = []
+
     def anchor(
         selected: Sequence[_Member],
         tags: tuple[str, ...],
@@ -198,6 +244,7 @@ def project_affinity(
         facets: tuple[str, ...] = (),
     ) -> TasteAnchor:
         vector, ids, external_ids = centroid(selected, recent=source == "recent")
+        anchor_bases.append(basis(selected, recent=source == "recent"))
         return TasteAnchor(
             tuple(m.app_id for m in selected if m.app_id is not None),
             vector,
@@ -218,7 +265,8 @@ def project_affinity(
     recent, _, _ = centroid(members, recent=True)
     anchors = [anchor(members, tuple(sorted(totals)), "lifetime")] if members else []
     # Interest anchors: observed subgenre facets first, then the most distinctive tags
-    # by support x catalog IDF. Mode tags say how a game is played, not what it is.
+    # by support x catalog IDF. Mode tags say how a game is played and descriptor tags
+    # describe reception or presentation; neither says what a game is.
     facet_anchors = _facet_anchor_selection(members)
     for facet in facet_anchors:
         # The same positive-weight members the selection counted.
@@ -229,7 +277,7 @@ def project_affinity(
         for tag in sorted(
             totals, key=lambda tag: (-totals[tag] * (tag_idf or {}).get(tag, 1.0), tag)
         )
-        if tag.casefold() not in MODE_TAGS
+        if tag.casefold() not in MODE_TAGS and tag.casefold() not in DESCRIPTOR_TAGS
     ][: INTEREST_ANCHOR_SLOTS - len(facet_anchors)]
     for tag in selected:
         anchors.append(anchor([m for m in members if tag in dict(m.tags)], (tag,), "interest"))
@@ -266,4 +314,11 @@ def project_affinity(
         tuple(anchors),
         tuple(evidence),
         tuple(m.external_id for m in members if m.external_id is not None),
+        tuple(anchor_bases),
+        basis(members, recent=True),
+        {
+            m.app_id: MemberVector(m.embedding, m.base_weight, m.recent_weight)
+            for m in members
+            if m.app_id is not None and m.embedding is not None
+        },
     )
