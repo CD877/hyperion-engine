@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hyperion.catalog.feature_contracts import canonical_json
 from hyperion.catalog.store import retain_public_features
 from hyperion.data_versions import get_catalog_version, get_data_versions
+from hyperion.evidence import EvidenceRef
 from hyperion.models.library_membership import CurrentLibraryMembership, LibraryMembershipSnapshot
 from hyperion.models.profile_snapshot import ProfileSnapshotRow, ProfileSourceFeature
 from hyperion.preferences.contracts import PreferencesOut
@@ -214,6 +215,40 @@ async def get_current_profile_snapshot(
         )
     )
     return CurrentProfileSnapshot(await _hydrate(session, row) if row else None, identity)
+
+
+async def get_latest_profile_evidence(
+    session: AsyncSession,
+    steam_id: int,
+    as_of: datetime,
+    *,
+    expected_auth_generation: UUID,
+) -> tuple[EvidenceRef, ...] | None:
+    """The newest snapshot's observation refs for the current inputs; None when there is none.
+
+    The profile version includes the day, but the facts a report read needs do not: any
+    snapshot with the current builder, ingestion revision and catalog version carries the
+    same observations, and ages are worked out from the read's own `as_of`. This never
+    builds or hydrates the per-source arrays.
+    """
+    identity = await get_current_profile_identity(
+        session, steam_id, as_of, expected_auth_generation=expected_auth_generation
+    )
+    stored = await session.scalar(
+        select(ProfileSnapshotRow.profile)
+        .where(
+            ProfileSnapshotRow.steam_id == steam_id,
+            ProfileSnapshotRow.auth_generation == expected_auth_generation,
+            ProfileSnapshotRow.builder_version == identity.builder_version,
+            ProfileSnapshotRow.ingestion_revision == identity.ingestion_revision,
+            ProfileSnapshotRow.catalog_version == identity.catalog_version,
+        )
+        .order_by(ProfileSnapshotRow.as_of.desc())
+        .limit(1)
+    )
+    if stored is None:
+        return None
+    return TypeAdapter(PlayerProfile).validate_python(stored).evidence
 
 
 async def get_profile_snapshot(

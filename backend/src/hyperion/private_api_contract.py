@@ -201,6 +201,14 @@ class RunFreshnessOut(Contract):
     ]
 
 
+class QuickCheckOut(Contract):
+    """A game to ask about, never a judgement of it: the answer is the user's testimony."""
+
+    app_id: int
+    name: str
+    hours: float = Field(gt=0)
+
+
 class RunEnvelope(Contract):
     run: RunOut
     quota: QuotaOut
@@ -213,6 +221,10 @@ class RunEnvelope(Contract):
     # Resolved at read time like cited_titles and never stored in run content;
     # older responses omit it and a missing entry means no assigned identity.
     catalog_identities: dict[CatalogKey, CatalogIdentityOut] = Field(default_factory=dict)
+    # Up to three games to ask the user about (little play, long idle). Chosen at read time
+    # from the profile snapshot and the current game states, never stored in run content,
+    # and never an input to ranking. Older responses omit it.
+    quick_check: list[QuickCheckOut] = Field(default_factory=list)
 
 
 class QuotaExceeded(Contract):

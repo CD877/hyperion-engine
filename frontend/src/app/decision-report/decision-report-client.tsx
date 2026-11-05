@@ -17,6 +17,7 @@ import {
   SCOPE_HINTS,
   SCOPE_LABELS,
 } from "@/components/decision-options";
+import { QuickCheckCard } from "@/components/quick-check-card";
 import { RunProvenance } from "@/components/run-provenance";
 import { durationLabel, noteMessages, timeLabel } from "@/lib/evidence-display";
 import { fetchPreferences } from "@/lib/preferences-api";
@@ -700,6 +701,14 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
                   {visibleRun.alternatives.slice(0, 2).map((item) => card(item, "alternative"))}
                 </div>
               </section>
+            )}
+            {!historical && (
+              <QuickCheckCard
+                items={data.quick_check ?? []}
+                picked={new Set(data.run.items.map((i) => i.app_id))}
+                scope={originatingScope!}
+                onClosed={onInputsChanged}
+              />
             )}
             {nextReturn && (
               <p className="text-xs text-slate-500">

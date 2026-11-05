@@ -290,6 +290,30 @@ Read-only probes of live data run by streaming a script into the api container
 (`docker exec -i -w /opt/hyperion/backend ... .venv/bin/python - < script.py`; the rootfs
 is read-only, so `docker cp` fails). Not deployed: the stack still runs `f91007c`.
 
+## Quick check (2026-11-05 handoff)
+
+Play patterns never move a score. `decision/quick_check.py` flags a game only to choose
+which question to ask: merged `hours_total` in (0, 2] (larger of Steam and summed
+consoles; unknown or zero never flags), last played at least 90 days ago, under half the
+HLTB main length when known, no cited completion record and no uncertain join. The
+snapshot half rides the `game_trajectory` refs (`last_played_at`, `has_completion_record`,
+`uncertain_join`, set at profile build from ingestion; builder
+`evidence-v1.5.3-trajectory-quick-check-facts`). The report read (`RunEnvelope.quick_check`,
+up to three, hashed per account, skipped for saved-history reads) then drops games with any
+`user_game_states` row, in the report's picks, with no catalog identity or a
+beta/demo/server/tool/DLC name or software tag. It reads the newest `ProfileSnapshotRow`
+whose builder, ingestion revision and catalog version match the current ones, whatever
+its day (`profile.service.get_latest_profile_evidence`: profile JSON only, never builds, no
+connected-history or completion loads, about 0.3 s), and nothing under `recommender/`
+imports it. The "Quick check" card (`components/quick-check-card.tsx`, answers in
+`lib/quick-check.ts`) saves through the existing `PATCH /library/games/{id}/state` at
+revision 0 and refreshes through `onInputsChanged` (the free read), never a forced run.
+Still-want and Skip store a `Quick check: ...` note; only Not for me also leaves the taste
+anchors. Nothing user-visible may say dropped, bounced, abandoned, gave up or barely
+started. `scripts/quick_check_tally.py --steam-id <id>` reports flagged, response rate,
+answer mix and wrong-question share (played elsewhere, finished, not a game); there is no
+promotion gate. Spec: `docs/superpowers/specs/2026-11-05-play-pattern-feedback-loop-design.md`.
+
 ## Rules that protect factual output
 
 - Server session chooses identity. `/me.account_incarnation` projects internal

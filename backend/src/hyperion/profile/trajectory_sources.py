@@ -345,6 +345,8 @@ class TrajectoryInputs:
     unmapped_trophy_events: int = 0
     activity_rows: tuple[ActivityObservation, ...] = ()
     observed_at: datetime | None = None
+    completion_app_ids: frozenset[int] = frozenset()
+    uncertain_app_ids: frozenset[int] = frozenset()
 
     def __post_init__(self) -> None:
         for name in ("connected_facts", "connected_events", "connected_defined"):

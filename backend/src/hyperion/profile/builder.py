@@ -19,6 +19,7 @@ from hyperion.models.owned_game import OwnedGame
 from hyperion.models.player_unlock import PlayerUnlock
 from hyperion.preferences.contracts import PreferencesOut
 from hyperion.profile.affinity import project_affinity
+from hyperion.profile.completion import load_completions
 from hyperion.profile.connected import (
     ConnectedGame,
     current_recent_sources,
@@ -63,7 +64,7 @@ from hyperion.profile.trajectory_sources import (
 from hyperion.profile.xbox_history import is_xbox_key
 from hyperion.recommender.tag_idf import get_tag_idf
 
-BUILDER_VERSION = "evidence-v1.5.2-xbox-trajectories"
+BUILDER_VERSION = "evidence-v1.5.3-trajectory-quick-check-facts"
 
 
 def connected_on_xbox(game: ConnectedGame) -> bool:
@@ -398,14 +399,21 @@ def build_profile_from_data(
     for play in inputs.connected_measured:
         measured_by_key.setdefault(play.game_key, []).append(play)
     trajectories = tuple(
-        game_trajectory(
-            fact,
-            events_by_key.get(key, ()),
-            defined_by_key.get(key, ()),
-            measured_by_key.get(key, ()),
-            as_of=as_of,
+        replace(
+            trajectory,
+            has_completion_record=trajectory.app_id in inputs.completion_app_ids,
+            uncertain_join=trajectory.app_id in inputs.uncertain_app_ids,
         )
-        for key, fact in sorted(facts_by_key.items())
+        for trajectory in (
+            game_trajectory(
+                fact,
+                events_by_key.get(key, ()),
+                defined_by_key.get(key, ()),
+                measured_by_key.get(key, ()),
+                as_of=as_of,
+            )
+            for key, fact in sorted(facts_by_key.items())
+        )
     )
     calls = {t.game_key: trajectory_archetype(t) for t in trajectories}
     windows, history_days = steam_play_windows(inputs.activity_rows)
@@ -515,6 +523,11 @@ async def build_evidence_profile(
         for app in connected.app_ids
         if app in catalog_by_app
     }
+    completions = (
+        await load_completions(session, steam_id, generation, projection)
+        if generation is not None
+        else {}
+    )
     psn_sources: tuple[ConnectedGame | ExternalGameSource, ...] = (
         *connected.games,
         *connected.native_games,
@@ -528,6 +541,8 @@ async def build_evidence_profile(
         unmapped_trophy_events=unmapped,
         activity_rows=activity,
         observed_at=max((g.observed_at for g in psn_sources), default=None),
+        completion_app_ids=frozenset(app for app, signals in completions.items() if signals),
+        uncertain_app_ids=connected.uncertain_app_ids,
     )
     result = build_profile_from_data(
         steam_id,
