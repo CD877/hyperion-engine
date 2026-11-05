@@ -46,6 +46,7 @@ _NOT_A_GAME_WORDS = (
     "sdk",
     "benchmark",
     "editor",
+    "dlc",
 )
 _NOT_A_GAME_TAGS = frozenset(
     {

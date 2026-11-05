@@ -166,7 +166,10 @@ it("writes only to the card's own account, never a replacement", async () => {
 });
 
 it.each([
+  [0.02, "about 1 minute"],
   [0.08, "about 5 minutes"],
+  [0.15, "about 9 minutes"],
+  [0.17, "about 10 minutes"],
   [0.5, "about 30 minutes"],
   [0.66, "about 40 minutes"],
   [0.95, "about 55 minutes"],

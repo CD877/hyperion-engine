@@ -290,6 +290,26 @@ Read-only probes of live data run by streaming a script into the api container
 (`docker exec -i -w /opt/hyperion/backend ... .venv/bin/python - < script.py`; the rootfs
 is read-only, so `docker cp` fails). Not deployed: the stack still runs `f91007c`.
 
+## Quick check (2026-11-05 handoff)
+
+Play patterns never move a score. `decision/quick_check.py` flags a game only to choose
+which question to ask: merged `hours_total` in (0, 2] (larger of Steam and summed
+consoles; unknown or zero never flags), last played at least 90 days ago, under half the
+HLTB main length when known. The snapshot half rides the `game_trajectory` refs
+(`last_played_at`, builder `evidence-v1.5.3-trajectory-last-played`); the report read
+(`RunEnvelope.quick_check`, up to three, hashed per account) then drops games with any
+`user_game_states` row, in the report's picks, uncertain joins, a cited completion record,
+no catalog identity or a beta/demo/server/tool name or software tag. It reads only the
+snapshot's profile JSON, never builds one, and nothing under `recommender/` imports it.
+The "Quick check" card (`components/quick-check-card.tsx`, answers in `lib/quick-check.ts`)
+saves through the existing `PATCH /library/games/{id}/state` at revision 0 and refreshes
+through `onInputsChanged` (the free read), never a forced run. Still-want and Skip store a
+`Quick check: ...` note; only Not for me also leaves the taste anchors. Nothing user-visible
+may say dropped, bounced, abandoned, gave up or barely started. `scripts/quick_check_tally.py
+--steam-id <id>` reports flagged, response rate, answer mix and wrong-question share
+(played elsewhere, finished, not a game); there is no promotion gate. Spec:
+`docs/superpowers/specs/2026-11-05-play-pattern-feedback-loop-design.md`.
+
 ## Rules that protect factual output
 
 - Server session chooses identity. `/me.account_incarnation` projects internal

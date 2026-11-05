@@ -42,10 +42,12 @@ export const QUICK_CHECK_ANSWERS: readonly {
 export const NOT_FOR_ME_CONFIRMATION =
   "Got it. We won't suggest this game or count it towards your taste.";
 
-// "about 40 minutes", "about 1 hour", "about 1.5 hours", "about 2 hours".
+// "about 1 minute", "about 40 minutes", "about 1 hour", "about 1.5 hours", "about 2 hours".
+// Under ten minutes is rounded to the minute so a one-minute trial is not called five.
 export function playedFor(hours: number): string {
-  const minutes = Math.max(5, Math.round((hours * 60) / 5) * 5);
-  if (minutes < 60) return `about ${minutes} minutes`;
+  const exact = hours * 60;
+  const minutes = exact < 10 ? Math.max(1, Math.round(exact)) : Math.round(exact / 5) * 5;
+  if (minutes < 60) return `about ${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
   const rounded = Math.max(1, Math.round(hours * 2) / 2);
   return `about ${rounded} ${rounded === 1 ? "hour" : "hours"}`;
 }

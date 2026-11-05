@@ -105,6 +105,7 @@ def test_rows_without_a_catalog_identity_or_other_kinds_are_ignored():
         "Source SDK Base 2013",
         "Unigine Heaven Benchmark",
         "Level Editor",
+        "KINGDOM HEARTS III + Re Mind (DLC)",
     ],
 )
 def test_betas_demos_servers_and_tools_are_recognised_by_name(name):
