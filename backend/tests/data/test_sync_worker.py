@@ -666,6 +666,104 @@ async def test_a_game_without_achievement_schema_completes_as_no_schema_without_
         assert job.stage_checkpoints["achievements"]["error_code"] is None
 
 
+class OneAppRefuses(Provider):
+    """Steam's 403 for a playtest (live 2026-11-04), or for every app on a private profile."""
+
+    refused = (2,)
+
+    async def get_owned_games(self, user):
+        return [OwnedGameRow(user, i, 100, 100, 0, 0, 0, None, f"App {i}") for i in (1, 2, 3)]
+
+    async def get_player_achievements(self, user, app):
+        from hyperion.ingestion.errors import ProviderBlocked
+
+        if app in self.refused:
+            raise ProviderBlocked("private_or_unavailable")
+        return []
+
+
+async def _achievement_job(db_factory, generation, provider):
+    from hyperion.ingestion.store import reconcile_library
+
+    async with db_factory.begin() as s:
+        await reconcile_library(
+            s,
+            101,
+            await provider.get_owned_games(101),
+            uuid4(),
+            NOW - timedelta(days=2),
+            expected_auth_generation=generation,
+        )
+        for app in (1, 2, 3):
+            s.add(
+                AchievementSyncCoverage(
+                    steam_id=101, auth_generation=generation, app_id=app, next_due_at=NOW
+                )
+            )
+        accepted = await enqueue_sync(s, 101, uuid4(), NOW, expected_auth_generation=generation)
+    async with db_factory.begin() as s:
+        claim = await claim_job(s, "worker", NOW)
+    await run_claimed_job(
+        claim,
+        lambda: provider,
+        NOW,
+        session_factory=db_factory,
+        profile_builder=build,
+        builder_version="synthetic-v1",
+    )
+    return accepted.job_id
+
+
+async def test_one_app_refusing_while_others_answer_does_not_mark_the_sync_partial(
+    db_factory, account_generations
+):
+    generation = account_generations[101]
+    job_id = await _achievement_job(db_factory, generation, OneAppRefuses())
+    async with db_factory() as s:
+        job = await s.get(SyncJob, job_id)
+        coverage = await s.get(AchievementSyncCoverage, (101, generation, 2))
+        stage = job.stage_checkpoints["achievements"]
+        assert stage["status"] == "succeeded" and stage["error_code"] is None
+        assert stage["completed_count"] == 3
+        assert job.achievement_checkpoint["failed_count"] == 0
+        assert coverage.last_outcome == "app_unavailable" and coverage.last_success_at is None
+        assert coverage.next_due_at == NOW + timedelta(days=7)
+
+
+async def test_a_private_profile_refusing_every_app_stays_partial_with_its_reason(
+    db_factory, account_generations
+):
+    class AllRefuse(OneAppRefuses):
+        refused = (1, 2, 3)
+
+    generation = account_generations[101]
+    job_id = await _achievement_job(db_factory, generation, AllRefuse())
+    async with db_factory() as s:
+        job = await s.get(SyncJob, job_id)
+        stage = job.stage_checkpoints["achievements"]
+        assert stage["status"] == "partial" and stage["error_code"] == "private_or_unavailable"
+        assert stage["completed_count"] == 0
+
+
+async def test_a_later_success_keeps_the_reason_a_stage_is_still_partial(
+    db_factory, account_generations
+):
+    from hyperion.ingestion.errors import ProviderUnavailable as Unavailable
+
+    class FirstAppDown(OneAppRefuses):
+        async def get_player_achievements(self, user, app):
+            if app == 1:
+                raise Unavailable("provider_unavailable")
+            return []
+
+    generation = account_generations[101]
+    job_id = await _achievement_job(db_factory, generation, FirstAppDown())
+    async with db_factory() as s:
+        job = await s.get(SyncJob, job_id)
+        stage = job.stage_checkpoints["achievements"]
+        assert stage["status"] == "partial" and stage["error_code"] == "provider_unavailable"
+
+
 class NoMetadata(Provider):
     """One owned app that no public provider knows; every other stage succeeds cleanly."""
 

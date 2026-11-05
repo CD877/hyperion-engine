@@ -538,7 +538,14 @@ async def _achievements(
             succeeded = set(checkpoint.get("succeeded_ids", []))
             coverage.last_attempt_at = clock()
             coverage.attempt_count = count
-            if failure is None:
+            # A private profile refuses every app. One refusal while this job's other apps
+            # answered is about that app (playtests do this), so nothing more can be had.
+            app_refused = isinstance(failure, ProviderBlocked) and bool(succeeded - {app_id})
+            if app_refused:
+                coverage.next_due_at = clock() + timedelta(days=7)
+                coverage.last_outcome = "app_unavailable"
+                succeeded.add(app_id)
+            elif failure is None:
                 await upsert_achievements(session, achievements, observed_at=clock())
                 await upsert_achievement_pcts(session, percentages, observed_at=clock())
                 coverage.last_success_at = clock()
@@ -572,12 +579,21 @@ async def _achievements(
                 attempts=attempts,
                 succeeded_ids=sorted(succeeded),
                 attempted_count=int(checkpoint.get("attempted_count", 0)) + 1,
-                failed_count=int(checkpoint.get("failed_count", 0)) + int(failure is not None),
+                failed_count=int(checkpoint.get("failed_count", 0))
+                + int(failure is not None and not app_refused),
             )
             row.achievement_checkpoint = checkpoint
             previous = _stage(row, "achievements")
             total = len(checkpoint["eligible_ids"])
             done = len(succeeded) == total
+            # A later app's success must not wipe the reason the stage is still partial.
+            stage_error = (
+                error_code(failure)
+                if failure is not None and not app_refused
+                else None
+                if done
+                else previous.error_code
+            )
             _set_stage(
                 row,
                 "achievements",
@@ -587,7 +603,7 @@ async def _achievements(
                     last_success_at=clock() if done else previous.last_success_at,
                     completed_count=len(succeeded),
                     total_count=total,
-                    error_code=error_code(failure) if failure else None,
+                    error_code=stage_error,
                 ),
             )
     # Explicit successful empty eligibility is known no-data, not unknown.

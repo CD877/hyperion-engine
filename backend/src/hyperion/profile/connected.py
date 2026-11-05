@@ -85,6 +85,8 @@ class ConnectedGame:
     observed_at: datetime
     source_keys: tuple[str, ...]
     play_observations: tuple[tuple[datetime, datetime], ...] = ()
+    # The part of playtime_minutes reported by Xbox; the rest is PlayStation's.
+    xbox_minutes: float = 0.0
 
     def recent_weight(self, as_of: datetime) -> float:
         observations = self.play_observations or (

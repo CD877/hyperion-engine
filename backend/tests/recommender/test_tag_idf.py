@@ -31,6 +31,14 @@ async def test_idf_generic_tag_gets_lower_weight_than_rare_tag():
     assert result["Roguelike"] == pytest.approx(3)
 
 
+async def test_a_cold_cache_reads_through_a_select_the_run_generator_guard_admits():
+    from sqlalchemy.sql import Select
+
+    session = session_for(10, [("Action", 5)])
+    await tag_idf.get_tag_idf(session)
+    assert isinstance(session.execute.await_args.args[0], Select)
+
+
 async def test_idf_clamps_both_extremes():
     result = await tag_idf.get_tag_idf(session_for(100, [("Everywhere", 100), ("UltraRare", 1)]))
     assert result == pytest.approx({"Everywhere": 0.3, "UltraRare": 3})

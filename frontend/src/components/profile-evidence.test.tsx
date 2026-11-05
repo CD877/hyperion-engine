@@ -63,6 +63,22 @@ describe("gaming profile summary", () => {
       sample_size: 19,
       unit: "games",
     });
+    profile.evidence.observations.push({
+      ...sample,
+      id: "xbox_playtime_hours",
+      label: "Reported Xbox playtime",
+      source: "xbox_history",
+      value: 283.5,
+      unit: "hours",
+    });
+    profile.evidence.observations.push({
+      ...sample,
+      id: "xbox_achievements_earned",
+      label: "Xbox achievements earned",
+      source: "xbox_history",
+      value: 2470,
+      unit: "achievements",
+    });
     render(<ProfileEvidence profile={profile} />);
     const summary = screen.getByRole("region", { name: "Your gaming history" });
     const rows = within(summary)
@@ -76,6 +92,8 @@ describe("gaming profile summary", () => {
     expect(byName.PlayStation).toHaveTextContent("850 trophies");
     // Xbox shows every title in its history, not only the catalog matches.
     expect(byName.Xbox).toHaveTextContent("19 games");
+    expect(byName.Xbox).toHaveTextContent("284 hours");
+    expect(byName.Xbox).toHaveTextContent("2,470 achievements");
     expect(screen.queryByText("101 records")).toBeNull();
     expect(screen.queryByText(/Profile version:/)).toBeNull();
     expect(screen.queryByText("Advanced details")).toBeNull();
