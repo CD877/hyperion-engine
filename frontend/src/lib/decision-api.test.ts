@@ -149,6 +149,27 @@ it("accepts optional live cited titles and rejects malformed maps", () => {
   expect(() => validateRunEnvelope({ ...envelope, cited_titles: ["x"] })).toThrow();
 });
 
+it("accepts an optional live quick check and rejects malformed or oversized lists", () => {
+  const envelope = structuredClone(wire.run) as Record<string, unknown>;
+  const game = { app_id: 30, name: "Doom", hours: 1.5 };
+  expect(validateRunEnvelope({ ...envelope, quick_check: [game] }).quick_check).toEqual([game]);
+  expect(validateRunEnvelope({ ...envelope, quick_check: [] }).quick_check).toEqual([]);
+  expect(validateRunEnvelope(envelope).quick_check).toEqual([]);
+  const { quick_check: _omitted, ...legacy } = envelope;
+  expect(validateRunEnvelope(legacy).quick_check).toBeUndefined();
+  const many = [1, 2, 3, 4].map((app_id) => ({ ...game, app_id }));
+  for (const quick_check of [
+    "none",
+    many,
+    [game, game],
+    [{ ...game, hours: 0 }],
+    [{ ...game, hours: "2" }],
+    [{ ...game, name: 5 }],
+    [{ ...game, app_id: 0 }],
+  ])
+    expect(() => validateRunEnvelope({ ...envelope, quick_check })).toThrow();
+});
+
 it("accepts optional live catalog identities and rejects malformed identity metadata", () => {
   const envelope = structuredClone(wire.run) as Record<string, unknown>;
   const identity = structuredClone(wire.catalog_identity);

@@ -30,6 +30,7 @@ let history: () => Promise<Response>;
 let generate: (body: CreateRunRequest) => Promise<Response>;
 let posts: CreateRunRequest[];
 let gets: number;
+let answers: { path: string; body: Record<string, unknown> }[];
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const nextId = "00000000-0000-0000-0000-000000000088";
 const sample = (): RunEnvelope => runFixture() as RunEnvelope;
@@ -48,6 +49,7 @@ beforeEach(() => {
   window.history.replaceState({}, "", "/decision-report");
   posts = [];
   gets = 0;
+  answers = [];
   capturedCards.callbacks = [];
   current = async () => response(sample());
   history = async () => response(sample());
@@ -67,6 +69,11 @@ beforeEach(() => {
       const b = JSON.parse(String(init.body));
       posts.push(b);
       return generate(b);
+    }
+    if (path.startsWith("/library/games/") && init?.method === "PATCH") {
+      const body = JSON.parse(String(init.body));
+      answers.push({ path, body });
+      return response({ ...wire.game_state, ...body, app_id: Number(path.split("/")[3]) });
     }
     if (path.endsWith("/events")) return response(wire.event_summary);
     if (path.startsWith("/recommend/runs/")) return history();
@@ -515,4 +522,48 @@ it("shows unlimited testing refreshes and can refresh after the ordinary allowan
     expect(screen.getByRole("button", { name: "Refresh suggestions" })).toBeEnabled(),
   );
   expect(screen.getByText("Unlimited refreshes while testing")).toBeVisible();
+});
+
+it("asks the Quick check beside the report and refreshes for free once the last answer closes it", async () => {
+  const asking = (): RunEnvelope => ({
+    ...sample(),
+    quick_check: [{ app_id: 30, name: "Doom", hours: 1.5 }],
+  });
+  current = async () => response(asking());
+  render(<DecisionReportClient />);
+  expect(await screen.findByRole("heading", { name: "Quick check" })).toBeVisible();
+  expect(screen.getByText(/You've played Doom for about 1.5 hours/)).toBeVisible();
+  const quota = document.body.textContent?.match(/\d+ refreshes? remaining today/)?.[0];
+  expect(quota).toBeTruthy();
+  const before = gets;
+  const changedAfterAnswer = { ...asking(), quick_check: [] } as RunEnvelope;
+  changedAfterAnswer.freshness = {
+    matches_current_inputs: false,
+    stale_reasons: ["game_state_changed"],
+  };
+  current = async () => response(changedAfterAnswer);
+  await userEvent.click(screen.getByRole("button", { name: "Skip: Doom" }));
+  await waitFor(() => expect(gets).toBe(before + 1));
+  await waitFor(() => expect(posts).toHaveLength(1));
+  expect(answers).toHaveLength(1);
+  expect(answers[0].path).toBe("/library/games/30/state");
+  expect(answers[0].body).toMatchObject({ expected_revision: 0, note: "Quick check: skipped" });
+  // The refresh is the ordinary free update: never a forced run, so the allowance is untouched.
+  expect(posts.every((p) => p.force_refresh === false)).toBe(true);
+  await waitFor(() => expect(document.body.textContent).toContain(quota!));
+  expect(screen.queryByRole("heading", { name: "Quick check" })).not.toBeInTheDocument();
+});
+it("shows no Quick check on a saved historical report", async () => {
+  history = async () =>
+    response({ ...sample(), quick_check: [{ app_id: 30, name: "Doom", hours: 1.5 }] });
+  render(<DecisionReportClient runId={wire.run.run.run_id} />);
+  await screen.findByRole("heading", { name: "Synthetic Example" });
+  expect(screen.queryByRole("heading", { name: "Quick check" })).not.toBeInTheDocument();
+});
+it("does not ask about a game that is one of the report's picks", async () => {
+  current = async () =>
+    response({ ...sample(), quick_check: [{ app_id: 10, name: "Synthetic Example", hours: 1 }] });
+  render(<DecisionReportClient />);
+  await screen.findByRole("heading", { name: "Synthetic Example" });
+  expect(screen.queryByRole("heading", { name: "Quick check" })).not.toBeInTheDocument();
 });
