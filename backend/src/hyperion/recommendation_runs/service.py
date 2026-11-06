@@ -36,7 +36,7 @@ from hyperion.models.recommendation_run import (
     RecommendationRequest,
     RecommendationRun,
 )
-from hyperion.private_api_contract import GenerationBusy, QuotaExceeded
+from hyperion.private_api_contract import GenerationBusy, QuickCheckOut, QuotaExceeded
 from hyperion.recommendation_runs import repository as repo
 from hyperion.recommendation_runs.schemas import (
     QuotaOut,
@@ -101,6 +101,18 @@ class IdentityLoader(Protocol):
         *,
         expected_auth_generation: UUID,
     ) -> GenerationKey: ...
+
+
+class QuickCheckLoader(Protocol):
+    async def __call__(
+        self,
+        session: AsyncSession,
+        steam_id: int,
+        picked: frozenset[int],
+        now: datetime,
+        *,
+        expected_auth_generation: UUID,
+    ) -> list[QuickCheckOut]: ...
 
 
 Generator = Callable[[AsyncSession, int, RunRequest, RankingInputs], Awaitable[GeneratedRun]]
@@ -804,6 +816,7 @@ async def build_run_response(
     expected_auth_generation: UUID,
     input_loader: InputLoader | None = None,
     identity_loader: IdentityLoader | None = None,
+    quick_check_loader: QuickCheckLoader | None = None,
 ) -> RunEnvelope:
     await _account(session, steam_id, expected_auth_generation)
     row = await repo.find_run(session, steam_id, expected_auth_generation, run.run_id)
@@ -859,4 +872,15 @@ async def build_run_response(
         freshness=freshness,
         cited_titles=await _cited_titles(session, persisted),
         catalog_identities=await _catalog_identities(session, persisted),
+        quick_check=(
+            await quick_check_loader(
+                session,
+                steam_id,
+                frozenset(item.app_id for item in persisted.items),
+                now,
+                expected_auth_generation=expected_auth_generation,
+            )
+            if quick_check_loader is not None
+            else []
+        ),
     )

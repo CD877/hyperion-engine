@@ -350,6 +350,7 @@
       "matches_current_inputs": true,
       "stale_reasons": []
     },
+    "quick_check": [],
     "quota": {
       "limit": 3,
       "remaining": 2,

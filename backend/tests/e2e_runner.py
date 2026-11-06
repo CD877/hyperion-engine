@@ -36,9 +36,11 @@ def bash_path():
         return explicit
     if os.name == "nt":
         git = Path(shutil.which("git") or "")
-        candidate = git.parent.parent / "bin/bash.exe"
-        if candidate.is_file():
-            return str(candidate)
+        # Git for Windows puts git in cmd\ on a Windows PATH and mingw64\bin\ under Git Bash.
+        for root in (git.parent.parent, git.parent.parent.parent):
+            candidate = root / "bin/bash.exe"
+            if candidate.is_file():
+                return str(candidate)
         raise RuntimeError("Explicit Git Bash required")
     return shutil.which("bash") or "bash"
 

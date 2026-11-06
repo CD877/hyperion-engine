@@ -112,6 +112,14 @@ export interface RunEnvelope {
   // Live Hyperion identities of the issued items (decimal app_id keys). Optional
   // like cited_titles; a missing entry means no assigned identity.
   catalog_identities?: Record<string, CatalogIdentity>;
+  // Up to three games to ask about (little play, long idle), chosen when the report is
+  // read. Optional like the lookups above; never an input to the picks.
+  quick_check?: QuickCheckItem[];
+}
+export interface QuickCheckItem {
+  app_id: number;
+  name: string;
+  hours: number;
 }
 const REFERENCE_PATTERNS: Record<string, RegExp> = {
   "steam:app_id": /^[1-9][0-9]{0,9}$/,
@@ -286,6 +294,24 @@ export function validateRunEnvelope(value: unknown): RunEnvelope {
       if (!CATALOG_KEY.test(key) || !validCatalogKey(Number(key)))
         throw new Error("Invalid catalog identities");
       catalogIdentity(value, Number(key));
+    }
+  }
+  if (e.quick_check !== undefined) {
+    if (!Array.isArray(e.quick_check) || e.quick_check.length > 3)
+      throw new Error("Invalid quick check");
+    const asked = new Set<number>();
+    for (const raw of e.quick_check) {
+      const q = object(raw);
+      if (
+        !validCatalogKey(q.app_id) ||
+        asked.has(q.app_id) ||
+        typeof q.name !== "string" ||
+        typeof q.hours !== "number" ||
+        !Number.isFinite(q.hours) ||
+        q.hours <= 0
+      )
+        throw new Error("Invalid quick check");
+      asked.add(q.app_id);
     }
   }
   assessments(r.context_assessments);

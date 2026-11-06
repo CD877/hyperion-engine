@@ -22,8 +22,14 @@ from math import isfinite, log1p, sqrt
 from hyperion.catalog.feature_contracts import platform_matches
 from hyperion.catalog.tag_classes import MODE_TAGS
 from hyperion.evidence import CompletionSignal, EvidenceRef
-from hyperion.profile.affinity import AffinityProjection, project_affinity
+from hyperion.profile.affinity import (
+    AffinityProjection,
+    CentroidBasis,
+    MemberVector,
+    project_affinity,
+)
 from hyperion.profile.contracts import ProfileSourceContribution
+from hyperion.profile.evidence import TasteAnchor
 from hyperion.profile.external import ExternalGameSource
 from hyperion.recommender.channels import ownership
 from hyperion.recommender.contracts import (
@@ -129,6 +135,21 @@ def cosine(left: tuple[float, ...], right: tuple[float, ...]) -> float | None:
     )
 
 
+def _without_self(
+    app_id: int,
+    anchor: TasteAnchor,
+    basis: CentroidBasis | None,
+    member: MemberVector | None,
+) -> tuple[float, ...]:
+    """The anchor a played title is judged against: its own vector taken back out.
+
+    A title always resembles a centroid it helped build, and most of all a small one.
+    """
+    if basis is None or member is None or app_id not in anchor.vector_app_ids:
+        return anchor.embedding
+    return basis.without(member.vector, member.base_weight)
+
+
 def rank_candidates(
     candidates: tuple[Candidate, ...],
     inputs: RankingInputs,
@@ -164,6 +185,7 @@ def rank_candidates(
         0
     ) <= request.as_of - inputs.library_synced_at <= timedelta(hours=24)
     anchors = tuple(a for a in affinity.anchors if a.source != "recent")
+    bases = {id(a): b for a, b in zip(affinity.anchors, affinity.anchor_bases, strict=False)}
     supported = set(affinity.supporting_app_ids)
     facet_weights: dict[str, float] = defaultdict(float)
     for source in inputs.profile_snapshot.source_contributions:
@@ -241,9 +263,24 @@ def rank_candidates(
                 candidate.feature_hash,
             )
             continue
-        similarities = tuple((cosine(candidate.embedding, a.embedding), a) for a in anchors)
+        member = affinity.member_vectors.get(candidate.app_id)
+        similarities = tuple(
+            (
+                cosine(
+                    candidate.embedding,
+                    _without_self(candidate.app_id, a, bases.get(id(a)), member),
+                ),
+                a,
+            )
+            for a in anchors
+        )
         lifetime = max((v for v, _ in similarities if v is not None), default=None)
-        recent = cosine(candidate.embedding, affinity.recent_taste_embedding) if fresh else None
+        recent_centroid = (
+            affinity.recent_basis.without(member.vector, member.recent_weight)
+            if member is not None and member.recent_weight > 0
+            else affinity.recent_taste_embedding
+        )
+        recent = cosine(candidate.embedding, recent_centroid) if fresh else None
         tags = {t.casefold() for t in candidate.tags} - MODE_TAGS
         tag_overlap = sum(w for t, w in tag_weights.items() if t in tags) / (
             sum(tag_weights.values()) or 1.0

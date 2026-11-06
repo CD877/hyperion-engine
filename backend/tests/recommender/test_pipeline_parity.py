@@ -117,6 +117,57 @@ def eligible_ids(traces):
     return [t.app_id for t in traces if t.eligible]
 
 
+def test_a_played_title_is_judged_against_the_rest_of_an_anchor_not_itself():
+    unit = (0.6, 0.8) + (0.0,) * 382
+    others = [feature(app, ("Fighting",), V1) for app in (2, 3)]
+    played = feature(4, ("Fighting",), V2)
+    inputs = data([*others, played])
+    projection = affinity(inputs, [*others, played])
+    traces = rank_candidates(
+        (cand(4, ("Fighting",), V2), cand(5, ("Fighting",), V2), cand(6, ("Fighting",), unit)),
+        inputs,
+        req(),
+        PilotFlags(),
+        affinity=projection,
+    )
+    scores = {t.app_id: t.adjusted_score for t in traces}
+    # Played title 4 and unplayed title 5 have the same vector. The other anchor members
+    # sit at right angles to it, so title 4's own vector was its only similarity.
+    assert scores[4] == pytest.approx(scores[5], abs=0.5)
+    assert scores[4] < scores[6]
+
+
+def test_a_title_alone_in_every_anchor_has_no_similarity_to_itself():
+    played = feature(4, ("Fighting",), V2)
+    inputs = data([played])
+    trace = rank_candidates(
+        (cand(4, ("Fighting",), V2),),
+        inputs,
+        req(),
+        PilotFlags(),
+        affinity=affinity(inputs, [played]),
+    )[0]
+    assert trace.adjusted_score < 0.5
+
+
+def test_recent_centroid_leaves_the_candidate_out_too():
+    recent = feature(1, ("RPG",), V2)  # data() gives only app 1 a recent weight
+    other = feature(2, ("RPG",), V1)
+    inputs = data([recent, other])
+    projection = affinity(inputs, [recent, other])
+    traces = rank_candidates(
+        (cand(1, ("RPG",), V2), cand(3, ("RPG",), V2)),
+        inputs,
+        req(mode="mood"),
+        PilotFlags(),
+        affinity=projection,
+    )
+    scores = {t.app_id: t.adjusted_score for t in traces}
+    # Unplayed title 3 resembles the recent centroid; title 1 is the recent centroid, so
+    # without itself it falls back to lifetime anchors and earns nothing from itself.
+    assert scores[3] > scores[1]
+
+
 def test_psn_positive_membership_survives_unknown_steam_and_never_becomes_discovery():
     from hyperion.recommender.channels import ownership
 

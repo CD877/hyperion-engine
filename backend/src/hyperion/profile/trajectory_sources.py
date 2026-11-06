@@ -1,10 +1,10 @@
 """Adapters from provider evidence rows to play-trajectory inputs.
 
-Pure functions over captured rows, plus two account-fenced SQL loaders at the
+Pure functions over captured rows, plus account-fenced SQL loaders at the
 bottom. Nothing here invents a session, a duration or a difficulty: Steam gives
 unlock timestamps and global rates; PlayStation gives trophy text, earn rates,
-earned timestamps and per-game play counts and durations; Steam sync deltas give
-minutes played between two syncs.
+earned timestamps and per-game play counts and durations; Xbox gives achievement
+text and unlock timestamps; Steam sync deltas give minutes played between two syncs.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from hyperion.models.game_achievement_pct import GameAchievementPct
 from hyperion.models.player_unlock import PlayerUnlock
 from hyperion.models.psn import PsnConnection, PsnEvidence
 from hyperion.models.recommendation_event import ActivityObservation
+from hyperion.models.xbox import XboxConnection, XboxEvidence
 from hyperion.profile.connected import ConnectedProjection
 from hyperion.profile.mode_labels import label_mode
 from hyperion.profile.trajectory import (
@@ -33,6 +34,7 @@ from hyperion.profile.trajectory import (
     MeasuredPlay,
     UnlockEvent,
 )
+from hyperion.profile.xbox_history import XBOX_KEY_PREFIX, is_xbox_key
 
 # A playtime delta counts as a play window only when the previous sync of the same
 # app is this close; a first sync after a long gap is one big delta, not a window.
@@ -74,7 +76,11 @@ def steam_unlock_events(
         app_id = int(row.source_game_key)
         key = f"app:{app_id}"
         rate = rates.get((app_id, row.api_name))
-        defined.append(DefinedAchievement("steam", key, rate))
+        defined.append(
+            DefinedAchievement(
+                "steam", key, rate, earned_undated=bool(row.achieved) and row.unlock_time is None
+            )
+        )
         if row.achieved and row.unlock_time is not None:
             events.append(
                 UnlockEvent("steam", key, row.unlock_time, rate, None, None, (), row.api_name)
@@ -167,6 +173,57 @@ def psn_unlock_events(
     )
 
 
+def xbox_game_keys(projection: ConnectedProjection) -> Mapping[str, GameKey]:
+    """Xbox title ID -> game key, for titles the history joined or kept as native."""
+    keys: dict[str, GameKey] = {}
+    for game in projection.history.games:
+        for source_key in game.source_keys:
+            if is_xbox_key(source_key):
+                keys[source_key.removeprefix(XBOX_KEY_PREFIX)] = f"app:{game.app_id}"
+    for native in projection.history.native_games:
+        for source_key in native.source_keys:
+            if is_xbox_key(source_key):
+                keys[source_key.removeprefix(XBOX_KEY_PREFIX)] = native.source_id
+    return keys
+
+
+def xbox_unlock_events(
+    rows: Sequence[XboxEvidence], game_keys: Mapping[str, GameKey]
+) -> tuple[tuple[UnlockEvent, ...], tuple[DefinedAchievement, ...]]:
+    """Unlocked achievements as events; every achievement as a defined entry.
+
+    One person's identities may hold the same title, so an achievement counts once:
+    unlocked if any identity unlocked it, dated by the earliest unlock.
+    """
+    by_entry: dict[tuple[str, str], list[XboxEvidence]] = {}
+    for row in rows:
+        title_id = row.data.get("title_id") or row.source_key.partition(":")[0]
+        by_entry.setdefault((title_id, row.source_key), []).append(row)
+    events: list[UnlockEvent] = []
+    defined: list[DefinedAchievement] = []
+    for (title_id, source_key), members in sorted(by_entry.items()):
+        key = game_keys.get(title_id)
+        if key is None:
+            continue
+        unlocked = [m for m in members if m.data.get("unlocked") is True]
+        times = [t for m in unlocked if (t := _time(m.data.get("time_unlocked"))) is not None]
+        rate = _rate(members[0].data.get("rarity"))
+        defined.append(
+            DefinedAchievement("xbox", key, rate, earned_undated=bool(unlocked) and not times)
+        )
+        if times:
+            detail = members[0].data
+            text = ": ".join(
+                part
+                for part in (detail.get("name"), detail.get("description"))
+                if isinstance(part, str) and part
+            )
+            events.append(
+                UnlockEvent("xbox", key, min(times), rate, None, text or None, (), source_key)
+            )
+    return tuple(events), tuple(defined)
+
+
 def _measured(key: GameKey, members: Sequence[Mapping[str, object]]) -> MeasuredPlay | None:
     seconds = [s for m in members if type(s := m.get("playtime_seconds")) is int and s >= 0]
     counts = [c for m in members if type(c := m.get("playCount")) is int and c >= 0]
@@ -234,7 +291,7 @@ def connected_game_facts(
     measured: Sequence[MeasuredPlay],
     features: Mapping[int, CatalogFeatureData],
 ) -> tuple[GameFacts, ...]:
-    """Facts for PlayStation games: catalog-matched ones keyed `app:<id>`, native by source_id."""
+    """Facts for connected games: catalog-matched ones keyed `app:<id>`, native by source_id."""
     by_key = {m.game_key: m for m in measured}
     out: list[GameFacts] = []
     for game in projection.history.games:
@@ -242,6 +299,11 @@ def connected_game_facts(
         feature = features.get(game.app_id)
         play = by_key.get(key)
         last = [t for t in (game.last_played_at, play.last_played if play else None) if t]
+        hours: dict[str, float] = {}
+        if any(not is_xbox_key(k) for k in game.source_keys):
+            hours["psn"] = (game.playtime_minutes - game.xbox_minutes) / 60
+        if any(is_xbox_key(k) for k in game.source_keys):
+            hours["xbox"] = game.xbox_minutes / 60
         out.append(
             GameFacts(
                 key,
@@ -249,7 +311,7 @@ def connected_game_facts(
                 feature.name if feature else str(game.app_id),
                 tuple(feature.facets) if feature else (),
                 feature.hltb_main_hours if feature else None,
-                {"psn": game.playtime_minutes / 60},
+                hours,
                 max(last) if last else None,
                 play.first_played if play else None,
             )
@@ -263,7 +325,7 @@ def connected_game_facts(
                 native.name,
                 native.facets,
                 None,
-                {"psn": native.playtime_minutes / 60},
+                {"xbox" if native.platform == "xbox" else "psn": native.playtime_minutes / 60},
                 native.last_played_at,
                 play.first_played if play else None,
             )
@@ -283,6 +345,8 @@ class TrajectoryInputs:
     unmapped_trophy_events: int = 0
     activity_rows: tuple[ActivityObservation, ...] = ()
     observed_at: datetime | None = None
+    completion_app_ids: frozenset[int] = frozenset()
+    uncertain_app_ids: frozenset[int] = frozenset()
 
     def __post_init__(self) -> None:
         for name in ("connected_facts", "connected_events", "connected_defined"):
@@ -314,6 +378,25 @@ async def load_trophy_rows(
             PsnEvidence.kind.in_(("earning", "definition")),
         )
         .order_by(PsnEvidence.source_key, PsnEvidence.kind)
+    )
+    return tuple(rows.all())
+
+
+async def load_xbox_achievement_rows(
+    session: AsyncSession, steam_id: int, generation: UUID
+) -> tuple[XboxEvidence, ...]:
+    """Every achievement, locked or not, fenced to the current connections and generation."""
+    rows = await session.scalars(
+        select(XboxEvidence)
+        .join(XboxConnection, XboxConnection.id == XboxEvidence.connection_id)
+        .where(
+            XboxEvidence.steam_id == steam_id,
+            XboxEvidence.auth_generation == generation,
+            XboxConnection.steam_id == steam_id,
+            XboxConnection.auth_generation == generation,
+            XboxEvidence.kind == "achievement",
+        )
+        .order_by(XboxEvidence.source_key)
     )
     return tuple(rows.all())
 

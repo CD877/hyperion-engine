@@ -83,7 +83,14 @@ const PLATFORMS: {
     unlocks: "playstation_trophies_earned",
     unlockWord: ["trophy", "trophies"],
   },
-  { name: "Xbox", games: "xbox_catalog_matches", gamesFromSample: true },
+  {
+    name: "Xbox",
+    games: "xbox_catalog_matches",
+    gamesFromSample: true,
+    hours: "xbox_playtime_hours",
+    unlocks: "xbox_achievements_earned",
+    unlockWord: ["achievement", "achievements"],
+  },
 ];
 const broadFeatures = new Set([
   "singleplayer",
