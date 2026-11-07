@@ -13,7 +13,7 @@ Python 3.12 · FastAPI · SQLAlchemy async · PostgreSQL 16 + pgvector · Redis 
 
 ![The decision report: one lead pick, with the evidence behind it](docs/images/decision-report.jpg)
 
-<!-- Screenshot still to add: the profile page (/dna), gaming history and strongest interests. -->
+![The profile page: play history across three platforms and the strongest interests drawn from it](docs/images/profile.jpg)
 
 ## Why it exists
 
@@ -87,13 +87,13 @@ Security choices were made deliberately rather than by default. Steam OpenID ver
 
 | | |
 |---|---|
-| Commits since 2026-04-14 | about 390 |
-| Backend tests | 151 files; 1,873 passing in the CI run of 2026-11-03 |
-| Frontend tests | 29 files; 307 passing in the same run |
+| Commits since 2026-04-14 | about 400 |
+| Backend tests | 155 files; 1,948 passing in the CI run of 2026-11-06 |
+| Frontend tests | 30 files; 338 passing in the same run |
 | Browser journeys | 30 Playwright tests against the real application with a synthetic provider |
-| Source | about 30k lines of Python and 9k of TypeScript, with 32k and 8k of tests |
+| Source | about 31k lines of Python and 9k of TypeScript, with 30k and 9k of tests |
 | Schema migrations | 22 |
-| Design, plan, review and evidence documents | 170 |
+| Design, plan, review and evidence documents | 173 |
 | Catalogue | about 19k titles, all embedded and tagged |
 
 ## Status, honestly
