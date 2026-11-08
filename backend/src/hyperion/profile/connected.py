@@ -127,6 +127,13 @@ class ConnectedHistory:
     media_records: int = 0
     trophy_only_games: int = 0
     uncertain_app_ids: frozenset[int] = frozenset()
+    # How Xbox titles reached the profile (set by merge_history, which folds the Xbox
+    # projection away): joined by exact name, joined through a cited IGDB Steam release,
+    # native with cited IGDB tags, native without tags.
+    xbox_matched_by_name: int = 0
+    xbox_matched_by_igdb: int = 0
+    xbox_tagged_native: int = 0
+    xbox_untagged_native: int = 0
 
     @property
     def source_keys(self) -> frozenset[str]:

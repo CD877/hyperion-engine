@@ -1,9 +1,11 @@
 """Xbox title history as connected play evidence.
 
 Joins are conservative: a title joins a catalog game only when its name, with
-Xbox/Windows store suffixes removed, matches exactly one Steam catalog entry.
-Anything else stays a native Xbox source, and an ambiguous exact match marks the
-candidates as uncertain membership so discovery never claims they are unplayed.
+Xbox/Windows store suffixes removed, matches exactly one Steam catalog entry, or when a
+cited IGDB record (``console_title_metadata``) names exactly one Steam release that the
+catalog holds. Anything else stays a native Xbox source (tagged from the cited record when
+there is one), and an ambiguous exact match marks the candidates as uncertain membership so
+discovery never claims they are unplayed.
 Minutes come from the MinutesPlayed stat (absent means unknown, never zero).
 """
 
@@ -19,11 +21,14 @@ from uuid import UUID
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from hyperion.decision.facets import extract_facets
 from hyperion.models.xbox import XboxConnection, XboxEvidence
 from hyperion.profile.connected import ConnectedGame, ConnectedHistory, title_key
+from hyperion.profile.console_metadata import ConsoleMetadataMap, identified_record, steam_join
 from hyperion.profile.external import ExternalGameSource
 
 XBOX_KEY_PREFIX = "xbox:"
+JOIN_BASIS_IGDB = "igdb_steam_release"
 GAME_TITLE_TYPES = frozenset({"game", "dgame"})
 # Store-surface suffixes that name the storefront, not the game.
 _STORE_SUFFIX = re.compile(
@@ -46,7 +51,9 @@ class XboxProjection:
     native_games: tuple[ExternalGameSource, ...] = ()
     uncertain_app_ids: frozenset[int] = frozenset()
     title_records: int = 0
-    matched_records: int = 0
+    matched_records: int = 0  # joined by exact name only
+    matched_by_igdb: int = 0  # joined through a cited IGDB record's Steam release
+    tagged_native: int = 0  # natives carrying cited IGDB tags
 
 
 def _time(value: object) -> datetime | None:
@@ -91,6 +98,7 @@ def project_xbox(
     catalog: Sequence[tuple[int, str]],
     *,
     unlocks: Sequence[XboxEvidence] = (),
+    console_metadata: ConsoleMetadataMap | None = None,
 ) -> XboxProjection:
     index: dict[str, set[int]] = defaultdict(set)
     for app, catalog_name in catalog:
@@ -98,6 +106,7 @@ def project_xbox(
         # PlayStation-native rows (negative IDs) are other releases, never Xbox play.
         if key and app > 0:
             index[key].add(app)
+    catalog_app_ids = {app for app, _ in catalog if app > 0}
     minutes: dict[Key, float] = {
         (row.connection_id, row.source_key): _minutes(row.data.get("minutes_played"))
         for row in stats
@@ -111,7 +120,7 @@ def project_xbox(
     games: list[ConnectedGame] = []
     native: list[ExternalGameSource] = []
     uncertain: set[int] = set()
-    considered = matched = 0
+    considered = matched = matched_igdb = tagged = 0
     for source_key in sorted(by_title):
         rows = sorted(by_title[source_key], key=lambda r: r.observed_at, reverse=True)
         head = rows[0]  # The most recently observed record names the title.
@@ -134,12 +143,24 @@ def project_xbox(
                 observations.append((row.observed_at, last))
         last = max((when for _, when in observations), default=None)
         keys = (XBOX_KEY_PREFIX + source_key,)
-        hits = index.get(xbox_title_key(name), set())
-        if len(hits) == 1:
-            matched += 1
+        key = xbox_title_key(name)
+        hits = index.get(key, set())
+        record = identified_record(console_metadata, "xbox", key)
+        joined = next(iter(hits)) if len(hits) == 1 else None
+        by_igdb = False
+        if joined is None and record is not None:
+            # The record's own Steam release, when the catalog holds exactly one, is a
+            # stronger identity claim than a name hit; it also settles several name hits.
+            joined = steam_join(record, catalog_app_ids)
+            by_igdb = joined is not None
+        if joined is not None:
+            if by_igdb:
+                matched_igdb += 1
+            else:
+                matched += 1
             games.append(
                 ConnectedGame(
-                    next(iter(hits)),
+                    joined,
                     played,
                     last,
                     head.observed_at,
@@ -151,21 +172,35 @@ def project_xbox(
             continue
         if len(hits) > 1:
             uncertain.update(hits)
+        cited_tags = record.tags if record is not None else ()
+        if cited_tags:
+            tagged += 1
         native.append(
             ExternalGameSource(
-                source_id=f"xbox:{xbox_title_key(name)}",
+                source_id=f"xbox:{key}",
                 platform="xbox",
-                name=name,
-                tags=(),
-                facets=(),
+                name=record.name if record is not None else name,
+                tags=cited_tags,
+                facets=tuple(extract_facets(dict.fromkeys(cited_tags, 1), record.name))
+                if record is not None
+                else (),
                 playtime_minutes=played,
                 source_keys=keys,
                 observed_at=head.observed_at,
                 last_played_at=last,
+                metadata_source_urls=record.source_urls if record is not None else (),
                 play_observations=tuple(observations),
             )
         )
-    return XboxProjection(tuple(games), tuple(native), frozenset(uncertain), considered, matched)
+    return XboxProjection(
+        tuple(games),
+        tuple(native),
+        frozenset(uncertain),
+        considered,
+        matched,
+        matched_igdb,
+        tagged,
+    )
 
 
 def merge_history(history: ConnectedHistory, xbox: XboxProjection) -> ConnectedHistory:
@@ -194,6 +229,12 @@ def merge_history(history: ConnectedHistory, xbox: XboxProjection) -> ConnectedH
         games=tuple(by_app[app] for app in sorted(by_app)),
         native_games=history.native_games + xbox.native_games,
         uncertain_app_ids=(history.uncertain_app_ids | xbox.uncertain_app_ids) - joined,
+        xbox_matched_by_name=history.xbox_matched_by_name + xbox.matched_records,
+        xbox_matched_by_igdb=history.xbox_matched_by_igdb + xbox.matched_by_igdb,
+        xbox_tagged_native=history.xbox_tagged_native + xbox.tagged_native,
+        xbox_untagged_native=history.xbox_untagged_native
+        + len(xbox.native_games)
+        - xbox.tagged_native,
     )
 
 
