@@ -6,12 +6,14 @@
 
 Hyperion builds a player profile from what you have actually done across Steam, PlayStation, Xbox and GOG, ranks candidates against it, and returns decisions rather than a feed: play this next, buy or wishlist that, wait on this one, you already played that elsewhere. Every pick carries the facts that support it. Anything the data cannot support is shown as unknown, not guessed.
 
-[![ci](https://github.com/CD877/Hyperion/actions/workflows/ci.yml/badge.svg?branch=codex%2Fplaystation-ingestion)](https://github.com/CD877/Hyperion/actions/workflows/ci.yml)
-[![security](https://github.com/CD877/Hyperion/actions/workflows/security.yml/badge.svg?branch=codex%2Fplaystation-ingestion)](https://github.com/CD877/Hyperion/actions/workflows/security.yml)
+[![ci](https://github.com/CD877/Hyperion/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/CD877/Hyperion/actions/workflows/ci.yml)
+[![security](https://github.com/CD877/Hyperion/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/CD877/Hyperion/actions/workflows/security.yml)
 
 Python 3.12 · FastAPI · SQLAlchemy async · PostgreSQL 16 + pgvector · Redis · sentence-transformers · Next.js 15 · React 19 · TypeScript
 
-<!-- Screenshots: two images from a signed-in session belong here (the decision report and the DNA page). -->
+![The decision report: one lead pick, with the evidence behind it](docs/images/decision-report.jpg)
+
+![The profile page: play history across three platforms and the strongest interests drawn from it](docs/images/profile.jpg)
 
 ## Why it exists
 
@@ -19,7 +21,7 @@ Storefront recommenders optimise for what you might buy. Hyperion is for the oth
 
 ## What is in the box
 
-**Cross-platform history, one profile.** Steam imports run through a durable sync worker with leases, checkpoints and bounded retries, so a partial or private response never corrupts what was already known. PlayStation trophies and play history connect through a sealed token and already feed profiles and recommendations. Xbox (Microsoft OAuth, plus a public gamertag mode, including Xbox 360 history) and GOG (public profile, no credential stored) are imported and displayed, and kept out of ranking until their evidence is wired in. Titles are matched across platforms through a game-identity layer.
+**Cross-platform history, one profile.** Steam imports run through a durable sync worker with leases, checkpoints and bounded retries, so a partial or private response never corrupts what was already known. PlayStation trophies and play history connect through a sealed token and already feed profiles and recommendations. Xbox (Microsoft OAuth, plus a public gamertag mode, including Xbox 360 history) and GOG (public profile, no credential stored) are imported and displayed, and kept out of ranking until their evidence is wired in, with one exception: an Xbox achievement that shows a game was finished keeps that game out of the picks. Titles are matched across platforms through a game-identity layer.
 
 **An evidence-first profile.** The profile builder produces a versioned profile with per-source contributions and keeps immutable snapshots. Unlock timestamps are stored as observations, never turned into invented play sessions. A play-trajectory layer adds rule-based "how you play" observations with auditable rule firing; it is displayed, and deliberately not yet consumed by ranking.
 
@@ -62,7 +64,7 @@ flowchart LR
   API --> J
 ```
 
-API and worker are two processes of one application sharing Postgres and Redis; there is no separate broker. Schema migrations (20 so far) are explicit and never run at startup.
+API and worker are two processes of one application sharing Postgres and Redis; there is no separate broker. Schema migrations (22 so far) are explicit and never run at startup.
 
 ## The bug that shaped the project
 
@@ -72,7 +74,7 @@ The response was structural, not a patch. Every inference that could not be evid
 
 ## How it was built
 
-One developer, six months, directing AI coding agents (Claude Code and OpenAI Codex) through written specifications, test-first plans, independent review passes and evidence gates. Agents did not get merge authority: a coordinator role selected accepted heads and owned integration. The record is in the repository:
+One developer, since April 2026, directing AI coding agents (Claude Code and OpenAI Codex) through written specifications, test-first plans, independent review passes and evidence gates. Agents did not get merge authority: a coordinator role selected accepted heads and owned integration. The record is in the repository:
 
 - `docs/superpowers/specs/` design documents, including the trustworthy-Hyperion redesign.
 - `docs/superpowers/plans/` test-first execution plans.
@@ -85,12 +87,13 @@ Security choices were made deliberately rather than by default. Steam OpenID ver
 
 | | |
 |---|---|
-| Commits on the engine branch since 2026-04-14 | about 350 |
-| Backend tests | 139 files; 1,676 passing in the last recorded full run |
-| Frontend tests | 28 files; 301 passing in the last recorded full run |
-| Source | about 28k lines of Python, 15k of TypeScript |
-| Schema migrations | 20 |
-| Design, plan, review and evidence documents | 170 |
+| Commits since 2026-04-14 | about 400 |
+| Backend tests | 155 files; 1,948 passing in the CI run of 2026-11-06 |
+| Frontend tests | 30 files; 338 passing in the same run |
+| Browser journeys | 30 Playwright tests against the real application with a synthetic provider |
+| Source | about 31k lines of Python and 9k of TypeScript, with 30k and 9k of tests |
+| Schema migrations | 22 |
+| Design, plan, review and evidence documents | 173 |
 | Catalogue | about 19k titles, all embedded and tagged |
 
 ## Status, honestly
@@ -102,7 +105,7 @@ This is a **private validation build** with one real user. Engineering tests and
 - Friend testers: designed for, not started.
 - Public exposure: closed, behind the gate in [`docs/SECURITY.md`](docs/SECURITY.md) §7.
 
-An LLM narration path exists in the codebase and is disabled in this build; it returns 503 until it has an evaluation of its own. Xbox and GOG evidence is displayed but does not yet influence picks.
+An LLM narration path exists in the codebase and is disabled in this build; it returns 503 until it has an evaluation of its own. Xbox and GOG evidence is displayed but does not yet shape ranking; the exception is that an Xbox achievement showing a game was finished removes it from the picks.
 
 ## Running it
 
