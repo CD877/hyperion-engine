@@ -568,3 +568,79 @@ async def test_cli_prints_every_line_then_a_json_summary(
     assert summary["asked"] == 5 and summary["dry_run"] is True and "lines" not in summary
     assert "secret" not in "\n".join(printed)
     assert await rows(db_factory) == {}
+
+
+async def test_a_trophy_only_title_is_collected_even_when_its_name_has_one_catalog_hit(
+    db_factory, account_generations
+):
+    # project_history never joins a trophy-only title by name, so it stays native; only
+    # reviewed metadata, a reviewed catalog entry or an edition alias take it out.
+    async with db_factory.begin() as db:
+        db.add(CatalogGame(app_id=5555, name="Resistance 3", tags={"Shooter": 1}))
+        psn = PsnConnection(
+            steam_id=101,
+            auth_generation=account_generations[101],
+            id=uuid4(),
+            account_id="101",
+            credentials=b"synthetic",
+        )
+        db.add(psn)
+        await db.flush()
+        for key, name, platform in (
+            ("t1", "Resistance 3", "PS3"),
+            ("t2", "Bloodborne", "PS4"),
+            ("t3", "Horizon Zero Dawn", "PS4"),
+        ):
+            db.add(
+                PsnEvidence(
+                    steam_id=101,
+                    auth_generation=account_generations[101],
+                    connection_id=psn.id,
+                    kind="title",
+                    source_key=key,
+                    data={"trophyTitleName": name, "trophyTitlePlatform": platform},
+                    observed_at=NOW,
+                )
+            )
+    async with db_factory() as db:
+        natives = await collect_native_titles(db, platform_family="playstation")
+    assert [(n.title_key, n.provider_name, n.platform_values) for n in natives] == [
+        ("resistance3", "Resistance 3", ("PS3",))
+    ]
+
+
+async def test_limit_counts_failed_attempts_too(db_factory, account_generations):
+    await seed(db_factory, account_generations)
+    flaky = responses()
+    flaky["DARK SOULS"] = RuntimeError("down")
+    searcher = FakeSearcher(flaky)
+    result = await run(db_factory, searcher, limit=2)
+    assert [name for name, _ in searcher.calls] == ["DARK SOULS", "Halo 3"]
+    assert result.asked == 1 and not any(line.startswith("ABORTED") for line in result.lines)
+
+    down = FakeSearcher({name: RuntimeError("down") for name in responses()})
+    result = await run(db_factory, down, limit=3)
+    assert len(down.calls) == 3 and result.asked == 0
+
+
+async def test_run_builds_the_keyword_map_once(db_factory, account_generations, monkeypatch):
+    await seed(db_factory, account_generations)
+    calls = []
+    real = command.keyword_vocabulary
+
+    def counting(vocabulary):
+        calls.append(1)
+        return real(vocabulary)
+
+    monkeypatch.setattr(command, "keyword_vocabulary", counting)
+    result = await run(db_factory, FakeSearcher(responses()))
+    assert result.asked == 5 and len(calls) == 1
+    # The shared map still maps keywords: Halo 3's "zombies" keyword became a tag.
+    assert "Zombies" in (await rows(db_factory))[xbox_title_key("Halo 3")].tags
+
+
+def test_the_command_uses_the_public_edition_alias_accessor():
+    from hyperion.profile import connected
+
+    assert command.edition_alias_keys is connected.edition_alias_keys
+    assert not hasattr(command, "PSN_EDITION_ALIASES")

@@ -142,9 +142,12 @@ def map_attributes(
     game_modes: Sequence[str],
     keywords: Sequence[str],
     vocabulary: frozenset[str],
+    keyword_vocab: Mapping[str, str] | None = None,
 ) -> tuple[str, ...]:
     """Deduped catalog tags in order genres, themes, perspectives, modes, keywords,
-    dropping any target absent from ``vocabulary``."""
+    dropping any target absent from ``vocabulary``. ``keyword_vocab`` is the folded keyword
+    map for ``vocabulary`` (``keyword_vocabulary``); pass it when mapping many titles so it
+    is built once instead of per call."""
     groups = (genres, themes, player_perspectives, game_modes)
     tags: list[str] = []
     for names, lookup in zip(groups, _LOOKUPS, strict=True):
@@ -152,7 +155,9 @@ def map_attributes(
             for tag in lookup.get(name.casefold(), ()):
                 if tag in vocabulary and tag not in tags:
                     tags.append(tag)
-    for tag in keyword_tags(keywords, keyword_vocabulary(vocabulary)):
+    if keyword_vocab is None:
+        keyword_vocab = keyword_vocabulary(vocabulary)
+    for tag in keyword_tags(keywords, keyword_vocab):
         if tag not in tags:
             tags.append(tag)
     return tuple(tags)

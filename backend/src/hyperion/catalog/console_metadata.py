@@ -36,6 +36,7 @@ from hyperion.catalog.console_titles import (
 from hyperion.catalog.igdb import IGDBGameRecord
 from hyperion.catalog.igdb_vocabulary import (
     IGDB_TAG_MAP_VERSION,
+    keyword_vocabulary,
     map_attributes,
     missing_targets,
 )
@@ -45,8 +46,7 @@ from hyperion.models.catalog_game import CatalogGame
 from hyperion.models.console_title_metadata import ConsoleTitleMetadata
 from hyperion.models.psn import PsnEvidence
 from hyperion.models.xbox import XboxEvidence
-from hyperion.profile.connected import _ALIASES as PSN_EDITION_ALIASES
-from hyperion.profile.connected import GAME_CATEGORIES, title_key
+from hyperion.profile.connected import GAME_CATEGORIES, edition_alias_keys, title_key
 from hyperion.profile.console_aliases import CONSOLE_ALIASES_VERSION, alias_for
 from hyperion.profile.playstation_metadata import lookup_playstation_metadata
 from hyperion.profile.xbox_history import GAME_TITLE_TYPES, xbox_title_key
@@ -63,7 +63,7 @@ _STAMPS = frozenset({"alias_version", "mapping_version"})
 
 class GameSearcher(Protocol):
     async def search_games(
-        self, name: str, *, platform_ids: Sequence[int], limit: int = 20
+        self, name: str, *, platform_ids: Sequence[int], limit: int = 50
     ) -> list[IGDBGameRecord]: ...
 
 
@@ -98,7 +98,9 @@ async def collect_native_titles(
     """Distinct console titles across all accounts that would stay native: names and
     platform values only. A title is skipped when the projection would join it anyway
     (exactly one catalog hit by the family's key, or a PlayStation edition alias) or, for
-    PlayStation, when the reviewed registry covers it."""
+    PlayStation, when the reviewed registry covers it. A trophy-only title is never joined by
+    name (``project_history`` clears its hits), so for those rows only the registry and the
+    edition aliases take it out, not the catalog hit count."""
     catalog = (await session.execute(select(CatalogGame.app_id, CatalogGame.name))).all()
     # The Xbox projection joins only positive (Steam) ids; the PlayStation projection's
     # index also holds PlayStation-native (negative) rows.
@@ -149,6 +151,7 @@ async def collect_native_titles(
             .where(PsnEvidence.kind.in_(("game", "title")))
             .distinct()
         )
+        edition_aliases = edition_alias_keys()
         for kind, name, category, trophy_name, trophy_platform in psn_rows:
             if kind == "game":
                 if category not in GAME_CATEGORIES:
@@ -161,8 +164,8 @@ async def collect_native_titles(
                 continue
             key = title_key(name)
             if (
-                len(all_index.get(key, ())) == 1
-                or key in PSN_EDITION_ALIASES
+                (kind == "game" and len(all_index.get(key, ())) == 1)
+                or key in edition_aliases
                 or lookup_playstation_metadata(name) is not None
                 or lookup_playstation_catalog(name) is not None
             ):
@@ -216,6 +219,7 @@ def _values(
     decision: Resolution,
     platform_ids: Sequence[int],
     vocabulary: frozenset[str],
+    keyword_vocab: dict[str, str],
 ) -> dict[str, Any]:
     record = decision.record
     tags = (
@@ -227,6 +231,7 @@ def _values(
                 game_modes=record.game_modes,
                 keywords=record.keywords,
                 vocabulary=vocabulary,
+                keyword_vocab=keyword_vocab,
             )
         )
         if record
@@ -308,11 +313,12 @@ async def refresh_console_metadata(
     now = now or datetime.now(UTC)
     lines: list[str] = []
     counts = {"matched": 0, "aliased": 0, "ambiguous": 0, "no_match": 0}
-    asked = changed = failures = 0
+    asked = changed = failures = attempts = 0
     bumped = False
     async with sessionmaker() as session:
         titles = await collect_native_titles(session, platform_family=platform_family)
         vocabulary = await load_tag_vocabulary(session)
+        keyword_vocab = keyword_vocabulary(vocabulary)  # once per run, not per title
         dropped = missing_targets(vocabulary)
         if dropped:
             log.warning(
@@ -327,8 +333,9 @@ async def refresh_console_metadata(
             row = existing.get((title.platform_family, title.title_key))
             if not is_due(row, now=now, alias_version=CONSOLE_ALIASES_VERSION, refresh=refresh):
                 continue
-            if limit is not None and asked >= limit:
-                break
+            if limit is not None and attempts >= limit:
+                break  # the budget counts searches attempted, failed ones included
+            attempts += 1
             platform_ids = platform_ids_for(title.platform_family, title.platform_values)
             try:
                 decision = await _resolve(searcher, title, platform_ids)
@@ -344,7 +351,7 @@ async def refresh_console_metadata(
             failures = 0
             asked += 1
             counts[decision.resolution] += 1
-            values = _values(title, decision, platform_ids, vocabulary)
+            values = _values(title, decision, platform_ids, vocabulary, keyword_vocab)
             lines.append(_line(title, values))
             if row is None:
                 session.add(

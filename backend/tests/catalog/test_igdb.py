@@ -529,3 +529,25 @@ def test_build_game_search_query_keeps_non_latin_names_intact_in_the_string():
     body = build_game_search_query("ファイナルファンタジー X-2 ™ Pokémon", [48], limit=20)
     assert body.startswith('search "ファイナルファンタジー X-2 ™ Pokémon";')
     assert body.endswith("where platforms = (48); limit 20;")
+
+
+@pytest.mark.asyncio
+async def test_search_games_asks_for_fifty_candidates_by_default():
+    seen: list[httpx.Request] = []
+
+    def igdb_handler(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        return httpx.Response(200, json=[])
+
+    async with IGDBClient(
+        FAKE_ID,
+        FAKE_SECRET,
+        request_delay_s=0,
+        _transport=httpx.MockTransport(_make_handler(igdb_handler=igdb_handler)),
+    ) as client:
+        await client.search_games("Halo", platform_ids=[12])
+        await client.search_games("Halo", platform_ids=[12], limit=7)
+    # A short name with many derivatives (Destiny, Halo, Tekken) must not push the exact
+    # title off a 20-row page and record a false no_match.
+    assert seen[0].content.decode().endswith("limit 50;")
+    assert seen[1].content.decode().endswith("limit 7;")

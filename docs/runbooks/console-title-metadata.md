@@ -47,9 +47,9 @@ request or worker path asks IGDB.
 - `--dry-run` asks and prints but writes nothing and bumps nothing. `--refresh` asks every
   title again, including identified ones (use it after a mapping or alias change, or to
   re-confirm; a record IGDB no longer confirms turns `aliased` into `no_match`).
-  `--limit N` caps titles asked this run. Pacing follows the IGDB client (0.3 s, retry on
-  429/5xx); 20 consecutive search failures stop the run (exit 1, the ABORTED line); titles
-  that failed are not written and stay due.
+  `--limit N` caps titles searched this run, failed searches included. Pacing follows the
+  IGDB client (0.3 s, retry on 429/5xx); 20 consecutive search failures stop the run (exit 1,
+  the ABORTED line); titles that failed are not written and stay due.
 - A run that wrote or changed at least one row ends with **one** `bump_catalog_version` in
   the same transaction, so profile snapshots and saved runs rebuild on the next read.
   Re-asking a row and getting the same answer moves only `checked_at` and bumps nothing; the

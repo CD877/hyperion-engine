@@ -141,3 +141,27 @@ def test_keywords_map_only_on_equal_folded_names(vocabulary):
         ["martial arts", "ninja turtles", "zombie"], keyword_vocabulary(vocabulary)
     )
     assert result == ("Martial Arts",)
+
+
+def test_map_attributes_accepts_a_prebuilt_keyword_map_and_does_not_rebuild_it(
+    vocabulary, monkeypatch
+):
+    from hyperion.catalog import igdb_vocabulary
+
+    prebuilt = keyword_vocabulary(vocabulary)
+    arguments = {
+        "genres": ["Shooter"],
+        "themes": [],
+        "player_perspectives": [],
+        "game_modes": [],
+        "keywords": ["zombies", "martial arts", "not a tag"],
+        "vocabulary": vocabulary,
+    }
+    expected = map_attributes(**arguments)
+    assert expected == ("Shooter", "Zombies", "Martial Arts")
+
+    def rebuilt(_):
+        raise AssertionError("keyword map rebuilt")
+
+    monkeypatch.setattr(igdb_vocabulary, "keyword_vocabulary", rebuilt)
+    assert map_attributes(**arguments, keyword_vocab=prebuilt) == expected

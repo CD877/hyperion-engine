@@ -356,10 +356,12 @@ class IGDBClient:
         return out
 
     async def search_games(
-        self, name: str, *, platform_ids: Sequence[int], limit: int = 20
+        self, name: str, *, platform_ids: Sequence[int], limit: int = 50
     ) -> list[IGDBGameRecord]:
         """Name-search /games on the given platforms. IGDB ranks by name similarity; the
-        result is a candidate list only, never a decision."""
+        result is a candidate list only, never a decision. The default page is 50 (IGDB
+        allows 500): a short name with many derivatives (Destiny, Halo, Tekken) must not
+        push the exact title off the page and record a false no_match."""
         rows = await self._post("games", build_game_search_query(name, platform_ids, limit=limit))
         await asyncio.sleep(self._delay)
         return [record for row in rows if (record := _record(row)) is not None]
