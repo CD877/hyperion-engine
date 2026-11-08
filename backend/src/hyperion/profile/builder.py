@@ -64,7 +64,7 @@ from hyperion.profile.trajectory_sources import (
 from hyperion.profile.xbox_history import is_xbox_key
 from hyperion.recommender.tag_idf import get_tag_idf
 
-BUILDER_VERSION = "evidence-v1.5.3-trajectory-quick-check-facts"
+BUILDER_VERSION = "evidence-v1.5.4-console-title-metadata"
 
 
 def connected_on_xbox(game: ConnectedGame) -> bool:
@@ -643,9 +643,47 @@ async def build_evidence_profile(
                     default=None,
                 ),
                 limitations=(
-                    "Titles join only on an exact name match to one catalog game.",
+                    "Titles join on an exact name match to one catalog game, "
+                    "or on the Steam release named by a cited IGDB record.",
                     "Minutes come from Xbox's MinutesPlayed stat; missing means unknown.",
                     "Played history does not confirm current ownership or access.",
+                ),
+            )
+        )
+        refs.append(
+            observation(
+                "xbox_igdb_catalog_matches",
+                "Xbox games joined through a cited IGDB Steam release",
+                connected.xbox_matched_by_igdb,
+                unit="games",
+                source="xbox_history",
+                sample_size=len(connected.xbox_app_ids) + xbox_native,
+                observed_at=max(
+                    (s.observed_at for s in connected.native_games if s.platform == "xbox"),
+                    default=None,
+                ),
+                limitations=(
+                    "A join needs exactly one of the cited record's Steam releases to be in "
+                    "the catalog; zero or several never join.",
+                ),
+            )
+        )
+        refs.append(
+            observation(
+                "xbox_tagged_native_titles",
+                "Xbox titles carrying IGDB-cited tags without a catalog row",
+                connected.xbox_tagged_native,
+                unit="games",
+                source="xbox_history",
+                sample_size=len(connected.xbox_app_ids) + xbox_native,
+                observed_at=max(
+                    (s.observed_at for s in connected.native_games if s.platform == "xbox"),
+                    default=None,
+                ),
+                limitations=(
+                    "Tags are IGDB genres, themes, perspectives and modes mapped to the "
+                    "catalog vocabulary; Xbox reports no minutes for Xbox 360 titles, which "
+                    "count at the minimum weight.",
                 ),
             )
         )
