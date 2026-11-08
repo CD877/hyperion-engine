@@ -9,11 +9,13 @@ Usage:
     python -m hyperion.catalog tag-details [--batch-size N] [--limit N]
     python -m hyperion.catalog enrich-minimal [--check] [--limit N]
     python -m hyperion.catalog canonical-ids [--batch-size N] [--limit N]
+    python -m hyperion.catalog console-metadata [--dry-run] [--refresh]
+        [--platform xbox|playstation] [--limit N]
     python -m hyperion.catalog assign-identities [--check]
 
 All commands require POSTGRES_* env vars (or database_url in settings).
-The `canonical-ids` command additionally requires IGDB_CLIENT_ID and
-IGDB_CLIENT_SECRET (Twitch app credentials).
+The `canonical-ids` and `console-metadata` commands additionally require
+IGDB_CLIENT_ID and IGDB_CLIENT_SECRET (Twitch app credentials).
 """
 
 from __future__ import annotations
@@ -204,6 +206,42 @@ async def _run_canonical_ids(batch_size: int, limit: int | None) -> None:
     )
 
 
+async def _run_console_metadata(args: argparse.Namespace) -> None:
+    from hyperion.catalog.console_metadata import refresh_console_metadata
+    from hyperion.catalog.igdb import IGDBClient
+
+    settings = get_settings()
+    client_id = settings.igdb_client_id.get_secret_value()
+    client_secret = settings.igdb_client_secret.get_secret_value()
+    if not client_id or not client_secret:
+        log.error(
+            "IGDB_CLIENT_ID and IGDB_CLIENT_SECRET are required for console-metadata. "
+            "Register a Twitch app at https://dev.twitch.tv/console/apps and add both to "
+            "the runtime environment file."
+        )
+        sys.exit(2)
+
+    try:
+        async with IGDBClient(client_id, client_secret) as igdb_client:
+            result = await refresh_console_metadata(
+                get_sessionmaker(),
+                igdb_client,
+                dry_run=args.dry_run,
+                refresh=args.refresh,
+                platform_family=args.platform,
+                limit=args.limit,
+            )
+    finally:
+        await dispose_engine()
+    # One tab-separated line per title asked (family, provider name, resolution, basis,
+    # IGDB name, IGDB URL, tags): public game metadata and provider title names only.
+    for line in result.lines:
+        print(line)
+    print(json.dumps({k: v for k, v in asdict(result).items() if k != "lines"}, sort_keys=True))
+    if any(line.startswith("ABORTED") for line in result.lines):
+        sys.exit(1)
+
+
 async def _run_playstation() -> None:
     from hyperion.catalog.playstation import publish_playstation_catalog
 
@@ -360,6 +398,30 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Max rows to process this run (default: all unmapped)",
     )
 
+    console_p = sub.add_parser(
+        "console-metadata",
+        help="Resolve native Xbox/PlayStation titles through IGDB into cited catalog tags",
+    )
+    console_p.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Ask IGDB and print every line, but write nothing and bump no version",
+    )
+    console_p.add_argument(
+        "--refresh",
+        action="store_true",
+        help="Ask again for every title, including already identified ones",
+    )
+    console_p.add_argument(
+        "--platform",
+        choices=("xbox", "playstation"),
+        default=None,
+        help="Only this platform family (default: both)",
+    )
+    console_p.add_argument(
+        "--limit", type=int, default=None, help="Max titles to ask IGDB about this run"
+    )
+
     return parser
 
 
@@ -390,6 +452,8 @@ def main() -> None:
         asyncio.run(_run_tag_details(batch_size=args.batch_size, limit=args.limit))
     elif args.command == "canonical-ids":
         asyncio.run(_run_canonical_ids(batch_size=args.batch_size, limit=args.limit))
+    elif args.command == "console-metadata":
+        asyncio.run(_run_console_metadata(args))
     else:
         parser.print_help()
         sys.exit(1)
