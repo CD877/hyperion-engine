@@ -523,3 +523,9 @@ async def test_search_games_401_refreshes_the_token_once():
     ) as client:
         records = await client.search_games("Dark Souls", platform_ids=[12])
     assert oauth_calls == 2 and igdb_calls == 2 and [r.game_id for r in records] == [1]
+
+
+def test_build_game_search_query_keeps_non_latin_names_intact_in_the_string():
+    body = build_game_search_query("ファイナルファンタジー X-2 ™ Pokémon", [48], limit=20)
+    assert body.startswith('search "ファイナルファンタジー X-2 ™ Pokémon";')
+    assert body.endswith("where platforms = (48); limit 20;")
