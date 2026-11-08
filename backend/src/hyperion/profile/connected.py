@@ -17,6 +17,11 @@ from hyperion.decision.facets import extract_facets
 from hyperion.models.catalog_game import CatalogGame
 from hyperion.models.owned_game import OwnedGame
 from hyperion.models.psn import PsnConnection, PsnEvidence
+from hyperion.profile.console_metadata import (
+    ConsoleMetadataMap,
+    identified_record,
+    load_console_metadata,
+)
 from hyperion.profile.contracts import ProfileSourceContribution
 from hyperion.profile.external import ExternalGameSource, has_recent_observation
 from hyperion.profile.playstation_metadata import (
@@ -164,6 +169,7 @@ def project_history(
     *,
     playstation_ids: Mapping[str, int] | None = None,
     decisions: list[RowDecision] | None = None,
+    console_metadata: ConsoleMetadataMap | None = None,
 ) -> ConnectedHistory:
     from hyperion.catalog.playstation_registry import lookup_playstation_catalog
 
@@ -306,7 +312,12 @@ def project_history(
                 decide(row, "native", "ambiguous_title", candidates=tuple(sorted(hits)))
             else:
                 decide(row, "native", "no_match")
-            metadata = lookup_playstation_metadata(name) or entry
+            # Reviewed metadata, then the reviewed catalog entry, then a cited IGDB record.
+            metadata = (
+                lookup_playstation_metadata(name)
+                or entry
+                or identified_record(console_metadata, "playstation", title_key(name))
+            )
             identity = title_key(metadata.name if metadata else name)
             if original_until_dawn:
                 identity += ":ps4-original"
@@ -344,6 +355,21 @@ def project_history(
         # Reviewed title attributes can support taste without proving that the
         # contradictory provider platform owns this particular catalog release.
         metadata = lookup_playstation_metadata(names[0]) or lookup_playstation_catalog(names[0])
+        if metadata is None:
+            # The same fallback order as the identity lookup; spellings that share an
+            # identity may differ in provider key, so the first one with a record supplies it.
+            metadata = next(
+                (
+                    record
+                    for spelling in names
+                    if (
+                        record := identified_record(
+                            console_metadata, "playstation", title_key(spelling)
+                        )
+                    )
+                ),
+                None,
+            )
         name = metadata.name if metadata else names[0]
         tags = metadata.tags if metadata else ()
         seconds = [r.data.get("playtime_seconds") for r in members]
@@ -397,7 +423,10 @@ class ConnectedProjection:
 
 
 def project_connected(
-    rows: Sequence[PsnEvidence], catalog: Sequence[tuple[int, str, str | None]]
+    rows: Sequence[PsnEvidence],
+    catalog: Sequence[tuple[int, str, str | None]],
+    *,
+    console_metadata: ConsoleMetadataMap | None = None,
 ) -> ConnectedProjection:
     """Single source of the connected projection for profiles and identities."""
     games = tuple(row for row in rows if row.kind == "game")
@@ -406,7 +435,11 @@ def project_connected(
     playstation_ids = {identity: app for app, _, identity in catalog if identity}
     decisions: list[RowDecision] = []
     projected = project_history(
-        games, public_names, playstation_ids=playstation_ids, decisions=decisions
+        games,
+        public_names,
+        playstation_ids=playstation_ids,
+        decisions=decisions,
+        console_metadata=console_metadata,
     )
     trophies = classify_trophy_titles(games, titles, known_game_keys=projected.source_keys)
     if trophies.supplemental:
@@ -416,6 +449,7 @@ def project_connected(
             public_names,
             playstation_ids=playstation_ids,
             decisions=decisions,
+            console_metadata=console_metadata,
         )
     return ConnectedProjection(
         projected, {d.source_key: d for d in decisions}, trophies, games, titles
@@ -469,13 +503,20 @@ async def load_connected_projection(
             )
         ).all()
     ]
-    projection = project_connected(rows, catalog) if rows else ConnectedProjection()
+    # Shared public console records (one small query); never a provider call.
+    console_metadata = await load_console_metadata(session)
+    projection = (
+        project_connected(rows, catalog, console_metadata=console_metadata)
+        if rows
+        else ConnectedProjection()
+    )
     xbox = (
         project_xbox(
             xbox_titles,
             xbox_stats,
             [(app, name) for app, name, _ in catalog],
             unlocks=xbox_unlocks,
+            console_metadata=console_metadata,
         )
         if xbox_titles
         else XboxProjection()

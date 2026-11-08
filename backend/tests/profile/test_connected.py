@@ -340,3 +340,120 @@ def test_registry_fallback_keeps_reviewed_external_evidence_without_false_releas
     assert affinity.supporting_external_ids == (source.source_id,)
     assert any("Action" in anchor.tags for anchor in affinity.anchors)
     assert affinity.evidence[0].app_ids == ()
+
+
+def console_record(name, *, key=None, resolution="matched", tags=("RPG", "Fantasy"), url=None):
+    from hyperion.profile.connected import title_key
+    from hyperion.profile.console_metadata import ConsoleTitleRecord
+
+    return ConsoleTitleRecord(
+        "playstation",
+        key or title_key(name),
+        resolution,
+        igdb_name=name,
+        igdb_url=url or "https://www.igdb.com/games/" + title_key(name),
+        igdb_game_id=2,
+        tags=tuple(tags),
+    )
+
+
+def records(*items):
+    return {(item.platform_family, item.title_key): item for item in items}
+
+
+def test_psn_native_without_reviewed_metadata_takes_the_console_record():
+    from hyperion.profile.connected import project_history
+
+    rec = console_record("Resistance 3")
+    history = project_history(
+        [row("a", "Resistance 3", category="ps4_game")],
+        [(1, "Other")],
+        console_metadata=records(rec),
+    )
+    native = history.native_games[0]
+    assert native.tags == ("RPG", "Fantasy")
+    assert native.metadata_source_urls == (rec.igdb_url,)
+    assert native.name == "Resistance 3"
+    assert native.facets == ()  # no facet rule fires for these tags and this name
+    assert history.games == ()  # no new PSN join
+
+
+def test_reviewed_metadata_outranks_the_console_record():
+    from hyperion.profile.connected import project_history
+
+    rec = console_record("Bloodborne", tags=("Action",))
+    history = project_history(
+        [row("b", "Bloodborne", category="ps4_game")], [], console_metadata=records(rec)
+    )
+    assert history.native_games[0].tags == ("Action RPG", "RPG", "Souls-like", "Horror")
+
+
+def test_unidentified_console_records_change_nothing_for_playstation():
+    from hyperion.profile.connected import project_history
+
+    for resolution in ("no_match", "ambiguous"):
+        rec = console_record("Resistance 3", resolution=resolution, tags=())
+        history = project_history(
+            [row("a", "Resistance 3", category="ps4_game")],
+            [],
+            console_metadata=records(rec),
+        )
+        assert history.native_games[0].tags == ()
+        assert history.native_games[0].metadata_source_urls == ()
+
+
+def test_the_cited_name_replaces_the_provider_spelling_and_the_trophy_suffix_stays():
+    from hyperion.profile.connected import project_history, title_key
+
+    rec = console_record("Dragon Age: Origins", key=title_key("DRAGON AGE ORIGINS PS3"))
+    history = project_history(
+        [
+            row(
+                "trophy-title:NPWR1_00",
+                "DRAGON AGE ORIGINS PS3",
+                category="psn_trophy_game",
+                trophyTitlePlatform="PS3",
+            )
+        ],
+        [],
+        console_metadata=records(rec),
+    )
+    native = history.native_games[0]
+    assert native.name == "Dragon Age: Origins" and native.tags == ("RPG", "Fantasy")
+    assert native.source_id == (
+        "playstation:" + title_key("Dragon Age: Origins") + ":trophy:" + title_key("PS3")
+    )
+
+
+def test_a_group_with_two_provider_spellings_uses_whichever_has_a_record():
+    from hyperion.profile.connected import project_history
+
+    rec = console_record("Resistance 3", key="resistance3ps3")
+    history = project_history(
+        [
+            row("a", "Resistance 3", category="ps4_game"),
+            row("b", "Resistance 3 PS3", category="ps4_game"),
+        ],
+        [],
+        console_metadata=records(rec),
+    )
+    # Both spellings share the IGDB name's identity; the one with a record supplies the tags.
+    assert [n.tags for n in history.native_games] == [("RPG", "Fantasy")]
+
+
+def test_project_connected_threads_the_map_through_both_passes():
+    from hyperion.profile.connected import project_connected
+
+    rec = console_record("Resistance 3")
+    projection = project_connected(
+        [row("a", "Resistance 3", category="ps4_game")],
+        [(1, "Other", None)],
+        console_metadata=records(rec),
+    )
+    assert projection.history.native_games[0].tags == ("RPG", "Fantasy")
+    assert (
+        project_connected([row("a", "Resistance 3", category="ps4_game")], [(1, "Other", None)])
+        .history.native_games[0]
+        .tags
+        == ()
+    )
