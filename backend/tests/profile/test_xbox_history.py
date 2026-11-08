@@ -357,3 +357,20 @@ def test_merge_with_an_igdb_join_counts_it_and_sums_with_psn_minutes():
     merged = merge_history(psn, xbox)
     assert merged.games[0].playtime_minutes == 690 and merged.xbox_matched_by_igdb == 1
     assert merged.xbox_app_ids == frozenset({211420})
+
+
+def test_a_record_naming_a_different_row_joins_it_and_leaves_same_named_rows_uncertain():
+    catalog = ((10, "Prey"), (11, "Prey"), (3970, "Prey (2006)"))
+    projected = project_xbox(
+        [title("12", "Prey")],
+        [stat("12", 45)],
+        catalog,
+        console_metadata=metadata(record("Prey", steam=(3970,))),
+    )
+    assert [g.app_id for g in projected.games] == [3970] and projected.matched_by_igdb == 1
+    # The two same-named rows were uncertain before the record existed; the record names a
+    # third row, so nothing says which of them was played and they must stay uncertain.
+    assert projected.uncertain_app_ids == frozenset({10, 11})
+    merged = merge_history(ConnectedHistory(), projected)
+    assert merged.uncertain_app_ids == frozenset({10, 11})
+    assert merged.app_ids == frozenset({3970})

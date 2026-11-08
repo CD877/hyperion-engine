@@ -457,3 +457,12 @@ def test_project_connected_threads_the_map_through_both_passes():
         .tags
         == ()
     )
+
+
+def test_edition_alias_keys_is_a_public_frozenset_of_title_keys():
+    from hyperion.profile.connected import edition_alias_keys, title_key
+
+    keys = edition_alias_keys()
+    assert isinstance(keys, frozenset)
+    assert title_key("Horizon Zero Dawn") in keys and title_key("Nioh") in keys
+    assert title_key("Bloodborne") not in keys

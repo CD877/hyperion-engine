@@ -72,6 +72,11 @@ _ALIASES = {
 }
 
 
+def edition_alias_keys() -> frozenset[str]:
+    """Title keys the PlayStation projection joins through an explicit edition alias."""
+    return frozenset(_ALIASES)
+
+
 def _time(value: object) -> datetime | None:
     if not isinstance(value, str):
         return None

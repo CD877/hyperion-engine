@@ -254,6 +254,73 @@ async def test_xbox_evidence_cites_igdb_joins_and_tagged_natives(db_session):
     assert (joined["value"], tagged["value"]) == (2, 3)
     for row in (joined, tagged):
         assert (row["source"], row["unit"], row["sample_size"]) == ("xbox_history", "games", 6)
+        assert datetime.fromisoformat(row["observed_at"]) == now
     assert any("minimum weight" in line for line in tagged["limitations"])
     # Native tags count toward the fingerprint: Halo 3 is the only Shooter source.
     assert "Shooter" in result.profile.genre_fingerprint
+
+
+async def test_new_xbox_refs_carry_the_xbox_observation_time_even_without_natives(db_session):
+    from uuid import uuid4
+
+    from hyperion.auth.models import User
+    from hyperion.models.console_title_metadata import ConsoleTitleMetadata
+    from hyperion.models.xbox import XboxConnection, XboxEvidence
+    from hyperion.profile.xbox_history import xbox_title_key
+
+    now = datetime(2026, 11, 8, tzinfo=UTC)
+    user = User(steam_id=1)
+    db_session.add(user)
+    db_session.add_all(
+        [
+            CatalogGame(app_id=211420, name="DARK SOULS: Prepare To Die Edition", tags={"RPG": 5}),
+            CatalogGame(app_id=1328670, name="Mass Effect Legendary Edition", tags={"RPG": 5}),
+        ]
+    )
+    await db_session.flush()
+    common = {"steam_id": 1, "auth_generation": user.auth_generation}
+    connection = XboxConnection(**common, id=uuid4(), account_id="1", credentials=b"synthetic")
+    db_session.add(connection)
+    await db_session.flush()
+    for index, (name, steam) in enumerate((("DARK SOULS", 211420), ("Mass Effect 3", 1328670))):
+        db_session.add(
+            XboxEvidence(
+                **common,
+                connection_id=connection.id,
+                kind="title",
+                source_key=str(index),
+                data={"name": name, "title_type": "Game"},
+                observed_at=now,
+            )
+        )
+        db_session.add(
+            ConsoleTitleMetadata(
+                platform_family="xbox",
+                title_key=xbox_title_key(name),
+                provider_name=name,
+                resolution="matched",
+                igdb_game_id=1,
+                igdb_name=name,
+                igdb_url="https://www.igdb.com/games/x",
+                steam_app_ids=[steam],
+                tags=["RPG"],
+                checked_at=now,
+            )
+        )
+    await db_session.flush()
+    result = await build_evidence_profile(
+        db_session,
+        1,
+        as_of=now,
+        declared_inputs=PreferencesOut(),
+        expected_encoder_version=None,
+        current_owned_app_ids=frozenset(),
+    )
+    observations = {
+        row["id"]: row for row in profile_evidence_out(result.profile, "sql-test")["observations"]
+    }
+    # Every Xbox title joined, so there are no natives: the refs still need a time.
+    assert observations["xbox_igdb_catalog_matches"]["value"] == 2
+    assert observations["xbox_tagged_native_titles"]["value"] == 0
+    for identifier in ("xbox_igdb_catalog_matches", "xbox_tagged_native_titles"):
+        assert datetime.fromisoformat(observations[identifier]["observed_at"]) == now

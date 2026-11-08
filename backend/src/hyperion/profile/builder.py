@@ -650,6 +650,13 @@ async def build_evidence_profile(
                 ),
             )
         )
+        xbox_observed = max(
+            (
+                *(g.observed_at for g in connected.games if connected_on_xbox(g)),
+                *(n.observed_at for n in connected.native_games if n.platform == "xbox"),
+            ),
+            default=None,
+        )
         refs.append(
             observation(
                 "xbox_igdb_catalog_matches",
@@ -658,10 +665,7 @@ async def build_evidence_profile(
                 unit="games",
                 source="xbox_history",
                 sample_size=len(connected.xbox_app_ids) + xbox_native,
-                observed_at=max(
-                    (s.observed_at for s in connected.native_games if s.platform == "xbox"),
-                    default=None,
-                ),
+                observed_at=xbox_observed,
                 limitations=(
                     "A join needs exactly one of the cited record's Steam releases to be in "
                     "the catalog; zero or several never join.",
@@ -676,23 +680,13 @@ async def build_evidence_profile(
                 unit="games",
                 source="xbox_history",
                 sample_size=len(connected.xbox_app_ids) + xbox_native,
-                observed_at=max(
-                    (s.observed_at for s in connected.native_games if s.platform == "xbox"),
-                    default=None,
-                ),
+                observed_at=xbox_observed,
                 limitations=(
                     "Tags are IGDB genres, themes, perspectives and modes mapped to the "
                     "catalog vocabulary; Xbox reports no minutes for Xbox 360 titles, which "
                     "count at the minimum weight.",
                 ),
             )
-        )
-        xbox_observed = max(
-            (
-                *(g.observed_at for g in connected.games if connected_on_xbox(g)),
-                *(n.observed_at for n in connected.native_games if n.platform == "xbox"),
-            ),
-            default=None,
         )
         for identifier, label, value, unit in (
             (

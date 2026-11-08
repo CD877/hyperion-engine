@@ -156,6 +156,12 @@ def project_xbox(
         if joined is not None:
             if by_igdb:
                 matched_igdb += 1
+                if joined not in hits:
+                    # The record names a row that is not one of the same-named rows, so
+                    # nothing says which of those was played: they keep the uncertain mark
+                    # they had without the record. (When the record names one of them it
+                    # settles the choice and the others lose it.)
+                    uncertain.update(hits)
             else:
                 matched += 1
             games.append(
