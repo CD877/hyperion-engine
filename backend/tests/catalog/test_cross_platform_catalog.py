@@ -354,3 +354,58 @@ def test_published_pc_telemetry_retains_same_release_membership_without_double_c
     assert not result.native_games
     assert len(result.games) == 1
     assert result.games[0].playtime_minutes == 10
+
+
+async def test_registry_entry_named_like_a_published_igdb_native_row_fails_for_review(
+    db_session, monkeypatch
+):
+    from hyperion.catalog import encoder
+    from hyperion.catalog.playstation import publish_playstation_catalog
+    from hyperion.catalog.playstation_registry import PlaystationCatalogEntry
+    from hyperion.models.catalog_game import CatalogGame
+    from tests.recommender.test_channels import V1
+
+    class Encoder:
+        def encode(self, texts, **kwargs):
+            return [V1 for _ in texts]
+
+    monkeypatch.setattr(encoder, "verified_encoder_version", lambda: "verified-test")
+    monkeypatch.setattr(encoder, "load_encoder", lambda: Encoder())
+    held = CatalogGame(
+        app_id=-77,
+        name="Alpha Game",
+        tags={"RPG": 1},
+        platforms=["PS4"],
+        catalog_id="playstation:igdb-77",
+        playstation_catalog_id="playstation:igdb-77",
+        metadata_status="ready",
+    )
+    db_session.add(held)
+    await db_session.flush()
+    entry = PlaystationCatalogEntry(
+        "playstation:alpha-game",
+        "Alpha Game",
+        ("PS4",),
+        ("RPG",),
+        ("https://www.playstation.com/en-us/games/alpha/",),
+        aliases=("Alpha",),
+    )
+    message = "held by an IGDB-native row; run playstation-catalog first"
+    with pytest.raises(ValueError, match=message):
+        await publish_playstation_catalog(db_session, entries=(entry,))
+    # An alias or a Steam name equal to the held name is held too.
+    alias_only = PlaystationCatalogEntry(
+        "playstation:other-game",
+        "Other Game",
+        ("PS4",),
+        ("RPG",),
+        ("https://www.playstation.com/en-us/games/other/",),
+        aliases=("ALPHA GAME",),
+    )
+    with pytest.raises(ValueError, match=message):
+        await publish_playstation_catalog(db_session, entries=(alias_only,))
+    # Withdrawn, the row no longer holds the name: the registry entry publishes.
+    held.metadata_status = "withdrawn"
+    held.platforms = []
+    await db_session.flush()
+    assert await publish_playstation_catalog(db_session, entries=(entry,)) == 1

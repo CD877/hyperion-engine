@@ -6,7 +6,11 @@ PlayStation scope sees them. Every label is backed by a provenance row in
 two games claiming one Steam app, two Steam rows sharing one IGDB game, or an existing
 canonical id that disagrees all leave the row unlabelled.
 
-Rules: docs/superpowers/specs/2026-11-09-playstation-catalog-expansion-design.md (5.3).
+Part B publishes PlayStation-native rows (``playstation:igdb-<id>``) for accepted PS4/PS5
+games with no Steam release, with tags the ``igdb-tags-v1`` map cites, and withdraws a row
+IGDB later invalidates (the row, key, vector, identities and joins stay; retrieval skips it).
+
+Rules: docs/superpowers/specs/2026-11-09-playstation-catalog-expansion-design.md (5.3, 5.4).
 """
 
 from __future__ import annotations
@@ -20,10 +24,24 @@ from typing import Protocol
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from hyperion.catalog import encoder
+from hyperion.catalog.console_metadata import load_tag_vocabulary
 from hyperion.catalog.console_titles import ACCEPTED_GAME_TYPES
-from hyperion.catalog.igdb import PLAYSTATION_WALK_FIELDS, IGDBGameRecord
+from hyperion.catalog.feature_contracts import StoreLink
+from hyperion.catalog.identities import assign_catalog_identities
+from hyperion.catalog.igdb import PLAYSTATION_NAME_FIELDS, PLAYSTATION_WALK_FIELDS, IGDBGameRecord
+from hyperion.catalog.igdb_vocabulary import (
+    IGDB_TAG_MAP_VERSION,
+    keyword_vocabulary,
+    map_attributes,
+)
+from hyperion.catalog.playstation import IGDB_NATIVE_PREFIX, embed_catalog_rows, native_catalog_key
 from hyperion.catalog.playstation_registry import registry_title_keys
-from hyperion.catalog.store import publish_catalog_changes
+from hyperion.catalog.store import (
+    catalog_feature_from_game,
+    ensure_public_features,
+    publish_catalog_changes,
+)
 from hyperion.models.catalog_game import CatalogGame
 from hyperion.models.catalog_igdb_platform import CatalogIgdbPlatform
 from hyperion.profile.connected import title_key
@@ -323,4 +341,366 @@ async def run_flag_pass(
         prov.added_platforms = []
         tally.record("shared_release", row.name)
     await session.flush()
+    return tally.result()
+
+
+# ---------------------------------------------------------------------------
+# Part B: PlayStation-native rows
+# ---------------------------------------------------------------------------
+
+
+def native_catalog_id(igdb_game_id: int) -> str:
+    return f"{IGDB_NATIVE_PREFIX}{igdb_game_id}"
+
+
+def cover_url_for(image_id: str | None) -> str:
+    if not image_id:
+        return ""
+    return f"https://images.igdb.com/igdb/image/upload/t_cover_big/{image_id}.jpg"
+
+
+def _store_link_ok(url: str) -> bool:
+    try:
+        StoreLink("playstation", url)
+    except ValueError:
+        return False
+    return True
+
+
+def choose_store_url(record: IGDBGameRecord) -> str | None:
+    """The one PlayStation Store link IGDB's own entries support, else None.
+
+    Entries the Store host check rejects (http, another host, a port) are dropped first;
+    then the PS5 entry is preferred, else PS4, else an entry with no platform. More than one
+    distinct link for the chosen platform means no link: provenance is never guessed."""
+    valid = [
+        (platform, url) for platform, url in record.playstation_store_urls if _store_link_ok(url)
+    ]
+    for wanted in (167, 48, None):
+        urls = list(dict.fromkeys(url for platform, url in valid if platform == wanted))
+        if urls:
+            return urls[0] if len(urls) == 1 else None
+    return None
+
+
+@dataclass(frozen=True)
+class NativeDecision:
+    record: IGDBGameRecord
+    resolution: str  # published, edition, on_steam, registry_owned, ambiguous, too_few_tags,
+    # unnamed or key_collision
+    tags: tuple[str, ...] = ()
+    labels: tuple[str, ...] = ()
+
+
+def _name_keys(record: IGDBGameRecord) -> set[str]:
+    keys = {title_key(name) for name in (record.name, *record.alternative_names)}
+    keys.discard("")
+    return keys
+
+
+def count_name_keys(records: Sequence[IGDBGameRecord]) -> dict[str, int]:
+    """Distinct non-edition games per name key, over names and alternative names. A key made
+    only of symbols is not a name and is never counted."""
+    games: dict[str, set[int]] = defaultdict(set)
+    for record in records:
+        if record.version_parent is not None:
+            continue
+        for key in _name_keys(record):
+            games[key].add(record.game_id)
+    return {key: len(ids) for key, ids in games.items()}
+
+
+def decide_native_rows(
+    records: Sequence[IGDBGameRecord],
+    *,
+    name_counts: Mapping[str, int],
+    reserved_keys: frozenset[str],
+    taken_app_ids: frozenset[int],
+    own_app_ids: frozenset[int],
+    vocabulary: frozenset[str],
+    keyword_vocab: Mapping[str, str],
+) -> list[NativeDecision]:
+    """Pure decision per walked IGDB game, spec 5.4 steps 2 and 3.
+
+    Skip order: edition, unnamed, on_steam, registry_owned, ambiguous, too_few_tags,
+    key_collision. ``reserved_keys`` are the registry's and every other catalog row's name
+    keys; ``name_counts`` come from the unfloored name pass; ``taken_app_ids`` are the
+    catalog keys in use and ``own_app_ids`` the command's own native rows among them."""
+    # A game one of whose editions is on Steam is on Steam (the edition is the Steam release).
+    edition_on_steam = {
+        r.version_parent for r in records if r.version_parent is not None and r.steam_uids
+    }
+    claimed: set[int] = set()
+    out: list[NativeDecision] = []
+    for record in records:
+        key = title_key(record.name)
+        if record.version_parent is not None:
+            out.append(NativeDecision(record, "edition"))
+        elif not key:
+            out.append(NativeDecision(record, "unnamed"))
+        elif record.steam_uids or record.game_id in edition_on_steam:
+            out.append(NativeDecision(record, "on_steam"))
+        elif _name_keys(record) & reserved_keys:
+            out.append(NativeDecision(record, "registry_owned"))
+        elif name_counts.get(key, 0) > 1:
+            out.append(NativeDecision(record, "ambiguous"))
+        else:
+            tags = map_attributes(
+                genres=record.genres,
+                themes=record.themes,
+                player_perspectives=record.player_perspectives,
+                game_modes=record.game_modes,
+                keywords=record.keywords,
+                vocabulary=vocabulary,
+                keyword_vocab=keyword_vocab,
+            )
+            app_id = native_catalog_key(native_catalog_id(record.game_id))
+            labels = tuple(PS_LABELS[p] for p in sorted(set(record.platforms) & PS_LABELS.keys()))
+            if len(tags) < MIN_NATIVE_TAGS:
+                out.append(NativeDecision(record, "too_few_tags"))
+            elif not labels:
+                continue  # the walk only returns PS4/PS5 games; nothing to publish or report
+            elif (app_id in taken_app_ids and app_id not in own_app_ids) or app_id in claimed:
+                out.append(NativeDecision(record, "key_collision"))
+            else:
+                claimed.add(app_id)
+                out.append(NativeDecision(record, "published", tags, labels))
+    return out
+
+
+def _withdraw_reason_for(resolution: str) -> str | None:
+    return {
+        "on_steam": "now_on_steam",
+        "registry_owned": "registry_owned",
+        "ambiguous": "ambiguous",
+    }.get(resolution)
+
+
+def _fetched_withdraw_reason(
+    record: IGDBGameRecord | None, reserved_keys: frozenset[str], name_counts: Mapping[str, int]
+) -> str | None:
+    """Why a published row the floored walk did not return must be withdrawn, else None.
+    Below the rating floor alone is never a reason."""
+    if (
+        record is None
+        or record.game_type not in ACCEPTED_GAME_TYPES
+        or not set(record.platforms) & PS_LABELS.keys()
+    ):
+        return "no_longer_on_playstation"
+    if record.steam_uids:
+        return "now_on_steam"
+    if _name_keys(record) & reserved_keys:
+        return "registry_owned"
+    if name_counts.get(title_key(record.name), 0) > 1:
+        return "ambiguous"
+    return None
+
+
+async def _load_games(session: AsyncSession, app_ids: Sequence[int]) -> list[CatalogGame]:
+    games: list[CatalogGame] = []
+    for start in range(0, len(app_ids), 500):
+        chunk = app_ids[start : start + 500]
+        games += list(
+            (
+                await session.scalars(
+                    select(CatalogGame)
+                    .where(CatalogGame.app_id.in_(chunk))
+                    .execution_options(populate_existing=True)
+                )
+            ).all()
+        )
+    return sorted(games, key=lambda g: g.app_id)
+
+
+async def run_native_pass(
+    session: AsyncSession,
+    client: PlaystationIGDB,
+    *,
+    now: datetime,
+    min_ratings: int,
+    limit: int | None,
+) -> PartResult:
+    """Publish IGDB-cited PlayStation-native rows and withdraw the ones IGDB invalidated.
+
+    The caller owns the transaction and the catalog-version bump. ``limit`` caps new
+    publications only; rows already published are always refreshed or withdrawn."""
+    tally = _Tally()
+    changed: set[int] = set()
+    # The name pass runs over every accepted PS4/PS5 game, not just those above the floor: a
+    # popular game sharing a name with an obscure one is ambiguous all the same.
+    name_counts = count_name_keys(
+        [
+            record
+            async for record in client.walk_playstation_games(
+                min_ratings=None, fields=PLAYSTATION_NAME_FIELDS
+            )
+        ]
+    )
+    walked = [
+        record
+        async for record in client.walk_playstation_games(
+            min_ratings=min_ratings, fields=PLAYSTATION_WALK_FIELDS
+        )
+    ]
+
+    games = (
+        await session.execute(
+            select(
+                CatalogGame.app_id,
+                CatalogGame.name,
+                CatalogGame.platforms,
+                CatalogGame.playstation_catalog_id,
+                CatalogGame.metadata_status,
+            )
+        )
+    ).all()
+    own = {
+        g.app_id: g
+        for g in games
+        if (g.playstation_catalog_id or "").startswith(IGDB_NATIVE_PREFIX)
+    }
+    reserved = (
+        registry_title_keys() | {title_key(g.name) for g in games if g.app_id not in own}
+    ) - {""}
+    vocabulary = await load_tag_vocabulary(session)
+    decisions = decide_native_rows(
+        walked,
+        name_counts=name_counts,
+        reserved_keys=frozenset(reserved),
+        taken_app_ids=frozenset(g.app_id for g in games),
+        own_app_ids=frozenset(own),
+        vocabulary=vocabulary,
+        keyword_vocab=keyword_vocabulary(vocabulary),
+    )
+    provenance = {
+        p.app_id: p
+        for p in (
+            await session.scalars(
+                select(CatalogIgdbPlatform).where(CatalogIgdbPlatform.origin == "igdb_native")
+            )
+        ).all()
+    }
+
+    # Publish or refresh.
+    published: list[tuple[NativeDecision, int, str | None]] = []
+    new_rows = 0
+    for decision in decisions:
+        if decision.resolution != "published":
+            tally.record(decision.resolution, decision.record.name)
+            continue
+        record = decision.record
+        app_id = native_catalog_key(native_catalog_id(record.game_id))
+        is_new = app_id not in own
+        if is_new and limit is not None and new_rows >= limit:
+            continue
+        new_rows += is_new
+        store_url = choose_store_url(record)
+        values: dict[str, object] = {
+            "catalog_id": native_catalog_id(record.game_id),
+            "playstation_catalog_id": native_catalog_id(record.game_id),
+            "name": record.name,
+            "tags": dict.fromkeys(decision.tags, 1),
+            "platforms": list(decision.labels),
+            "cover_url": cover_url_for(record.cover_image_id),
+            "store_links": [{"provider": "playstation", "url": store_url}] if store_url else [],
+            "igdb_game_id": record.game_id,
+            "metadata_status": "ready",
+        }
+        if is_new:
+            session.add(
+                CatalogGame(
+                    app_id=app_id,
+                    positive=0,
+                    negative=0,
+                    owners_min=0,
+                    avg_playtime_forever=0,
+                    **values,
+                )
+            )
+            changed.add(app_id)
+        elif await publish_catalog_changes(session, app_id, values, bump=False):
+            changed.add(app_id)
+        published.append((decision, app_id, store_url))
+        tally.record("published", record.name)
+    await session.flush()
+    for decision, app_id, store_url in published:
+        record = decision.record
+        fields: dict[str, object] = {
+            "origin": "igdb_native",
+            "resolution": "published",
+            "igdb_game_id": record.game_id,
+            "igdb_parent_game_id": None,
+            "igdb_url": record.url or None,
+            "igdb_game_type": record.game_type,
+            "igdb_platforms": sorted(record.platforms),
+            "added_platforms": list(decision.labels),
+            "playstation_store_url": store_url,
+            "tag_map_version": IGDB_TAG_MAP_VERSION,
+            "withdrawn_reason": None,
+            "checked_at": now,
+        }
+        existing = provenance.get(app_id)
+        if existing is None:
+            created = CatalogIgdbPlatform(app_id=app_id, **fields)
+            session.add(created)
+            provenance[app_id] = created
+        else:
+            for name, value in fields.items():
+                setattr(existing, name, value)
+    if published:
+        version = encoder.verified_encoder_version()
+        if version is None:
+            raise RuntimeError("verified_local_encoder_unavailable")
+        rows = await _load_games(session, [app_id for _, app_id, _ in published])
+        changed |= await embed_catalog_rows(session, rows, version)
+        await session.flush()
+        await ensure_public_features(session, (catalog_feature_from_game(g) for g in rows))
+        await assign_catalog_identities(session, [g.app_id for g in rows])
+
+    # Withdraw published rows IGDB has invalidated. A row the floored walk returned is judged
+    # by this run's decision; one it did not return is re-read by id.
+    by_igdb_id = {d.record.game_id: d for d in decisions}
+    reasons: dict[int, str] = {}
+    unseen: dict[int, int] = {}
+    for app_id, current in own.items():
+        if current.metadata_status == "withdrawn":
+            continue
+        suffix = (current.playstation_catalog_id or "")[len(IGDB_NATIVE_PREFIX) :]
+        if not suffix.isdecimal():
+            continue
+        igdb_id = int(suffix)
+        judged = by_igdb_id.get(igdb_id)
+        if judged is None:
+            unseen[igdb_id] = app_id
+        elif reason := _withdraw_reason_for(judged.resolution):
+            reasons[app_id] = reason
+    if unseen:
+        fetched = await client.games_by_ids(sorted(unseen))
+        for igdb_id, app_id in unseen.items():
+            reason = _fetched_withdraw_reason(
+                fetched.get(igdb_id), frozenset(reserved), name_counts
+            )
+            if reason:
+                reasons[app_id] = reason
+    for app_id, reason in sorted(reasons.items()):
+        withdrawn = own[app_id]
+        prior = provenance.get(app_id)
+        ours = set(prior.added_platforms if prior else PS_LABELS.values())
+        remaining = [p for p in withdrawn.platforms if p not in ours]
+        if await publish_catalog_changes(
+            session, app_id, {"metadata_status": "withdrawn", "platforms": remaining}, bump=False
+        ):
+            changed.add(app_id)
+        if prior is None:
+            prior = CatalogIgdbPlatform(
+                app_id=app_id, origin="igdb_native", resolution="withdrawn", checked_at=now
+            )
+            session.add(prior)
+        prior.resolution = "withdrawn"
+        prior.withdrawn_reason = reason
+        prior.added_platforms = []
+        prior.checked_at = now
+        tally.record("withdrawn", withdrawn.name)
+    await session.flush()
+    tally.changed = len(changed)
     return tally.result()
