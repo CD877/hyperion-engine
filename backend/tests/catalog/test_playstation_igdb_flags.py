@@ -337,7 +337,10 @@ async def test_editions_are_flagged_from_their_parents_and_the_parent_is_cited(d
     assert prov.igdb_platforms == [6, 48, 167] and client.id_lookups == [[77]]
 
 
-async def test_a_game_a_native_row_carries_is_native_owned_and_unflagged(db_factory):
+async def test_a_game_a_registry_native_row_carries_is_native_owned_and_unflagged(db_factory):
+    # A reviewed-registry native row. An IGDB-native row (`playstation:igdb-<id>`) is not an
+    # owner: a Steam row resolving to its game proves it is on Steam and withdraws it
+    # (test_playstation_igdb_duplicates.py).
     await seed(db_factory, {620: "Portal 2"})
     async with db_factory.begin() as session:
         session.add(
@@ -346,7 +349,7 @@ async def test_a_game_a_native_row_carries_is_native_owned_and_unflagged(db_fact
                 name="Native Five",
                 tags={},
                 igdb_game_id=5,
-                playstation_catalog_id="playstation:igdb-5",
+                playstation_catalog_id="playstation:native-five",
                 platforms=["PS4"],
                 metadata_status="ready",
             )

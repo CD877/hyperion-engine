@@ -13,6 +13,7 @@ import pytest
 from sqlalchemy import select
 
 from hyperion.catalog import encoder
+from hyperion.catalog.igdb import PLAYSTATION_NAME_FIELDS
 from hyperion.catalog.igdb_vocabulary import IGDB_TAG_MAP_VERSION, keyword_vocabulary
 from hyperion.catalog.playstation import native_catalog_key
 from hyperion.catalog.playstation_igdb import (
@@ -279,9 +280,7 @@ async def test_a_published_row_has_cited_tags_vectors_identities_and_provenance(
         "published": ["Stardust Odyssey"]
     }
     assert client.walks[0][0] is None
-    assert client.walks[0][1] == (
-        "name,alternative_names.name,version_parent,external_games.external_game_source,external_games.category,external_games.uid"
-    )
+    assert client.walks[0][1] == PLAYSTATION_NAME_FIELDS
     assert client.walks[1][0] == 10
 
 

@@ -17,6 +17,7 @@ def rec(
     platforms: Iterable[int] = (),
     game_type: int | None = 0,
     version_parent: int | None = None,
+    parent_game: int | None = None,
     steam: Iterable[str] = (),
     alt: Iterable[str] = (),
     genres: Iterable[str] = (),
@@ -47,6 +48,7 @@ def rec(
         ratings,
         cover,
         tuple(store_urls),
+        parent_game,
     )
 
 
