@@ -8,6 +8,10 @@ it. Registry native rows keep the `native_owned` behaviour.
 Rule 2: an expanded game (game_type 10 with a parent_game, IGDB's Director's Cut) is an edition
 exactly like a version_parent edition, in both passes.
 
+Rule 3: an edition defers to its parent only when that parent is itself a PS4/PS5 game in the
+unfloored name pass (so the parent can represent it). Otherwise the edition is a game of its own
+and every other native rule applies to it; a published one is never withdrawn for being an edition.
+
 Pure rules first, then the passes against D0 SQL with a fake IGDB client and encoder; nothing
 reaches the network.
 """
@@ -649,7 +653,8 @@ async def test_a_published_row_that_becomes_an_expanded_game_is_withdrawn_like_a
     await seed(db_factory)
     await publish(db_factory, native(1, "Alpha", ratings=50))
     cut = native(1, "Alpha", ratings=50, game_type=10, parent_game=9)
-    client = FakeIGDB(walk=[cut], games=[cut])
+    parent = native(9, "Alpha Original", ratings=50)  # a PS4/PS5 game: it represents the cut
+    client = FakeIGDB(walk=[parent, cut], games=[cut])
 
     result = await run(
         db_factory, client, part="native", min_ratings=10 if seen else 100, now=NOW + DAY
@@ -658,10 +663,202 @@ async def test_a_published_row_that_becomes_an_expanded_game_is_withdrawn_like_a
     row, prov = await load(db_factory, key(1))
     assert row.metadata_status == "withdrawn" and row.platforms == []
     assert prov.withdrawn_reason == "ambiguous"
-    assert result.native.counts == ({"edition": 1, "withdrawn": 1} if seen else {"withdrawn": 1})
+    assert result.native.counts == (
+        {"published": 1, "edition": 1, "withdrawn": 1} if seen else {"withdrawn": 1}
+    )
 
 
 async def test_an_expanded_game_without_a_parent_is_still_a_game_of_its_own(db_factory):
     await seed(db_factory)
     result = await run(db_factory, FakeIGDB(walk=[native(4, "Delta", game_type=10)]), part="native")
     assert result.native.counts == {"published": 1}
+
+
+# ---------------------------------------------------------------------------
+# Rule 3: an edition defers only to a parent that is itself a PS4/PS5 game
+# ---------------------------------------------------------------------------
+
+PS3 = 9
+
+
+def test_an_edition_whose_parent_is_not_a_playstation_game_is_a_game_of_its_own():
+    full_body = native(2, "Catherine: Full Body", version_parent=1)  # Catherine: PS3 only
+    sigma_cut = native(4, "Sigma Cut", game_type=10, parent_game=3)
+    decisions = decide_native([full_body, sigma_cut])
+    assert (decisions[2].resolution, decisions[4].resolution) == ("published", "published")
+    assert decisions[2].labels == ("PS4", "PS5")
+
+
+def test_an_edition_of_a_playstation_game_still_defers_to_it():
+    records = [
+        native(1, "Catherine"),
+        native(2, "Catherine: Full Body", version_parent=1),
+        native(3, "Sigma", game_type=10, parent_game=1),
+    ]
+    decisions = decide_native(records)
+    assert [decisions[i].resolution for i in (1, 2, 3)] == ["published", "edition", "edition"]
+
+
+def test_the_parent_counts_when_the_name_pass_has_it_even_below_the_rating_floor():
+    edition = native(2, "Alpha Deluxe", version_parent=1)
+    assert decide_native([edition], playstation_ids=frozenset({1, 2}))[2].resolution == "edition"
+    assert decide_native([edition], playstation_ids=frozenset({2}))[2].resolution == "published"
+
+
+def test_a_standalone_edition_is_judged_by_every_other_native_rule():
+    on_steam = native(2, "Alpha Deluxe", version_parent=1, steam=("5",))
+    assert decide_native([on_steam])[2].resolution == "on_steam"
+
+    owned = native(3, "Bloodborne GOTY", version_parent=1)
+    reserved = frozenset({title_key("Bloodborne GOTY")})
+    assert decide_native([owned], reserved=reserved)[3].resolution == "registry_owned"
+
+    thin = rec(
+        4,
+        "Thin Edition",
+        platforms=(PS4,),
+        version_parent=1,
+        genres=["Role-playing (RPG)"],
+        themes=["Fantasy"],
+    )
+    assert decide_native([thin])[4].resolution == "too_few_tags"
+
+    # It counts as a game for the name it carries, so a twin makes both ambiguous.
+    twin = decide_native([native(5, "Gamma Deluxe", version_parent=1), native(6, "Gamma Deluxe")])
+    assert (twin[5].resolution, twin[6].resolution) == ("ambiguous", "ambiguous")
+
+
+def test_count_name_keys_counts_a_standalone_edition_but_not_a_deferred_one():
+    assert count_name_keys([native(2, "Alpha", version_parent=1)]) == {"alpha": 1}
+    deferred = [native(1, "Beta"), native(2, "Alpha", version_parent=1)]
+    assert count_name_keys(deferred) == {"beta": 1}
+    assert count_name_keys([native(2, "Alpha", version_parent=1)], frozenset({1, 2})) == {}
+
+
+STANDALONE = [
+    pytest.param(
+        600, "Catherine: Full Body", 599, "Catherine", {"version_parent": 599}, id="catherine"
+    ),
+    pytest.param(
+        610, "Ninja Gaiden Sigma", 609, "Ninja Gaiden", {"version_parent": 609}, id="ninja"
+    ),
+    pytest.param(
+        620,
+        "Virtua Fighter 5 Ultimate Showdown",
+        619,
+        "Virtua Fighter 5",
+        {"game_type": 10, "parent_game": 619},
+        id="vf5-expanded",
+    ),
+]
+
+
+@pytest.mark.parametrize(("game_id", "name", "parent_id", "parent_name", "link"), STANDALONE)
+async def test_an_edition_of_a_game_outside_playstation_is_published_as_its_own_game(
+    db_factory, game_id, name, parent_id, parent_name, link
+):
+    await seed(db_factory)
+    ps3_parent = rec(parent_id, parent_name, platforms=(PS3,))
+    edition = native(game_id, name, **link)
+
+    result = await run(db_factory, FakeIGDB(walk=[edition], games=[ps3_parent]), part="native")
+
+    assert result.native.counts == {"published": 1}
+    row, prov = await load(db_factory, key(game_id))
+    assert (row.name, row.metadata_status, row.platforms) == (name, "ready", ["PS4", "PS5"])
+    assert (prov.resolution, prov.withdrawn_reason, prov.igdb_game_id) == (
+        "published",
+        None,
+        game_id,
+    )
+    assert await load(db_factory, key(parent_id)) == (None, None)
+
+
+@pytest.mark.parametrize(("game_id", "name", "parent_id", "parent_name", "link"), STANDALONE)
+async def test_an_edition_of_a_playstation_game_is_still_skipped_for_its_parent(
+    db_factory, game_id, name, parent_id, parent_name, link
+):
+    await seed(db_factory)
+    parent = native(parent_id, parent_name)
+    edition = native(game_id, name, **link)
+
+    result = await run(db_factory, FakeIGDB(walk=[parent, edition]), part="native")
+
+    assert result.native.counts == {"published": 1, "edition": 1}
+    assert await load(db_factory, key(parent_id)) != (None, None)
+    assert await load(db_factory, key(game_id)) == (None, None)
+
+
+async def test_an_edition_whose_parent_is_below_the_floor_still_defers_to_it(db_factory):
+    await seed(db_factory)
+    parent = native(1, "Obscure Base", ratings=2)
+    edition = native(2, "Obscure Base Deluxe", ratings=300, version_parent=1)
+
+    result = await run(db_factory, FakeIGDB(walk=[parent, edition]), part="native", min_ratings=10)
+
+    # The name pass, not the floor, says the parent is a PlayStation game.
+    assert result.native.counts == {"edition": 1}
+    assert await load(db_factory, key(2)) == (None, None)
+
+
+async def test_a_row_withdrawn_as_an_edition_is_published_again_when_the_parent_is_no_ps_game(
+    db_factory,
+):
+    await seed(db_factory)
+    await publish(db_factory, native(600, "Catherine: Full Body"))
+    # The state the first duplicate rules left: the edition withdrawn, its parent thought to
+    # represent it.
+    edition = native(600, "Catherine: Full Body", version_parent=599)
+    parent = native(599, "Catherine")
+    await run(db_factory, FakeIGDB(walk=[parent, edition]), part="native", now=NOW + DAY)
+    row, prov = await load(db_factory, key(600))
+    assert row.metadata_status == "withdrawn" and row.platforms == []
+    assert (prov.resolution, prov.withdrawn_reason) == ("withdrawn", "ambiguous")
+    before = await version(db_factory)
+
+    # IGDB's PlayStation walk does not hold the parent: Catherine is a PS3 game.
+    ps3_parent = rec(599, "Catherine", platforms=(PS3,))
+    client = FakeIGDB(walk=[edition], games=[ps3_parent])
+    result = await run(db_factory, client, part="native", now=NOW + 2 * DAY)
+
+    # The edition is back; the old parent row, no PS4/PS5 game in this walk, is withdrawn.
+    assert result.native.counts == {"published": 1, "withdrawn": 1}
+    row, prov = await load(db_factory, key(600))
+    assert (row.metadata_status, row.platforms) == ("ready", ["PS4", "PS5"])
+    assert (prov.resolution, prov.withdrawn_reason) == ("published", None)
+    assert result.bumped and await version(db_factory) == before + 1
+
+
+@pytest.mark.parametrize("seen", [True, False])
+async def test_a_published_edition_of_a_game_outside_playstation_is_never_withdrawn_for_it(
+    db_factory, seen
+):
+    await seed(db_factory)
+    await publish(db_factory, native(600, "Catherine: Full Body", ratings=50))
+    edition = native(600, "Catherine: Full Body", ratings=50, version_parent=599)
+    client = FakeIGDB(walk=[edition], games=[edition, rec(599, "Catherine", platforms=(PS3,))])
+
+    result = await run(
+        db_factory, client, part="native", min_ratings=10 if seen else 100, now=NOW + DAY
+    )
+
+    row, prov = await load(db_factory, key(600))
+    assert row.metadata_status == "ready" and row.platforms == ["PS4", "PS5"]
+    assert (prov.resolution, prov.withdrawn_reason) == ("published", None)
+    assert result.native.counts == ({"published": 1} if seen else {})
+
+
+@pytest.mark.parametrize("seen", [True, False])
+async def test_a_published_edition_is_withdrawn_once_its_parent_is_a_playstation_game(
+    db_factory, seen
+):
+    await seed(db_factory)
+    await publish(db_factory, native(600, "Catherine: Full Body", ratings=50))
+    edition = native(600, "Catherine: Full Body", ratings=50, version_parent=599)
+    parent = native(599, "Catherine", ratings=50)
+    client = FakeIGDB(walk=[parent, edition], games=[edition])
+
+    await run(db_factory, client, part="native", min_ratings=10 if seen else 100, now=NOW + DAY)
+
+    row, prov = await load(db_factory, key(600))
+    assert row.metadata_status == "withdrawn" and prov.withdrawn_reason == "ambiguous"
