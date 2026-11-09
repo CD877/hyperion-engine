@@ -11,14 +11,19 @@ plan: `docs/superpowers/plans/2026-11-09-playstation-catalog-expansion.md`.
 
 - **Flag pass (Part A).** A Steam catalog row whose IGDB record (found through the Steam uid on
   `/external_games`) lists PS4 (48) or PS5 (167) gains the label(s) in `platforms`, with `PC`
-  first. The row keeps its Steam link and gets no PlayStation Store link and no PS4/PS5 release
+  first when the row lacked it (`PC` is recorded in `added_platforms` too, so flag then unflag
+  restores the original list exactly). A game the reviewed registry covers (the claimed game's
+  name, or an edition's parent name, equals a registry name, alias or Steam name) is never
+  flagged: the registry row owns it. Changed rows are written with one bulk UPDATE per 1000 rows. The row keeps its Steam link and gets no PlayStation Store link and no PS4/PS5 release
   identity: the label is a scope filter with a citation, not a release claim. An edition (GOTY,
   Director's Cut) uses its `version_parent`'s platforms; a remaster or remake is its own game.
 - **Native pass (Part B).** An accepted PS4/PS5 game with no Steam release becomes a native row
   `playstation:igdb-<igdb id>` (negative key from `native_catalog_key`), tags from the
   `igdb-tags-v1` map (at least 3 mapped tags), IGDB cover art, at most one validated PlayStation
   Store link, and PS4/PS5 labels. No IGDB summary text is stored.
-- **Withdrawal.** A published native row IGDB later invalidates is kept but set
+- **Withdrawal.** A published native row IGDB later invalidates (its record gained a Steam
+  external, or an edition of it did, or it became an edition of another game, withdrawn as
+  `ambiguous`) is kept but set
   `metadata_status = 'withdrawn'` with its labels removed. Retrieval skips withdrawn rows in every
   scope; the PSN/Xbox history loader leaves them out, so their joins fall to the Steam row. The
   row, key, vector, identities and provider references stay for lineage. Nothing is ever deleted.
@@ -37,18 +42,19 @@ catalog row the command has checked.
 
 | `resolution` | Meaning |
 | --- | --- |
-| `flagged` | Steam row, IGDB lists PS4/PS5: labels added (`added_platforms` says which) |
+| `flagged` | Steam row, IGDB lists PS4/PS5: labels added (`added_platforms` says which, `PC` included when the row lacked it) |
 | `not_on_playstation` | Steam row, IGDB lists neither: any label this command added is removed |
 | `no_match` | no accepted IGDB game claims the Steam app (or only DLC/bundles do) |
 | `ambiguous` | two games claim the Steam app, or the row's own `igdb_game_id` (canonical-ids) names a different game: left alone, never overwritten |
 | `shared_release` | two or more Steam rows resolve to one IGDB game (GTA V Legacy/Enhanced): none flagged |
 | `registry_owned` | the row's name key is a reviewed registry name, alias or Steam name: untouched, no lookup |
-| `native_owned` | a native catalog row carries the IGDB game: the Steam row is not flagged (due on every run) |
+| `native_owned` | a native catalog row carries the IGDB game, or the reviewed registry covers it (registry rows have no IGDB id, so the game's or the edition parent's name key is matched): the Steam row is not flagged (due on every run) |
 | `published` | native row published or refreshed from IGDB |
 | `withdrawn` | native row invalidated; `withdrawn_reason` is `now_on_steam`, `registry_owned`, `ambiguous` or `no_longer_on_playstation` |
 
 Skipped IGDB games with no catalog row are only reported by the run, never stored: `edition`,
-`on_steam`, `registry_owned`, `ambiguous` (name shared with another PS4/PS5 game, counted over
+`on_steam` (the game or any of its editions, read from the unfloored name pass, lists a Steam
+external), `registry_owned`, `ambiguous` (name shared with another PS4/PS5 game, counted over
 the *unfloored* PS4/PS5 walk), `too_few_tags`, `unnamed` (name is only symbols),
 `key_collision`.
 
@@ -102,7 +108,10 @@ every Steam row again, including ones checked in the last 30 days; the native wa
 rolls the whole run back: no rows, no labels, no provenance, no bump. A re-run with nothing
 changed in IGDB changes no catalog row and does not bump the version.
 
-Pacing follows the IGDB client (4 requests/s, 250 Steam uids per batch, 500 rows per page).
+Pacing follows the IGDB client (4 requests/s, 250 Steam uids per batch, 500 rows per page). A
+Steam claim batch whose answer fills a 500-row page is split in half and asked again, down to
+one uid (one uid that still fills a page aborts the run): a claim past the cut would otherwise
+read as `no_match` for 30 days.
 After the real run, the first profile read rebuilds (builder `evidence-v1.5.5-playstation-igdb-catalog`)
 and recomputes the tag IDF once; `refresh-index` does that ahead of time. Then
 `assign-identities --check` as in `catalog-growth.md`.
@@ -172,6 +181,9 @@ rows until the next run of the old code, which never reads them: remove them fro
   PS4/PS5 per IGDB", nothing about availability, price, PS Plus or exclusivity.
 - IGDB-mapped tags are fewer and unweighted compared with Steam's voted tags, so native rows rank
   on thinner evidence; reasons still need two supporting titles.
+- Retrieval: in the PlayStation scope, attribute pages interleave native and Steam rows (the
+  all-platform rule, no popularity bonus), because native rows have no Steam reviews and would
+  otherwise never reach a page once thousands of Steam rows carry PS labels.
 - No PS3/Vita/PSP labels (`hyperion_releases` allows only PC/PS4/PS5), no GOG/Epic PC labels.
 - IGDB's data terms (Twitch Developer Services Agreement) cover artwork URLs too; fine for the
   private stack, a public-release gate in `docs/SECURITY.md` section 7.

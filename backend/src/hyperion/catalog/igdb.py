@@ -74,7 +74,12 @@ PLAYSTATION_WALK_FIELDS = (
     + ",version_parent,total_rating_count,cover.image_id,"
     + "external_games.url,external_games.platform"
 )
-PLAYSTATION_NAME_FIELDS = "name,alternative_names.name,version_parent"
+# The unfloored name pass also reads each game's Steam externals: an edition that never
+# clears the rating floor can still be the game's Steam release.
+PLAYSTATION_NAME_FIELDS = (
+    "name,alternative_names.name,version_parent,"
+    "external_games.external_game_source,external_games.category,external_games.uid"
+)
 STEAM_CLAIM_FIELDS = (
     "uid,game.id,game.name,game.url,game.game_type,game.category,game.platforms,game.version_parent"
 )
@@ -432,8 +437,10 @@ class IGDBClient:
 
         ``/external_games`` rows with ``external_game_source = 1`` and the claimed game
         expanded inline. A uid claimed by two games returns both: the caller decides, no
-        tie is broken here. App ids IGDB does not know are absent. Batches of 250 uids keep
-        IGDB's 500-row cap from truncating a batch."""
+        tie is broken here. App ids IGDB does not know are absent. Batches are 250 uids; a
+        batch whose answer fills IGDB's 500-row page is untrusted (rows past the cut are
+        missing, and a missing claim would read as no_match), so it is split in half and
+        each half asked again, down to one uid. One uid that still fills a page raises."""
         if any(app <= 0 for app in app_ids):
             raise ValueError("Steam app ID must be positive")
         requested = sorted(set(app_ids))
@@ -441,16 +448,7 @@ class IGDBClient:
         for i in range(0, len(requested), _MAX_BATCH):
             chunk = requested[i : i + _MAX_BATCH]
             wanted = set(chunk)
-            uid_list = ",".join(f'"{app}"' for app in chunk)
-            body = (
-                f"fields {STEAM_CLAIM_FIELDS};"
-                f" where external_game_source = {_EXTERNAL_SOURCE_STEAM} & uid = ({uid_list});"
-                f" limit {_QUERY_LIMIT};"
-            )
-            rows = await self._post("external_games", body)
-            if len(rows) >= _QUERY_LIMIT:
-                log.warning("IGDB Steam claim batch hit the %d-row cap", _QUERY_LIMIT)
-            for row in rows:
+            for row in await self._steam_claim_rows(chunk):
                 uid = row.get("uid")
                 game = row.get("game")
                 if not isinstance(uid, str) or not uid.isdecimal():
@@ -460,11 +458,32 @@ class IGDBClient:
                 record = _record(game)
                 if record is not None:
                     claims.setdefault(int(uid), {})[record.game_id] = record
-            await asyncio.sleep(self._delay)
         return {
             app: tuple(by_game[game_id] for game_id in sorted(by_game))
             for app, by_game in claims.items()
         }
+
+    async def _steam_claim_rows(self, uids: Sequence[int]) -> list[dict[str, object]]:
+        uid_list = ",".join(f'"{app}"' for app in uids)
+        body = (
+            f"fields {STEAM_CLAIM_FIELDS};"
+            f" where external_game_source = {_EXTERNAL_SOURCE_STEAM} & uid = ({uid_list});"
+            f" limit {_QUERY_LIMIT};"
+        )
+        rows = await self._post("external_games", body)
+        await asyncio.sleep(self._delay)
+        if len(rows) < _QUERY_LIMIT:
+            return rows
+        if len(uids) == 1:
+            raise RuntimeError(
+                f"IGDB returned a full {_QUERY_LIMIT}-row page for one Steam uid; "
+                "its claims cannot be read completely"
+            )
+        log.warning("IGDB Steam claim batch of %d filled the page; splitting", len(uids))
+        middle = len(uids) // 2
+        return await self._steam_claim_rows(uids[:middle]) + await self._steam_claim_rows(
+            uids[middle:]
+        )
 
     async def games_by_ids(
         self, ids: Sequence[int], *, fields: str = PLAYSTATION_WALK_FIELDS

@@ -339,11 +339,14 @@ The PlayStation scope had 78 hand-reviewed rows. `python -m hyperion.catalog pla
 (`catalog/playstation_igdb.py`, needs `IGDB_CLIENT_ID/SECRET`, never a request or worker path) runs
 the native pass then the flag pass in one transaction with one catalog-version bump. Flag pass: a
 Steam row IGDB records as released on PS4 (48) or PS5 (167) gains `["PC", "PS4"...]` in `platforms`
-only (no Store link, no PS release identity); editions use their `version_parent`'s platforms,
+only (no Store link, no PS release identity; every label the command added, `PC` included, is
+in `added_platforms`, so unflagging restores the list exactly; one bulk UPDATE per 1000 rows); editions use their `version_parent`'s platforms,
 two Steam rows sharing one IGDB game (GTA V) are flagged on neither, a native row owning the game
-or a reviewed registry name blocks it, and an existing different `igdb_game_id` leaves the row
+or a reviewed registry name (the game's own or an edition parent's; registry rows carry no IGDB id)
+blocks it, and an existing different `igdb_game_id` leaves the row
 `ambiguous`. Native pass: accepted PS4/PS5 games with no Steam release (name shared with any other
-PS4/PS5 game counted over the unfloored walk, at least 3 `igdb-tags-v1` tags, `--min-ratings` 10
+PS4/PS5 game counted over the unfloored walk, which also reads editions' Steam externals so an
+unpopular edition on Steam keeps its base out; at least 3 `igdb-tags-v1` tags, `--min-ratings` 10
 for new rows only) become `playstation:igdb-<id>` rows with IGDB cover art and at most one
 validated Store link; a row IGDB later invalidates is **withdrawn** (`metadata_status = 'withdrawn'`,
 labels removed, row/key/vector/identities kept; retrieval and the history loader skip it).
@@ -353,7 +356,8 @@ the registry publisher refuses a name an IGDB-native row holds until this comman
 PSN titles join a native row by their cited IGDB id (`igdb_release`/`igdb_game`, registry subset
 platform rule, exact-name hits on native rows too) or the record's one catalog Steam release
 (`igdb_steam_release`, never trophy-only); an Xbox title resolving to a native row only keeps it
-out of discovery. Builder `evidence-v1.5.5-playstation-igdb-catalog`; policy unchanged. Not done:
+out of discovery. In the PlayStation scope, retrieval interleaves native and Steam rows like the
+all-platform scope. Builder `evidence-v1.5.5-playstation-igdb-catalog`; policy unchanged. Not done:
 credentials, deploy, the live dry runs at three floors, the aggregate probe and
 `docs/superpowers/execution/2026-11-09-playstation-catalog/real-library-read.md` are the
 operator's. Runbook: `docs/runbooks/playstation-igdb-catalog.md`.

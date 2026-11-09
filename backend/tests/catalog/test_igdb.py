@@ -584,7 +584,9 @@ def test_playstation_constants_match_the_accepted_game_types():
         + ",version_parent,total_rating_count,cover.image_id,"
         + "external_games.url,external_games.platform"
     )
-    assert PLAYSTATION_NAME_FIELDS == "name,alternative_names.name,version_parent"
+    assert PLAYSTATION_NAME_FIELDS == (
+        "name,alternative_names.name,version_parent,external_games.external_game_source,external_games.category,external_games.uid"
+    )
     assert STEAM_CLAIM_FIELDS == (
         "uid,game.id,game.name,game.url,game.game_type,game.category,game.platforms,"
         "game.version_parent"
@@ -788,3 +790,56 @@ async def test_record_new_fields_default_when_absent():
         record = (await client.search_games("Dark Souls", platform_ids=[48]))[0]
     assert record.version_parent is None and record.total_rating_count is None
     assert record.cover_image_id is None and record.playstation_store_urls == ()
+
+
+@pytest.mark.asyncio
+async def test_a_full_claim_page_is_split_and_requeried_until_it_fits():
+    bodies: list[str] = []
+
+    def uids_of(body: str) -> list[int]:
+        return [int(x) for x in body.split("uid = (")[1].split(")")[0].replace('"', "").split(",")]
+
+    def igdb_handler(req: httpx.Request) -> httpx.Response:
+        body = req.content.decode()
+        bodies.append(body)
+        uids = uids_of(body)
+        if len(uids) > 2:
+            # A full page: IGDB cut the answer at 500 rows. Whatever it holds is not trusted.
+            rows = [_claim(i, "1", 10_000 + i) for i in range(500)]
+            return httpx.Response(200, json=rows)
+        return httpx.Response(200, json=[_claim(u, str(u), 100 + u) for u in uids])
+
+    async with _client(igdb_handler) as client:
+        claims = await client.lookup_steam_games([1, 2, 3, 4])
+
+    assert [len(uids_of(b)) for b in bodies] == [4, 2, 2]  # the full page, then each half
+    assert sorted(claims) == [1, 2, 3, 4]
+    assert [r.game_id for r in claims[1]] == [101]  # nothing from the discarded page leaked
+    assert [r.game_id for r in claims[4]] == [104]
+
+
+@pytest.mark.asyncio
+async def test_a_full_page_splits_recursively_down_to_single_uids():
+    sizes: list[int] = []
+
+    def igdb_handler(req: httpx.Request) -> httpx.Response:
+        uids = req.content.decode().split("uid = (")[1].split(")")[0].replace('"', "").split(",")
+        sizes.append(len(uids))
+        if len(uids) > 1:
+            return httpx.Response(200, json=[_claim(i, uids[0], 1000 + i) for i in range(500)])
+        return httpx.Response(200, json=[_claim(1, uids[0], 7)])
+
+    async with _client(igdb_handler) as client:
+        claims = await client.lookup_steam_games([10, 20, 30])
+
+    assert sorted(claims) == [10, 20, 30] and sizes == [3, 1, 2, 1, 1]
+
+
+@pytest.mark.asyncio
+async def test_a_single_uid_that_still_fills_the_page_raises_instead_of_truncating():
+    def igdb_handler(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=[_claim(i, "5", 1000 + i) for i in range(500)])
+
+    async with _client(igdb_handler) as client:
+        with pytest.raises(RuntimeError, match="500"):
+            await client.lookup_steam_games([5])

@@ -440,15 +440,18 @@ def decide_native_rows(
     own_app_ids: frozenset[int],
     vocabulary: frozenset[str],
     keyword_vocab: Mapping[str, str],
+    edition_on_steam: frozenset[int] = frozenset(),
 ) -> list[NativeDecision]:
     """Pure decision per walked IGDB game, spec 5.4 steps 2 and 3.
 
     Skip order: edition, unnamed, on_steam, registry_owned, ambiguous, too_few_tags,
     key_collision. ``reserved_keys`` are the registry's and every other catalog row's name
     keys; ``name_counts`` come from the unfloored name pass; ``taken_app_ids`` are the
-    catalog keys in use and ``own_app_ids`` the command's own native rows among them."""
-    # A game one of whose editions is on Steam is on Steam (the edition is the Steam release).
-    edition_on_steam = {
+    catalog keys in use and ``own_app_ids`` the command's own native rows among them.
+    ``edition_on_steam`` are the parents of editions with a Steam external, read from the
+    unfloored name pass: editions rarely clear the rating floor, and an edition on Steam is
+    the game's Steam release."""
+    edition_on_steam = edition_on_steam | {
         r.version_parent for r in records if r.version_parent is not None and r.steam_uids
     }
     claimed: set[int] = set()
@@ -490,15 +493,21 @@ def decide_native_rows(
 
 
 def _withdraw_reason_for(resolution: str) -> str | None:
+    # A published row that has become an edition of another game is that game's duplicate:
+    # withdrawn as ambiguous, like a name another game shares.
     return {
         "on_steam": "now_on_steam",
         "registry_owned": "registry_owned",
         "ambiguous": "ambiguous",
+        "edition": "ambiguous",
     }.get(resolution)
 
 
 def _fetched_withdraw_reason(
-    record: IGDBGameRecord | None, reserved_keys: frozenset[str], name_counts: Mapping[str, int]
+    record: IGDBGameRecord | None,
+    reserved_keys: frozenset[str],
+    name_counts: Mapping[str, int],
+    edition_on_steam: frozenset[int] = frozenset(),
 ) -> str | None:
     """Why a published row the floored walk did not return must be withdrawn, else None.
     Below the rating floor alone is never a reason."""
@@ -508,7 +517,9 @@ def _fetched_withdraw_reason(
         or not set(record.platforms) & PS_LABELS.keys()
     ):
         return "no_longer_on_playstation"
-    if record.steam_uids:
+    if record.version_parent is not None:
+        return "ambiguous"
+    if record.steam_uids or record.game_id in edition_on_steam:
         return "now_on_steam"
     if _name_keys(record) & reserved_keys:
         return "registry_owned"
@@ -549,13 +560,15 @@ async def run_native_pass(
     changed: set[int] = set()
     # The name pass runs over every accepted PS4/PS5 game, not just those above the floor: a
     # popular game sharing a name with an obscure one is ambiguous all the same.
-    name_counts = count_name_keys(
-        [
-            record
-            async for record in client.walk_playstation_games(
-                min_ratings=None, fields=PLAYSTATION_NAME_FIELDS
-            )
-        ]
+    name_records = [
+        record
+        async for record in client.walk_playstation_games(
+            min_ratings=None, fields=PLAYSTATION_NAME_FIELDS
+        )
+    ]
+    name_counts = count_name_keys(name_records)
+    edition_on_steam = frozenset(
+        r.version_parent for r in name_records if r.version_parent is not None and r.steam_uids
     )
     walked = [
         record
@@ -592,6 +605,7 @@ async def run_native_pass(
         own_app_ids=frozenset(own),
         vocabulary=vocabulary,
         keyword_vocab=keyword_vocabulary(vocabulary),
+        edition_on_steam=edition_on_steam,
     )
     provenance = {
         p.app_id: p
@@ -699,7 +713,7 @@ async def run_native_pass(
         fetched = await client.games_by_ids(sorted(unseen))
         for igdb_id, app_id in unseen.items():
             reason = _fetched_withdraw_reason(
-                fetched.get(igdb_id), frozenset(reserved), name_counts
+                fetched.get(igdb_id), frozenset(reserved), name_counts, edition_on_steam
             )
             if reason:
                 reasons[app_id] = reason

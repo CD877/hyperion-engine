@@ -278,9 +278,9 @@ async def test_a_published_row_has_cited_tags_vectors_identities_and_provenance(
     assert result.counts == {"published": 1} and result.examples == {
         "published": ["Stardust Odyssey"]
     }
-    assert (
-        client.walks[0][0] is None
-        and client.walks[0][1] == "name,alternative_names.name,version_parent"
+    assert client.walks[0][0] is None
+    assert client.walks[0][1] == (
+        "name,alternative_names.name,version_parent,external_games.external_game_source,external_games.category,external_games.uid"
     )
     assert client.walks[1][0] == 10
 
@@ -521,3 +521,88 @@ async def test_publishing_a_registry_entry_a_native_row_holds_fails_for_review(d
     )
     async with db_factory.begin() as session:
         assert await publish_playstation_catalog(session, entries=(entry,)) == 1
+
+
+# --- review fixes: editions on Steam below the floor; a published row that becomes an edition
+
+
+def test_an_edition_on_steam_below_the_floor_makes_the_base_on_steam_when_passed_in():
+    base = native(1, "Base Game", ratings=400)
+    assert decide([base])[1].resolution == "published"
+    held = decide_native_rows(
+        [base],
+        name_counts=count_name_keys([base]),
+        reserved_keys=frozenset(),
+        taken_app_ids=frozenset(),
+        own_app_ids=frozenset(),
+        vocabulary=VOCABULARY,
+        keyword_vocab=KEYWORDS,
+        edition_on_steam=frozenset({1}),
+    )
+    assert held[0].resolution == "on_steam"
+
+
+async def test_an_edition_on_steam_that_never_clears_the_floor_keeps_the_base_off_the_catalog(
+    db_factory,
+):
+    await seed_vocabulary(db_factory)
+    base = native(1, "Base Game", ratings=400)
+    edition = native(2, "Base Game Deluxe", ratings=4, version_parent=1, steam=("620",))
+    client = FakeIGDB(walk=[base, edition])
+
+    result = await run(db_factory, client)  # floor 10: the edition is not in the floored walk
+
+    assert result.counts == {"on_steam": 1}
+    assert await load(db_factory, 1) == (None, None)
+    # The name pass is the one that reads the Steam uid.
+    assert "external_games.uid" in client.walks[0][1]
+
+
+async def test_a_published_base_is_withdrawn_when_a_low_rated_edition_gains_steam(db_factory):
+    await publish_one(db_factory, native(1, "Base Game", ratings=400))
+    edition = native(2, "Base Game Deluxe", ratings=4, version_parent=1, steam=("620",))
+    client = FakeIGDB(walk=[native(1, "Base Game", ratings=400), edition])
+
+    result = await run(db_factory, client, now=NOW + timedelta(days=1))
+
+    after, prov = await load(db_factory, 1)
+    assert after.metadata_status == "withdrawn" and after.platforms == []
+    assert prov.withdrawn_reason == "now_on_steam"
+    assert result.counts == {"on_steam": 1, "withdrawn": 1}
+
+
+async def test_an_unseen_published_base_is_withdrawn_for_an_edition_on_steam(db_factory):
+    base = native(1, "Base Game", ratings=400)
+    await publish_one(db_factory, base)
+    edition = native(2, "Base Game Deluxe", ratings=4, version_parent=1, steam=("620",))
+    # A floor above the base's own ratings: the floored walk does not return the base, so it
+    # is re-read by id, but the edition is still in the unfloored name pass.
+    client = FakeIGDB(walk=[base, edition], games=[base])
+
+    await run(db_factory, client, min_ratings=500, now=NOW + timedelta(days=1))
+
+    after, prov = await load(db_factory, 1)
+    assert after.metadata_status == "withdrawn" and prov.withdrawn_reason == "now_on_steam"
+
+
+async def test_a_published_row_whose_record_gains_a_version_parent_is_withdrawn(db_factory):
+    await publish_one(db_factory, native(1, "Alpha"))
+    now_edition = native(1, "Alpha", version_parent=9)
+
+    result = await run(db_factory, FakeIGDB(walk=[now_edition]), now=NOW + timedelta(days=1))
+
+    after, prov = await load(db_factory, 1)
+    assert after.metadata_status == "withdrawn" and after.platforms == []
+    assert prov.withdrawn_reason == "ambiguous"
+    assert result.counts == {"edition": 1, "withdrawn": 1}
+
+
+async def test_an_unseen_published_row_that_became_an_edition_is_withdrawn(db_factory):
+    await publish_one(db_factory, native(1, "Alpha", ratings=50))
+    edition = native(1, "Alpha", ratings=50, version_parent=9)
+    client = FakeIGDB(walk=[edition], games=[edition])
+
+    await run(db_factory, client, min_ratings=100, now=NOW + timedelta(days=1))
+
+    after, prov = await load(db_factory, 1)
+    assert after.metadata_status == "withdrawn" and prov.withdrawn_reason == "ambiguous"
