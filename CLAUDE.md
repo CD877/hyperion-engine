@@ -314,6 +314,24 @@ started. `scripts/quick_check_tally.py --steam-id <id>` reports flagged, respons
 answer mix and wrong-question share (played elsewhere, finished, not a game); there is no
 promotion gate. Spec: `docs/superpowers/specs/2026-11-05-play-pattern-feedback-loop-design.md`.
 
+## Console title metadata (2026-11-08 handoff)
+
+77 of the owner's 79 native console titles carried no tags, so they counted for nothing.
+`console_title_metadata` (migration 0023, shared-public, no owner columns, outside the privacy
+export maps) holds an IGDB record per `(platform_family, title_key)`, written only by
+`python -m hyperion.catalog console-metadata [--dry-run|--refresh|--platform|--limit]` (needs
+`IGDB_CLIENT_ID/SECRET`; the only IGDB caller, never a profile or request path). Acceptance
+is exact: whole-game `game_type` (0/8/9/10/11) and exactly one candidate whose name or
+alternative name has the provider's key; ties are `ambiguous`, no fuzzy matching; a reviewed
+alias (`profile/console_aliases.py`) is a hypothesis IGDB must confirm. Tags come from the
+static `catalog/igdb_vocabulary.py` map (`igdb-tags-v1`). `profile/console_metadata.py` feeds
+`project_xbox` (a record naming exactly one positive Steam id in the catalog joins that row as
+`igdb_steam_release`; otherwise a native with the cited IGDB name, tags, facets, URL) and
+`project_history` (PSN fallback after reviewed metadata; no new PSN join). Builder
+`evidence-v1.5.4-console-title-metadata`; a run that changed rows bumps the catalog version
+once. Xbox 360 titles weigh `log1p(1)`: Xbox reports no minutes. Never built against live IGDB:
+credentials, deploy and `real-library-read.md` are the operator's. `docs/runbooks/console-title-metadata.md`.
+
 ## Rules that protect factual output
 
 - Server session chooses identity. `/me.account_incarnation` projects internal

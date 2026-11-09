@@ -21,7 +21,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 import httpx
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
@@ -50,6 +52,16 @@ _REQUEST_DELAY_S = 0.3
 # Refresh the token if its remaining lifetime is below this threshold.
 _TOKEN_REFRESH_BUFFER_S = 86_400  # 1 day
 
+# /games fields for console title resolution. On Game, `category` is deprecated in favour
+# of `game_type` (same enum values); on External Game, `category` is deprecated in favour
+# of `external_game_source`. Both are requested and the new one is read first.
+GAME_SEARCH_FIELDS = (
+    "name,url,alternative_names.name,game_type,category,platforms,first_release_date,"
+    "genres.name,themes.name,player_perspectives.name,game_modes.name,keywords.name,"
+    "external_games.external_game_source,external_games.category,external_games.uid"
+)
+_EXTERNAL_SOURCE_STEAM = 1
+
 
 @dataclass(frozen=True)
 class IGDBExternalMatch:
@@ -57,6 +69,116 @@ class IGDBExternalMatch:
 
     igdb_game_id: int
     igdb_external_game_id: int
+
+
+@dataclass(frozen=True)
+class IGDBGameRecord:
+    """One /games candidate: the identity fields acceptance reads and the public
+    attributes the tag map reads. Nothing here is account data."""
+
+    game_id: int
+    name: str
+    url: str
+    alternative_names: tuple[str, ...]
+    game_type: int | None  # game_type id, else deprecated category, else None
+    platforms: tuple[int, ...]
+    first_release_year: int | None
+    genres: tuple[str, ...]
+    themes: tuple[str, ...]
+    player_perspectives: tuple[str, ...]
+    game_modes: tuple[str, ...]
+    keywords: tuple[str, ...]
+    # This record's own Steam uids (external_game_source == 1, else category == 1); a
+    # different edition's uid is never copied onto it.
+    steam_uids: tuple[str, ...]
+
+
+def _escape_search_term(name: str) -> str:
+    """Make ``name`` safe inside an APICalypse string literal: backslash and quote escaped,
+    control characters (newlines included) turned into spaces."""
+    cleaned = "".join(" " if ord(c) < 32 or ord(c) == 127 else c for c in name)
+    return cleaned.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def build_game_search_query(name: str, platform_ids: Sequence[int], *, limit: int) -> str:
+    """APICalypse body for /games: a name search restricted to the given platforms. The
+    platform filter is never dropped, so an empty list is refused."""
+    platforms = [int(p) for p in platform_ids]
+    if not platforms:
+        raise ValueError("a /games search needs at least one platform id")
+    where = ",".join(str(p) for p in platforms)
+    return (
+        f'search "{_escape_search_term(name)}";'
+        f" fields {GAME_SEARCH_FIELDS};"
+        f" where platforms = ({where});"
+        f" limit {limit};"
+    )
+
+
+def _named(values: object) -> tuple[str, ...]:
+    """Names from an expanded IGDB list (``[{"name": ...}]``); anything else is skipped."""
+    if not isinstance(values, list):
+        return ()
+    return tuple(
+        item["name"]
+        for item in values
+        if isinstance(item, dict) and isinstance(item.get("name"), str)
+    )
+
+
+def _int(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _steam_uids(external_games: object) -> tuple[str, ...]:
+    if not isinstance(external_games, list):
+        return ()
+    uids: list[str] = []
+    for item in external_games:
+        if not isinstance(item, dict) or not isinstance(item.get("uid"), str):
+            continue
+        source = _int(item.get("external_game_source"))
+        if source is None:
+            source = _int(item.get("category"))
+        if source == _EXTERNAL_SOURCE_STEAM:
+            uids.append(item["uid"])
+    return tuple(uids)
+
+
+def _record(row: dict[str, object]) -> IGDBGameRecord | None:
+    game_id = _int(row.get("id"))
+    name = row.get("name")
+    if game_id is None or not isinstance(name, str):
+        return None
+    game_type = _int(row.get("game_type"))
+    if game_type is None:
+        game_type = _int(row.get("category"))
+    released = row.get("first_release_date")
+    year = None
+    if isinstance(released, (int, float)) and not isinstance(released, bool):
+        try:
+            year = datetime.fromtimestamp(released, UTC).year
+        except (OverflowError, OSError, ValueError):
+            year = None
+    platforms = row.get("platforms")
+    url = row.get("url")
+    return IGDBGameRecord(
+        game_id=game_id,
+        name=name,
+        url=url if isinstance(url, str) else "",
+        alternative_names=_named(row.get("alternative_names")),
+        game_type=game_type,
+        platforms=tuple(p for p in (_int(x) for x in platforms) if p is not None)
+        if isinstance(platforms, list)
+        else (),
+        first_release_year=year,
+        genres=_named(row.get("genres")),
+        themes=_named(row.get("themes")),
+        player_perspectives=_named(row.get("player_perspectives")),
+        game_modes=_named(row.get("game_modes")),
+        keywords=_named(row.get("keywords")),
+        steam_uids=_steam_uids(row.get("external_games")),
+    )
 
 
 def _is_retryable(exc: BaseException) -> bool:
@@ -142,9 +264,9 @@ class IGDBClient:
         wait=wait_exponential(multiplier=2, min=2, max=30),
         reraise=True,
     )
-    async def _post_external_games(self, body: str) -> list[dict[str, object]]:
+    async def _post(self, endpoint: str, body: str) -> list[dict[str, object]]:
         token = await self._ensure_token()
-        resp = await self._post_with_token(body, token)
+        resp = await self._post_with_token(endpoint, body, token)
 
         # Reactive refresh on 401 (Twitch revoked our token between calls).
         if resp.status_code == 401:
@@ -152,7 +274,7 @@ class IGDBClient:
             self._token = None
             self._token_expires_at = 0.0
             token = await self._ensure_token()
-            resp = await self._post_with_token(body, token)
+            resp = await self._post_with_token(endpoint, body, token)
 
         resp.raise_for_status()
         data = resp.json()
@@ -160,9 +282,9 @@ class IGDBClient:
             return []
         return [row for row in data if isinstance(row, dict)]
 
-    async def _post_with_token(self, body: str, token: str) -> httpx.Response:
+    async def _post_with_token(self, endpoint: str, body: str, token: str) -> httpx.Response:
         return await self._client.post(
-            f"{_IGDB_BASE}/external_games",
+            f"{_IGDB_BASE}/{endpoint}",
             headers={
                 "Client-ID": self._client_id,
                 "Authorization": f"Bearer {token}",
@@ -192,7 +314,7 @@ class IGDBClient:
         for i in range(0, len(unique), _MAX_BATCH):
             chunk = unique[i : i + _MAX_BATCH]
             body = self._build_external_games_query(category, chunk, limit=_QUERY_LIMIT)
-            rows = await self._post_external_games(body)
+            rows = await self._post("external_games", body)
 
             for row in rows:
                 uid = row.get("uid")
@@ -232,3 +354,14 @@ class IGDBClient:
             except ValueError:
                 continue
         return out
+
+    async def search_games(
+        self, name: str, *, platform_ids: Sequence[int], limit: int = 50
+    ) -> list[IGDBGameRecord]:
+        """Name-search /games on the given platforms. IGDB ranks by name similarity; the
+        result is a candidate list only, never a decision. The default page is 50 (IGDB
+        allows 500): a short name with many derivatives (Destiny, Halo, Tekken) must not
+        push the exact title off the page and record a false no_match."""
+        rows = await self._post("games", build_game_search_query(name, platform_ids, limit=limit))
+        await asyncio.sleep(self._delay)
+        return [record for row in rows if (record := _record(row)) is not None]

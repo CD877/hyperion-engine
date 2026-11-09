@@ -15,4 +15,5 @@ if [[ -n "${PRIVATE_COOKIE_FILE:-}" ]]; then
   done
 fi
 "${compose[@]}" ps --status running --services | grep -qx worker
+"${compose[@]}" exec -T web sh -s -- /opt/hyperion/frontend/.next "$api" < "$root/scripts/private-web-origin-check.sh"
 printf 'private_smoke: PASS readiness/worker; authenticated retrieval checked only when configured\n'

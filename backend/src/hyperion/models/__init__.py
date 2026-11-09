@@ -25,6 +25,7 @@ __all__ = [
 
 from hyperion.models.achievement_sync_coverage import AchievementSyncCoverage
 from hyperion.models.catalog_feature import CatalogFeature
+from hyperion.models.console_title_metadata import ConsoleTitleMetadata
 from hyperion.models.data_version import CatalogVersion, UserDataVersion
 from hyperion.models.game_identity import (
     CatalogGameIdentity,
@@ -70,6 +71,7 @@ __all__ += [
     "User",
     "AchievementSyncCoverage",
     "CatalogFeature",
+    "ConsoleTitleMetadata",
     "UserDataVersion",
     "CatalogVersion",
     "SyncJob",

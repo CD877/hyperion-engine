@@ -293,6 +293,9 @@ separate from overall usefulness. Readiness is informational, not deployment aut
 - [ ] Fresh pip-audit and production pnpm audit: no outstanding high-severity items;
   final runtime/OS advisory qualifications and available fixes reviewed.
 - [ ] Dependabot PRs older than 14 days triaged; stale local counts are insufficient.
+- [ ] IGDB data terms settled for commercial use (the free tier is non-commercial under the
+  Twitch Developer Services Agreement) before any public exposure of
+  `console_title_metadata` tags or IGDB citations.
 - [ ] Public TLS/Cloudflare proxy/WAF/bot mitigation and trusted client-IP handling
   qualified before exposure; forwarded-header forgery refused.
 - [ ] Future public-host SSH hardening verified per §6: key-only authentication
