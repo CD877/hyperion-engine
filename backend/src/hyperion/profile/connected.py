@@ -641,6 +641,7 @@ async def load_connected_projection(
             [(app, name) for app, name, _ in catalog],
             unlocks=xbox_unlocks,
             console_metadata=console_metadata,
+            native_igdb=native_igdb,
         )
         if xbox_titles
         else XboxProjection()

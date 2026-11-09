@@ -180,7 +180,7 @@ async def test_xbox_evidence_cites_igdb_joins_and_tagged_natives(db_session):
     from hyperion.profile.builder import BUILDER_VERSION
     from hyperion.profile.xbox_history import xbox_title_key
 
-    assert BUILDER_VERSION == "evidence-v1.5.4-console-title-metadata"
+    assert BUILDER_VERSION == "evidence-v1.5.5-playstation-igdb-catalog"
     now = datetime(2026, 11, 8, tzinfo=UTC)
     user = User(steam_id=1)
     db_session.add(user)

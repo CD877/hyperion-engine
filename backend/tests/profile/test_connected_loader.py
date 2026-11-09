@@ -205,3 +205,34 @@ async def test_a_platform_mismatch_on_the_loaded_native_row_is_uncertain(
         projection = await load_connected_projection(db, 101, account_generations[101])
     assert projection.history.games == ()
     assert projection.history.uncertain_app_ids == frozenset({-900})
+
+
+async def test_loader_marks_a_native_row_an_xbox_title_resolves_to_as_uncertain(
+    db_factory, account_generations
+):
+    await seed_history(db_factory, account_generations)
+    async with db_factory.begin() as db:
+        db.add(metadata_row("xbox", xbox_title_key("Halo 3"), "Halo 3", ["Shooter"]))
+        db.add(
+            CatalogGame(
+                app_id=-900,
+                name="Halo Three Dx",
+                tags={"Shooter": 1},
+                platforms=["PS4"],
+                igdb_game_id=7,
+                playstation_catalog_id="playstation:igdb-7",
+                metadata_status="ready",
+            )
+        )
+    async with db_factory.begin() as db:
+        projection = await load_connected_projection(db, 101, account_generations[101])
+    history = projection.history
+    assert -900 in history.uncertain_app_ids
+    assert -900 not in history.app_ids and -900 not in history.xbox_app_ids
+    # A withdrawn row no longer carries the game: nothing to keep out of discovery.
+    async with db_factory.begin() as db:
+        row = await db.get(CatalogGame, -900)
+        row.metadata_status = "withdrawn"
+    async with db_factory.begin() as db:
+        withdrawn = await load_connected_projection(db, 101, account_generations[101])
+    assert -900 not in withdrawn.history.uncertain_app_ids

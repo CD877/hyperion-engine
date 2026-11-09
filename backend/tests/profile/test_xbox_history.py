@@ -374,3 +374,93 @@ def test_a_record_naming_a_different_row_joins_it_and_leaves_same_named_rows_unc
     merged = merge_history(ConnectedHistory(), projected)
     assert merged.uncertain_app_ids == frozenset({10, 11})
     assert merged.app_ids == frozenset({3970})
+
+
+# --- PlayStation-native rows an Xbox title's IGDB game is published as ---------------------
+
+
+def igdb_game_record(name, game_id, *, steam=(), resolution="matched"):
+    return ConsoleTitleRecord(
+        "xbox",
+        xbox_title_key(name),
+        resolution,
+        igdb_name=name,
+        igdb_url="https://www.igdb.com/games/x",
+        igdb_game_id=game_id,
+        steam_app_ids=tuple(steam),
+        tags=("RPG", "Fantasy"),
+    )
+
+
+def test_xbox_play_of_a_ps_native_game_only_keeps_that_row_out_of_discovery():
+    projected = project_xbox(
+        [title("1", "Stardust Odyssey")],
+        [stat("1", 90)],
+        CATALOG,
+        console_metadata=metadata(igdb_game_record("Stardust Odyssey", 1234)),
+        native_igdb={1234: (-900,)},
+    )
+    # Never Xbox play: no join, no minutes, no library; only the uncertain mark.
+    assert projected.games == ()
+    assert projected.uncertain_app_ids == frozenset({-900})
+    assert [n.name for n in projected.native_games] == ["Stardust Odyssey"]
+    merged = merge_history(ConnectedHistory(), projected)
+    assert -900 in merged.uncertain_app_ids
+    assert -900 not in merged.xbox_app_ids and -900 not in merged.app_ids
+    assert merged.playstation_app_ids == frozenset()
+
+
+def test_every_native_row_the_game_carries_is_marked():
+    projected = project_xbox(
+        [title("1", "Stardust Odyssey")],
+        [],
+        CATALOG,
+        console_metadata=metadata(igdb_game_record("Stardust Odyssey", 1234)),
+        native_igdb={1234: (-900, -901)},
+    )
+    assert projected.uncertain_app_ids == frozenset({-900, -901})
+
+
+def test_a_steam_join_or_a_name_join_leaves_native_rows_unmarked():
+    cited = project_xbox(
+        [title("1", "DARK SOULS")],
+        [],
+        CATALOG,
+        console_metadata=metadata(igdb_game_record("DARK SOULS", 1234, steam=(211420,))),
+        native_igdb={1234: (-900,)},
+    )
+    assert [g.app_id for g in cited.games] == [211420]
+    assert cited.uncertain_app_ids == frozenset()
+    named = project_xbox(
+        [title("1", "ELDEN RING")],
+        [],
+        CATALOG,
+        console_metadata=metadata(igdb_game_record("ELDEN RING", 1234)),
+        native_igdb={1234: (-900,)},
+    )
+    assert [g.app_id for g in named.games] == [1245620]
+    assert named.uncertain_app_ids == frozenset()
+
+
+def test_without_an_identified_record_or_a_map_nothing_is_marked():
+    title_rows = [title("1", "Stardust Odyssey")]
+    for records in (
+        {},
+        metadata(igdb_game_record("Stardust Odyssey", 1234, resolution="no_match")),
+        metadata(igdb_game_record("Stardust Odyssey", 1234, resolution="ambiguous")),
+    ):
+        projected = project_xbox(
+            title_rows, [], CATALOG, console_metadata=records, native_igdb={1234: (-900,)}
+        )
+        assert projected.uncertain_app_ids == frozenset()
+    with_record = metadata(igdb_game_record("Stardust Odyssey", 1234))
+    assert (
+        project_xbox(title_rows, [], CATALOG, console_metadata=with_record).uncertain_app_ids
+        == frozenset()
+    )
+    assert (
+        project_xbox(
+            title_rows, [], CATALOG, console_metadata=with_record, native_igdb={999: (-900,)}
+        ).uncertain_app_ids
+        == frozenset()
+    )

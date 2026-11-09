@@ -64,7 +64,7 @@ from hyperion.profile.trajectory_sources import (
 from hyperion.profile.xbox_history import is_xbox_key
 from hyperion.recommender.tag_idf import get_tag_idf
 
-BUILDER_VERSION = "evidence-v1.5.4-console-title-metadata"
+BUILDER_VERSION = "evidence-v1.5.5-playstation-igdb-catalog"
 
 
 def connected_on_xbox(game: ConnectedGame) -> bool:
