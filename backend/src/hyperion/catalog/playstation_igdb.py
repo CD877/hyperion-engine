@@ -10,18 +10,29 @@ Part B publishes PlayStation-native rows (``playstation:igdb-<id>``) for accepte
 games with no Steam release, with tags the ``igdb-tags-v1`` map cites, and withdraws a row
 IGDB later invalidates (the row, key, vector, identities and joins stay; retrieval skips it).
 
+Two rules keep one game from being two rows (live evidence, 2026-11-09):
+
+- A Steam row that resolves, directly or through its edition parent, to the IGDB game of an
+  IGDB-native row proves that game is on Steam, even when the Steam edition is PC-only and so
+  never in the PS4/PS5 walk. The flag pass decides the Steam row as if no native row existed and
+  withdraws the native row (``now_on_steam``) in the same run; the native pass then treats any
+  game a ``steam_flag`` provenance row resolved to as on Steam, so it is never republished.
+  Registry native rows keep owning their game (``native_owned``).
+- An expanded game (``game_type`` 10, IGDB's Director's Cut, linked by ``parent_game``) is an
+  edition exactly like a ``version_parent`` edition; ``edition_parent`` decides both.
+
 Rules: docs/superpowers/specs/2026-11-09-playstation-catalog-expansion-design.md (5.3, 5.4).
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Literal, Protocol
+from typing import Any, Literal, NamedTuple, Protocol
 
-from sqlalchemy import select, update
+from sqlalchemy import Row, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from hyperion.catalog import encoder
@@ -48,6 +59,7 @@ from hyperion.models.catalog_igdb_platform import CatalogIgdbPlatform
 from hyperion.profile.connected import title_key
 
 PS_LABELS: Mapping[int, str] = {48: "PS4", 167: "PS5"}
+EXPANDED_GAME_TYPE = 10
 REASK_AFTER = timedelta(days=30)
 MIN_NATIVE_TAGS = 3
 DEFAULT_MIN_RATINGS = 10
@@ -57,6 +69,11 @@ FLAG_BATCH = 250
 _EXAMPLES = 25
 # Resolutions whose provenance names the IGDB game the Steam row resolved to.
 _GROUPED = frozenset({"flagged", "not_on_playstation", "shared_release", "native_owned"})
+# Those that prove that game (and its edition parent) is on Steam: IGDB's Steam claim named it,
+# nothing is ambiguous or reviewed-registry. The flag pass withdraws a native row on exactly
+# these, and the native pass never publishes a game a provenance row holds with one of them, so
+# the two passes can never undo each other.
+_STEAM_PROOF = frozenset({"flagged", "not_on_playstation", "shared_release"})
 
 
 class PlaystationIGDB(Protocol):
@@ -71,6 +88,46 @@ class PlaystationIGDB(Protocol):
     def walk_playstation_games(
         self, *, min_ratings: int | None, fields: str = PLAYSTATION_WALK_FIELDS
     ) -> AsyncIterator[IGDBGameRecord]: ...
+
+
+def edition_parent(record: IGDBGameRecord) -> int | None:
+    """The game this record is an edition of, else None. The one place the rule lives.
+
+    IGDB links a GOTY or Complete edition to its game with ``version_parent``, and an expanded
+    game (``game_type`` 10, a Director's Cut) with ``parent_game``. ``parent_game`` on any other
+    game type is a DLC or bundle link, not an edition. ``version_parent`` wins when both are set.
+    Both link one hop, the way every pass reads them."""
+    if record.version_parent is not None:
+        return record.version_parent
+    if record.game_type == EXPANDED_GAME_TYPE:
+        return record.parent_game
+    return None
+
+
+def _editions(records: Iterable[IGDBGameRecord]) -> Iterator[tuple[int, IGDBGameRecord]]:
+    for record in records:
+        parent = edition_parent(record)
+        if parent is not None:
+            yield parent, record
+
+
+class EditionFacts(NamedTuple):
+    on_steam: frozenset[int]  # games whose edition or expanded game lists a Steam external
+    registry_owned: frozenset[int]  # games whose edition or expanded game is a registry name
+
+
+def edition_parent_facts(
+    records: Iterable[IGDBGameRecord], registry_keys: frozenset[str]
+) -> EditionFacts:
+    """What the editions and expanded games in ``records`` say about the games they belong to.
+
+    Read over the unfloored name pass: an edition rarely clears the rating floor, yet it can be
+    the game's Steam release, or the reviewed registry's row for the game (a Director's Cut)."""
+    editions = list(_editions(records))
+    return EditionFacts(
+        frozenset(parent for parent, record in editions if record.steam_uids),
+        frozenset(parent for parent, record in editions if _name_keys(record) & registry_keys),
+    )
 
 
 @dataclass(frozen=True)
@@ -112,8 +169,8 @@ class SteamFlagDecision:
 
 
 def _group_key(record: IGDBGameRecord) -> int:
-    """An edition and the game it is an edition of are one release: the parent's id."""
-    return record.version_parent or record.game_id
+    """An edition (or expanded game) and the game it belongs to are one release: the parent's id."""
+    return edition_parent(record) or record.game_id
 
 
 def _parent_keys(parent: IGDBGameRecord | None) -> set[str]:
@@ -137,11 +194,14 @@ def decide_steam_flags(
 ) -> list[SteamFlagDecision]:
     """Pure decision per Steam app id, spec 5.3 steps 3 to 6.
 
-    ``claims`` holds every game claiming each app id; ``parents`` the ``version_parent``
-    records fetched by id; ``native_igdb_ids`` the IGDB ids native catalog rows carry;
-    ``existing_igdb`` each row's own ``igdb_game_id``. ``known_groups`` maps Steam rows
-    outside this batch, already checked, to the IGDB game they resolved to: a game is
-    shared when two Steam catalog rows resolve to it, whenever each was checked.
+    ``claims`` holds every game claiming each app id; ``parents`` the edition-parent records
+    (``version_parent``, or ``parent_game`` of an expanded game) fetched by id;
+    ``native_igdb_ids`` the IGDB ids the reviewed registry's native rows carry (an IGDB-native
+    row is not an owner: a Steam row resolving to its game proves it is on Steam, and the
+    caller withdraws that row instead); ``existing_igdb`` each row's own ``igdb_game_id``.
+    ``known_groups`` maps Steam rows outside this batch, already checked, to the IGDB game they
+    resolved to: a game is shared when two Steam catalog rows resolve to it, whenever each was
+    checked.
     ``registry_keys`` are the reviewed registry's name, alias and Steam-name keys: registry rows
     carry no IGDB id, so a game whose own name (or its parent's, for an edition) is one of
     them is owned by that registry row exactly as a native IGDB row would own it."""
@@ -156,7 +216,8 @@ def decide_steam_flags(
             out[app] = SteamFlagDecision(app, "ambiguous")
         else:
             record = next(iter(accepted.values()))
-            parent = parents.get(record.version_parent) if record.version_parent else None
+            link = edition_parent(record)
+            parent = parents.get(link) if link is not None else None
             resolved[app] = (record, parent, _group_key(record))
     members: dict[int, set[int]] = defaultdict(set)
     for app, (_, _, group) in resolved.items():
@@ -211,6 +272,50 @@ def _is_due(prov: CatalogIgdbPlatform | None, now: datetime, refresh: bool) -> b
     return now - prov.checked_at > REASK_AFTER
 
 
+def _igdb_native_id(catalog_id: str | None) -> int | None:
+    """The IGDB game id an IGDB-native row (``playstation:igdb-<id>``) was published for."""
+    if not catalog_id or not catalog_id.startswith(IGDB_NATIVE_PREFIX):
+        return None
+    suffix = catalog_id[len(IGDB_NATIVE_PREFIX) :]
+    return int(suffix) if suffix.isdecimal() else None
+
+
+async def _withdraw_native_rows(
+    session: AsyncSession,
+    withdrawals: Mapping[int, str],
+    rows: Mapping[int, Row[Any]],
+    provenance: dict[int, CatalogIgdbPlatform],
+    *,
+    now: datetime,
+    tally: _Tally,
+) -> set[int]:
+    """Withdraw IGDB-native rows (app id to reason): the labels this command added come off,
+    ``metadata_status`` becomes ``withdrawn`` and the provenance row says why. The row, key,
+    vector, identities and joins stay; nothing is deleted. Returns the catalog rows changed."""
+    changed: set[int] = set()
+    for app_id, reason in sorted(withdrawals.items()):
+        row = rows[app_id]
+        prior = provenance.get(app_id)
+        ours = set(prior.added_platforms if prior else PS_LABELS.values())
+        remaining = [p for p in row.platforms if p not in ours]
+        if await publish_catalog_changes(
+            session, app_id, {"metadata_status": "withdrawn", "platforms": remaining}, bump=False
+        ):
+            changed.add(app_id)
+        if prior is None:
+            prior = CatalogIgdbPlatform(
+                app_id=app_id, origin="igdb_native", resolution="withdrawn", checked_at=now
+            )
+            session.add(prior)
+            provenance[app_id] = prior
+        prior.resolution = "withdrawn"
+        prior.withdrawn_reason = reason
+        prior.added_platforms = []
+        prior.checked_at = now
+        tally.record("withdrawn", row.name)
+    return changed
+
+
 async def _bulk_update(session: AsyncSession, pending: Mapping[int, dict[str, object]]) -> None:
     """One UPDATE per 1000 changed rows, by primary key: platforms and the IGDB id only.
 
@@ -234,6 +339,13 @@ async def run_flag_pass(
 ) -> PartResult:
     """Check every due Steam catalog row against IGDB and label or unlabel it.
 
+    A Steam row that resolves (directly, or through its edition parent) to the IGDB game of a
+    live IGDB-native row proves that game is on Steam: the Steam row is decided as if no native
+    row existed and the native row is withdrawn as ``now_on_steam`` in this run, when the
+    decision is one the native pass trusts as proof (flagged, not_on_playstation,
+    shared_release). A registry native row still owns its game. Withdrawn rows count under
+    ``withdrawn``.
+
     The caller owns the transaction and the catalog-version bump."""
     rows = (
         await session.execute(
@@ -249,19 +361,29 @@ async def run_flag_pass(
     ).all()
     by_app = {row.app_id: row for row in rows}
     provenance = {p.app_id: p for p in (await session.scalars(select(CatalogIgdbPlatform))).all()}
-    native_ids = frozenset(
-        game_id
-        for game_id in (
-            await session.scalars(
-                select(CatalogGame.igdb_game_id).where(
-                    CatalogGame.app_id < 0,
-                    CatalogGame.metadata_status != "withdrawn",
-                    CatalogGame.igdb_game_id.is_not(None),
-                )
+    live_native = (
+        await session.execute(
+            select(
+                CatalogGame.app_id,
+                CatalogGame.name,
+                CatalogGame.platforms,
+                CatalogGame.igdb_game_id,
+                CatalogGame.playstation_catalog_id,
             )
-        ).all()
-        if game_id is not None
-    )
+            .where(CatalogGame.app_id < 0, CatalogGame.metadata_status != "withdrawn")
+            .order_by(CatalogGame.app_id)
+        )
+    ).all()
+    # An IGDB-native row is withdrawn when IGDB's Steam claim names its game; every other
+    # native row (the reviewed registry's) owns the game it carries.
+    igdb_native: dict[int, Row[Any]] = {}
+    native_ids: set[int] = set()
+    for native_row in live_native:
+        igdb_id = _igdb_native_id(native_row.playstation_catalog_id)
+        if igdb_id is not None:
+            igdb_native[igdb_id] = native_row
+        elif native_row.igdb_game_id is not None:
+            native_ids.add(native_row.igdb_game_id)
     reserved = registry_title_keys()
     tally = _Tally()
     pending: dict[int, dict[str, object]] = {}
@@ -280,10 +402,10 @@ async def run_flag_pass(
         claims.update(await client.lookup_steam_games(due[i : i + FLAG_BATCH]))
     parent_ids = sorted(
         {
-            r.version_parent
+            link
             for found in claims.values()
             for r in found
-            if r.version_parent is not None and r.game_type in ACCEPTED_GAME_TYPES
+            if r.game_type in ACCEPTED_GAME_TYPES and (link := edition_parent(r)) is not None
         }
     )
     parents: dict[int, IGDBGameRecord] = {}
@@ -304,11 +426,22 @@ async def run_flag_pass(
         due,
         claims,
         parents,
-        native_igdb_ids=native_ids,
+        native_igdb_ids=frozenset(native_ids),
         existing_igdb={app: by_app[app].igdb_game_id for app in due},
         known_groups=known_groups,
         registry_keys=reserved,
     )
+    # The Steam claim names the game, so that game is on Steam and the native row for it (or
+    # for the game an edition belongs to) is a duplicate. Only the resolutions the native pass
+    # trusts next run count (_STEAM_PROOF): an ambiguous or registry-owned decision proves
+    # nothing there, and a row withdrawn on it would be republished and withdrawn again.
+    proven: dict[int, str] = {}
+    for decision in decisions:
+        if decision.record is None or decision.resolution not in _STEAM_PROOF:
+            continue
+        for igdb_id in {decision.record.game_id, _group_key(decision.record)}:
+            if igdb_id in igdb_native:
+                proven[igdb_native[igdb_id].app_id] = "now_on_steam"
     for decision in sorted(decisions, key=lambda d: d.app_id):
         row = by_app[decision.app_id]
         prov = provenance.get(decision.app_id)
@@ -326,7 +459,7 @@ async def run_flag_pass(
             "origin": "steam_flag",
             "resolution": decision.resolution,
             "igdb_game_id": record.game_id if record else None,
-            "igdb_parent_game_id": record.version_parent if record else None,
+            "igdb_parent_game_id": edition_parent(record) if record else None,
             "igdb_url": (record.url or None) if record else None,
             "igdb_game_type": record.game_type if record else None,
             "igdb_platforms": sorted(union),
@@ -360,7 +493,15 @@ async def run_flag_pass(
         prov.added_platforms = []
         tally.record("shared_release", row.name)
     await _bulk_update(session, pending)
-    tally.changed = len(pending)
+    withdrawn = await _withdraw_native_rows(
+        session,
+        proven,
+        {live.app_id: live for live in igdb_native.values()},
+        provenance,
+        now=now,
+        tally=tally,
+    )
+    tally.changed = len(pending) + len(withdrawn)
     await session.flush()
     return tally.result()
 
@@ -424,7 +565,7 @@ def count_name_keys(records: Sequence[IGDBGameRecord]) -> dict[str, int]:
     only of symbols is not a name and is never counted."""
     games: dict[str, set[int]] = defaultdict(set)
     for record in records:
-        if record.version_parent is not None:
+        if edition_parent(record) is not None:
             continue
         for key in _name_keys(record):
             games[key].add(record.game_id)
@@ -441,6 +582,8 @@ def decide_native_rows(
     vocabulary: frozenset[str],
     keyword_vocab: Mapping[str, str],
     edition_on_steam: frozenset[int] = frozenset(),
+    edition_registry_owned: frozenset[int] = frozenset(),
+    steam_proven: frozenset[int] = frozenset(),
 ) -> list[NativeDecision]:
     """Pure decision per walked IGDB game, spec 5.4 steps 2 and 3.
 
@@ -448,23 +591,30 @@ def decide_native_rows(
     key_collision. ``reserved_keys`` are the registry's and every other catalog row's name
     keys; ``name_counts`` come from the unfloored name pass; ``taken_app_ids`` are the
     catalog keys in use and ``own_app_ids`` the command's own native rows among them.
-    ``edition_on_steam`` are the parents of editions with a Steam external, read from the
-    unfloored name pass: editions rarely clear the rating floor, and an edition on Steam is
-    the game's Steam release."""
-    edition_on_steam = edition_on_steam | {
-        r.version_parent for r in records if r.version_parent is not None and r.steam_uids
-    }
+    An edition is a ``version_parent`` edition or an expanded game (``edition_parent``).
+    ``edition_on_steam`` are the parents of editions with a Steam external, and
+    ``edition_registry_owned`` the parents of editions carrying a reviewed registry name, both
+    read from the unfloored name pass (``edition_parent_facts``): editions rarely clear the
+    rating floor, an edition on Steam is the game's Steam release, and a Director's Cut the
+    registry reviewed is the registry's row for the game. ``steam_proven`` are the IGDB games
+    a Steam catalog row has already resolved to (flag-pass provenance): on Steam, though no
+    PS4/PS5 record shows it (the Steam edition is PC-only)."""
+    edition_on_steam = edition_on_steam | edition_parent_facts(records, frozenset()).on_steam
     claimed: set[int] = set()
     out: list[NativeDecision] = []
     for record in records:
         key = title_key(record.name)
-        if record.version_parent is not None:
+        if edition_parent(record) is not None:
             out.append(NativeDecision(record, "edition"))
         elif not key:
             out.append(NativeDecision(record, "unnamed"))
-        elif record.steam_uids or record.game_id in edition_on_steam:
+        elif (
+            record.steam_uids
+            or record.game_id in edition_on_steam
+            or record.game_id in steam_proven
+        ):
             out.append(NativeDecision(record, "on_steam"))
-        elif _name_keys(record) & reserved_keys:
+        elif _name_keys(record) & reserved_keys or record.game_id in edition_registry_owned:
             out.append(NativeDecision(record, "registry_owned"))
         elif name_counts.get(key, 0) > 1:
             out.append(NativeDecision(record, "ambiguous"))
@@ -508,6 +658,8 @@ def _fetched_withdraw_reason(
     reserved_keys: frozenset[str],
     name_counts: Mapping[str, int],
     edition_on_steam: frozenset[int] = frozenset(),
+    edition_registry_owned: frozenset[int] = frozenset(),
+    steam_proven: frozenset[int] = frozenset(),
 ) -> str | None:
     """Why a published row the floored walk did not return must be withdrawn, else None.
     Below the rating floor alone is never a reason."""
@@ -517,11 +669,11 @@ def _fetched_withdraw_reason(
         or not set(record.platforms) & PS_LABELS.keys()
     ):
         return "no_longer_on_playstation"
-    if record.version_parent is not None:
+    if edition_parent(record) is not None:
         return "ambiguous"
-    if record.steam_uids or record.game_id in edition_on_steam:
+    if record.steam_uids or record.game_id in edition_on_steam or record.game_id in steam_proven:
         return "now_on_steam"
-    if _name_keys(record) & reserved_keys:
+    if _name_keys(record) & reserved_keys or record.game_id in edition_registry_owned:
         return "registry_owned"
     if name_counts.get(title_key(record.name), 0) > 1:
         return "ambiguous"
@@ -567,9 +719,8 @@ async def run_native_pass(
         )
     ]
     name_counts = count_name_keys(name_records)
-    edition_on_steam = frozenset(
-        r.version_parent for r in name_records if r.version_parent is not None and r.steam_uids
-    )
+    registry = registry_title_keys()
+    facts = edition_parent_facts(name_records, registry)
     walked = [
         record
         async for record in client.walk_playstation_games(
@@ -593,9 +744,22 @@ async def run_native_pass(
         for g in games
         if (g.playstation_catalog_id or "").startswith(IGDB_NATIVE_PREFIX)
     }
-    reserved = (
-        registry_title_keys() | {title_key(g.name) for g in games if g.app_id not in own}
-    ) - {""}
+    reserved = (registry | {title_key(g.name) for g in games if g.app_id not in own}) - {""}
+    # A Steam catalog row the flag pass resolved to a game proves it is on Steam, though the
+    # Steam edition is PC-only and so never in this PS4/PS5 walk.
+    steam_proven = frozenset(
+        igdb_id
+        for proof in (
+            await session.scalars(
+                select(CatalogIgdbPlatform).where(
+                    CatalogIgdbPlatform.origin == "steam_flag",
+                    CatalogIgdbPlatform.resolution.in_(sorted(_STEAM_PROOF)),
+                )
+            )
+        ).all()
+        for igdb_id in (proof.igdb_game_id, proof.igdb_parent_game_id)
+        if igdb_id is not None
+    )
     vocabulary = await load_tag_vocabulary(session)
     decisions = decide_native_rows(
         walked,
@@ -605,7 +769,9 @@ async def run_native_pass(
         own_app_ids=frozenset(own),
         vocabulary=vocabulary,
         keyword_vocab=keyword_vocabulary(vocabulary),
-        edition_on_steam=edition_on_steam,
+        edition_on_steam=facts.on_steam,
+        edition_registry_owned=facts.registry_owned,
+        steam_proven=steam_proven,
     )
     provenance = {
         p.app_id: p
@@ -700,10 +866,9 @@ async def run_native_pass(
     for app_id, current in own.items():
         if current.metadata_status == "withdrawn":
             continue
-        suffix = (current.playstation_catalog_id or "")[len(IGDB_NATIVE_PREFIX) :]
-        if not suffix.isdecimal():
+        igdb_id = _igdb_native_id(current.playstation_catalog_id)
+        if igdb_id is None:
             continue
-        igdb_id = int(suffix)
         judged = by_igdb_id.get(igdb_id)
         if judged is None:
             unseen[igdb_id] = app_id
@@ -713,29 +878,16 @@ async def run_native_pass(
         fetched = await client.games_by_ids(sorted(unseen))
         for igdb_id, app_id in unseen.items():
             reason = _fetched_withdraw_reason(
-                fetched.get(igdb_id), frozenset(reserved), name_counts, edition_on_steam
+                fetched.get(igdb_id),
+                frozenset(reserved),
+                name_counts,
+                facts.on_steam,
+                facts.registry_owned,
+                steam_proven,
             )
             if reason:
                 reasons[app_id] = reason
-    for app_id, reason in sorted(reasons.items()):
-        withdrawn = own[app_id]
-        prior = provenance.get(app_id)
-        ours = set(prior.added_platforms if prior else PS_LABELS.values())
-        remaining = [p for p in withdrawn.platforms if p not in ours]
-        if await publish_catalog_changes(
-            session, app_id, {"metadata_status": "withdrawn", "platforms": remaining}, bump=False
-        ):
-            changed.add(app_id)
-        if prior is None:
-            prior = CatalogIgdbPlatform(
-                app_id=app_id, origin="igdb_native", resolution="withdrawn", checked_at=now
-            )
-            session.add(prior)
-        prior.resolution = "withdrawn"
-        prior.withdrawn_reason = reason
-        prior.added_platforms = []
-        prior.checked_at = now
-        tally.record("withdrawn", withdrawn.name)
+    changed |= await _withdraw_native_rows(session, reasons, own, provenance, now=now, tally=tally)
     await session.flush()
     tally.changed = len(changed)
     return tally.result()

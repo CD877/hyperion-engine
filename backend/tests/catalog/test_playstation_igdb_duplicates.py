@@ -1,0 +1,667 @@
+"""Two duplicate rules for the PlayStation catalog command (live evidence, 2026-11-09).
+
+Rule 1: a Steam catalog row that resolves to the IGDB game of an IGDB-native row proves that
+game is on Steam. The Steam row is decided as if no native row existed (normally flagged) and
+the native row is withdrawn in the same run (`now_on_steam`); later native runs never republish
+it. Registry native rows keep the `native_owned` behaviour.
+
+Rule 2: an expanded game (game_type 10 with a parent_game, IGDB's Director's Cut) is an edition
+exactly like a version_parent edition, in both passes.
+
+Pure rules first, then the passes against D0 SQL with a fake IGDB client and encoder; nothing
+reaches the network.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from sqlalchemy import select
+
+from hyperion.catalog import encoder
+from hyperion.catalog.playstation import native_catalog_key
+from hyperion.catalog.playstation_igdb import (
+    REASK_AFTER,
+    count_name_keys,
+    decide_native_rows,
+    decide_steam_flags,
+    edition_parent,
+    edition_parent_facts,
+    native_catalog_id,
+    refresh_playstation_catalog,
+    run_flag_pass,
+)
+from hyperion.catalog.playstation_registry import registry_title_keys
+from hyperion.data_versions import get_catalog_version
+from hyperion.models.catalog_game import CatalogGame
+from hyperion.models.catalog_igdb_platform import CatalogIgdbPlatform
+from hyperion.models.game_identity import HyperionRelease
+from hyperion.profile.connected import title_key
+from tests.catalog.playstation_igdb_fakes import FakeIGDB, rec
+from tests.catalog.test_playstation_igdb_native import KEYWORDS, RICH, VOCABULARY
+from tests.recommender.test_channels import V1
+
+NOW = datetime(2026, 11, 9, 12, tzinfo=UTC)
+DAY = timedelta(days=1)
+PC, PS4, PS5 = 6, 48, 167
+CUT_NAME = "Ghost of Tsushima Director's Cut"  # a reviewed registry row
+
+
+@pytest.fixture(autouse=True)
+def fake_encoder(monkeypatch):
+    class Encoder:
+        def encode(self, texts, **kwargs):
+            return [V1 for _ in texts]
+
+    monkeypatch.setattr(encoder, "verified_encoder_version", lambda: "verified-test")
+    monkeypatch.setattr(encoder, "load_encoder", lambda: Encoder())
+
+
+def native(game_id, name, **extra):
+    return rec(game_id, name, platforms=extra.pop("platforms", (PS4, PS5)), **{**RICH, **extra})
+
+
+def key(game_id: int) -> int:
+    return native_catalog_key(native_catalog_id(game_id))
+
+
+# ---------------------------------------------------------------------------
+# Rule 2, pure: one helper decides the edition link
+# ---------------------------------------------------------------------------
+
+
+def test_edition_parent_reads_version_parent_and_the_parent_of_an_expanded_game():
+    assert edition_parent(rec(1, version_parent=9)) == 9
+    assert edition_parent(rec(1, game_type=10, parent_game=9)) == 9
+    assert edition_parent(rec(1, game_type=10, version_parent=8, parent_game=9)) == 8
+    # parent_game is a DLC/bundle link on every other game type; an expanded game with no
+    # parent is a game of its own.
+    assert edition_parent(rec(1, game_type=0, parent_game=9)) is None
+    assert edition_parent(rec(1, game_type=9, parent_game=9)) is None
+    assert edition_parent(rec(1, game_type=10)) is None
+    assert edition_parent(rec(1, game_type=None, parent_game=9)) is None
+    assert edition_parent(rec(1)) is None
+
+
+def test_edition_parent_facts_read_steam_and_registry_names_through_both_links():
+    registry = frozenset({"alphacut"})
+    records = [
+        native(2, "Alpha Cut", game_type=10, parent_game=1),
+        native(3, "Beta Deluxe", version_parent=4, steam=("620",)),
+        native(5, "Gamma", alt=["Alpha Cut"], version_parent=6),
+        native(7, "Delta", game_type=10, parent_game=8, steam=("730",)),
+        native(9, "Alpha Cut"),  # a game of its own: no parent, no fact about anyone else
+    ]
+    facts = edition_parent_facts(records, registry)
+    assert facts.on_steam == {4, 8}
+    assert facts.registry_owned == {1, 6}  # an alternative name counts too
+
+
+def test_an_expanded_game_claim_uses_its_parents_platforms_and_cites_the_parent():
+    cut = rec(80, "X Director's Cut", platforms=(PC,), game_type=10, parent_game=77)
+    parent = rec(77, "X", platforms=(PC, PS4))
+    decision = {
+        d.app_id: d
+        for d in decide_steam_flags(
+            [620], {620: (cut,)}, {77: parent}, native_igdb_ids=frozenset(), existing_igdb={}
+        )
+    }[620]
+    assert (decision.resolution, decision.labels) == ("flagged", ("PS4",))
+    assert decision.parent is not None and decision.parent.game_id == 77
+
+
+def test_an_expanded_game_and_a_version_edition_of_one_parent_share_a_release():
+    cut = rec(80, "X Cut", platforms=(PC,), game_type=10, parent_game=77)
+    goty = rec(81, "X GOTY", platforms=(PC,), version_parent=77)
+    decisions = decide_steam_flags(
+        [1, 2],
+        {1: (cut,), 2: (goty,)},
+        {77: rec(77, platforms=(PC, PS4))},
+        native_igdb_ids=frozenset(),
+        existing_igdb={},
+    )
+    assert [d.resolution for d in decisions] == ["shared_release", "shared_release"]
+
+
+def decide_native(records, **kwargs):
+    return {
+        d.record.game_id: d
+        for d in decide_native_rows(
+            records,
+            name_counts=kwargs.pop("counts", None) or count_name_keys(records),
+            reserved_keys=kwargs.pop("reserved", frozenset()),
+            taken_app_ids=frozenset(),
+            own_app_ids=frozenset(),
+            vocabulary=VOCABULARY,
+            keyword_vocab=KEYWORDS,
+            **kwargs,
+        )
+    }
+
+
+def test_an_expanded_game_is_skipped_as_an_edition_and_never_counts_a_name():
+    base = native(1, "Alpha")
+    cut = native(2, "Alpha", game_type=10, parent_game=1)
+    decisions = decide_native([base, cut])
+    assert decisions[2].resolution == "edition" and decisions[1].resolution == "published"
+    assert count_name_keys([base, cut]) == {"alpha": 1}
+
+
+def test_parent_game_on_any_other_game_type_is_not_an_edition():
+    assert decide_native([native(3, "Gamma", parent_game=1)])[3].resolution == "published"
+    assert decide_native([native(4, "Delta", game_type=10)])[4].resolution == "published"
+
+
+def test_an_expanded_game_with_a_steam_external_makes_its_base_on_steam():
+    base = native(1, "Alpha")
+    cut = native(2, "Alpha Cut", game_type=10, parent_game=1, steam=("620",))
+    decisions = decide_native([base, cut])
+    assert (decisions[1].resolution, decisions[2].resolution) == ("on_steam", "edition")
+
+
+@pytest.mark.parametrize(
+    "edition",
+    [
+        native(2, "Alpha Deluxe", version_parent=1),
+        native(2, "Alpha Cut", game_type=10, parent_game=1),
+    ],
+)
+def test_a_base_whose_edition_holds_a_registry_name_is_registry_owned(edition):
+    base = native(1, "Alpha")
+    decisions = decide_native([base, edition], edition_registry_owned=frozenset({1}))
+    assert (decisions[1].resolution, decisions[2].resolution) == ("registry_owned", "edition")
+    # Skip order: a Steam release outranks the registry, exactly as for the game's own name.
+    on_steam = decide_native(
+        [native(1, "Alpha", steam=("5",))], edition_registry_owned=frozenset({1})
+    )
+    assert on_steam[1].resolution == "on_steam"
+
+
+# ---------------------------------------------------------------------------
+# Helpers for the passes
+# ---------------------------------------------------------------------------
+
+
+async def seed(factory, steam=()):
+    async with factory.begin() as session:
+        # A native-looking id keeps the vocabulary row out of the flag pass's candidates.
+        session.add(
+            CatalogGame(app_id=-999, name="Tag vocabulary fixture", tags={t: 1 for t in VOCABULARY})
+        )
+        for app_id, name in steam:
+            session.add(CatalogGame(app_id=app_id, name=name, tags={"RPG": 1}))
+
+
+async def run(factory, client, *, now=NOW, **kwargs):
+    return await refresh_playstation_catalog(factory, client, now=now, **kwargs)
+
+
+async def load(factory, app_id):
+    async with factory() as session:
+        return await session.get(CatalogGame, app_id), await session.get(
+            CatalogIgdbPlatform, app_id
+        )
+
+
+async def version(factory) -> int:
+    async with factory() as session:
+        return int(await get_catalog_version(session))
+
+
+async def games_snapshot(factory):
+    async with factory() as session:
+        return {
+            g.app_id: (g.name, g.platforms, g.metadata_status, g.updated_at)
+            for g in await session.scalars(select(CatalogGame))
+        }
+
+
+async def publish(factory, *records, now=NOW):
+    """The state PR #30's run left behind: these IGDB games published as native rows."""
+    await run(factory, FakeIGDB(walk=list(records)), part="native", now=now)
+    for record in records:
+        game, _ = await load(factory, key(record.game_id))
+        assert game is not None and game.metadata_status == "ready"
+
+
+async def add_steam_provenance(factory, app_id, resolution, *, game=None, parent=None):
+    async with factory.begin() as session:
+        session.add(
+            CatalogIgdbPlatform(
+                app_id=app_id,
+                origin="steam_flag",
+                resolution=resolution,
+                igdb_game_id=game,
+                igdb_parent_game_id=parent,
+                checked_at=NOW,
+            )
+        )
+
+
+# ---------------------------------------------------------------------------
+# Rule 1: the live cases (The Last Door, Disney Infinity 3.0, Godfall)
+# ---------------------------------------------------------------------------
+
+LIVE = [
+    pytest.param(
+        500, "The Last Door", 910001, "The Last Door - Collector's Edition", id="last-door"
+    ),
+    pytest.param(
+        510, "Disney Infinity 3.0", 910002, "Disney Infinity 3.0: Gold Edition", id="disney"
+    ),
+    pytest.param(520, "Godfall", 910003, "Godfall Ultimate Edition", id="godfall"),
+]
+
+
+@pytest.mark.parametrize(("game_id", "name", "steam_app", "steam_name"), LIVE)
+async def test_a_steam_edition_of_a_native_game_withdraws_the_native_row_and_is_flagged(
+    db_factory, game_id, name, steam_app, steam_name
+):
+    await seed(db_factory, [(steam_app, steam_name)])
+    game = native(game_id, name)
+    await publish(db_factory, game)
+    # PR #30 recorded the Steam row native_owned and left it unlabelled.
+    await add_steam_provenance(
+        db_factory, steam_app, "native_owned", game=game_id + 1, parent=game_id
+    )
+    edition = rec(game_id + 1, steam_name, platforms=(PC,), version_parent=game_id)
+    client = FakeIGDB(walk=[game], claims={steam_app: (edition,)}, games=[game])
+    before = await version(db_factory)
+
+    result = await run(db_factory, client, now=NOW + DAY)
+
+    assert result.flags.counts == {"flagged": 1, "withdrawn": 1}
+    assert result.flags.examples["withdrawn"] == [name]
+    steam, steam_prov = await load(db_factory, steam_app)
+    assert steam.platforms == ["PC", "PS4", "PS5"] and steam.igdb_game_id == game_id + 1
+    assert steam_prov.resolution == "flagged" and steam_prov.igdb_parent_game_id == game_id
+    assert steam_prov.added_platforms == ["PC", "PS4", "PS5"]
+    row, prov = await load(db_factory, key(game_id))
+    assert row.metadata_status == "withdrawn" and row.platforms == []
+    assert row.embedding is not None and row.playstation_catalog_id == native_catalog_id(game_id)
+    assert (prov.resolution, prov.withdrawn_reason) == ("withdrawn", "now_on_steam")
+    assert prov.added_platforms == [] and prov.checked_at == NOW + DAY
+    assert result.bumped and await version(db_factory) == before + 1
+    async with db_factory() as session:
+        releases = await session.scalars(
+            select(HyperionRelease.platform).where(HyperionRelease.catalog_app_id == key(game_id))
+        )
+        assert sorted(releases) == ["PS4", "PS5"]  # lineage stays
+        in_scope = (
+            await session.scalars(
+                select(CatalogGame.app_id)
+                .where(CatalogGame.platforms.contains(["PS4"]))
+                .where(CatalogGame.metadata_status != "withdrawn")
+            )
+        ).all()
+    assert in_scope == [steam_app]  # one row for the game in the PlayStation scope, never both
+
+
+@pytest.mark.parametrize(("game_id", "name", "steam_app", "steam_name"), LIVE)
+async def test_a_later_run_neither_republishes_nor_withdraws_the_game_again(
+    db_factory, game_id, name, steam_app, steam_name
+):
+    await seed(db_factory, [(steam_app, steam_name)])
+    game = native(game_id, name)
+    await publish(db_factory, game)
+    edition = rec(game_id + 1, steam_name, platforms=(PC,), version_parent=game_id)
+    claims = {steam_app: (edition,)}
+    await run(db_factory, FakeIGDB(walk=[game], claims=claims, games=[game]), now=NOW + DAY)
+    games = await games_snapshot(db_factory)
+    _, withdrawn_prov = await load(db_factory, key(game_id))
+    before = await version(db_factory)
+
+    # A day later the Steam row is fresh: nothing is asked and nothing is rewritten.
+    client = FakeIGDB(walk=[game], games=[game])
+    again = await run(db_factory, client, now=NOW + 2 * DAY)
+
+    assert again.native.counts == {"on_steam": 1} and again.flags.counts == {}
+    assert again.changed == 0 and not again.bumped and client.lookups == []
+    assert await games_snapshot(db_factory) == games
+    assert await version(db_factory) == before
+
+    # Past the 30-day re-ask the Steam row is asked again and answers the same: still one
+    # flagged Steam row, and the native row is neither republished nor withdrawn a second time.
+    later_client = FakeIGDB(walk=[game], claims=claims, games=[game])
+    later = await run(db_factory, later_client, now=NOW + DAY + REASK_AFTER + DAY)
+
+    assert later_client.lookups == [[steam_app]]
+    assert later.native.counts == {"on_steam": 1} and later.flags.counts == {"flagged": 1}
+    assert later.changed == 0 and not later.bumped
+    assert await games_snapshot(db_factory) == games
+    _, prov = await load(db_factory, key(game_id))
+    assert prov.checked_at == withdrawn_prov.checked_at  # the withdrawal is not re-recorded
+    assert await version(db_factory) == before
+
+
+async def test_a_claim_the_native_pass_would_not_trust_withdraws_nothing_and_never_flaps(
+    db_factory,
+):
+    # The Steam row's own canonical id (999) disagrees with IGDB's claim (game 5): ambiguous.
+    # The native pass does not trust an ambiguous row as proof the game is on Steam, so
+    # withdrawing on it would be undone by the next native run and redone at every re-ask.
+    await seed(db_factory, [(620, "Alpha Steam")])
+    async with db_factory.begin() as session:
+        (await session.get(CatalogGame, 620)).igdb_game_id = 999
+    await publish(db_factory, native(5, "Alpha"))
+    claims = {620: (rec(5, "Alpha Steam", platforms=(PC, PS4)),)}
+    games = await games_snapshot(db_factory)
+
+    first = await run(db_factory, FakeIGDB(walk=[native(5, "Alpha")], claims=claims), now=NOW + DAY)
+    later = await run(
+        db_factory,
+        FakeIGDB(walk=[native(5, "Alpha")], claims=claims),
+        now=NOW + DAY + REASK_AFTER + DAY,
+    )
+
+    assert first.flags.counts == later.flags.counts == {"ambiguous": 1}
+    assert first.native.counts == later.native.counts == {"published": 1}
+    assert first.changed == later.changed == 0
+    row, _ = await load(db_factory, key(5))
+    assert row.metadata_status == "ready" and row.platforms == ["PS4", "PS5"]
+    assert await games_snapshot(db_factory) == games
+
+
+async def test_a_registry_owned_steam_edition_does_not_withdraw_an_igdb_native_parent(db_factory):
+    # The registry names this Steam edition's game, so the Steam row is native_owned. Whether
+    # an IGDB-native row for the parent still exists is the native pass's call (registry_owned),
+    # never the flag pass's: native_owned is not a Steam proof.
+    await seed(db_factory, [(2420110, "Horizon Forbidden West Complete Edition")])
+    parent = native(700, "Zero Dawn Sequel", platforms=(PS4, PS5))
+    await publish(db_factory, parent)
+    edition = rec(
+        901, "Horizon Forbidden West: Complete Edition", platforms=(PC,), version_parent=700
+    )
+    client = FakeIGDB(claims={2420110: (edition,)}, games=[rec(700, "Horizon Forbidden West")])
+
+    result = await run(db_factory, client, part="flags", now=NOW + DAY)
+
+    assert result.flags.counts == {"native_owned": 1}
+    assert (await load(db_factory, key(700)))[0].metadata_status == "ready"
+
+
+async def test_a_steam_row_that_claims_the_native_game_directly_flags_and_withdraws(db_factory):
+    await seed(db_factory, [(620, "Alpha Steam")])
+    game = native(5, "Alpha")
+    await publish(db_factory, game)
+    steam_claim = rec(5, "Alpha", platforms=(PC, PS4))
+    client = FakeIGDB(claims={620: (steam_claim,)})
+
+    result = await run(db_factory, client, part="flags", now=NOW + DAY)
+
+    steam, _ = await load(db_factory, 620)
+    assert steam.platforms == ["PC", "PS4"] and result.flags.counts == {
+        "flagged": 1,
+        "withdrawn": 1,
+    }
+    row, prov = await load(db_factory, key(5))
+    assert row.metadata_status == "withdrawn" and prov.withdrawn_reason == "now_on_steam"
+
+
+async def test_two_steam_editions_of_a_native_game_are_shared_and_still_withdraw_it(db_factory):
+    await seed(db_factory, [(910101, "Alpha Standard Edition"), (910102, "Alpha Cut Edition")])
+    game = native(500, "Alpha")
+    await publish(db_factory, game)
+    claims = {
+        910101: (rec(501, "Alpha Standard", platforms=(PC,), version_parent=500),),
+        910102: (rec(502, "Alpha Cut", platforms=(PC,), game_type=10, parent_game=500),),
+    }
+
+    result = await run(
+        db_factory, FakeIGDB(claims=claims, games=[game]), part="flags", now=NOW + DAY
+    )
+
+    assert result.flags.counts == {"shared_release": 2, "withdrawn": 1}
+    for app_id in (910101, 910102):
+        steam, prov = await load(db_factory, app_id)
+        assert steam.platforms == [] and prov.resolution == "shared_release"
+    row, prov = await load(db_factory, key(500))
+    assert row.metadata_status == "withdrawn" and prov.withdrawn_reason == "now_on_steam"
+
+
+async def test_a_steam_app_two_games_claim_proves_nothing_and_withdraws_nothing(db_factory):
+    await seed(db_factory, [(620, "Alpha Steam")])
+    await publish(db_factory, native(5, "Alpha"))
+    # Two IGDB games claim the Steam app: which one is on Steam is not known.
+    claims = {620: (rec(5, "Alpha", platforms=(PC, PS4)), rec(9, "Other", platforms=(PC,)))}
+
+    result = await run(db_factory, FakeIGDB(claims=claims), part="flags", now=NOW + DAY)
+
+    assert result.flags.counts == {"ambiguous": 1}
+    assert (await load(db_factory, key(5)))[0].metadata_status == "ready"
+
+
+async def test_part_flags_alone_withdraws_and_a_dry_run_writes_nothing(db_factory):
+    await seed(db_factory, [(620, "Alpha Edition")])
+    await publish(db_factory, native(5, "Alpha"))
+    edition = rec(6, "Alpha Edition", platforms=(PC,), version_parent=5)
+    client = FakeIGDB(claims={620: (edition,)}, games=[native(5, "Alpha")])
+    games = await games_snapshot(db_factory)
+
+    dry = await run(db_factory, client, part="flags", dry_run=True, now=NOW + DAY)
+
+    assert dry.flags.counts == {"flagged": 1, "withdrawn": 1} and dry.native is None
+    assert await games_snapshot(db_factory) == games
+
+    real = await run(db_factory, client, part="flags", now=NOW + DAY)
+    assert real.flags.counts == {"flagged": 1, "withdrawn": 1} and real.bumped
+    assert (await load(db_factory, key(5)))[0].metadata_status == "withdrawn"
+
+
+async def test_a_registry_native_row_carrying_the_game_still_owns_it(db_factory):
+    await seed(db_factory, [(620, "Portal Two")])
+    async with db_factory.begin() as session:
+        session.add(
+            CatalogGame(
+                app_id=-9,
+                name="Registry Five",
+                tags={},
+                igdb_game_id=5,
+                playstation_catalog_id="playstation:registry-five",
+                platforms=["PS4"],
+                metadata_status="ready",
+            )
+        )
+    client = FakeIGDB(claims={620: (rec(5, "Portal Two", platforms=(PC, PS4)),)})
+
+    result = await run(db_factory, client, part="flags")
+
+    steam, prov = await load(db_factory, 620)
+    assert prov.resolution == "native_owned" and steam.platforms == []
+    registry, _ = await load(db_factory, -9)
+    assert registry.metadata_status == "ready" and registry.platforms == ["PS4"]
+    assert result.flags.counts == {"native_owned": 1}
+
+
+async def test_a_steam_edition_of_a_registry_game_stays_native_owned_beside_igdb_native_rows(
+    db_factory,
+):
+    await seed(db_factory, [(2420110, "Horizon Forbidden West Complete Edition")])
+    await publish(db_factory, native(900, "Unrelated Game"))
+    edition = rec(
+        901, "Horizon Forbidden West: Complete Edition", platforms=(PC,), version_parent=700
+    )
+    parent = rec(700, "Horizon Forbidden West", platforms=(PC, PS4, PS5))
+    client = FakeIGDB(claims={2420110: (edition,)}, games=[parent])
+
+    result = await run(db_factory, client, part="flags", now=NOW + DAY)
+
+    steam, prov = await load(db_factory, 2420110)
+    assert prov.resolution == "native_owned" and steam.platforms == []
+    assert prov.igdb_parent_game_id == 700 and result.flags.counts == {"native_owned": 1}
+    assert (await load(db_factory, key(900)))[0].metadata_status == "ready"
+
+
+async def test_a_steam_row_claiming_an_expanded_game_is_flagged_from_its_parent(db_factory):
+    await seed(db_factory, [(620, "X Director's Cut")])
+    cut = rec(80, "X Director's Cut", platforms=(PC,), game_type=10, parent_game=77)
+    client = FakeIGDB(claims={620: (cut,)}, games=[rec(77, "X", platforms=(PC, PS4, PS5))])
+    async with db_factory.begin() as session:
+        await run_flag_pass(session, client, now=NOW, refresh=False, limit=None)
+    game, prov = await load(db_factory, 620)
+    assert game.platforms == ["PC", "PS4", "PS5"] and game.igdb_game_id == 80
+    assert prov.igdb_game_id == 80 and prov.igdb_parent_game_id == 77
+    assert prov.igdb_platforms == [6, 48, 167] and client.id_lookups == [[77]]
+
+
+# ---------------------------------------------------------------------------
+# Rule 1: the native pass trusts what the flag pass proved
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("resolution", ["flagged", "not_on_playstation", "shared_release"])
+@pytest.mark.parametrize("cited", ["game", "parent"])
+async def test_a_game_a_steam_row_resolved_to_is_on_steam(db_factory, resolution, cited):
+    await seed(db_factory, [(620, "Alpha Edition")])
+    ids = {"game": (1, None), "parent": (2, 1)}[cited]
+    await add_steam_provenance(db_factory, 620, resolution, game=ids[0], parent=ids[1])
+
+    result = await run(db_factory, FakeIGDB(walk=[native(1, "Alpha")]), part="native")
+
+    assert result.native.counts == {"on_steam": 1}
+    assert await load(db_factory, key(1)) == (None, None)  # reported, never stored
+
+
+@pytest.mark.parametrize("resolution", ["native_owned", "ambiguous", "no_match", "registry_owned"])
+async def test_a_steam_resolution_that_does_not_name_the_game_proves_nothing(
+    db_factory, resolution
+):
+    await seed(db_factory, [(620, "Alpha Edition")])
+    await add_steam_provenance(db_factory, 620, resolution, game=2, parent=1)
+
+    result = await run(db_factory, FakeIGDB(walk=[native(1, "Alpha")]), part="native")
+
+    assert result.native.counts == {"published": 1}
+
+
+async def test_a_published_row_below_a_higher_floor_is_withdrawn_when_a_steam_row_resolved_to_it(
+    db_factory,
+):
+    await seed(db_factory, [(620, "Alpha Edition")])
+    base = native(1, "Alpha", ratings=50)
+    await publish(db_factory, base)
+    await add_steam_provenance(db_factory, 620, "flagged", game=2, parent=1)
+    client = FakeIGDB(walk=[base], games=[base])
+
+    await run(db_factory, client, part="native", min_ratings=100, now=NOW + DAY)
+
+    row, prov = await load(db_factory, key(1))
+    assert row.metadata_status == "withdrawn" and prov.withdrawn_reason == "now_on_steam"
+    assert client.id_lookups == [[1]]
+
+
+# ---------------------------------------------------------------------------
+# Rule 2: the native pass (Ghost of Tsushima and other expanded games)
+# ---------------------------------------------------------------------------
+
+
+def test_the_ghost_of_tsushima_cut_is_a_reviewed_registry_name():
+    assert title_key(CUT_NAME) in registry_title_keys()
+    assert title_key("Ghost of Tsushima") not in registry_title_keys()
+
+
+async def test_a_base_next_to_a_registry_directors_cut_is_registry_owned_not_published(
+    db_factory,
+):
+    await seed(db_factory)
+    base = native(700, "Ghost of Tsushima")
+    cut = native(701, CUT_NAME, game_type=10, parent_game=700)
+
+    result = await run(db_factory, FakeIGDB(walk=[base, cut]), part="native")
+
+    assert result.native.counts == {"registry_owned": 1, "edition": 1}
+    assert await load(db_factory, key(700)) == (None, None)
+    assert await load(db_factory, key(701)) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("cut_ratings", "min_ratings", "expected"),
+    [
+        (300, 10, {"registry_owned": 1, "edition": 1, "withdrawn": 1}),
+        (2, 10, {"registry_owned": 1, "withdrawn": 1}),  # the cut never clears the floor
+        (300, 1000, {"withdrawn": 1}),  # the base is not walked at all: re-read by id
+    ],
+)
+async def test_a_published_base_is_withdrawn_when_its_directors_cut_is_a_registry_row(
+    db_factory, cut_ratings, min_ratings, expected
+):
+    await seed(db_factory)
+    base = native(700, "Ghost of Tsushima", ratings=400)
+    await publish(db_factory, base)
+    cut = native(701, CUT_NAME, ratings=cut_ratings, game_type=10, parent_game=700)
+    client = FakeIGDB(walk=[base, cut], games=[base])
+
+    result = await run(db_factory, client, part="native", min_ratings=min_ratings, now=NOW + DAY)
+
+    assert result.native.counts == expected
+    row, prov = await load(db_factory, key(700))
+    assert row.metadata_status == "withdrawn" and row.platforms == []
+    assert (prov.resolution, prov.withdrawn_reason) == ("withdrawn", "registry_owned")
+    assert row.embedding is not None  # nothing is deleted
+
+    # A second run withdraws nothing again and changes no catalog row.
+    games, before = await games_snapshot(db_factory), await version(db_factory)
+    again = await run(db_factory, client, part="native", min_ratings=min_ratings, now=NOW + 2 * DAY)
+    assert again.changed == 0 and not again.bumped
+    assert again.native.counts == {k: v for k, v in expected.items() if k != "withdrawn"}
+    assert await games_snapshot(db_factory) == games and await version(db_factory) == before
+
+
+async def test_an_expanded_game_on_steam_below_the_floor_keeps_its_base_off_the_catalog(
+    db_factory,
+):
+    await seed(db_factory)
+    base = native(1, "Base Game", ratings=400)
+    cut = native(2, "Base Game Cut", ratings=4, game_type=10, parent_game=1, steam=("620",))
+
+    result = await run(db_factory, FakeIGDB(walk=[base, cut]), part="native")
+
+    assert result.native.counts == {"on_steam": 1}
+    assert await load(db_factory, key(1)) == (None, None)
+
+
+@pytest.mark.parametrize("min_ratings", [10, 500])
+async def test_a_published_base_is_withdrawn_when_its_expanded_game_gains_steam(
+    db_factory, min_ratings
+):
+    await seed(db_factory)
+    base = native(1, "Base Game", ratings=400)
+    await publish(db_factory, base)
+    cut = native(2, "Base Game Cut", ratings=4, game_type=10, parent_game=1, steam=("620",))
+
+    await run(
+        db_factory,
+        FakeIGDB(walk=[base, cut], games=[base]),
+        part="native",
+        min_ratings=min_ratings,
+        now=NOW + DAY,
+    )
+
+    row, prov = await load(db_factory, key(1))
+    assert row.metadata_status == "withdrawn" and prov.withdrawn_reason == "now_on_steam"
+
+
+@pytest.mark.parametrize("seen", [True, False])
+async def test_a_published_row_that_becomes_an_expanded_game_is_withdrawn_like_an_edition(
+    db_factory, seen
+):
+    await seed(db_factory)
+    await publish(db_factory, native(1, "Alpha", ratings=50))
+    cut = native(1, "Alpha", ratings=50, game_type=10, parent_game=9)
+    client = FakeIGDB(walk=[cut], games=[cut])
+
+    result = await run(
+        db_factory, client, part="native", min_ratings=10 if seen else 100, now=NOW + DAY
+    )
+
+    row, prov = await load(db_factory, key(1))
+    assert row.metadata_status == "withdrawn" and row.platforms == []
+    assert prov.withdrawn_reason == "ambiguous"
+    assert result.native.counts == ({"edition": 1, "withdrawn": 1} if seen else {"withdrawn": 1})
+
+
+async def test_an_expanded_game_without_a_parent_is_still_a_game_of_its_own(db_factory):
+    await seed(db_factory)
+    result = await run(db_factory, FakeIGDB(walk=[native(4, "Delta", game_type=10)]), part="native")
+    assert result.native.counts == {"published": 1}

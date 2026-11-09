@@ -581,15 +581,18 @@ def test_playstation_constants_match_the_accepted_game_types():
     assert set(PLAYSTATION_GAME_TYPES) == ACCEPTED_GAME_TYPES
     assert PLAYSTATION_WALK_FIELDS == (
         GAME_SEARCH_FIELDS
-        + ",version_parent,total_rating_count,cover.image_id,"
+        + ",version_parent,parent_game,total_rating_count,cover.image_id,"
         + "external_games.url,external_games.platform"
     )
+    # The name pass reads game_type too: an expanded game (type 10) is an edition only
+    # together with its parent_game.
     assert PLAYSTATION_NAME_FIELDS == (
-        "name,alternative_names.name,version_parent,external_games.external_game_source,external_games.category,external_games.uid"
+        "name,alternative_names.name,game_type,category,version_parent,parent_game,"
+        "external_games.external_game_source,external_games.category,external_games.uid"
     )
     assert STEAM_CLAIM_FIELDS == (
         "uid,game.id,game.name,game.url,game.game_type,game.category,game.platforms,"
-        "game.version_parent"
+        "game.version_parent,game.parent_game"
     )
 
 
@@ -789,7 +792,36 @@ async def test_record_new_fields_default_when_absent():
     async with _client(lambda r: httpx.Response(200, json=[_REMASTER])) as client:
         record = (await client.search_games("Dark Souls", platform_ids=[48]))[0]
     assert record.version_parent is None and record.total_rating_count is None
+    assert record.parent_game is None
     assert record.cover_image_id is None and record.playstation_store_urls == ()
+
+
+@pytest.mark.asyncio
+async def test_record_reads_the_parent_game_of_an_expanded_game():
+    rows = [
+        {"id": 701, "name": "Ghost Director's Cut", "game_type": 10, "parent_game": 700},
+        {"id": 702, "name": "Not An Id", "game_type": 10, "parent_game": {"id": 700}},
+        {"id": 703, "name": "Plain", "game_type": 0},
+    ]
+    async with _client(lambda r: httpx.Response(200, json=rows)) as client:
+        records = await client.search_games("Ghost", platform_ids=[48])
+    assert [(r.game_id, r.game_type, r.parent_game) for r in records] == [
+        (701, 10, 700),
+        (702, 10, None),  # an unexpanded id is read, anything else is not trusted
+        (703, 0, None),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_steam_claim_carries_the_parent_game_of_an_expanded_game():
+    def igdb_handler(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, json=[_claim(1, "620", 9, game_type=10, parent_game=3, platforms=[6])]
+        )
+
+    async with _client(igdb_handler) as client:
+        claims = await client.lookup_steam_games([620])
+    assert claims[620][0].parent_game == 3 and claims[620][0].game_type == 10
 
 
 @pytest.mark.asyncio

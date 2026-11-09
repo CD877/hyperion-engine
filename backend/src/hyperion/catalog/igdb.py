@@ -71,17 +71,19 @@ PLAYSTATION_PLATFORM_IDS = (48, 167)
 PLAYSTATION_GAME_TYPES = (0, 8, 9, 10, 11)
 PLAYSTATION_WALK_FIELDS = (
     GAME_SEARCH_FIELDS
-    + ",version_parent,total_rating_count,cover.image_id,"
+    + ",version_parent,parent_game,total_rating_count,cover.image_id,"
     + "external_games.url,external_games.platform"
 )
 # The unfloored name pass also reads each game's Steam externals: an edition that never
-# clears the rating floor can still be the game's Steam release.
+# clears the rating floor can still be the game's Steam release. It reads game_type because
+# an expanded game (type 10) is an edition only together with its parent_game.
 PLAYSTATION_NAME_FIELDS = (
-    "name,alternative_names.name,version_parent,"
+    "name,alternative_names.name,game_type,category,version_parent,parent_game,"
     "external_games.external_game_source,external_games.category,external_games.uid"
 )
 STEAM_CLAIM_FIELDS = (
-    "uid,game.id,game.name,game.url,game.game_type,game.category,game.platforms,game.version_parent"
+    "uid,game.id,game.name,game.url,game.game_type,game.category,game.platforms,"
+    "game.version_parent,game.parent_game"
 )
 
 
@@ -119,6 +121,9 @@ class IGDBGameRecord:
     cover_image_id: str | None = None
     # The record's own PlayStation Store (source 36) entries as (platform id or None, url).
     playstation_store_urls: tuple[tuple[int | None, str], ...] = ()
+    # IGDB models an expanded game (game_type 10: a Director's Cut) with parent_game rather
+    # than version_parent; the catalog command reads both through one rule.
+    parent_game: int | None = None
 
 
 def _escape_search_term(name: str) -> str:
@@ -242,6 +247,7 @@ def _record(row: dict[str, object]) -> IGDBGameRecord | None:
         total_rating_count=_int(row.get("total_rating_count")),
         cover_image_id=_cover_image_id(row.get("cover")),
         playstation_store_urls=_playstation_store_urls(row.get("external_games")),
+        parent_game=_int(row.get("parent_game")),
     )
 
 
