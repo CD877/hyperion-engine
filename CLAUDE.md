@@ -340,13 +340,22 @@ The PlayStation scope had 78 hand-reviewed rows. `python -m hyperion.catalog pla
 the native pass then the flag pass in one transaction with one catalog-version bump. Flag pass: a
 Steam row IGDB records as released on PS4 (48) or PS5 (167) gains `["PC", "PS4"...]` in `platforms`
 only (no Store link, no PS release identity; every label the command added, `PC` included, is
-in `added_platforms`, so unflagging restores the list exactly; one bulk UPDATE per 1000 rows); editions use their `version_parent`'s platforms,
-two Steam rows sharing one IGDB game (GTA V) are flagged on neither, a native row owning the game
-or a reviewed registry name (the game's own or an edition parent's; registry rows carry no IGDB id)
-blocks it, and an existing different `igdb_game_id` leaves the row
-`ambiguous`. Native pass: accepted PS4/PS5 games with no Steam release (name shared with any other
-PS4/PS5 game counted over the unfloored walk, which also reads editions' Steam externals so an
-unpopular edition on Steam keeps its base out; at least 3 `igdb-tags-v1` tags, `--min-ratings` 10
+in `added_platforms`, so unflagging restores the list exactly; one bulk UPDATE per 1000 rows); editions
+(`version_parent`, or an expanded game: `game_type` 10 with `parent_game`, one helper
+`edition_parent`) use their parent's platforms,
+two Steam rows sharing one IGDB game (GTA V) are flagged on neither, a reviewed-registry native row
+or registry name (the game's own or an edition parent's; registry rows carry no IGDB id)
+blocks it (`native_owned`), and an existing different `igdb_game_id` leaves the row
+`ambiguous`. A Steam row resolving (directly or through its parent) to the IGDB game of an
+**IGDB-native** row proves that game is on Steam even when the Steam edition is PC-only: the Steam
+row is decided as if no native row existed and the native row is withdrawn `now_on_steam` in the
+same run; later native passes treat any game a `steam_flag` provenance row resolved to (flagged,
+not_on_playstation, shared_release; `igdb_game_id` or `igdb_parent_game_id`) as `on_steam`, so it is
+never republished. Native pass: accepted PS4/PS5 games with no Steam release (name shared with any other
+PS4/PS5 game counted over the unfloored walk, which also reads editions' and expanded games' Steam
+externals so an unpopular edition on Steam keeps its base out, and their registry names so a base
+next to a registry Director's Cut is `registry_owned`; expanded games are skipped as `edition`;
+at least 3 `igdb-tags-v1` tags, `--min-ratings` 10
 for new rows only) become `playstation:igdb-<id>` rows with IGDB cover art and at most one
 validated Store link; a row IGDB later invalidates is **withdrawn** (`metadata_status = 'withdrawn'`,
 labels removed, row/key/vector/identities kept; retrieval and the history loader skip it).

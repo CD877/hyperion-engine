@@ -288,3 +288,19 @@ After the builder check (Opus, 2026-11-09):
 15. Steam uid batches are 250; Part B asks for attribute names.
 16. (Plan) Native runs before flags in one transaction; withdrawn rows are left out of the
     history loader's catalog so their joins fall to the Steam row.
+
+Amendment after the first live run (2026-11-09; four duplicates found in review). It refines
+5.3 step 5 and 5.4 steps 2 and 5; nothing else in this design changes.
+
+17. An expanded game (`game_type` 10 with `parent_game`, IGDB's Director's Cut) is an edition
+    exactly like a `version_parent` edition, everywhere "edition" appears above (group key and
+    platforms in 5.3, `edition` skip, `on_steam` and `registry_owned` parents and withdrawal in
+    5.4). One helper, `edition_parent`, decides both links. A base whose edition or expanded
+    game has a name key in the reviewed registry is `registry_owned`.
+18. A Steam row resolving (directly or through its edition parent) to the IGDB game of an
+    IGDB-native row proves that game is on Steam, even when the Steam edition is PC-only and so
+    never in the PS4/PS5 walk. In 5.3 step 5 only a reviewed-registry native row now makes a Steam
+    row `native_owned`; an IGDB-native row is withdrawn `now_on_steam` in the same flag pass and
+    the Steam row is decided as if it did not exist. Later native passes treat any game a
+    `steam_flag` provenance row resolved to (`flagged`, `not_on_playstation`, `shared_release`)
+    as `on_steam`, so the withdrawn row is never republished.
