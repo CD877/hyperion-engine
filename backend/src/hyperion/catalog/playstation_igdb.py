@@ -18,11 +18,11 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
-from typing import Protocol
+from datetime import UTC, datetime, timedelta
+from typing import Literal, Protocol
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from hyperion.catalog import encoder
 from hyperion.catalog.console_metadata import load_tag_vocabulary
@@ -42,6 +42,7 @@ from hyperion.catalog.store import (
     ensure_public_features,
     publish_catalog_changes,
 )
+from hyperion.data_versions import bump_catalog_version
 from hyperion.models.catalog_game import CatalogGame
 from hyperion.models.catalog_igdb_platform import CatalogIgdbPlatform
 from hyperion.profile.connected import title_key
@@ -704,3 +705,77 @@ async def run_native_pass(
     await session.flush()
     tally.changed = len(changed)
     return tally.result()
+
+
+# ---------------------------------------------------------------------------
+# The operator command
+# ---------------------------------------------------------------------------
+
+
+def _part_json(part: PartResult | None) -> dict[str, object] | None:
+    if part is None:
+        return None
+    return {
+        "counts": dict(part.counts),
+        "examples": {k: list(v) for k, v in part.examples.items()},
+        "changed": part.changed,
+    }
+
+
+@dataclass(frozen=True)
+class PlaystationCatalogResult:
+    native: PartResult | None
+    flags: PartResult | None
+    changed: int
+    bumped: bool
+    dry_run: bool
+
+    def to_json(self) -> dict[str, object]:
+        return {
+            "native": _part_json(self.native),
+            "flags": _part_json(self.flags),
+            "changed": self.changed,
+            "bumped": self.bumped,
+            "dry_run": self.dry_run,
+        }
+
+
+async def refresh_playstation_catalog(
+    sessionmaker: async_sessionmaker[AsyncSession],
+    client: PlaystationIGDB,
+    *,
+    part: Literal["flags", "native", "all"] = "all",
+    min_ratings: int = DEFAULT_MIN_RATINGS,
+    refresh: bool = False,
+    limit: int | None = None,
+    dry_run: bool = False,
+    now: datetime | None = None,
+) -> PlaystationCatalogResult:
+    """Run the native pass then the flag pass in one transaction.
+
+    Native first, so a native row withdrawn as ``now_on_steam`` lets its Steam row be flagged
+    in the same run. One ``bump_catalog_version`` when any catalog row changed; a dry run, or
+    any error part-way, rolls everything back: no rows, no labels, no provenance, no bump."""
+    now = now or datetime.now(UTC)
+    async with sessionmaker() as session:
+        try:
+            native = flags = None
+            if part in ("native", "all"):
+                native = await run_native_pass(
+                    session, client, now=now, min_ratings=min_ratings, limit=limit
+                )
+            if part in ("flags", "all"):
+                flags = await run_flag_pass(session, client, now=now, refresh=refresh, limit=limit)
+            changed = (native.changed if native else 0) + (flags.changed if flags else 0)
+            bumped = False
+            if dry_run:
+                await session.rollback()
+            else:
+                if changed:
+                    await bump_catalog_version(session)
+                    bumped = True
+                await session.commit()
+        except BaseException:
+            await session.rollback()
+            raise
+    return PlaystationCatalogResult(native, flags, changed, bumped, dry_run)

@@ -11,10 +11,12 @@ Usage:
     python -m hyperion.catalog canonical-ids [--batch-size N] [--limit N]
     python -m hyperion.catalog console-metadata [--dry-run] [--refresh]
         [--platform xbox|playstation] [--limit N]
+    python -m hyperion.catalog playstation-catalog [--dry-run] [--refresh]
+        [--part flags|native|all] [--min-ratings N] [--limit N]
     python -m hyperion.catalog assign-identities [--check]
 
 All commands require POSTGRES_* env vars (or database_url in settings).
-The `canonical-ids` and `console-metadata` commands additionally require
+The `canonical-ids`, `console-metadata` and `playstation-catalog` commands additionally require
 IGDB_CLIENT_ID and IGDB_CLIENT_SECRET (Twitch app credentials).
 """
 
@@ -242,6 +244,46 @@ async def _run_console_metadata(args: argparse.Namespace) -> None:
         sys.exit(1)
 
 
+async def _run_playstation_catalog(args: argparse.Namespace) -> None:
+    from hyperion.catalog.igdb import IGDBClient
+    from hyperion.catalog.playstation_igdb import refresh_playstation_catalog
+
+    settings = get_settings()
+    client_id = settings.igdb_client_id.get_secret_value()
+    client_secret = settings.igdb_client_secret.get_secret_value()
+    if not client_id or not client_secret:
+        log.error(
+            "IGDB_CLIENT_ID and IGDB_CLIENT_SECRET are required for playstation-catalog. "
+            "Register a Twitch app at https://dev.twitch.tv/console/apps and add both to "
+            "the runtime environment file."
+        )
+        sys.exit(2)
+
+    try:
+        async with IGDBClient(client_id, client_secret) as igdb_client:
+            result = await refresh_playstation_catalog(
+                get_sessionmaker(),
+                igdb_client,
+                part=args.part,
+                min_ratings=args.min_ratings,
+                refresh=args.refresh,
+                limit=args.limit,
+                dry_run=args.dry_run,
+            )
+    finally:
+        await dispose_engine()
+    # Per resolution: the count and the first 25 public game names, then the JSON result.
+    for label, part in (("native", result.native), ("flags", result.flags)):
+        if part is None:
+            continue
+        print(f"[{label}] changed={part.changed}")
+        for resolution in sorted(part.counts):
+            print(f"  {resolution}: {part.counts[resolution]}")
+            for name in part.examples.get(resolution, []):
+                print(f"    - {name}")
+    print(json.dumps(result.to_json(), sort_keys=True))
+
+
 async def _run_playstation() -> None:
     from hyperion.catalog.playstation import publish_playstation_catalog
 
@@ -267,6 +309,13 @@ async def _run_assign_identities(check: bool) -> None:
         print(json.dumps(result, sort_keys=True))
     finally:
         await dispose_engine()
+
+
+def _non_negative_int(value: str) -> int:
+    number = int(value)
+    if number < 0:
+        raise argparse.ArgumentTypeError("must be zero or more")
+    return number
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -422,6 +471,39 @@ def _build_parser() -> argparse.ArgumentParser:
         "--limit", type=int, default=None, help="Max titles to ask IGDB about this run"
     )
 
+    ps_catalog_p = sub.add_parser(
+        "playstation-catalog",
+        help="Label Steam rows released on PS4/PS5 and publish IGDB-cited PlayStation-native rows",
+    )
+    ps_catalog_p.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Ask IGDB and print every count, but write nothing and bump no version",
+    )
+    ps_catalog_p.add_argument(
+        "--refresh",
+        action="store_true",
+        help="Ask again for every Steam row, including ones checked in the last 30 days",
+    )
+    ps_catalog_p.add_argument(
+        "--part",
+        choices=("flags", "native", "all"),
+        default="all",
+        help="flags: Steam rows only; native: PlayStation-native rows only (default: both)",
+    )
+    ps_catalog_p.add_argument(
+        "--min-ratings",
+        type=_non_negative_int,
+        default=10,
+        help="IGDB total_rating_count floor for NEW native rows (default: 10)",
+    )
+    ps_catalog_p.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Max Steam rows to ask about and max new native rows to publish this run",
+    )
+
     return parser
 
 
@@ -454,6 +536,8 @@ def main() -> None:
         asyncio.run(_run_canonical_ids(batch_size=args.batch_size, limit=args.limit))
     elif args.command == "console-metadata":
         asyncio.run(_run_console_metadata(args))
+    elif args.command == "playstation-catalog":
+        asyncio.run(_run_playstation_catalog(args))
     else:
         parser.print_help()
         sys.exit(1)
