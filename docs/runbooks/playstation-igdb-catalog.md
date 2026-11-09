@@ -59,13 +59,15 @@ catalog row the command has checked.
 `parent_game` of an expanded game.
 
 Skipped IGDB games with no catalog row are only reported by the run, never stored: `edition`
-(a `version_parent` edition or an expanded game), `on_steam` (the game or any of its editions or
+(a `version_parent` edition or an expanded game **whose parent is itself a PS4/PS5 game** in the
+unfloored name pass; any other edition is decided as a game of its own, see
+[Editions](#editions-and-expanded-games)), `on_steam` (the game or any of its editions or
 expanded games, read from the unfloored name pass, lists a Steam external, **or a Steam catalog row
 resolved to it**: a `steam_flag` provenance row with resolution `flagged`, `not_on_playstation` or
 `shared_release` whose `igdb_game_id` or `igdb_parent_game_id` is the game), `registry_owned` (the
 game's own name or alias, **or the name of one of its editions or expanded games**, is a reviewed
 registry name), `ambiguous` (name shared with another PS4/PS5 game, counted over the *unfloored*
-PS4/PS5 walk; editions and expanded games never count), `too_few_tags`, `unnamed` (name is only
+PS4/PS5 walk; an edition that defers to its PS4/PS5 parent never counts), `too_few_tags`, `unnamed` (name is only
 symbols), `key_collision`.
 
 ## Editions and expanded games
@@ -89,6 +91,18 @@ set. Wherever a `version_parent` edition was an edition, an expanded game is now
 
 The name pass now also reads `game_type` (an expanded game is an edition only with its
 `parent_game`), `category` as its deprecated fallback, and `parent_game`.
+
+**An edition defers to its parent only when the parent is a PS4/PS5 game.** The name pass walks
+exactly the accepted PS4/PS5 games, so a parent in it can be the row that represents the edition.
+Catherine: Full Body (PS4) is an edition of Catherine, a PS3 game: Catherine is not in the walk, so
+nothing else would publish the line and the edition is decided as a game of its own, by every
+other rule unchanged (`on_steam`, `registry_owned`, `ambiguous`, `too_few_tags`, `key_collision`).
+It counts as a game for the name it carries (`ambiguous` against a same-named game), and a
+published row of this kind is never withdrawn for being an edition (a withdrawn one, a row the
+first duplicate rules withdrew as `ambiguous`, is published again: `metadata_status` back to
+`ready`, provenance `published`). What an edition says about its parent is unchanged: a Steam uid
+or a registry name on it still makes the parent `on_steam` or `registry_owned`. The flag pass is
+unchanged: its grouping and the parent's platforms use the parent whatever its platforms are.
 
 ## Native rows a Steam row duplicates
 
@@ -191,13 +205,14 @@ lines first. Expected, all in one transaction and one version bump:
 | --- | --- | --- |
 | The Last Door, Disney Infinity 3.0, Godfall | a PC-only Steam edition (`version_parent` = the native game) was `native_owned` and unlabelled | flags part: `withdrawn` +3 (the native rows' names) and those three Steam rows `flagged` instead of `native_owned` |
 | Ghost of Tsushima | the registry owns "Ghost of Tsushima Director's Cut"; IGDB models the cut as an expanded game with `parent_game`, so the base looked like a separate game | native part: `registry_owned` and `withdrawn` +1; the cut itself is counted under `edition` |
+| Catherine: Full Body, Ninja Gaiden Sigma, Mobile Suit Gundam Extreme Vs. Maxiboost ON, Naruto Shippuden: Ultimate Ninja Storm 4 Road to Boruto, Virtua Fighter 5 Ultimate Showdown, Resident Evil Code: Veronica X, Absolute Drift Zen Edition, Unmechanical Extended Edition (and possibly Sonic the Hedgehog) | PS4/PS5 editions of PS3, Xbox 360 or PC-era games outside the PS4/PS5 walk; the first duplicate rules skipped them as `edition` (and withdrew a published one as `ambiguous`), so the line left the PlayStation scope | native part: `published` +N instead of `edition`, and no `withdrawn` for them; a row already withdrawn for this is published again |
 
-The dry run can list more than these four. Any published native row that is an expanded game of
-another game (`game_type` 10 with `parent_game`) is now an edition and is withdrawn as `ambiguous`, as
-a `version_parent` edition already was, and any other published native row whose edition or expanded
-game carries a registry name or a Steam uid is withdrawn too. Review each name in the `withdrawn`
-examples (the first 25 per resolution) and the count before the real run; stop and ask if the count
-is far above four.
+The dry run can list more than these. Any published native row that is an expanded game of
+another game (`game_type` 10 with `parent_game`) whose parent is a PS4/PS5 game is withdrawn as
+`ambiguous`, as a `version_parent` edition already was, and any other published native row whose
+edition or expanded game carries a registry name or a Steam uid is withdrawn too. Review each
+name in the `withdrawn` examples (the first 25 per resolution) and the count before the real run;
+stop and ask if the count is far above the dozen or so listed.
 
 A second real run immediately afterwards must report no change: every `withdrawn` row stays
 withdrawn, the native part counts those games under `on_steam` (Steam rows) or `registry_owned`, and
@@ -298,9 +313,10 @@ rows until the next run of the old code, which never reads them: remove them fro
 - Retrieval: in the PlayStation scope, attribute pages interleave native and Steam rows (the
   all-platform rule, no popularity bonus), because native rows have no Steam reviews and would
   otherwise never reach a page once thousands of Steam rows carry PS labels.
-- An expanded game is never published as its own row: when its base is not on PS4/PS5 in IGDB (or
-  the base is skipped for another reason) the game is absent from the PlayStation catalog, exactly
-  as a `version_parent` edition of such a base always was.
+- An edition (a `version_parent` edition or an expanded game) is never published as its own row
+  while its parent is a PS4/PS5 game in the unfloored name pass: the parent's row represents it.
+  When the parent is skipped for another reason (`too_few_tags`, below the rating floor for a
+  first publication, `ambiguous`, `key_collision`) the line is absent from the PlayStation catalog.
 - No PS3/Vita/PSP labels (`hyperion_releases` allows only PC/PS4/PS5), no GOG/Epic PC labels.
 - IGDB's data terms (Twitch Developer Services Agreement) cover artwork URLs too; fine for the
   private stack, a public-release gate in `docs/SECURITY.md` section 7.

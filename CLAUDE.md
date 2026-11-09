@@ -355,7 +355,10 @@ never republished. The flag pass withdraws on exactly those three resolutions (`
 registry `native_owned` prove nothing), so the passes cannot undo each other. Native pass: accepted PS4/PS5 games with no Steam release (name shared with any other
 PS4/PS5 game counted over the unfloored walk, which also reads editions' and expanded games' Steam
 externals so an unpopular edition on Steam keeps its base out, and their registry names so a base
-next to a registry Director's Cut is `registry_owned`; expanded games are skipped as `edition`;
+next to a registry Director's Cut is `registry_owned`; an expanded game or `version_parent` edition
+is skipped as `edition` only when its parent is itself in that unfloored PS4/PS5 walk, otherwise (Catherine:
+Full Body, whose Catherine is a PS3 game) it is a game of its own under every other rule and never
+withdrawn for being an edition (`defers_to_parent`);
 at least 3 `igdb-tags-v1` tags, `--min-ratings` 10
 for new rows only) become `playstation:igdb-<id>` rows with IGDB cover art and at most one
 validated Store link; a row IGDB later invalidates is **withdrawn** (`metadata_status = 'withdrawn'`,
