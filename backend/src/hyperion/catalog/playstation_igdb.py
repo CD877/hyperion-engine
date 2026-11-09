@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal, Protocol
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from hyperion.catalog import encoder
@@ -116,6 +116,10 @@ def _group_key(record: IGDBGameRecord) -> int:
     return record.version_parent or record.game_id
 
 
+def _parent_keys(parent: IGDBGameRecord | None) -> set[str]:
+    return _name_keys(parent) if parent is not None else set()
+
+
 def _labels(record: IGDBGameRecord, parent: IGDBGameRecord | None) -> tuple[str, ...]:
     platforms = set(record.platforms) | set(parent.platforms if parent else ())
     return tuple(PS_LABELS[p] for p in sorted(platforms & PS_LABELS.keys()))
@@ -129,6 +133,7 @@ def decide_steam_flags(
     native_igdb_ids: frozenset[int],
     existing_igdb: Mapping[int, int | None],
     known_groups: Mapping[int, int] | None = None,
+    registry_keys: frozenset[str] = frozenset(),
 ) -> list[SteamFlagDecision]:
     """Pure decision per Steam app id, spec 5.3 steps 3 to 6.
 
@@ -136,7 +141,10 @@ def decide_steam_flags(
     records fetched by id; ``native_igdb_ids`` the IGDB ids native catalog rows carry;
     ``existing_igdb`` each row's own ``igdb_game_id``. ``known_groups`` maps Steam rows
     outside this batch, already checked, to the IGDB game they resolved to: a game is
-    shared when two Steam catalog rows resolve to it, whenever each was checked."""
+    shared when two Steam catalog rows resolve to it, whenever each was checked.
+    ``registry_keys`` are the reviewed registry's name, alias and Steam-name keys: registry rows
+    carry no IGDB id, so a game whose own name (or its parent's, for an edition) is one of
+    them is owned by that registry row exactly as a native IGDB row would own it."""
     batch = set(app_ids)
     resolved: dict[int, tuple[IGDBGameRecord, IGDBGameRecord | None, int]] = {}
     out: dict[int, SteamFlagDecision] = {}
@@ -161,7 +169,9 @@ def decide_steam_flags(
         existing = existing_igdb.get(app)
         if len(members[group]) > 1:
             out[app] = SteamFlagDecision(app, "shared_release", record, parent)
-        elif {record.game_id, group} & native_igdb_ids:
+        elif {record.game_id, group} & native_igdb_ids or (
+            registry_keys and (_name_keys(record) | _parent_keys(parent)) & registry_keys
+        ):
             out[app] = SteamFlagDecision(app, "native_owned", record, parent)
         elif existing is not None and existing not in (record.game_id, group):
             # canonical-ids broke a tie by lowest id; a different game than IGDB's Steam
@@ -177,14 +187,22 @@ def decide_steam_flags(
 def _platforms_after(
     current: Sequence[str], previous_added: Sequence[str], labels: Sequence[str]
 ) -> tuple[list[str], list[str]]:
-    """(row platforms, labels this command added). Only labels the command added earlier may
-    be removed; a label the row already carried on its own is never claimed or removed."""
-    stale = set(previous_added) - set(labels)
+    """(row platforms, labels this command added). A flagged row carries ``PC`` first and the
+    PS labels; every one of them the row did not already carry is recorded as added, and only
+    those may later be removed, so a flag then an unflag restores the original list exactly.
+    A label the row carried on its own is never claimed or removed. Labels are only ever
+    inserted (PC at the front when absent, missing PS labels at the end), never reordered."""
+    wanted = {"PC", *labels} if labels else set()
+    stale = set(previous_added) - wanted
     kept = [p for p in current if p not in stale]
-    added = sorted((set(previous_added) & set(labels)) | (set(labels) - set(current)))
-    if not labels:
+    added = sorted((set(previous_added) & wanted) | (wanted - set(current)))
+    if not wanted:
         return kept, []
-    return ["PC", *sorted((set(kept) | set(labels)) - {"PC"})], added
+    result = list(kept)
+    if "PC" not in result:
+        result.insert(0, "PC")
+    result += sorted(wanted - set(result))
+    return result, added
 
 
 def _is_due(prov: CatalogIgdbPlatform | None, now: datetime, refresh: bool) -> bool:
@@ -193,19 +211,17 @@ def _is_due(prov: CatalogIgdbPlatform | None, now: datetime, refresh: bool) -> b
     return now - prov.checked_at > REASK_AFTER
 
 
-async def _write_platforms(
-    session: AsyncSession,
-    app_id: int,
-    current: Sequence[str],
-    platforms: list[str],
-    extra: dict[str, object] | None = None,
-) -> bool:
-    changes: dict[str, object] = dict(extra or {})
-    if platforms != list(current):
-        changes["platforms"] = platforms
-    if not changes:
-        return False
-    return await publish_catalog_changes(session, app_id, changes, bump=False)
+async def _bulk_update(session: AsyncSession, pending: Mapping[int, dict[str, object]]) -> None:
+    """One UPDATE per 1000 changed rows, by primary key: platforms and the IGDB id only.
+
+    Platform labels never feed the encoder input, so no hash or vector is touched; the
+    catalog-version bump stays the caller's, once per run."""
+    stamp = datetime.now(UTC)
+    rows = [
+        {"app_id": app, "updated_at": stamp, **values} for app, values in sorted(pending.items())
+    ]
+    for start in range(0, len(rows), 1000):
+        await session.execute(update(CatalogGame), rows[start : start + 1000])
 
 
 async def run_flag_pass(
@@ -248,6 +264,7 @@ async def run_flag_pass(
     )
     reserved = registry_title_keys()
     tally = _Tally()
+    pending: dict[int, dict[str, object]] = {}
 
     due: list[int] = []
     owned: list[int] = []
@@ -290,6 +307,7 @@ async def run_flag_pass(
         native_igdb_ids=native_ids,
         existing_igdb={app: by_app[app].igdb_game_id for app in due},
         known_groups=known_groups,
+        registry_keys=reserved,
     )
     for decision in sorted(decisions, key=lambda d: d.app_id):
         row = by_app[decision.app_id]
@@ -297,11 +315,11 @@ async def run_flag_pass(
         platforms, added = _platforms_after(
             row.platforms, prov.added_platforms if prov else (), decision.labels
         )
-        extra: dict[str, object] = {}
-        if decision.resolution == "flagged" and row.igdb_game_id is None and decision.record:
-            extra["igdb_game_id"] = decision.record.game_id
-        if await _write_platforms(session, decision.app_id, row.platforms, platforms, extra):
-            tally.changed += 1
+        igdb_game_id = row.igdb_game_id
+        if decision.resolution == "flagged" and igdb_game_id is None and decision.record:
+            igdb_game_id = decision.record.game_id
+        if platforms != list(row.platforms) or igdb_game_id != row.igdb_game_id:
+            pending[decision.app_id] = {"platforms": platforms, "igdb_game_id": igdb_game_id}
         record, parent = decision.record, decision.parent
         union = set(record.platforms if record else ()) | set(parent.platforms if parent else ())
         values: dict[str, object] = {
@@ -336,11 +354,13 @@ async def run_flag_pass(
             continue
         row = by_app[app]
         platforms, _ = _platforms_after(row.platforms, prov.added_platforms, ())
-        if await _write_platforms(session, app, row.platforms, platforms):
-            tally.changed += 1
+        if platforms != list(row.platforms):
+            pending[app] = {"platforms": platforms, "igdb_game_id": row.igdb_game_id}
         prov.resolution = "shared_release"
         prov.added_platforms = []
         tally.record("shared_release", row.name)
+    await _bulk_update(session, pending)
+    tally.changed = len(pending)
     await session.flush()
     return tally.result()
 

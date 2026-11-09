@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy import select
 
 from hyperion.catalog.playstation_igdb import (
@@ -25,7 +26,16 @@ NOW = datetime(2026, 11, 9, 12, tzinfo=UTC)
 PC, PS4, PS5 = 6, 48, 167
 
 
-def decide(app_ids, claims, parents=None, *, native=frozenset(), existing=None, known=None):
+def decide(
+    app_ids,
+    claims,
+    parents=None,
+    *,
+    native=frozenset(),
+    existing=None,
+    known=None,
+    registry=frozenset(),
+):
     return {
         d.app_id: d
         for d in decide_steam_flags(
@@ -35,6 +45,7 @@ def decide(app_ids, claims, parents=None, *, native=frozenset(), existing=None, 
             native_igdb_ids=frozenset(native),
             existing_igdb=existing or {},
             known_groups=known,
+            registry_keys=registry,
         )
     }
 
@@ -201,7 +212,7 @@ async def test_flagged_row_gets_labels_identity_and_provenance(db_factory):
     assert game.platforms == ["PC", "PS4"] and game.igdb_game_id == 5
     assert game.store_links == [] and game.playstation_catalog_id is None
     assert prov.origin == "steam_flag" and prov.resolution == "flagged"
-    assert prov.added_platforms == ["PS4"] and prov.igdb_platforms == [6, 48]
+    assert prov.added_platforms == ["PC", "PS4"] and prov.igdb_platforms == [6, 48]
     assert prov.igdb_game_id == 5 and prov.igdb_url == "https://www.igdb.com/games/game-5"
     assert prov.igdb_game_type == 0 and prov.checked_at == NOW
     assert prov.playstation_store_url is None and prov.withdrawn_reason is None
@@ -239,12 +250,12 @@ async def test_a_later_run_that_drops_ps4_removes_only_the_label_it_added(db_fac
     later = NOW + REASK_AFTER + timedelta(days=1)
     await run(db_factory, FakeIGDB(claims={620: (rec(5, platforms=(PC, PS5)),)}), now=later)
     game, prov = await load(db_factory, 620)
-    assert game.platforms == ["PC", "PS5"] and prov.added_platforms == ["PS5"]
+    assert game.platforms == ["PC", "PS5"] and prov.added_platforms == ["PC", "PS5"]
 
     later += REASK_AFTER + timedelta(days=1)
     await run(db_factory, FakeIGDB(claims={620: (rec(5, platforms=(PC,)),)}), now=later)
     game, prov = await load(db_factory, 620)
-    assert game.platforms == ["PC"]
+    assert game.platforms == []  # the row started empty; the PC label was ours too
     assert prov.resolution == "not_on_playstation" and prov.added_platforms == []
 
 
@@ -374,7 +385,7 @@ async def test_a_checked_row_outside_the_batch_is_unflagged_when_a_new_edition_a
     assert client.lookups == [[3240220]]  # the first row was not asked again
     first_game, first = await load(db_factory, 271590)
     assert first.resolution == "shared_release" and first.added_platforms == []
-    assert first_game.platforms == ["PC"]
+    assert first_game.platforms == []
     assert first.checked_at == NOW  # its re-ask clock is untouched
     second_game, second = await load(db_factory, 3240220)
     assert second.resolution == "shared_release" and second_game.platforms == []
@@ -386,3 +397,142 @@ async def test_provenance_rows_are_one_per_checked_row(db_factory):
     async with db_factory() as session:
         rows = (await session.scalars(select(CatalogIgdbPlatform).order_by("app_id"))).all()
     assert [(r.app_id, r.resolution) for r in rows] == [(1, "flagged"), (2, "no_match")]
+
+
+# ---------------------------------------------------------------------------
+# Review fixes: registry-owned games, the PC label, bulk writes
+# ---------------------------------------------------------------------------
+
+
+def test_a_game_the_registry_covers_is_native_owned_through_its_parent_or_its_own_name():
+    registry = frozenset({"horizonforbiddenwest"})
+    edition = rec(
+        900, "Horizon Forbidden West: Complete Edition", platforms=(PC,), version_parent=700
+    )
+    parent = rec(700, "Horizon Forbidden West", platforms=(PC, PS4, PS5))
+    decision = decide([620], {620: (edition,)}, {700: parent}, registry=registry)[620]
+    assert decision.resolution == "native_owned" and decision.labels == ()
+    # Without the registry key the same Steam row would be flagged (the bug).
+    assert decide([620], {620: (edition,)}, {700: parent})[620].resolution == "flagged"
+    # The claimed record's own name counts too (a Steam row named differently from IGDB).
+    plain = rec(5, "Horizon Forbidden West", platforms=(PC, PS5))
+    assert decide([620], {620: (plain,)}, registry=registry)[620].resolution == "native_owned"
+    # An alternative name of the parent counts.
+    aliased = rec(700, "Zero Dawn Two", alt=["Horizon Forbidden West"], platforms=(PC, PS4))
+    assert decide([620], {620: (edition,)}, {700: aliased}, registry=registry)[620].resolution == (
+        "native_owned"
+    )
+
+
+def test_registry_ownership_does_not_hide_a_shared_release_or_other_games():
+    registry = frozenset({"horizonforbiddenwest"})
+    other = rec(5, "Portal 2", platforms=(PC, PS4))
+    assert decide([620], {620: (other,)}, registry=registry)[620].resolution == "flagged"
+
+
+async def test_a_steam_edition_of_a_registry_game_is_native_owned_not_flagged(db_factory):
+    await seed(db_factory, {2420110: "Horizon Forbidden West Complete Edition"})
+    edition = rec(
+        900, "Horizon Forbidden West: Complete Edition", platforms=(PC,), version_parent=700
+    )
+    parent = rec(700, "Horizon Forbidden West", platforms=(PC, PS4, PS5))
+    client = FakeIGDB(claims={2420110: (edition,)}, games=[parent])
+
+    result = await run(db_factory, client)
+
+    game, prov = await load(db_factory, 2420110)
+    assert prov.resolution == "native_owned" and game.platforms == [] and game.igdb_game_id is None
+    assert prov.igdb_parent_game_id == 700 and prov.added_platforms == []
+    assert result.counts == {"native_owned": 1} and result.changed == 0
+
+
+async def test_a_previously_flagged_edition_of_a_registry_game_loses_its_label(db_factory):
+    await seed(db_factory, {2420110: "Horizon Forbidden West Complete Edition"})
+    # An earlier code version flagged it; the registry guard must take the label back.
+    async with db_factory.begin() as session:
+        row = await session.get(CatalogGame, 2420110)
+        row.platforms = ["PC", "PS4", "PS5"]
+        session.add(
+            CatalogIgdbPlatform(
+                app_id=2420110,
+                origin="steam_flag",
+                resolution="flagged",
+                added_platforms=["PC", "PS4", "PS5"],
+                checked_at=NOW - timedelta(days=40),
+            )
+        )
+    edition = rec(
+        900, "Horizon Forbidden West: Complete Edition", platforms=(PC,), version_parent=700
+    )
+    parent = rec(700, "Horizon Forbidden West", platforms=(PC, PS4, PS5))
+    await run(db_factory, FakeIGDB(claims={2420110: (edition,)}, games=[parent]))
+    game, prov = await load(db_factory, 2420110)
+    assert game.platforms == [] and prov.resolution == "native_owned"
+
+
+@pytest.mark.parametrize("start", [[], ["PC"], ["PS4"], ["PC", "PS5"], ["Other", "PC"]])
+async def test_flag_then_unflag_restores_the_original_list_exactly(db_factory, start):
+    await seed(db_factory, {620: "Portal 2"}, platforms={620: start})
+    await run(db_factory, FakeIGDB(claims={620: (rec(5, platforms=(PC, PS4)),)}))
+    flagged = (await load(db_factory, 620))[0].platforms
+    assert "PS4" in flagged and "PC" in flagged
+
+    later = NOW + REASK_AFTER + timedelta(days=1)
+    await run(db_factory, FakeIGDB(claims={620: (rec(5, platforms=(PC,)),)}), now=later)
+
+    game, prov = await load(db_factory, 620)
+    assert game.platforms == start
+    assert prov.added_platforms == []
+
+
+async def test_the_pc_label_is_recorded_only_when_the_command_added_it(db_factory):
+    await seed(db_factory, {620: "Portal 2", 730: "Counter Strike"}, platforms={730: ["PC"]})
+    claims = {
+        620: (rec(5, platforms=(PC, PS4)),),
+        730: (rec(6, platforms=(PC, PS4)),),
+    }
+    await run(db_factory, FakeIGDB(claims=claims))
+    assert (await load(db_factory, 620))[1].added_platforms == ["PC", "PS4"]
+    assert (await load(db_factory, 730))[1].added_platforms == ["PS4"]
+
+
+async def test_changed_rows_are_written_with_bulk_updates_not_row_locks(db_factory):
+    from sqlalchemy import event
+
+    await seed(db_factory, {i: f"Game {i}" for i in range(1, 6)})
+    # Rows carry a vector and a hash; a platform write must not touch either.
+    async with db_factory.begin() as session:
+        for app_id in range(1, 6):
+            row = await session.get(CatalogGame, app_id)
+            row.embedding = [0.5] + [0.0] * 383
+            row.canonical_input_hash = f"hash-{app_id}"
+            row.embedding_input_hash = f"hash-{app_id}"
+            row.embedding_encoder_version = "v"
+    before = {}
+    async with db_factory() as session:
+        for g in await session.scalars(select(CatalogGame)):
+            before[g.app_id] = (g.updated_at, g.canonical_input_hash, list(g.embedding))
+    statements: list[str] = []
+    engine = db_factory.kw["bind"].sync_engine
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        claims = {i: (rec(100 + i, platforms=(PC, PS4)),) for i in range(1, 6)}
+        result = await run(db_factory, FakeIGDB(claims=claims))
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+
+    assert result.changed == 5
+    updates = [s for s in statements if s.lstrip().upper().startswith("UPDATE CATALOG_GAMES")]
+    assert len(updates) == 1  # one batched statement for five changed rows
+    assert not [s for s in statements if "FOR UPDATE" in s.upper() and "catalog_games" in s]
+    async with db_factory() as session:
+        for g in await session.scalars(select(CatalogGame)):
+            stamp, digest, vector = before[g.app_id]
+            assert g.platforms == ["PC", "PS4"] and g.igdb_game_id == 100 + g.app_id
+            assert g.updated_at != stamp  # written by the run
+            assert g.canonical_input_hash == digest == g.embedding_input_hash
+            assert list(g.embedding) == vector and g.embedding_encoder_version == "v"
