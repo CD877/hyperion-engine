@@ -31,6 +31,9 @@ from hyperion.data_versions import bump_catalog_version
 from hyperion.models.catalog_game import CatalogGame
 from hyperion.profile.connected import title_key
 
+# Native rows published from IGDB by ``playstation-catalog`` carry this catalog-id prefix.
+IGDB_NATIVE_PREFIX = "playstation:igdb-"
+
 
 def native_catalog_key(catalog_id: str) -> int:
     if not re.fullmatch(r"playstation:[a-z0-9]+(?:-[a-z0-9]+)*", catalog_id):
@@ -73,6 +76,48 @@ def _validate(entries: Sequence[PlaystationCatalogEntry]) -> None:
                 raise ValueError("invalid public source URL")
 
 
+async def embed_catalog_rows(
+    session: AsyncSession, games: Sequence[CatalogGame], version: str
+) -> set[int]:
+    """Re-embed every row whose vector is missing, stale or from another encoder version.
+
+    Returns the changed app IDs. Raises if the verified encoder identity changes mid-run or
+    an output vector is invalid, exactly as the registry publisher always has; nothing is
+    committed here (the caller owns the transaction)."""
+    stale = [
+        g
+        for g in games
+        if g.embedding is None
+        or g.embedding_input_hash != make_encoder_input(g.name, g.tags).input_hash
+        or g.canonical_input_hash != make_encoder_input(g.name, g.tags).input_hash
+        or g.embedding_encoder_version != version
+    ]
+    changed: set[int] = set()
+    if stale:
+        model = await asyncio.to_thread(encoder.load_encoder)
+        values = [make_encoder_input(g.name, g.tags) for g in stale]
+        vectors = await asyncio.to_thread(
+            model.encode,
+            [value.text for value in values],
+            normalize_embeddings=True,
+            show_progress_bar=False,
+        )
+        if encoder.verified_encoder_version() != version:
+            raise RuntimeError("encoder_identity_changed")
+        for game, value, vector in zip(stale, values, vectors, strict=True):
+            output = [float(v) for v in vector]
+            if len(output) != 384 or not all(math.isfinite(v) for v in output):
+                raise ValueError("encoder_output_invalid")
+            game.embedding = output
+            game.canonical_input_hash = value.input_hash
+            game.embedding_input_hash = value.input_hash
+            game.embedding_encoder_version = version
+            game.updated_at = datetime.now(UTC)
+            changed.add(game.app_id)
+        await session.flush()
+    return changed
+
+
 async def publish_playstation_catalog(
     session: AsyncSession, *, entries: Sequence[PlaystationCatalogEntry] = PLAYSTATION_CATALOG
 ) -> int:
@@ -95,6 +140,19 @@ async def publish_playstation_catalog(
     for existing_game in games:
         if existing_game.app_id > 0:
             names[title_key(existing_game.name)].append(existing_game)
+    # An IGDB-native row (playstation-catalog) holds its name until that command withdraws it:
+    # publishing a reviewed entry for the same title now would put two rows in the scope.
+    held = {
+        title_key(g.name)
+        for g in games
+        if g.metadata_status != "withdrawn"
+        and (g.playstation_catalog_id or "").startswith(IGDB_NATIVE_PREFIX)
+    }
+    for entry in entries:
+        if held & {title_key(n) for n in (entry.name, *entry.aliases, *entry.steam_names)}:
+            raise ValueError(
+                "registry entry name is held by an IGDB-native row; run playstation-catalog first"
+            )
     planned: list[tuple[PlaystationCatalogEntry, CatalogGame | None, int]] = []
     claimed: set[int] = set()
     for entry in entries:
@@ -163,35 +221,7 @@ async def publish_playstation_catalog(
             if await publish_catalog_changes(session, app_id, metadata, bump=False):
                 changed.add(app_id)
         retained.append(game)
-    stale = [
-        g
-        for g in retained
-        if g.embedding is None
-        or g.embedding_input_hash != make_encoder_input(g.name, g.tags).input_hash
-        or g.canonical_input_hash != make_encoder_input(g.name, g.tags).input_hash
-        or g.embedding_encoder_version != version
-    ]
-    if stale:
-        model = await asyncio.to_thread(encoder.load_encoder)
-        values = [make_encoder_input(g.name, g.tags) for g in stale]
-        vectors = await asyncio.to_thread(
-            model.encode,
-            [value.text for value in values],
-            normalize_embeddings=True,
-            show_progress_bar=False,
-        )
-        if encoder.verified_encoder_version() != version:
-            raise RuntimeError("encoder_identity_changed")
-        for game, value, vector in zip(stale, values, vectors, strict=True):
-            output = [float(v) for v in vector]
-            if len(output) != 384 or not all(math.isfinite(v) for v in output):
-                raise ValueError("encoder_output_invalid")
-            game.embedding = output
-            game.canonical_input_hash = value.input_hash
-            game.embedding_input_hash = value.input_hash
-            game.embedding_encoder_version = version
-            game.updated_at = datetime.now(UTC)
-            changed.add(game.app_id)
+    changed |= await embed_catalog_rows(session, retained, version)
     await session.flush()
     await ensure_public_features(session, (catalog_feature_from_game(g) for g in retained))
     # Reviewed releases receive permanent identities inside this publication.

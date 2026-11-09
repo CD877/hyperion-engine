@@ -5,7 +5,10 @@ Xbox/Windows store suffixes removed, matches exactly one Steam catalog entry, or
 cited IGDB record (``console_title_metadata``) names exactly one Steam release that the
 catalog holds. Anything else stays a native Xbox source (tagged from the cited record when
 there is one), and an ambiguous exact match marks the candidates as uncertain membership so
-discovery never claims they are unplayed.
+discovery never claims they are unplayed. A PlayStation-native row (negative id) is never
+Xbox play: when a cited record's IGDB game is published as one and no Steam row joins, that
+row is only marked uncertain, so discovery does not offer a game played on Xbox. It is not
+library and carries no minutes or completions.
 Minutes come from the MinutesPlayed stat (absent means unknown, never zero).
 """
 
@@ -13,7 +16,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from uuid import UUID
@@ -99,7 +102,10 @@ def project_xbox(
     *,
     unlocks: Sequence[XboxEvidence] = (),
     console_metadata: ConsoleMetadataMap | None = None,
+    native_igdb: Mapping[int, tuple[int, ...]] | None = None,
 ) -> XboxProjection:
+    """``native_igdb`` maps an IGDB game id to the non-withdrawn PlayStation-native catalog
+    rows carrying it (see ``connected.load_connected_projection``)."""
     index: dict[str, set[int]] = defaultdict(set)
     for app, catalog_name in catalog:
         key = title_key(catalog_name)
@@ -178,6 +184,9 @@ def project_xbox(
             continue
         if len(hits) > 1:
             uncertain.update(hits)
+        if record is not None and record.igdb_game_id is not None and native_igdb:
+            # Never a join: negative rows are other releases. Only kept out of discovery.
+            uncertain.update(native_igdb.get(record.igdb_game_id, ()))
         cited_tags = record.tags if record is not None else ()
         if cited_tags:
             tagged += 1

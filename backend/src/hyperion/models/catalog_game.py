@@ -25,7 +25,8 @@ class CatalogGame(Base):
     __tablename__ = "catalog_games"
     __table_args__ = (
         CheckConstraint(
-            "metadata_status IN ('minimal','ready')", name="ck_catalog_metadata_status"
+            "metadata_status IN ('minimal','ready','withdrawn')",
+            name="ck_catalog_metadata_status",
         ),
         Index(
             "ix_catalog_tag_keys_gin",
@@ -46,6 +47,9 @@ class CatalogGame(Base):
     canonical_input_hash: Mapped[str | None] = mapped_column(Text)
     embedding_input_hash: Mapped[str | None] = mapped_column(Text)
     embedding_encoder_version: Mapped[str | None] = mapped_column(Text)
+    # 'minimal' (identity only), 'ready' (public metadata), or 'withdrawn': a native
+    # PlayStation row the IGDB catalog command invalidated. Withdrawn rows keep their key,
+    # vector, identities and joins for lineage but are ineligible in every retrieval scope.
     metadata_status: Mapped[str] = mapped_column(Text, server_default="minimal")
     # The sync worker's last completed public-metadata check (hit or miss), and why the row
     # is still minimal: 'no_public_metadata' when no provider had any. NULL = not yet checked.

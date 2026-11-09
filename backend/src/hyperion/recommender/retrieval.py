@@ -113,7 +113,9 @@ class SQLCandidateRepository:
     async def fetch(self, query: RetrievalQuery) -> tuple[CatalogFeatureData, ...]:
         if not 1 <= query.limit <= 300 or not 0 <= query.offset <= 1200:
             raise ValueError("bounded catalog query required")
-        statement = select(CatalogGame)
+        # A withdrawn row (an invalidated IGDB-native PlayStation row kept for lineage) is
+        # ineligible in every scope and platform.
+        statement = select(CatalogGame).where(CatalogGame.metadata_status != "withdrawn")
         if self.request.context.platform == "playstation":
             statement = statement.where(
                 or_(
@@ -179,9 +181,11 @@ class SQLCandidateRepository:
                 (CatalogGame.positive + CatalogGame.negative).desc(),
                 CatalogGame.app_id,
             )
-        if self.request.context.platform == "all":
+        if self.request.context.platform in ("all", "playstation"):
             # Each provider gets inspected within the same bounded page; no invented
-            # popularity or rank bonus. Steam-only ordering is unchanged.
+            # popularity or rank bonus. Steam-only ordering is unchanged. The PlayStation
+            # scope needs it too: native rows have no Steam reviews, so once thousands of
+            # Steam rows carry PS labels they would never reach a page of attribute results.
             native = CatalogGame.app_id < 0
             ordering = tuple(statement._order_by_clauses)
             statement = statement.order_by(None).order_by(

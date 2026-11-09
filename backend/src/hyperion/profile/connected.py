@@ -21,6 +21,7 @@ from hyperion.profile.console_metadata import (
     ConsoleMetadataMap,
     identified_record,
     load_console_metadata,
+    steam_join,
 )
 from hyperion.profile.contracts import ProfileSourceContribution
 from hyperion.profile.external import ExternalGameSource, has_recent_observation
@@ -42,6 +43,24 @@ def _listed_platforms(row: PsnEvidence) -> set[str]:
         if isinstance(platform, str)
         else set()
     )
+
+
+def psn_platform_ok(
+    category: object, trophy_only: bool, listed: set[str], row_platforms: frozenset[str]
+) -> bool:
+    """Whether a PSN title's own platform evidence fits a catalog row's platform labels.
+
+    The registry's subset rule, not an intersection: a ``ps4_game`` or ``ps5_native_game``
+    category must be among the row's platforms; a trophy set joins only when everything it
+    lists is among them (a PS3+PS4 set does not join a PS4-only row). Anything else (PC,
+    unknown, no category) proves no platform."""
+    if trophy_only:
+        return bool(listed) and listed <= row_platforms
+    if category == "ps4_game":
+        return "PS4" in row_platforms
+    if category == "ps5_native_game":
+        return "PS5" in row_platforms
+    return False
 
 
 def title_key(name: str) -> str:
@@ -117,6 +136,12 @@ class RowDecision:
     (taste joins, but Sony's title ID contradicts the reviewed platforms), edition_alias
     and exact_title. Candidates name the catalog rows a record could be but is not
     proven to be: a reviewed entry it cannot prove, or same-named catalog rows.
+
+    IGDB-driven bases (PlayStation catalog expansion, ``catalog_igdb_platforms``): igdb_release
+    (a cited IGDB game's native catalog row plus one positive platform), igdb_game (the same
+    without one positive platform) and igdb_steam_release (the Steam release the record
+    cites). A native row whose platforms do not fit, or two native rows for one game, stay
+    uncertain: platform_conflict and ambiguous_igdb.
     """
 
     source_key: str
@@ -175,7 +200,11 @@ def project_history(
     playstation_ids: Mapping[str, int] | None = None,
     decisions: list[RowDecision] | None = None,
     console_metadata: ConsoleMetadataMap | None = None,
+    native_igdb: Mapping[int, tuple[int, ...]] | None = None,
+    catalog_platforms: Mapping[int, frozenset[str]] | None = None,
 ) -> ConnectedHistory:
+    """``native_igdb`` maps an IGDB game id to the non-withdrawn native catalog rows carrying
+    it; ``catalog_platforms`` maps a catalog app id to its platform labels."""
     from hyperion.catalog.playstation_registry import lookup_playstation_catalog
 
     def decide(row: PsnEvidence, outcome: str, basis: str, **detail: object) -> None:
@@ -187,6 +216,12 @@ def project_history(
         key = title_key(catalog_name)
         if key:
             index[key].add(app)
+    catalog_ids = {app for app, _ in catalog}
+    native_igdb_apps = frozenset(app for apps in (native_igdb or {}).values() for app in apps)
+
+    def labels(app: int) -> frozenset[str]:
+        return (catalog_platforms or {}).get(app, frozenset())
+
     groups: dict[int, list[PsnEvidence]] = defaultdict(list)
     native: dict[str, list[PsnEvidence]] = defaultdict(list)
     eligible = 0
@@ -286,6 +321,60 @@ def project_history(
                 basis = "exact_title"
             else:
                 hits = set()
+        # IGDB-driven joins, after the name and registry joins fail. A reviewed entry that is
+        # published keeps its registry decision either way.
+        igdb_outcome: tuple[str, tuple[int, ...]] | None = None
+        registry_published = bool(
+            entry is not None and playstation_ids and entry.catalog_id in playstation_ids
+        )
+        if native_hit is None and not registry_published and not original_until_dawn:
+            listed = _listed_platforms(row)
+            if len(hits) == 1:
+                only = next(iter(hits))
+                # A name hit on an IGDB-native row proves the title, not the platform.
+                if only in native_igdb_apps and not psn_platform_ok(
+                    category, trophy_only, listed, labels(only)
+                ):
+                    uncertain.add(only)
+                    hits = set()
+                    igdb_outcome = ("platform_conflict", (only,))
+            elif (record := identified_record(console_metadata, "playstation", key)) is not None:
+                natives = (
+                    (native_igdb or {}).get(record.igdb_game_id, ())
+                    if record.igdb_game_id is not None
+                    else ()
+                )
+                if len(natives) == 1:
+                    only = natives[0]
+                    if psn_platform_ok(category, trophy_only, listed, labels(only)):
+                        if only not in hits:
+                            uncertain.update(hits)  # nothing says which same-named row
+                        hits = {only}
+                        evidence = (
+                            {"PS4"}
+                            if category == "ps4_game"
+                            else {"PS5"}
+                            if category == "ps5_native_game"
+                            else listed
+                            if trophy_only
+                            else set()
+                        )
+                        evidence_platform = next(iter(evidence)) if len(evidence) == 1 else None
+                        basis = "igdb_release" if evidence_platform else "igdb_game"
+                    else:
+                        uncertain.add(only)
+                        hits = set()
+                        igdb_outcome = ("platform_conflict", (only,))
+                else:
+                    steam = None if trophy_only else steam_join(record, catalog_ids)
+                    if steam is not None:
+                        if steam not in hits:
+                            uncertain.update(hits)
+                        hits = {steam}
+                        basis = "igdb_steam_release"
+                    elif len(natives) > 1:
+                        uncertain.update(natives)
+                        igdb_outcome = ("ambiguous_igdb", tuple(sorted(natives)))
         if len(hits) == 1 and (not original_until_dawn or native_hit is not None):
             groups[next(iter(hits))].append(row)
             if trophy_only:
@@ -303,7 +392,9 @@ def project_history(
         else:
             # An exact reviewed title still contradicts a claim that this game
             # is absent from history, even when its release cannot safely join.
-            if entry is not None and playstation_ids and entry.catalog_id in playstation_ids:
+            if igdb_outcome is not None:
+                decide(row, "native", igdb_outcome[0], candidates=igdb_outcome[1])
+            elif entry is not None and playstation_ids and entry.catalog_id in playstation_ids:
                 uncertain.add(playstation_ids[entry.catalog_id])
                 decide(
                     row,
@@ -432,6 +523,8 @@ def project_connected(
     catalog: Sequence[tuple[int, str, str | None]],
     *,
     console_metadata: ConsoleMetadataMap | None = None,
+    native_igdb: Mapping[int, tuple[int, ...]] | None = None,
+    catalog_platforms: Mapping[int, frozenset[str]] | None = None,
 ) -> ConnectedProjection:
     """Single source of the connected projection for profiles and identities."""
     games = tuple(row for row in rows if row.kind == "game")
@@ -445,6 +538,8 @@ def project_connected(
         playstation_ids=playstation_ids,
         decisions=decisions,
         console_metadata=console_metadata,
+        native_igdb=native_igdb,
+        catalog_platforms=catalog_platforms,
     )
     trophies = classify_trophy_titles(games, titles, known_game_keys=projected.source_keys)
     if trophies.supplemental:
@@ -455,6 +550,8 @@ def project_connected(
             playstation_ids=playstation_ids,
             decisions=decisions,
             console_metadata=console_metadata,
+            native_igdb=native_igdb,
+            catalog_platforms=catalog_platforms,
         )
     return ConnectedProjection(
         projected, {d.source_key: d for d in decisions}, trophies, games, titles
@@ -499,19 +596,41 @@ async def load_connected_projection(
     ).all()
     if not rows and not xbox_titles:
         return ConnectedProjection()
-    # Public names/aliases only, never vectors or credentials. No provider I/O.
-    catalog: list[tuple[int, str, str | None]] = [
-        (app, name, identity)
-        for app, name, identity in (
-            await session.execute(
-                select(CatalogGame.app_id, CatalogGame.name, CatalogGame.playstation_catalog_id)
+    # Public names/aliases/labels only, never vectors or credentials. No provider I/O.
+    # A withdrawn native row is left out entirely, so its joins fall to the Steam row.
+    catalog_rows = (
+        await session.execute(
+            select(
+                CatalogGame.app_id,
+                CatalogGame.name,
+                CatalogGame.playstation_catalog_id,
+                CatalogGame.igdb_game_id,
+                CatalogGame.platforms,
             )
-        ).all()
+            .where(CatalogGame.metadata_status != "withdrawn")
+            .order_by(CatalogGame.app_id)
+        )
+    ).all()
+    catalog: list[tuple[int, str, str | None]] = [
+        (app, name, identity) for app, name, identity, _, _ in catalog_rows
     ]
+    by_igdb: dict[int, list[int]] = defaultdict(list)
+    catalog_platforms: dict[int, frozenset[str]] = {}
+    for app, _, _, igdb_game_id, row_labels in catalog_rows:
+        if app < 0 and igdb_game_id is not None:  # a PlayStation-native row with an IGDB game
+            by_igdb[igdb_game_id].append(app)
+            catalog_platforms[app] = frozenset(row_labels or ())
+    native_igdb = {game: tuple(apps) for game, apps in by_igdb.items()}
     # Shared public console records (one small query); never a provider call.
     console_metadata = await load_console_metadata(session)
     projection = (
-        project_connected(rows, catalog, console_metadata=console_metadata)
+        project_connected(
+            rows,
+            catalog,
+            console_metadata=console_metadata,
+            native_igdb=native_igdb,
+            catalog_platforms=catalog_platforms,
+        )
         if rows
         else ConnectedProjection()
     )
@@ -522,6 +641,7 @@ async def load_connected_projection(
             [(app, name) for app, name, _ in catalog],
             unlocks=xbox_unlocks,
             console_metadata=console_metadata,
+            native_igdb=native_igdb,
         )
         if xbox_titles
         else XboxProjection()

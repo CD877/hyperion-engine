@@ -183,6 +183,16 @@ not used as factual genre evidence. Prices and account data are not stored in th
 | Cyberpunk 2077 | PS4, PS5 | Cyberpunk 2077 | [PlayStation](https://www.playstation.com/en-us/games/cyberpunk-2077/); [Evidence 1](https://store.steampowered.com/app/1091500/) |
 | Monster Hunter: World | PS4 | Monster Hunter: World | [PlayStation](https://www.playstation.com/en-us/games/monster-hunter-world/); [Evidence 1](https://store.steampowered.com/app/582010/) |
 
+## Beyond the reviewed registry
+
+The 78 reviewed entries are not the whole PlayStation scope any more. `python -m
+hyperion.catalog playstation-catalog` labels Steam rows IGDB records as released on PS4/PS5 and
+publishes IGDB-cited PlayStation-native rows (`playstation:igdb-<id>`); see
+[playstation-igdb-catalog.md](playstation-igdb-catalog.md). The reviewed registry keeps
+precedence everywhere, and the order matters: run that command **before** publishing a registry
+entry whose title an IGDB-native row already holds. `publish-playstation` refuses such an entry
+until the command has withdrawn the IGDB row as `registry_owned`.
+
 ## Updating and checking
 
 1. Read the official release/product description and native platform labels. Keep a

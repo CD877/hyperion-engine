@@ -21,7 +21,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -61,6 +61,28 @@ GAME_SEARCH_FIELDS = (
     "external_games.external_game_source,external_games.category,external_games.uid"
 )
 _EXTERNAL_SOURCE_STEAM = 1
+_EXTERNAL_SOURCE_PLAYSTATION = 36  # PlayStation Store US
+
+# The PlayStation catalog command's reads. PS4 = 48, PS5 = 167. The accepted game types are
+# the console-title set (console_titles.ACCEPTED_GAME_TYPES, pinned equal by a test; that
+# module imports this one, so the set is spelled out here). New queries filter
+# external_game_source, never the deprecated category.
+PLAYSTATION_PLATFORM_IDS = (48, 167)
+PLAYSTATION_GAME_TYPES = (0, 8, 9, 10, 11)
+PLAYSTATION_WALK_FIELDS = (
+    GAME_SEARCH_FIELDS
+    + ",version_parent,total_rating_count,cover.image_id,"
+    + "external_games.url,external_games.platform"
+)
+# The unfloored name pass also reads each game's Steam externals: an edition that never
+# clears the rating floor can still be the game's Steam release.
+PLAYSTATION_NAME_FIELDS = (
+    "name,alternative_names.name,version_parent,"
+    "external_games.external_game_source,external_games.category,external_games.uid"
+)
+STEAM_CLAIM_FIELDS = (
+    "uid,game.id,game.name,game.url,game.game_type,game.category,game.platforms,game.version_parent"
+)
 
 
 @dataclass(frozen=True)
@@ -91,6 +113,12 @@ class IGDBGameRecord:
     # This record's own Steam uids (external_game_source == 1, else category == 1); a
     # different edition's uid is never copied onto it.
     steam_uids: tuple[str, ...]
+    # The PlayStation catalog command's fields; defaults keep every older constructor valid.
+    version_parent: int | None = None
+    total_rating_count: int | None = None
+    cover_image_id: str | None = None
+    # The record's own PlayStation Store (source 36) entries as (platform id or None, url).
+    playstation_store_urls: tuple[tuple[int | None, str], ...] = ()
 
 
 def _escape_search_term(name: str) -> str:
@@ -130,6 +158,11 @@ def _int(value: object) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
+def _external_source(item: dict[str, object]) -> int | None:
+    source = _int(item.get("external_game_source"))
+    return source if source is not None else _int(item.get("category"))
+
+
 def _steam_uids(external_games: object) -> tuple[str, ...]:
     if not isinstance(external_games, list):
         return ()
@@ -137,12 +170,39 @@ def _steam_uids(external_games: object) -> tuple[str, ...]:
     for item in external_games:
         if not isinstance(item, dict) or not isinstance(item.get("uid"), str):
             continue
-        source = _int(item.get("external_game_source"))
-        if source is None:
-            source = _int(item.get("category"))
-        if source == _EXTERNAL_SOURCE_STEAM:
+        if _external_source(item) == _EXTERNAL_SOURCE_STEAM:
             uids.append(item["uid"])
     return tuple(uids)
+
+
+def _playstation_store_urls(external_games: object) -> tuple[tuple[int | None, str], ...]:
+    if not isinstance(external_games, list):
+        return ()
+    urls: list[tuple[int | None, str]] = []
+    for item in external_games:
+        if not isinstance(item, dict) or not isinstance(item.get("url"), str):
+            continue
+        if _external_source(item) == _EXTERNAL_SOURCE_PLAYSTATION:
+            urls.append((_int(item.get("platform")), item["url"]))
+    return tuple(urls)
+
+
+def _cover_image_id(cover: object) -> str | None:
+    image_id = cover.get("image_id") if isinstance(cover, dict) else None
+    return image_id if isinstance(image_id, str) and image_id else None
+
+
+def build_playstation_walk_query(
+    *, after_id: int, min_ratings: int | None, fields: str, limit: int = _QUERY_LIMIT
+) -> str:
+    """APICalypse body for one keyset page of the PS4/PS5 walk on /games: accepted game types
+    only, ``id > after_id`` ascending, and a rating-count floor when one is given."""
+    platforms = ",".join(str(p) for p in PLAYSTATION_PLATFORM_IDS)
+    types = ",".join(str(t) for t in PLAYSTATION_GAME_TYPES)
+    where = f"platforms = ({platforms}) & game_type = ({types}) & id > {int(after_id)}"
+    if min_ratings is not None:
+        where += f" & total_rating_count >= {int(min_ratings)}"
+    return f"fields {fields}; where {where}; sort id asc; limit {int(limit)};"
 
 
 def _record(row: dict[str, object]) -> IGDBGameRecord | None:
@@ -178,6 +238,10 @@ def _record(row: dict[str, object]) -> IGDBGameRecord | None:
         game_modes=_named(row.get("game_modes")),
         keywords=_named(row.get("keywords")),
         steam_uids=_steam_uids(row.get("external_games")),
+        version_parent=_int(row.get("version_parent")),
+        total_rating_count=_int(row.get("total_rating_count")),
+        cover_image_id=_cover_image_id(row.get("cover")),
+        playstation_store_urls=_playstation_store_urls(row.get("external_games")),
     )
 
 
@@ -365,3 +429,101 @@ class IGDBClient:
         rows = await self._post("games", build_game_search_query(name, platform_ids, limit=limit))
         await asyncio.sleep(self._delay)
         return [record for row in rows if (record := _record(row)) is not None]
+
+    async def lookup_steam_games(
+        self, app_ids: Sequence[int]
+    ) -> dict[int, tuple[IGDBGameRecord, ...]]:
+        """Every IGDB game that claims each Steam app id, sorted by game id.
+
+        ``/external_games`` rows with ``external_game_source = 1`` and the claimed game
+        expanded inline. A uid claimed by two games returns both: the caller decides, no
+        tie is broken here. App ids IGDB does not know are absent. Batches are 250 uids; a
+        batch whose answer fills IGDB's 500-row page is untrusted (rows past the cut are
+        missing, and a missing claim would read as no_match), so it is split in half and
+        each half asked again, down to one uid. One uid that still fills a page raises."""
+        if any(app <= 0 for app in app_ids):
+            raise ValueError("Steam app ID must be positive")
+        requested = sorted(set(app_ids))
+        claims: dict[int, dict[int, IGDBGameRecord]] = {}
+        for i in range(0, len(requested), _MAX_BATCH):
+            chunk = requested[i : i + _MAX_BATCH]
+            wanted = set(chunk)
+            for row in await self._steam_claim_rows(chunk):
+                uid = row.get("uid")
+                game = row.get("game")
+                if not isinstance(uid, str) or not uid.isdecimal():
+                    continue
+                if not isinstance(game, dict) or int(uid) not in wanted:
+                    continue
+                record = _record(game)
+                if record is not None:
+                    claims.setdefault(int(uid), {})[record.game_id] = record
+        return {
+            app: tuple(by_game[game_id] for game_id in sorted(by_game))
+            for app, by_game in claims.items()
+        }
+
+    async def _steam_claim_rows(self, uids: Sequence[int]) -> list[dict[str, object]]:
+        uid_list = ",".join(f'"{app}"' for app in uids)
+        body = (
+            f"fields {STEAM_CLAIM_FIELDS};"
+            f" where external_game_source = {_EXTERNAL_SOURCE_STEAM} & uid = ({uid_list});"
+            f" limit {_QUERY_LIMIT};"
+        )
+        rows = await self._post("external_games", body)
+        await asyncio.sleep(self._delay)
+        if len(rows) < _QUERY_LIMIT:
+            return rows
+        if len(uids) == 1:
+            raise RuntimeError(
+                f"IGDB returned a full {_QUERY_LIMIT}-row page for one Steam uid; "
+                "its claims cannot be read completely"
+            )
+        log.warning("IGDB Steam claim batch of %d filled the page; splitting", len(uids))
+        middle = len(uids) // 2
+        return await self._steam_claim_rows(uids[:middle]) + await self._steam_claim_rows(
+            uids[middle:]
+        )
+
+    async def games_by_ids(
+        self, ids: Sequence[int], *, fields: str = PLAYSTATION_WALK_FIELDS
+    ) -> dict[int, IGDBGameRecord]:
+        """``/games`` records by IGDB id, in batches of 250. Unknown ids are absent."""
+        requested = sorted(set(ids))
+        found: dict[int, IGDBGameRecord] = {}
+        for i in range(0, len(requested), _MAX_BATCH):
+            chunk = ",".join(str(game_id) for game_id in requested[i : i + _MAX_BATCH])
+            rows = await self._post(
+                "games", f"fields {fields}; where id = ({chunk}); limit {_QUERY_LIMIT};"
+            )
+            for row in rows:
+                record = _record(row)
+                if record is not None:
+                    found[record.game_id] = record
+            await asyncio.sleep(self._delay)
+        return found
+
+    async def walk_playstation_games(
+        self, *, min_ratings: int | None, fields: str = PLAYSTATION_WALK_FIELDS
+    ) -> AsyncIterator[IGDBGameRecord]:
+        """Every accepted PS4/PS5 game, by keyset pages on ``id``, until a short page.
+        ``min_ratings=None`` walks without the rating floor."""
+        after_id = 0
+        while True:
+            rows = await self._post(
+                "games",
+                build_playstation_walk_query(
+                    after_id=after_id, min_ratings=min_ratings, fields=fields
+                ),
+            )
+            await asyncio.sleep(self._delay)
+            for row in rows:
+                record = _record(row)
+                if record is not None:
+                    yield record
+            if len(rows) < _QUERY_LIMIT:
+                return
+            last = _int(rows[-1].get("id"))
+            if last is None or last <= after_id:
+                raise RuntimeError("IGDB walk cursor did not advance")
+            after_id = last

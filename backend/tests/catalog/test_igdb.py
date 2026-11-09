@@ -551,3 +551,295 @@ async def test_search_games_asks_for_fifty_candidates_by_default():
     # title off a 20-row page and record a false no_match.
     assert seen[0].content.decode().endswith("limit 50;")
     assert seen[1].content.decode().endswith("limit 7;")
+
+
+# ---------------------------------------------------------------------------
+# PlayStation catalog reads (Steam claims, id lookups, the PS4/PS5 walk)
+# ---------------------------------------------------------------------------
+
+
+def _client(igdb_handler: Callable[[httpx.Request], httpx.Response]) -> IGDBClient:
+    return IGDBClient(
+        FAKE_ID,
+        FAKE_SECRET,
+        request_delay_s=0,
+        _transport=httpx.MockTransport(_make_handler(igdb_handler=igdb_handler)),
+    )
+
+
+def test_playstation_constants_match_the_accepted_game_types():
+    from hyperion.catalog.console_titles import ACCEPTED_GAME_TYPES
+    from hyperion.catalog.igdb import (
+        PLAYSTATION_GAME_TYPES,
+        PLAYSTATION_NAME_FIELDS,
+        PLAYSTATION_PLATFORM_IDS,
+        PLAYSTATION_WALK_FIELDS,
+        STEAM_CLAIM_FIELDS,
+    )
+
+    assert PLAYSTATION_PLATFORM_IDS == (48, 167)
+    assert set(PLAYSTATION_GAME_TYPES) == ACCEPTED_GAME_TYPES
+    assert PLAYSTATION_WALK_FIELDS == (
+        GAME_SEARCH_FIELDS
+        + ",version_parent,total_rating_count,cover.image_id,"
+        + "external_games.url,external_games.platform"
+    )
+    assert PLAYSTATION_NAME_FIELDS == (
+        "name,alternative_names.name,version_parent,external_games.external_game_source,external_games.category,external_games.uid"
+    )
+    assert STEAM_CLAIM_FIELDS == (
+        "uid,game.id,game.name,game.url,game.game_type,game.category,game.platforms,"
+        "game.version_parent"
+    )
+
+
+def test_playstation_walk_query_is_exact():
+    from hyperion.catalog.igdb import build_playstation_walk_query
+
+    assert build_playstation_walk_query(after_id=0, min_ratings=10, fields="name,url") == (
+        "fields name,url; where platforms = (48,167) & game_type = (0,8,9,10,11)"
+        " & id > 0 & total_rating_count >= 10; sort id asc; limit 500;"
+    )
+    unfloored = build_playstation_walk_query(
+        after_id=812, min_ratings=None, fields="name", limit=50
+    )
+    assert unfloored == (
+        "fields name; where platforms = (48,167) & game_type = (0,8,9,10,11)"
+        " & id > 812; sort id asc; limit 50;"
+    )
+    assert "total_rating_count" not in unfloored
+
+
+def _claim(ext_id: int, uid: str, game_id: int, **game: object) -> dict[str, object]:
+    return {
+        "id": ext_id,
+        "uid": uid,
+        "game": {"id": game_id, "name": f"Game {game_id}", "game_type": 0, **game},
+    }
+
+
+@pytest.mark.asyncio
+async def test_lookup_steam_games_returns_every_claiming_game_sorted_by_id():
+    seen: list[httpx.Request] = []
+
+    def igdb_handler(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        return httpx.Response(
+            200,
+            json=[
+                _claim(1, "620", 9, platforms=[6, 48], version_parent=3),
+                _claim(2, "620", 5, platforms=[6]),
+                _claim(3, "620", 5, platforms=[6]),  # the same game claimed twice
+            ],
+        )
+
+    async with _client(igdb_handler) as client:
+        claims = await client.lookup_steam_games([620, 730])
+    assert list(claims) == [620]  # 730 is unknown to IGDB: absent
+    assert [r.game_id for r in claims[620]] == [5, 9]
+    assert claims[620][1].version_parent == 3 and claims[620][1].platforms == (6, 48)
+    assert seen[0].url.path == "/v4/external_games"
+    body = seen[0].content.decode()
+    assert "external_game_source = 1" in body and 'uid = ("620","730")' in body
+    assert body.startswith("fields uid,game.id,game.name")
+
+
+@pytest.mark.asyncio
+async def test_lookup_steam_games_batches_by_250_and_ignores_unrequested_uids():
+    bodies: list[str] = []
+
+    def igdb_handler(req: httpx.Request) -> httpx.Response:
+        bodies.append(req.content.decode())
+        return httpx.Response(200, json=[_claim(1, "999999", 1), _claim(2, "7", 2)])
+
+    async with _client(igdb_handler) as client:
+        claims = await client.lookup_steam_games(list(range(1, 301)))
+    assert len(bodies) == 2
+    assert bodies[0].count('"') == 2 * 250 and bodies[1].count('"') == 2 * 50
+    assert list(claims) == [7]
+
+
+@pytest.mark.asyncio
+async def test_lookup_steam_games_refuses_non_steam_ids_and_skips_bad_rows():
+    def igdb_handler(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json=[
+                {"id": 1, "uid": "5"},  # no game
+                {"id": 2, "uid": "5", "game": 12},  # game not expanded
+                {"id": 3, "uid": "5", "game": {"id": 8}},  # no name
+                {"id": 4, "uid": "x", "game": {"id": 9, "name": "N"}},  # uid not an int
+                _claim(5, "5", 4),
+            ],
+        )
+
+    async with _client(igdb_handler) as client:
+        with pytest.raises(ValueError, match="positive"):
+            await client.lookup_steam_games([-5])
+        assert await client.lookup_steam_games([]) == {}
+        claims = await client.lookup_steam_games([5])
+    assert [r.game_id for r in claims[5]] == [4]
+
+
+@pytest.mark.asyncio
+async def test_games_by_ids_asks_games_endpoint_in_batches():
+    from hyperion.catalog.igdb import PLAYSTATION_WALK_FIELDS
+
+    bodies: list[str] = []
+
+    def igdb_handler(req: httpx.Request) -> httpx.Response:
+        assert req.url.path == "/v4/games"
+        bodies.append(req.content.decode())
+        ids = [int(x) for x in bodies[-1].split("where id = (")[1].split(")")[0].split(",")]
+        return httpx.Response(
+            200, json=[{"id": i, "name": f"G{i}", "platforms": [48]} for i in ids]
+        )
+
+    async with _client(igdb_handler) as client:
+        found = await client.games_by_ids(list(range(1, 301)))
+    assert len(bodies) == 2 and len(found) == 300
+    assert bodies[0].startswith(f"fields {PLAYSTATION_WALK_FIELDS}; where id = (1,2,3")
+    assert found[7].name == "G7" and found[7].platforms == (48,)
+
+
+@pytest.mark.asyncio
+async def test_walk_playstation_games_pages_by_id_until_a_short_page():
+    bodies: list[str] = []
+
+    def igdb_handler(req: httpx.Request) -> httpx.Response:
+        body = req.content.decode()
+        bodies.append(body)
+        if "id > 0 " in body:
+            return httpx.Response(
+                200, json=[{"id": i, "name": f"G{i}", "platforms": [48]} for i in range(1, 501)]
+            )
+        return httpx.Response(200, json=[{"id": 501, "name": "G501"}, {"id": 502, "name": "G502"}])
+
+    async with _client(igdb_handler) as client:
+        ids = [r.game_id async for r in client.walk_playstation_games(min_ratings=10)]
+    assert ids == list(range(1, 503))
+    assert len(bodies) == 2
+    assert "id > 0 & total_rating_count >= 10" in bodies[0]
+    assert "id > 500 & total_rating_count >= 10" in bodies[1]
+
+
+@pytest.mark.asyncio
+async def test_walk_playstation_games_advances_past_rows_it_cannot_read():
+    calls = 0
+
+    def igdb_handler(req: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            # A full page whose last row has no name: the cursor still moves past it.
+            rows = [{"id": i, "name": f"G{i}"} for i in range(1, 500)] + [{"id": 500}]
+            return httpx.Response(200, json=rows)
+        return httpx.Response(200, json=[])
+
+    async with _client(igdb_handler) as client:
+        ids = [r.game_id async for r in client.walk_playstation_games(min_ratings=None)]
+    assert ids == list(range(1, 500)) and calls == 2
+
+
+@pytest.mark.asyncio
+async def test_walk_playstation_games_refuses_a_cursor_that_does_not_advance():
+    def igdb_handler(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=[{"id": 0, "name": "G"}] * 500)
+
+    async with _client(igdb_handler) as client:
+        with pytest.raises(RuntimeError, match="did not advance"):
+            _ = [r async for r in client.walk_playstation_games(min_ratings=None)]
+
+
+@pytest.mark.asyncio
+async def test_record_reads_the_playstation_catalog_fields():
+    row = {
+        "id": 77,
+        "name": "Bloodborne",
+        "version_parent": 12,
+        "total_rating_count": 4321,
+        "cover": {"id": 1, "image_id": "co1abc"},
+        "external_games": [
+            {"external_game_source": 1, "uid": "211420", "url": "https://store.steam/x"},
+            {
+                "external_game_source": 36,
+                "uid": "UP9000",
+                "platform": 167,
+                "url": "https://store.playstation.com/en-us/product/X",
+            },
+            {"category": 36, "url": "https://store.playstation.com/en-us/product/Y"},
+            {"external_game_source": 36, "platform": 48},  # no url
+        ],
+    }
+    async with _client(lambda r: httpx.Response(200, json=[row])) as client:
+        records = await client.search_games("Bloodborne", platform_ids=[48])
+    record = records[0]
+    assert record.version_parent == 12 and record.total_rating_count == 4321
+    assert record.cover_image_id == "co1abc"
+    # Only source-36 entries, with a url; the Steam entry is ignored, platform may be None.
+    assert record.playstation_store_urls == (
+        (167, "https://store.playstation.com/en-us/product/X"),
+        (None, "https://store.playstation.com/en-us/product/Y"),
+    )
+    assert record.steam_uids == ("211420",)
+
+
+@pytest.mark.asyncio
+async def test_record_new_fields_default_when_absent():
+    async with _client(lambda r: httpx.Response(200, json=[_REMASTER])) as client:
+        record = (await client.search_games("Dark Souls", platform_ids=[48]))[0]
+    assert record.version_parent is None and record.total_rating_count is None
+    assert record.cover_image_id is None and record.playstation_store_urls == ()
+
+
+@pytest.mark.asyncio
+async def test_a_full_claim_page_is_split_and_requeried_until_it_fits():
+    bodies: list[str] = []
+
+    def uids_of(body: str) -> list[int]:
+        return [int(x) for x in body.split("uid = (")[1].split(")")[0].replace('"', "").split(",")]
+
+    def igdb_handler(req: httpx.Request) -> httpx.Response:
+        body = req.content.decode()
+        bodies.append(body)
+        uids = uids_of(body)
+        if len(uids) > 2:
+            # A full page: IGDB cut the answer at 500 rows. Whatever it holds is not trusted.
+            rows = [_claim(i, "1", 10_000 + i) for i in range(500)]
+            return httpx.Response(200, json=rows)
+        return httpx.Response(200, json=[_claim(u, str(u), 100 + u) for u in uids])
+
+    async with _client(igdb_handler) as client:
+        claims = await client.lookup_steam_games([1, 2, 3, 4])
+
+    assert [len(uids_of(b)) for b in bodies] == [4, 2, 2]  # the full page, then each half
+    assert sorted(claims) == [1, 2, 3, 4]
+    assert [r.game_id for r in claims[1]] == [101]  # nothing from the discarded page leaked
+    assert [r.game_id for r in claims[4]] == [104]
+
+
+@pytest.mark.asyncio
+async def test_a_full_page_splits_recursively_down_to_single_uids():
+    sizes: list[int] = []
+
+    def igdb_handler(req: httpx.Request) -> httpx.Response:
+        uids = req.content.decode().split("uid = (")[1].split(")")[0].replace('"', "").split(",")
+        sizes.append(len(uids))
+        if len(uids) > 1:
+            return httpx.Response(200, json=[_claim(i, uids[0], 1000 + i) for i in range(500)])
+        return httpx.Response(200, json=[_claim(1, uids[0], 7)])
+
+    async with _client(igdb_handler) as client:
+        claims = await client.lookup_steam_games([10, 20, 30])
+
+    assert sorted(claims) == [10, 20, 30] and sizes == [3, 1, 2, 1, 1]
+
+
+@pytest.mark.asyncio
+async def test_a_single_uid_that_still_fills_the_page_raises_instead_of_truncating():
+    def igdb_handler(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=[_claim(i, "5", 1000 + i) for i in range(500)])
+
+    async with _client(igdb_handler) as client:
+        with pytest.raises(RuntimeError, match="500"):
+            await client.lookup_steam_games([5])

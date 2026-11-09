@@ -31,6 +31,11 @@ _JOINED: Mapping[str, IdentityStatus] = {
     "reviewed_game": "game",
     "edition_alias": "game",
     "exact_title": "title_match",
+    # IGDB-driven joins: a cited game's native catalog row (with or without one positive
+    # platform) and the Steam release a record cites.
+    "igdb_release": "release",
+    "igdb_game": "game",
+    "igdb_steam_release": "game",
 }
 
 
