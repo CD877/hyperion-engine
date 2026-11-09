@@ -58,8 +58,8 @@ Anti-goals (failure even if it works)
 - IGDB facts (verified against api-docs.igdb.com on 2026-11-08): 4 requests/s, 8 open;
   `/external_games` filters by `external_game_source` (Steam = 1, PlayStation Store US = 36)
   and `uid`; `/games` filters `platforms = (48,167)` (any-of: PS4 48, PS5 167) and
-  `game_type` (accepted set from PR #29: 0 main, 8 remake, 9 remaster, 10 expanded,
-  11 port). Licence: Twitch Developer Services Agreement; fine for the private stack,
+  `game_type` (accepted set from PR #29 plus 4 standalone expansion, see amendment 20:
+  0 main, 4 standalone expansion, 8 remake, 9 remaster, 10 expanded, 11 port). Licence: Twitch Developer Services Agreement; fine for the private stack,
   a public-release blocker already recorded in `docs/SECURITY.md`.
 - Same credentials as PR #29: `IGDB_CLIENT_ID`/`IGDB_CLIENT_SECRET` in the protected runtime
   env file, added by Dennie. No other human dependency.
@@ -142,7 +142,7 @@ the first 25 names per resolution, writes nothing. The operator dry-runs at
 
 ### 5.4 Part B: native PlayStation rows (G2)
 
-1. Walk `/games` with `where platforms = (48,167) & game_type = (0,8,9,10,11) &
+1. Walk `/games` with `where platforms = (48,167) & game_type = (0,4,8,9,10,11) &
    total_rating_count >= N; sort id asc;` using keyset paging on `id` (500 per page),
    fields: `name, alternative_names.name, url, game_type, version_parent, platforms,
    first_release_date, total_rating_count, cover.image_id, genres.name, themes.name,
@@ -319,3 +319,18 @@ refines 17 and 5.4 step 2; nothing else changes.
     edition, and one a run already withdrew for it is published again. What an edition says
     about its parent (a Steam uid, a registry name) still applies to the parent, and the flag pass
     grouping is unchanged.
+
+Amendment after the second live dry run (2026-11-09; standalone expansions invisible). It refines
+the accepted game types in section 4 and 5.3 step 3; nothing else changes.
+
+20. IGDB `game_type` 4 (standalone expansion: Marvel's Spider-Man: Miles Morales, Uncharted: The
+    Lost Legacy, inFAMOUS First Light, Dishonored: Death of the Outsider) is accepted: the accepted
+    set is 0, 4, 8, 9, 10, 11 in `console_titles.ACCEPTED_GAME_TYPES` and
+    `igdb.PLAYSTATION_GAME_TYPES` (still pinned equal by a test). A standalone expansion is a
+    game of its own: `edition_parent` reads `parent_game` only on type 10, so the flag pass groups
+    a type-4 claim by its own id and uses its own platforms, and an edition of it defers to it.
+    Without 4 the walk and the Steam claims never saw these games, so Miles Morales' Launch
+    Edition was published as a game of its own and Steam rows for them were `no_match`.
+    Changing the accepted set needs `playstation-catalog --refresh` and `console-metadata
+    --refresh` (the 30-day re-ask does not revisit answered rows). The reviewed registry keeps
+    what it owns: Miles Morales and inFAMOUS First Light are registry names.

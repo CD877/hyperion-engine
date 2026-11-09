@@ -321,7 +321,7 @@ promotion gate. Spec: `docs/superpowers/specs/2026-11-05-play-pattern-feedback-l
 export maps) holds an IGDB record per `(platform_family, title_key)`, written only by
 `python -m hyperion.catalog console-metadata [--dry-run|--refresh|--platform|--limit]` (needs
 `IGDB_CLIENT_ID/SECRET`; the only IGDB caller, never a profile or request path). Acceptance
-is exact: whole-game `game_type` (0/8/9/10/11) and exactly one candidate whose name or
+is exact: whole-game `game_type` (0/4/8/9/10/11) and exactly one candidate whose name or
 alternative name has the provider's key; ties are `ambiguous`, no fuzzy matching; a reviewed
 alias (`profile/console_aliases.py`) is a hypothesis IGDB must confirm. Tags come from the
 static `catalog/igdb_vocabulary.py` map (`igdb-tags-v1`). `profile/console_metadata.py` feeds
@@ -352,7 +352,9 @@ row is decided as if no native row existed and the native row is withdrawn `now_
 same run; later native passes treat any game a `steam_flag` provenance row resolved to (flagged,
 not_on_playstation, shared_release; `igdb_game_id` or `igdb_parent_game_id`) as `on_steam`, so it is
 never republished. The flag pass withdraws on exactly those three resolutions (`ambiguous` and
-registry `native_owned` prove nothing), so the passes cannot undo each other. Native pass: accepted PS4/PS5 games with no Steam release (name shared with any other
+registry `native_owned` prove nothing), so the passes cannot undo each other. Accepted IGDB `game_type` is 0/4/8/9/10/11 everywhere (4 standalone expansion, e.g. Miles
+Morales, is a game of its own: `edition_parent` reads `parent_game` only on type 10); changing
+the set needs `playstation-catalog --refresh` and `console-metadata --refresh`. Native pass: accepted PS4/PS5 games with no Steam release (name shared with any other
 PS4/PS5 game counted over the unfloored walk, which also reads editions' and expanded games' Steam
 externals so an unpopular edition on Steam keeps its base out, and their registry names so a base
 next to a registry Director's Cut is `registry_owned`; an expanded game or `version_parent` edition

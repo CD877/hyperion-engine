@@ -174,8 +174,8 @@ of the row's `checked_at` decision; builder's call how to store it).
    {11, 12, 49, 169, 6}, PlayStation {7, 8, 9, 38, 46, 48, 167}. The `where platforms` clause
    is never dropped: the family set is the loosest filter allowed.
 3. Accept a candidate only when every rule holds:
-   - `game_type` (else `category`) in {0 main_game, 8 remake, 9 remaster, 10 expanded_game,
-     11 port};
+   - `game_type` (else `category`) in {0 main_game, 4 standalone_expansion (added 2026-11-09),
+     8 remake, 9 remaster, 10 expanded_game, 11 port};
    - the candidate's `name` or one of its `alternative_names.name`, passed through the same
      key function as the provider name, equals the provider key exactly
      (`match_basis` `igdb_name` or `igdb_alternative_name`);
