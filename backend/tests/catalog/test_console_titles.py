@@ -81,13 +81,14 @@ def test_similar_but_unequal_names_never_match():
 
 
 def test_only_whole_game_types_qualify_and_a_missing_type_never_does():
-    for game_type in (1, 2, 3, 4, 5, 6, 7, 12, 13, 14, None):
+    for game_type in (1, 2, 3, 5, 6, 7, 12, 13, 14, None):
         r = choose_record(title_key("Halo"), [rec(8, "Halo", game_type=game_type)], title_key)
         assert r.resolution == "no_match", game_type
     for game_type in ACCEPTED_GAME_TYPES:
         r = choose_record(title_key("Halo"), [rec(8, "Halo", game_type=game_type)], title_key)
         assert r.resolution == "matched", game_type
-    assert frozenset({0, 8, 9, 10, 11}) == ACCEPTED_GAME_TYPES
+    # 4 is a standalone expansion (Miles Morales, The Lost Legacy): a game of its own.
+    assert frozenset({0, 4, 8, 9, 10, 11}) == ACCEPTED_GAME_TYPES
 
 
 def test_an_empty_provider_key_matches_nothing():

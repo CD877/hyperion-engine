@@ -68,7 +68,7 @@ _EXTERNAL_SOURCE_PLAYSTATION = 36  # PlayStation Store US
 # module imports this one, so the set is spelled out here). New queries filter
 # external_game_source, never the deprecated category.
 PLAYSTATION_PLATFORM_IDS = (48, 167)
-PLAYSTATION_GAME_TYPES = (0, 8, 9, 10, 11)
+PLAYSTATION_GAME_TYPES = (0, 4, 8, 9, 10, 11)
 PLAYSTATION_WALK_FIELDS = (
     GAME_SEARCH_FIELDS
     + ",version_parent,parent_game,total_rating_count,cover.image_id,"
