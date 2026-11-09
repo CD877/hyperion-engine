@@ -186,3 +186,85 @@ def test_trophy_only_sets_shared_with_other_platforms_bind_only_the_game():
     )
     assert summary(bindings[("title", "trophy2:NPWR20000_00")]) == ("game", 1649240, None, ())
     assert summary(bindings[("title", "trophy:NPWR20001_00")]) == ("game", -40, None, ())
+
+
+def test_igdb_joins_classify_as_release_game_and_game():
+    from hyperion.profile.connected import title_key
+    from hyperion.profile.console_metadata import ConsoleTitleRecord
+
+    def record(name, game_id, steam=()):
+        return ConsoleTitleRecord(
+            "playstation",
+            title_key(name),
+            "matched",
+            igdb_name=name,
+            igdb_game_id=game_id,
+            steam_app_ids=steam,
+        )
+
+    projection = project_connected(
+        [
+            game("CUSA1_00", "Native One", "ps4_game"),
+            game("CUSA2_00", "Native Two", "ps4_game"),
+            game("CUSA3_00", "GTA Five", "ps4_game"),
+            trophy_set("trophy:NPWR1_00", "Native Three", "PS4,PS5"),
+        ],
+        [
+            (-900, "Dx One", None),
+            (-901, "Dx Two", None),
+            (-902, "Dx Three", None),
+            (271590, "Grand Theft Auto V", None),
+        ],
+        console_metadata={
+            (r.platform_family, r.title_key): r
+            for r in (
+                record("Native One", 1),
+                record("Native Two", 2),
+                record("GTA Five", 3, (271590,)),
+                record("Native Three", 4),
+            )
+        },
+        native_igdb={1: (-900,), 2: (-901,), 4: (-902,)},
+        catalog_platforms={
+            -900: frozenset({"PS4"}),
+            -901: frozenset({"PS4", "PS5"}),
+            -902: frozenset({"PS4", "PS5"}),
+        },
+    )
+    bindings = classify_sources(projection)
+    assert summary(bindings[("game", "CUSA1_00")]) == ("release", -900, "PS4", ())
+    assert summary(bindings[("game", "CUSA2_00")]) == ("release", -901, "PS4", ())
+    assert summary(bindings[("game", "CUSA3_00")]) == ("game", 271590, None, ())
+    # Two platforms listed: the game, never a release.
+    assert summary(bindings[("title", "trophy:NPWR1_00")]) == ("game", -902, None, ())
+    assert {b.basis for b in bindings.values() if b.app_id is not None} >= {
+        "igdb_release",
+        "igdb_steam_release",
+        "igdb_game",
+    }
+
+
+def test_a_platform_conflict_with_a_native_row_stays_uncertain():
+    from hyperion.profile.connected import title_key
+    from hyperion.profile.console_metadata import ConsoleTitleRecord
+
+    record = ConsoleTitleRecord(
+        "playstation",
+        title_key("Native One"),
+        "matched",
+        igdb_name="Native One",
+        igdb_game_id=1,
+    )
+    projection = project_connected(
+        [game("CUSA1_00", "Native One", "ps4_game")],
+        [(-900, "Dx One", None)],
+        console_metadata={(record.platform_family, record.title_key): record},
+        native_igdb={1: (-900,)},
+        catalog_platforms={-900: frozenset({"PS5"})},
+    )
+    assert summary(classify_sources(projection)[("game", "CUSA1_00")]) == (
+        "uncertain",
+        None,
+        None,
+        (-900,),
+    )
