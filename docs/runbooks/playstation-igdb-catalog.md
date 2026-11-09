@@ -16,8 +16,9 @@ plan: `docs/superpowers/plans/2026-11-09-playstation-catalog-expansion.md`.
   name, or an edition's parent name, equals a registry name, alias or Steam name) is never
   flagged: the registry row owns it. Changed rows are written with one bulk UPDATE per 1000 rows. The row keeps its Steam link and gets no PlayStation Store link and no PS4/PS5 release
   identity: the label is a scope filter with a citation, not a release claim. An edition (GOTY,
-  Complete) uses its `version_parent`'s platforms, and so does an **expanded game** (IGDB's
-  Director's Cut: `game_type` 10 linked by `parent_game`, not `version_parent`): see
+  Complete) uses its `version_parent`'s platforms and is the same release as its game. An
+  **expanded game** (IGDB's Director's Cut: `game_type` 10 linked by `parent_game`, not
+  `version_parent`) is a different product, judged on its own platforms: see
   [Editions](#editions-and-expanded-games). A remaster or remake is its own game.
 - **Native pass (Part B).** An accepted PS4/PS5 game with no Steam release becomes a native row
   `playstation:igdb-<igdb id>` (negative key from `native_catalog_key`), tags from the
@@ -55,8 +56,8 @@ catalog row the command has checked.
 | `published` | native row published or refreshed from IGDB |
 | `withdrawn` | native row invalidated; `withdrawn_reason` is `now_on_steam`, `registry_owned`, `ambiguous` or `no_longer_on_playstation` |
 
-`igdb_parent_game_id` is the edition parent whose platforms were used: a `version_parent`, or the
-`parent_game` of an expanded game.
+`igdb_parent_game_id` is the `version_parent` whose platforms were used. An expanded game's
+`parent_game` is never recorded or fetched by the flag pass.
 
 Skipped IGDB games with no catalog row are only reported by the run, never stored: `edition`
 (a `version_parent` edition or an expanded game **whose parent is itself a PS4/PS5 game** in the
@@ -72,16 +73,26 @@ symbols), `key_collision`.
 
 ## Editions and expanded games
 
-IGDB links an edition to its game in two ways, and the command reads both through one helper
-(`edition_parent` in `catalog/playstation_igdb.py`): `version_parent` (GOTY, Complete, Deluxe), or
-`parent_game` on a record whose `game_type` is 10 (expanded game: a Director's Cut). `parent_game`
-on any other game type is a DLC or bundle link and is ignored; `version_parent` wins if both are
-set. Wherever a `version_parent` edition was an edition, an expanded game is now one:
+IGDB links an edition to its game in two ways, and the two passes ask different questions of
+them (`catalog/playstation_igdb.py`): `version_parent` (GOTY, Complete, Deluxe) and `parent_game` on
+a record whose `game_type` is 10 (expanded game: a Director's Cut). `parent_game` on any other game
+type is a DLC, bundle or standalone-expansion link and is ignored; `version_parent` wins if both
+are set.
 
-- **Flag pass.** The group key is the parent, so two Steam rows (an edition and a Director's Cut)
-  of one game are `shared_release`; the parent's platforms are used and cited in
-  `igdb_parent_game_id`. Parents of expanded games are fetched by id like any edition parent.
-- **Native pass.** An expanded game is skipped as `edition` and never counts a name. A parent whose
+- **Flag pass** (`release_parent`: `version_parent` only). Is this Steam product on PS4/PS5? A
+  GOTY or Complete edition is the same release as its game: the group key is the parent, so two
+  Steam rows of one game (GTA V) are `shared_release`, the parent's platforms are used and cited in
+  `igdb_parent_game_id`, and parents are fetched by id. An expanded game is a **release of its
+  own**: its own group key, its own cited platforms, no parent fetched or recorded. Dark Souls II is
+  not on PS4 (`not_on_playstation`) and Scholar of the First Sin is (`flagged` PS4); grouping them
+  made both `shared_release`, labelled neither, and a parent's platforms invented labels (Bully:
+  Scholarship Edition was never on PS4, whatever Bully's re-release did). Devil May Cry 4 and its
+  Special Edition, Strike Suit Zero and its Director's Cut, Observer and System Redux are the same
+  case. A Steam row IGDB claims for an expanded game proves nothing about its original's native
+  row (no `now_on_steam` withdrawal from the flag pass); the native pass below still does that
+  when the expanded game is on PS4/PS5 and on Steam.
+- **Native pass** (`edition_parent`: both links). Is a PS-only base to be published beside its
+  expanded game or a registry row? An expanded game is skipped as `edition` and never counts a name. A parent whose
   expanded game or edition has a Steam uid is `on_steam`. A parent whose expanded game or edition
   has a name key in the reviewed registry is `registry_owned`: Ghost of Tsushima is the live case,
   where the registry owns "Ghost of Tsushima Director's Cut", so the base game must not be a
@@ -226,6 +237,7 @@ lines first. Expected, all in one transaction and one version bump:
 | Ghost of Tsushima | the registry owns "Ghost of Tsushima Director's Cut"; IGDB models the cut as an expanded game with `parent_game`, so the base looked like a separate game | native part: `registry_owned` and `withdrawn` +1; the cut itself is counted under `edition` |
 | Catherine: Full Body, Ninja Gaiden Sigma, Mobile Suit Gundam Extreme Vs. Maxiboost ON, Naruto Shippuden: Ultimate Ninja Storm 4 Road to Boruto, Virtua Fighter 5 Ultimate Showdown, Resident Evil Code: Veronica X, Absolute Drift Zen Edition, Unmechanical Extended Edition (and possibly Sonic the Hedgehog) | PS4/PS5 editions of PS3, Xbox 360 or PC-era games outside the PS4/PS5 walk; the first duplicate rules skipped them as `edition` (and withdrew a published one as `ambiguous`), so the line left the PlayStation scope | native part: `published` +N instead of `edition`, and no `withdrawn` for them; a row already withdrawn for this is published again |
 | Marvel's Spider-Man: Miles Morales - Launch Edition | IGDB classes Miles Morales as a standalone expansion (`game_type` 4), which the walk did not accept, so the edition's parent was absent and the edition was published as a game of its own | native part: `on_steam` for Miles Morales, `edition` and `withdrawn` +1 for the Launch Edition (reason `ambiguous`); other standalone expansions without a Steam release or a registry name (Uncharted: The Lost Legacy, Dishonored: Death of the Outsider) are `published` +N, and Steam rows IGDB claims for a standalone expansion are `flagged` instead of `no_match` (needs `--refresh`, see [Accepted game types](#accepted-game-types)) |
+| Dark Souls II + Scholar of the First Sin, Devil May Cry 4 + Special Edition, KOF XIII Steam Edition + Global Match, Strike Suit Zero + Director's Cut, Atelier Firis + DX, Dragon Quest XI + XI S, Dead Rising 2 + Off the Record, Observer + System Redux, Granblue Fantasy Versus + Rising, Divinity: Original Sin Classic + Enhanced Edition (44 rows in the held dry run on `3fc7a65`) | the flag pass grouped a Steam expanded game with its original, so both were `shared_release` and real PS4 games lost their label; a parent's platforms also invented labels (Bully: Scholarship Edition, never on PS4) | flags part: the expanded game is `flagged` on its own platforms, the original `not_on_playstation` (or `flagged` when it is on PS4/PS5 itself); no `shared_release` for them, and no native row withdrawn for Bully |
 
 The dry run can list more than these. Any published native row that is an expanded game of
 another game (`game_type` 10 with `parent_game`) whose parent is a PS4/PS5 game is withdrawn as
@@ -233,6 +245,10 @@ another game (`game_type` 10 with `parent_game`) whose parent is a PS4/PS5 game 
 edition or expanded game carries a registry name or a Steam uid is withdrawn too. Review each
 name in the `withdrawn` examples (the first 25 per resolution) and the count before the real run;
 stop and ask if the count is far above the dozen or so listed.
+
+Provenance written by code that grouped an expanded game with its original (`igdb_parent_game_id`
+holding a `parent_game`) is rewritten by `--refresh`; the real run needs it, as the accepted-types
+change above does.
 
 A second real run immediately afterwards must report no change: every `withdrawn` row stays
 withdrawn, the native part counts those games under `on_steam` (Steam rows) or `registry_owned`, and

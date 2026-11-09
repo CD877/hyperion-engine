@@ -273,7 +273,9 @@ formatted, test fixture shapes, and refactoring the shared embed/identity steps 
 After the builder check (Opus, 2026-11-09):
 
 7. PSN gains the `igdb_steam_release` join Xbox already has (5.5 step 2).
-8. Editions use their `version_parent`'s platforms in Part A and are skipped in Part B;
+8. Editions use their `version_parent`'s platforms in Part A (an expanded game is a release of
+   its own there, item 21) and are skipped in Part B (version editions and expanded games
+   alike, items 17 and 19);
    remasters and remakes stay distinct games, as the registry treats them.
 9. Invalidated native rows are withdrawn (labels removed, ineligible everywhere), never
    deleted; the registry publisher refuses a name a Part B row holds.
@@ -293,9 +295,9 @@ Amendment after the first live run (2026-11-09; four duplicates found in review)
 5.3 step 5 and 5.4 steps 2 and 5; nothing else in this design changes.
 
 17. An expanded game (`game_type` 10 with `parent_game`, IGDB's Director's Cut) is an edition
-    exactly like a `version_parent` edition, everywhere "edition" appears above (group key and
-    platforms in 5.3, `edition` skip, `on_steam` and `registry_owned` parents and withdrawal in
-    5.4). One helper, `edition_parent`, decides both links. A base whose edition or expanded
+    exactly like a `version_parent` edition in Part B (`edition` skip, `on_steam` and
+    `registry_owned` parents and withdrawal in 5.4; item 21 keeps it out of 5.3). One helper,
+    `edition_parent`, decides both links. A base whose edition or expanded
     game has a name key in the reviewed registry is `registry_owned`.
 18. A Steam row resolving (directly or through its edition parent) to the IGDB game of an
     IGDB-native row proves that game is on Steam, even when the Steam edition is PC-only and so
@@ -334,3 +336,17 @@ the accepted game types in section 4 and 5.3 step 3; nothing else changes.
     Changing the accepted set needs `playstation-catalog --refresh` and `console-metadata
     --refresh` (the 30-day re-ask does not revisit answered rows). The reviewed registry keeps
     what it owns: Miles Morales and inFAMOUS First Light are registry names.
+
+Amendment after the third live dry run (2026-11-09; 44 Steam rows lost their label). It narrows 17 to
+the native pass and refines 5.3 step 4; nothing else changes.
+
+21. In the flag pass (Part A) an expanded game is a release of its own: the group key, the platform
+    union, the parent fetch and `igdb_parent_game_id` use `version_parent` only
+    (`release_parent`); `edition_parent` (both links) stays the native pass's rule. The flag pass
+    asks whether a Steam product is on PS4/PS5, and an expanded game has its own platforms:
+    grouping Dark Souls II with Scholar of the First Sin made both `shared_release` and labelled
+    neither, and the parent's platforms invented a PS4 label for Bully: Scholarship Edition. The
+    native pass asks whether a PS-only base should be published beside its expanded game or a
+    registry row, where reading the link is right. A flag decision for an expanded game withdraws
+    no native row (it cites the cut, not its parent); a native base whose expanded game is on Steam
+    and PS4/PS5 is still `on_steam` through the native pass's `edition_on_steam`.

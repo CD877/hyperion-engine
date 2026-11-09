@@ -340,9 +340,10 @@ The PlayStation scope had 78 hand-reviewed rows. `python -m hyperion.catalog pla
 the native pass then the flag pass in one transaction with one catalog-version bump. Flag pass: a
 Steam row IGDB records as released on PS4 (48) or PS5 (167) gains `["PC", "PS4"...]` in `platforms`
 only (no Store link, no PS release identity; every label the command added, `PC` included, is
-in `added_platforms`, so unflagging restores the list exactly; one bulk UPDATE per 1000 rows); editions
-(`version_parent`, or an expanded game: `game_type` 10 with `parent_game`, one helper
-`edition_parent`) use their parent's platforms,
+in `added_platforms`, so unflagging restores the list exactly; one bulk UPDATE per 1000 rows); `version_parent`
+editions use their parent's platforms (`release_parent`; an expanded game, `game_type` 10 with
+`parent_game`, is a release of its own judged on its own cited platforms: only the native pass reads it
+as an edition, `edition_parent`),
 two Steam rows sharing one IGDB game (GTA V) are flagged on neither, a reviewed-registry native row
 or registry name (the game's own or an edition parent's; registry rows carry no IGDB id)
 blocks it (`native_owned`), and an existing different `igdb_game_id` leaves the row
