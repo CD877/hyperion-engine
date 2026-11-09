@@ -335,6 +335,52 @@ async def test_a_later_run_neither_republishes_nor_withdraws_the_game_again(
     assert await version(db_factory) == before
 
 
+async def test_a_claim_the_native_pass_would_not_trust_withdraws_nothing_and_never_flaps(
+    db_factory,
+):
+    # The Steam row's own canonical id (999) disagrees with IGDB's claim (game 5): ambiguous.
+    # The native pass does not trust an ambiguous row as proof the game is on Steam, so
+    # withdrawing on it would be undone by the next native run and redone at every re-ask.
+    await seed(db_factory, [(620, "Alpha Steam")])
+    async with db_factory.begin() as session:
+        (await session.get(CatalogGame, 620)).igdb_game_id = 999
+    await publish(db_factory, native(5, "Alpha"))
+    claims = {620: (rec(5, "Alpha Steam", platforms=(PC, PS4)),)}
+    games = await games_snapshot(db_factory)
+
+    first = await run(db_factory, FakeIGDB(walk=[native(5, "Alpha")], claims=claims), now=NOW + DAY)
+    later = await run(
+        db_factory,
+        FakeIGDB(walk=[native(5, "Alpha")], claims=claims),
+        now=NOW + DAY + REASK_AFTER + DAY,
+    )
+
+    assert first.flags.counts == later.flags.counts == {"ambiguous": 1}
+    assert first.native.counts == later.native.counts == {"published": 1}
+    assert first.changed == later.changed == 0
+    row, _ = await load(db_factory, key(5))
+    assert row.metadata_status == "ready" and row.platforms == ["PS4", "PS5"]
+    assert await games_snapshot(db_factory) == games
+
+
+async def test_a_registry_owned_steam_edition_does_not_withdraw_an_igdb_native_parent(db_factory):
+    # The registry names this Steam edition's game, so the Steam row is native_owned. Whether
+    # an IGDB-native row for the parent still exists is the native pass's call (registry_owned),
+    # never the flag pass's: native_owned is not a Steam proof.
+    await seed(db_factory, [(2420110, "Horizon Forbidden West Complete Edition")])
+    parent = native(700, "Zero Dawn Sequel", platforms=(PS4, PS5))
+    await publish(db_factory, parent)
+    edition = rec(
+        901, "Horizon Forbidden West: Complete Edition", platforms=(PC,), version_parent=700
+    )
+    client = FakeIGDB(claims={2420110: (edition,)}, games=[rec(700, "Horizon Forbidden West")])
+
+    result = await run(db_factory, client, part="flags", now=NOW + DAY)
+
+    assert result.flags.counts == {"native_owned": 1}
+    assert (await load(db_factory, key(700)))[0].metadata_status == "ready"
+
+
 async def test_a_steam_row_that_claims_the_native_game_directly_flags_and_withdraws(db_factory):
     await seed(db_factory, [(620, "Alpha Steam")])
     game = native(5, "Alpha")

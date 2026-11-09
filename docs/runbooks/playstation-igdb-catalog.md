@@ -105,9 +105,12 @@ pass labels the Steam row from the base game's platforms. The flag pass settles 
    off, `metadata_status = 'withdrawn'`, its provenance row says `withdrawn`. Nothing is deleted. The
    flags part of the run reports it under `withdrawn` (the native row's name), next to the Steam
    row's own resolution, so a dry run shows both sides.
-3. The proof needs only a resolved record: every decision that cites the game counts, so a
-   `shared_release` pair of Steam rows withdraws it too; a Steam app two IGDB games claim
-   (`ambiguous`, no record) proves nothing.
+3. Only the resolutions the native pass trusts on the next run prove it: `flagged`,
+   `not_on_playstation` and `shared_release` (so a `shared_release` pair of Steam rows withdraws it
+   too, and Steam owns the game). `ambiguous` (two IGDB games claim the app, or the row's own
+   canonical `igdb_game_id` disagrees) and `native_owned` (a registry row owns the game) prove
+   nothing and withdraw nothing: the native pass would republish the row at its next run and the
+   Steam row's re-ask would withdraw it again, so the two passes share one set of resolutions.
 4. Later runs do not republish it. The native pass treats every IGDB game a `steam_flag` provenance
    row resolved to (resolution `flagged`, `not_on_playstation` or `shared_release`, either id column)
    as `on_steam`, and a withdrawn row is not re-withdrawn or rewritten, so a quiet re-run changes no

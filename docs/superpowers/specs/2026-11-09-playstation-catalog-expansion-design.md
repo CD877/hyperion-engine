@@ -303,4 +303,6 @@ Amendment after the first live run (2026-11-09; four duplicates found in review)
     row `native_owned`; an IGDB-native row is withdrawn `now_on_steam` in the same flag pass and
     the Steam row is decided as if it did not exist. Later native passes treat any game a
     `steam_flag` provenance row resolved to (`flagged`, `not_on_playstation`, `shared_release`)
-    as `on_steam`, so the withdrawn row is never republished.
+    as `on_steam`, so the withdrawn row is never republished. The flag pass withdraws on exactly
+    those three resolutions, not on `ambiguous` or a registry `native_owned`, so the two passes
+    can never undo each other.

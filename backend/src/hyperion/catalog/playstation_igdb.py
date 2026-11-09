@@ -69,8 +69,10 @@ FLAG_BATCH = 250
 _EXAMPLES = 25
 # Resolutions whose provenance names the IGDB game the Steam row resolved to.
 _GROUPED = frozenset({"flagged", "not_on_playstation", "shared_release", "native_owned"})
-# Those that prove that game (and its edition parent) is on Steam, so the native pass never
-# publishes it: IGDB's Steam claim named it, nothing is left ambiguous or reviewed-registry.
+# Those that prove that game (and its edition parent) is on Steam: IGDB's Steam claim named it,
+# nothing is ambiguous or reviewed-registry. The flag pass withdraws a native row on exactly
+# these, and the native pass never publishes a game a provenance row holds with one of them, so
+# the two passes can never undo each other.
 _STEAM_PROOF = frozenset({"flagged", "not_on_playstation", "shared_release"})
 
 
@@ -339,8 +341,10 @@ async def run_flag_pass(
 
     A Steam row that resolves (directly, or through its edition parent) to the IGDB game of a
     live IGDB-native row proves that game is on Steam: the Steam row is decided as if no native
-    row existed and the native row is withdrawn as ``now_on_steam`` in this run. A registry
-    native row still owns its game. Withdrawn rows count under ``withdrawn``.
+    row existed and the native row is withdrawn as ``now_on_steam`` in this run, when the
+    decision is one the native pass trusts as proof (flagged, not_on_playstation,
+    shared_release). A registry native row still owns its game. Withdrawn rows count under
+    ``withdrawn``.
 
     The caller owns the transaction and the catalog-version bump."""
     rows = (
@@ -427,11 +431,13 @@ async def run_flag_pass(
         known_groups=known_groups,
         registry_keys=reserved,
     )
-    # The Steam claim names the game: whatever the Steam row's own decision, that game is on
-    # Steam, and the native row for it (or for the game an edition belongs to) is a duplicate.
+    # The Steam claim names the game, so that game is on Steam and the native row for it (or
+    # for the game an edition belongs to) is a duplicate. Only the resolutions the native pass
+    # trusts next run count (_STEAM_PROOF): an ambiguous or registry-owned decision proves
+    # nothing there, and a row withdrawn on it would be republished and withdrawn again.
     proven: dict[int, str] = {}
     for decision in decisions:
-        if decision.record is None:
+        if decision.record is None or decision.resolution not in _STEAM_PROOF:
             continue
         for igdb_id in {decision.record.game_id, _group_key(decision.record)}:
             if igdb_id in igdb_native:

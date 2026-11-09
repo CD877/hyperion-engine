@@ -351,7 +351,8 @@ blocks it (`native_owned`), and an existing different `igdb_game_id` leaves the 
 row is decided as if no native row existed and the native row is withdrawn `now_on_steam` in the
 same run; later native passes treat any game a `steam_flag` provenance row resolved to (flagged,
 not_on_playstation, shared_release; `igdb_game_id` or `igdb_parent_game_id`) as `on_steam`, so it is
-never republished. Native pass: accepted PS4/PS5 games with no Steam release (name shared with any other
+never republished. The flag pass withdraws on exactly those three resolutions (`ambiguous` and
+registry `native_owned` prove nothing), so the passes cannot undo each other. Native pass: accepted PS4/PS5 games with no Steam release (name shared with any other
 PS4/PS5 game counted over the unfloored walk, which also reads editions' and expanded games' Steam
 externals so an unpopular edition on Steam keeps its base out, and their registry names so a base
 next to a registry Director's Cut is `registry_owned`; expanded games are skipped as `edition`;
