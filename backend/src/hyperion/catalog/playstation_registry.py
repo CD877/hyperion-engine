@@ -1000,4 +1000,24 @@ def lookup_playstation_catalog(name: str) -> PlaystationCatalogEntry | None:
     return _BY_NAME.get(_normalize_name(name))
 
 
-__all__ = ["PLAYSTATION_CATALOG", "PlaystationCatalogEntry", "lookup_playstation_catalog"]
+def registry_title_keys() -> frozenset[str]:
+    """Projection title keys (``profile.connected.title_key``) of every entry's name, alias
+    and Steam name: the keys the reviewed registry owns, which an IGDB-driven row must not
+    take over. Imported lazily because ``profile.connected`` imports this module."""
+    from hyperion.profile.connected import title_key
+
+    keys = {
+        title_key(name)
+        for entry in PLAYSTATION_CATALOG
+        for name in (entry.name, *entry.aliases, *entry.steam_names)
+    }
+    keys.discard("")
+    return frozenset(keys)
+
+
+__all__ = [
+    "PLAYSTATION_CATALOG",
+    "PlaystationCatalogEntry",
+    "lookup_playstation_catalog",
+    "registry_title_keys",
+]
