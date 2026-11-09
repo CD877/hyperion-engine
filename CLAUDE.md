@@ -13,7 +13,7 @@ local MiniLM 384-dimensional encoder, and Next.js 15/React 19/Tailwind. Keep exi
 stack and locks. API and durable worker are separate processes in one application;
 there is no new queue/broker. Development can run host processes; the private
 package and immutable image identities are qualified separately by Q2. Schema
-migrations through 0022 are explicit and never run automatically at startup.
+migrations through 0024 are explicit and never run automatically at startup.
 Do not infer a deployed schema or runtime from repository migration files.
 
 Steam imports enter the guarded durable sync worker. Library/recent stages publish
@@ -331,6 +331,32 @@ static `catalog/igdb_vocabulary.py` map (`igdb-tags-v1`). `profile/console_metad
 `evidence-v1.5.4-console-title-metadata`; a run that changed rows bumps the catalog version
 once. Xbox 360 titles weigh `log1p(1)`: Xbox reports no minutes. Never built against live IGDB:
 credentials, deploy and `real-library-read.md` are the operator's. `docs/runbooks/console-title-metadata.md`.
+
+## PlayStation catalog expansion (2026-11-09 handoff)
+
+The PlayStation scope had 78 hand-reviewed rows. `python -m hyperion.catalog playstation-catalog
+[--dry-run|--refresh|--part flags|native|all|--min-ratings N|--limit N]`
+(`catalog/playstation_igdb.py`, needs `IGDB_CLIENT_ID/SECRET`, never a request or worker path) runs
+the native pass then the flag pass in one transaction with one catalog-version bump. Flag pass: a
+Steam row IGDB records as released on PS4 (48) or PS5 (167) gains `["PC", "PS4"...]` in `platforms`
+only (no Store link, no PS release identity); editions use their `version_parent`'s platforms,
+two Steam rows sharing one IGDB game (GTA V) are flagged on neither, a native row owning the game
+or a reviewed registry name blocks it, and an existing different `igdb_game_id` leaves the row
+`ambiguous`. Native pass: accepted PS4/PS5 games with no Steam release (name shared with any other
+PS4/PS5 game counted over the unfloored walk, at least 3 `igdb-tags-v1` tags, `--min-ratings` 10
+for new rows only) become `playstation:igdb-<id>` rows with IGDB cover art and at most one
+validated Store link; a row IGDB later invalidates is **withdrawn** (`metadata_status = 'withdrawn'`,
+labels removed, row/key/vector/identities kept; retrieval and the history loader skip it).
+`catalog_igdb_platforms` (migration 0024, shared-public) stores one provenance row per checked
+catalog row (resolution, cited IGDB ids/URL/platforms, `added_platforms`, `withdrawn_reason`);
+the registry publisher refuses a name an IGDB-native row holds until this command withdraws it.
+PSN titles join a native row by their cited IGDB id (`igdb_release`/`igdb_game`, registry subset
+platform rule, exact-name hits on native rows too) or the record's one catalog Steam release
+(`igdb_steam_release`, never trophy-only); an Xbox title resolving to a native row only keeps it
+out of discovery. Builder `evidence-v1.5.5-playstation-igdb-catalog`; policy unchanged. Not done:
+credentials, deploy, the live dry runs at three floors, the aggregate probe and
+`docs/superpowers/execution/2026-11-09-playstation-catalog/real-library-read.md` are the
+operator's. Runbook: `docs/runbooks/playstation-igdb-catalog.md`.
 
 ## Rules that protect factual output
 
