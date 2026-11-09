@@ -306,3 +306,16 @@ Amendment after the first live run (2026-11-09; four duplicates found in review)
     as `on_steam`, so the withdrawn row is never republished. The flag pass withdraws on exactly
     those three resolutions, not on `ambiguous` or a registry `native_owned`, so the two passes
     can never undo each other.
+
+Amendment after the duplicate rules' live dry run (2026-11-09; eight editions left the scope). It
+refines 17 and 5.4 step 2; nothing else changes.
+
+19. An edition (item 17) defers to its parent only when that parent is itself an accepted PS4/PS5
+    game in the unfloored name pass (`defers_to_parent`), so the parent's row can represent it.
+    An edition whose parent is no PS4/PS5 game (Catherine: Full Body, an edition of the PS3 game
+    Catherine) is decided as a game of its own by every other 5.4 rule, unchanged: `on_steam`,
+    `registry_owned`, `ambiguous` (it counts as a game for its name), `too_few_tags`,
+    `key_collision`. A published row of that kind is never withdrawn as `ambiguous` for being an
+    edition, and one a run already withdrew for it is published again. What an edition says
+    about its parent (a Steam uid, a registry name) still applies to the parent, and the flag pass
+    grouping is unchanged.

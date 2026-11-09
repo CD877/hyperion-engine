@@ -92,8 +92,9 @@ def test_published_decision_carries_tags_and_labels():
 
 
 def test_edition_is_skipped_first():
+    parent = native(3, "Bloodborne")
     record = native(8, "Bloodborne GOTY", version_parent=3, steam=("5",))
-    assert decide([record])[8].resolution == "edition"
+    assert decide([parent, record])[8].resolution == "edition"
 
 
 def test_unnamed_record_is_skipped():
@@ -143,9 +144,10 @@ def test_key_collision_skips_only_that_game():
 
 
 def test_skip_order_is_the_documented_one():
+    parent = native(2, "Parent Two")
     record = native(20, "Bloodborne", steam=("1",), version_parent=2)
     assert (
-        decide([record], reserved=frozenset({"bloodborne"}), counts={"bloodborne": 3})[
+        decide([parent, record], reserved=frozenset({"bloodborne"}), counts={"bloodborne": 3})[
             20
         ].resolution
         == "edition"
@@ -587,19 +589,23 @@ async def test_an_unseen_published_base_is_withdrawn_for_an_edition_on_steam(db_
 async def test_a_published_row_whose_record_gains_a_version_parent_is_withdrawn(db_factory):
     await publish_one(db_factory, native(1, "Alpha"))
     now_edition = native(1, "Alpha", version_parent=9)
+    parent = native(9, "Alpha Original")  # a PS4/PS5 game: it represents the edition
 
-    result = await run(db_factory, FakeIGDB(walk=[now_edition]), now=NOW + timedelta(days=1))
+    result = await run(
+        db_factory, FakeIGDB(walk=[parent, now_edition]), now=NOW + timedelta(days=1)
+    )
 
     after, prov = await load(db_factory, 1)
     assert after.metadata_status == "withdrawn" and after.platforms == []
     assert prov.withdrawn_reason == "ambiguous"
-    assert result.counts == {"edition": 1, "withdrawn": 1}
+    assert result.counts == {"published": 1, "edition": 1, "withdrawn": 1}
 
 
 async def test_an_unseen_published_row_that_became_an_edition_is_withdrawn(db_factory):
     await publish_one(db_factory, native(1, "Alpha", ratings=50))
     edition = native(1, "Alpha", ratings=50, version_parent=9)
-    client = FakeIGDB(walk=[edition], games=[edition])
+    parent = native(9, "Alpha Original", ratings=50)  # in the name pass, below the floor
+    client = FakeIGDB(walk=[parent, edition], games=[edition])
 
     await run(db_factory, client, min_ratings=100, now=NOW + timedelta(days=1))
 

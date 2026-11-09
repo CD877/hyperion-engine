@@ -20,6 +20,9 @@ Two rules keep one game from being two rows (live evidence, 2026-11-09):
   Registry native rows keep owning their game (``native_owned``).
 - An expanded game (``game_type`` 10, IGDB's Director's Cut, linked by ``parent_game``) is an
   edition exactly like a ``version_parent`` edition; ``edition_parent`` decides both.
+- The native pass leaves an edition to its parent only when the parent is itself a PS4/PS5 game
+  in the unfloored name pass (``defers_to_parent``). Catherine: Full Body, an edition of the PS3
+  game Catherine, is the only PlayStation game of its line and is decided as a game of its own.
 
 Rules: docs/superpowers/specs/2026-11-09-playstation-catalog-expansion-design.md (5.3, 5.4).
 """
@@ -102,6 +105,17 @@ def edition_parent(record: IGDBGameRecord) -> int | None:
     if record.game_type == EXPANDED_GAME_TYPE:
         return record.parent_game
     return None
+
+
+def defers_to_parent(record: IGDBGameRecord, playstation_ids: frozenset[int]) -> bool:
+    """Whether the native pass leaves this edition to its parent's row.
+
+    Only when the parent is itself an accepted PS4/PS5 game in the unfloored name pass
+    (``playstation_ids``): then the parent can represent it. An edition whose parent is not a
+    PS4/PS5 game (Catherine: Full Body, whose Catherine is a PS3 game) is the only PlayStation
+    game of its line, so it is decided as a game of its own."""
+    parent = edition_parent(record)
+    return parent is not None and parent in playstation_ids
 
 
 def _editions(records: Iterable[IGDBGameRecord]) -> Iterator[tuple[int, IGDBGameRecord]]:
@@ -560,12 +574,16 @@ def _name_keys(record: IGDBGameRecord) -> set[str]:
     return keys
 
 
-def count_name_keys(records: Sequence[IGDBGameRecord]) -> dict[str, int]:
-    """Distinct non-edition games per name key, over names and alternative names. A key made
-    only of symbols is not a name and is never counted."""
+def count_name_keys(
+    records: Sequence[IGDBGameRecord], playstation_ids: frozenset[int] | None = None
+) -> dict[str, int]:
+    """Distinct games per name key, over names and alternative names, counting no edition that
+    defers to its PS4/PS5 parent (``defers_to_parent``; ``playstation_ids`` defaults to the
+    games in ``records``). A key made only of symbols is not a name and is never counted."""
+    ids = playstation_ids if playstation_ids is not None else frozenset(r.game_id for r in records)
     games: dict[str, set[int]] = defaultdict(set)
     for record in records:
-        if edition_parent(record) is not None:
+        if defers_to_parent(record, ids):
             continue
         for key in _name_keys(record):
             games[key].add(record.game_id)
@@ -584,6 +602,7 @@ def decide_native_rows(
     edition_on_steam: frozenset[int] = frozenset(),
     edition_registry_owned: frozenset[int] = frozenset(),
     steam_proven: frozenset[int] = frozenset(),
+    playstation_ids: frozenset[int] | None = None,
 ) -> list[NativeDecision]:
     """Pure decision per walked IGDB game, spec 5.4 steps 2 and 3.
 
@@ -591,7 +610,10 @@ def decide_native_rows(
     key_collision. ``reserved_keys`` are the registry's and every other catalog row's name
     keys; ``name_counts`` come from the unfloored name pass; ``taken_app_ids`` are the
     catalog keys in use and ``own_app_ids`` the command's own native rows among them.
-    An edition is a ``version_parent`` edition or an expanded game (``edition_parent``).
+    An edition is a ``version_parent`` edition or an expanded game (``edition_parent``); it is
+    skipped as ``edition`` only when its parent is a PS4/PS5 game too (``defers_to_parent``,
+    ``playstation_ids`` being the unfloored name pass; default: the games in ``records``),
+    otherwise it is decided like any other game.
     ``edition_on_steam`` are the parents of editions with a Steam external, and
     ``edition_registry_owned`` the parents of editions carrying a reviewed registry name, both
     read from the unfloored name pass (``edition_parent_facts``): editions rarely clear the
@@ -600,11 +622,13 @@ def decide_native_rows(
     a Steam catalog row has already resolved to (flag-pass provenance): on Steam, though no
     PS4/PS5 record shows it (the Steam edition is PC-only)."""
     edition_on_steam = edition_on_steam | edition_parent_facts(records, frozenset()).on_steam
+    if playstation_ids is None:
+        playstation_ids = frozenset(r.game_id for r in records)
     claimed: set[int] = set()
     out: list[NativeDecision] = []
     for record in records:
         key = title_key(record.name)
-        if edition_parent(record) is not None:
+        if defers_to_parent(record, playstation_ids):
             out.append(NativeDecision(record, "edition"))
         elif not key:
             out.append(NativeDecision(record, "unnamed"))
@@ -660,16 +684,18 @@ def _fetched_withdraw_reason(
     edition_on_steam: frozenset[int] = frozenset(),
     edition_registry_owned: frozenset[int] = frozenset(),
     steam_proven: frozenset[int] = frozenset(),
+    playstation_ids: frozenset[int] = frozenset(),
 ) -> str | None:
     """Why a published row the floored walk did not return must be withdrawn, else None.
-    Below the rating floor alone is never a reason."""
+    Below the rating floor alone is never a reason; neither is being an edition of a game that
+    is no PS4/PS5 game (``defers_to_parent``)."""
     if (
         record is None
         or record.game_type not in ACCEPTED_GAME_TYPES
         or not set(record.platforms) & PS_LABELS.keys()
     ):
         return "no_longer_on_playstation"
-    if edition_parent(record) is not None:
+    if defers_to_parent(record, playstation_ids):
         return "ambiguous"
     if record.steam_uids or record.game_id in edition_on_steam or record.game_id in steam_proven:
         return "now_on_steam"
@@ -718,7 +744,10 @@ async def run_native_pass(
             min_ratings=None, fields=PLAYSTATION_NAME_FIELDS
         )
     ]
-    name_counts = count_name_keys(name_records)
+    # Every game the name pass returned is an accepted PS4/PS5 game: the games an edition can
+    # defer to, whatever the rating floor says of the walk below.
+    playstation_ids = frozenset(record.game_id for record in name_records)
+    name_counts = count_name_keys(name_records, playstation_ids)
     registry = registry_title_keys()
     facts = edition_parent_facts(name_records, registry)
     walked = [
@@ -772,6 +801,7 @@ async def run_native_pass(
         edition_on_steam=facts.on_steam,
         edition_registry_owned=facts.registry_owned,
         steam_proven=steam_proven,
+        playstation_ids=playstation_ids,
     )
     provenance = {
         p.app_id: p
@@ -884,6 +914,7 @@ async def run_native_pass(
                 facts.on_steam,
                 facts.registry_owned,
                 steam_proven,
+                playstation_ids,
             )
             if reason:
                 reasons[app_id] = reason
