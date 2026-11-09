@@ -228,6 +228,20 @@ async def test_unowned_ready_and_native_rows_are_never_requested_or_changed(db_f
     assert list(ready.embedding) == list(ready_before.embedding)
 
 
+async def test_withdrawn_owned_row_is_never_requested_or_changed(db_factory):
+    await seed(db_factory, ready=[READY], owned=[READY])
+    async with db_factory.begin() as session:
+        (await session.get(CatalogGame, READY)).metadata_status = "withdrawn"
+    providers = Providers(spy={READY: {"Racing": 9}})
+
+    result = await enrich_minimal_owned(db_factory, _transport=providers.transport())
+
+    assert counts(result) == (0, 0, 0, 0)
+    assert providers.seen == []
+    row = await load(db_factory, READY)
+    assert (row.metadata_status, row.tags) == ("withdrawn", {"Strategy": 5})
+
+
 async def test_transient_provider_failure_keeps_row_minimal_and_a_rerun_finishes(db_factory):
     await seed(db_factory, minimal=[FIGHTER, SECOND], owned=[FIGHTER, SECOND])
     providers = Providers(spy={FIGHTER: 403, SECOND: {"Strategy": 4}})

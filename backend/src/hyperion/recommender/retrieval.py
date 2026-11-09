@@ -113,7 +113,9 @@ class SQLCandidateRepository:
     async def fetch(self, query: RetrievalQuery) -> tuple[CatalogFeatureData, ...]:
         if not 1 <= query.limit <= 300 or not 0 <= query.offset <= 1200:
             raise ValueError("bounded catalog query required")
-        statement = select(CatalogGame)
+        # A withdrawn row (an invalidated IGDB-native PlayStation row kept for lineage) is
+        # ineligible in every scope and platform.
+        statement = select(CatalogGame).where(CatalogGame.metadata_status != "withdrawn")
         if self.request.context.platform == "playstation":
             statement = statement.where(
                 or_(
