@@ -579,6 +579,7 @@ def test_playstation_constants_match_the_accepted_game_types():
 
     assert PLAYSTATION_PLATFORM_IDS == (48, 167)
     assert set(PLAYSTATION_GAME_TYPES) == ACCEPTED_GAME_TYPES
+    assert PLAYSTATION_GAME_TYPES == (0, 4, 8, 9, 10, 11)  # 4: standalone expansion
     assert PLAYSTATION_WALK_FIELDS == (
         GAME_SEARCH_FIELDS
         + ",version_parent,parent_game,total_rating_count,cover.image_id,"
@@ -600,14 +601,14 @@ def test_playstation_walk_query_is_exact():
     from hyperion.catalog.igdb import build_playstation_walk_query
 
     assert build_playstation_walk_query(after_id=0, min_ratings=10, fields="name,url") == (
-        "fields name,url; where platforms = (48,167) & game_type = (0,8,9,10,11)"
+        "fields name,url; where platforms = (48,167) & game_type = (0,4,8,9,10,11)"
         " & id > 0 & total_rating_count >= 10; sort id asc; limit 500;"
     )
     unfloored = build_playstation_walk_query(
         after_id=812, min_ratings=None, fields="name", limit=50
     )
     assert unfloored == (
-        "fields name; where platforms = (48,167) & game_type = (0,8,9,10,11)"
+        "fields name; where platforms = (48,167) & game_type = (0,4,8,9,10,11)"
         " & id > 812; sort id asc; limit 50;"
     )
     assert "total_rating_count" not in unfloored

@@ -59,12 +59,14 @@ request or worker path asks IGDB.
 ## What is accepted
 
 A candidate is accepted only when it is a whole game (`game_type`, else the deprecated
-`category`, in 0 main game, 8 remake, 9 remaster, 10 expanded game, 11 port) and the
+`category`, in 0 main game, 4 standalone expansion, 8 remake, 9 remaster, 10 expanded game,
+11 port) and the
 projection's own key function maps its `name` or one `alternative_names.name` to exactly the
 provider title's key, and exactly one candidate does. Two or more are `ambiguous` and nothing
 breaks the tie, not even a Steam uid: choosing between two IGDB games would be a guess about
 which game was played. No fuzzy or similarity acceptance. IGDB's search ranking is only a
-candidate list.
+candidate list. Adding a game type to the accepted set (4 was added 2026-11-09) needs
+`console-metadata --refresh`: a title answered `no_match` is otherwise not asked again.
 
 A reviewed alias (`profile/console_aliases.py`) is a hypothesis: for a title with no match the
 command searches IGDB for the alias's full title and applies the same rule; a hit is `aliased`

@@ -136,6 +136,25 @@ pass labels the Steam row from the base game's platforms. The flag pass settles 
 Because the withdrawal lives in the flag pass, `--part native` alone never performs it: use the
 default `--part all` (or `--part flags`).
 
+## Accepted game types
+
+The walk, the Steam-claim flagging and console-title matching accept IGDB `game_type` 0 main
+game, 4 standalone expansion, 8 remake, 9 remaster, 10 expanded game and 11 port
+(`console_titles.ACCEPTED_GAME_TYPES`, the same set as `igdb.PLAYSTATION_GAME_TYPES`, pinned
+equal by a test). A standalone expansion (Marvel's Spider-Man: Miles Morales, Uncharted: The Lost
+Legacy, inFAMOUS First Light, Dishonored: Death of the Outsider) is a game of its own, never an
+edition: only type 10 reads `parent_game`, so a type-4 record's `parent_game` is ignored by
+`edition_parent` and by the flag pass's grouping, and an edition of it (`version_parent`, Miles
+Morales - Launch Edition) defers to it like to any PS4/PS5 parent. **A change to this set needs
+`playstation-catalog --refresh` (re-asks every Steam row, about 29k rows at 250 per call) and
+`console-metadata --refresh`**: the 30-day re-ask never revisits a row IGDB answered `no_match`
+under the old set.
+
+The reviewed registry still owns what it reviewed: Miles Morales and inFAMOUS First Light are
+registry names, so they stay with the registry rows (`on_steam` first when IGDB lists a Steam
+release, else `registry_owned`) and their Steam rows are `registry_owned`/`native_owned`, never
+flagged.
+
 ## Prerequisites
 
 1. Migration 0024 applied (additive; downgrade restores the two-value status check after setting
@@ -206,6 +225,7 @@ lines first. Expected, all in one transaction and one version bump:
 | The Last Door, Disney Infinity 3.0, Godfall | a PC-only Steam edition (`version_parent` = the native game) was `native_owned` and unlabelled | flags part: `withdrawn` +3 (the native rows' names) and those three Steam rows `flagged` instead of `native_owned` |
 | Ghost of Tsushima | the registry owns "Ghost of Tsushima Director's Cut"; IGDB models the cut as an expanded game with `parent_game`, so the base looked like a separate game | native part: `registry_owned` and `withdrawn` +1; the cut itself is counted under `edition` |
 | Catherine: Full Body, Ninja Gaiden Sigma, Mobile Suit Gundam Extreme Vs. Maxiboost ON, Naruto Shippuden: Ultimate Ninja Storm 4 Road to Boruto, Virtua Fighter 5 Ultimate Showdown, Resident Evil Code: Veronica X, Absolute Drift Zen Edition, Unmechanical Extended Edition (and possibly Sonic the Hedgehog) | PS4/PS5 editions of PS3, Xbox 360 or PC-era games outside the PS4/PS5 walk; the first duplicate rules skipped them as `edition` (and withdrew a published one as `ambiguous`), so the line left the PlayStation scope | native part: `published` +N instead of `edition`, and no `withdrawn` for them; a row already withdrawn for this is published again |
+| Marvel's Spider-Man: Miles Morales - Launch Edition | IGDB classes Miles Morales as a standalone expansion (`game_type` 4), which the walk did not accept, so the edition's parent was absent and the edition was published as a game of its own | native part: `on_steam` for Miles Morales, `edition` and `withdrawn` +1 for the Launch Edition (reason `ambiguous`); other standalone expansions without a Steam release or a registry name (Uncharted: The Lost Legacy, Dishonored: Death of the Outsider) are `published` +N, and Steam rows IGDB claims for a standalone expansion are `flagged` instead of `no_match` (needs `--refresh`, see [Accepted game types](#accepted-game-types)) |
 
 The dry run can list more than these. Any published native row that is an expanded game of
 another game (`game_type` 10 with `parent_game`) whose parent is a PS4/PS5 game is withdrawn as

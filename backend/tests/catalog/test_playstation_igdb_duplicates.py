@@ -862,3 +862,125 @@ async def test_a_published_edition_is_withdrawn_once_its_parent_is_a_playstation
 
     row, prov = await load(db_factory, key(600))
     assert row.metadata_status == "withdrawn" and prov.withdrawn_reason == "ambiguous"
+
+
+# ---------------------------------------------------------------------------
+# Standalone expansions (game_type 4): Miles Morales, The Lost Legacy, First Light
+# ---------------------------------------------------------------------------
+
+STANDALONE_EXPANSION = 4
+MILES = "Marvel's Spider-Man: Miles Morales"
+LAUNCH = "Marvel's Spider-Man: Miles Morales - Launch Edition"
+
+
+def miles(**extra):
+    """IGDB's record: a standalone expansion of Marvel's Spider-Man, on Steam, on PS4 and PS5."""
+    return native(
+        800,
+        MILES,
+        game_type=STANDALONE_EXPANSION,
+        parent_game=799,
+        steam=("1817190",),
+        **extra,
+    )
+
+
+def launch_edition(**extra):
+    return native(801, LAUNCH, version_parent=800, **extra)
+
+
+def test_a_standalone_expansion_is_a_game_of_its_own_whatever_its_parent_game_says():
+    assert edition_parent(rec(1, game_type=STANDALONE_EXPANSION, parent_game=9)) is None
+    assert edition_parent(miles()) is None
+    # The same link on an expanded game (type 10) is an edition: the two are not alike.
+    assert edition_parent(rec(1, game_type=10, parent_game=9)) == 9
+
+
+def test_a_type_4_steam_claim_is_grouped_by_its_own_id_and_never_by_its_parent_game():
+    expansion = rec(80, "Alpha Legacy", platforms=(PC, PS4), game_type=4, parent_game=77)
+    base = rec(77, "Alpha", platforms=(PC, PS4))
+    decisions = decide_steam_flags(
+        [1, 2],
+        {1: (expansion,), 2: (base,)},
+        {77: base},
+        native_igdb_ids=frozenset(),
+        existing_igdb={},
+    )
+    # Grouped by parent_game the two Steam rows would be one release (`shared_release`).
+    assert [d.resolution for d in decisions] == ["flagged", "flagged"]
+    assert decisions[0].parent is None  # parent_game is not an edition link here
+
+
+def test_a_type_4_claim_uses_its_own_platforms_not_those_of_its_parent_game():
+    expansion = rec(80, "Alpha Legacy", platforms=(PC,), game_type=4, parent_game=77)
+    base = rec(77, "Alpha", platforms=(PC, PS4))
+    (decision,) = decide_steam_flags(
+        [1], {1: (expansion,)}, {77: base}, native_igdb_ids=frozenset(), existing_igdb={}
+    )
+    assert (decision.resolution, decision.labels) == ("not_on_playstation", ())
+
+
+def test_a_launch_edition_defers_to_its_standalone_expansion_which_is_on_steam():
+    decisions = decide_native([miles(), launch_edition()])
+    assert decisions[800].resolution == "on_steam"
+    assert decisions[801].resolution == "edition"
+
+
+def test_a_standalone_expansion_without_a_steam_release_is_published():
+    decision = decide_native([native(810, "Lost Legacy", game_type=STANDALONE_EXPANSION)])[810]
+    assert (decision.resolution, decision.labels) == ("published", ("PS4", "PS5"))
+
+
+async def test_a_published_launch_edition_is_withdrawn_once_miles_morales_is_walked(db_factory):
+    await seed(db_factory)
+    # What the live run did: the parent was invisible to the walk, so the edition was published.
+    await publish(db_factory, launch_edition())
+
+    result = await run(
+        db_factory, FakeIGDB(walk=[miles(), launch_edition()]), part="native", now=NOW + DAY
+    )
+
+    assert result.native.counts == {"on_steam": 1, "edition": 1, "withdrawn": 1}
+    row, prov = await load(db_factory, key(801))
+    assert row.metadata_status == "withdrawn" and row.platforms == []
+    assert (prov.resolution, prov.withdrawn_reason) == ("withdrawn", "ambiguous")
+    assert await load(db_factory, key(800)) == (None, None)  # on Steam: never a native row
+
+
+async def test_a_steam_row_claimed_by_a_standalone_expansion_is_flagged_for_ps4_and_ps5(
+    db_factory,
+):
+    await seed(db_factory, [(910020, "UNCHARTED: The Lost Legacy PC")])
+    claim = rec(
+        820,
+        "Uncharted: The Lost Legacy",
+        platforms=(PC, PS4, PS5),
+        game_type=STANDALONE_EXPANSION,
+        parent_game=819,
+        steam=("910020",),
+    )
+    client = FakeIGDB(claims={910020: (claim,)}, games=[claim])
+
+    result = await run(db_factory, client, part="flags")
+
+    assert result.flags.counts == {"flagged": 1}
+    steam, prov = await load(db_factory, 910020)
+    assert steam.platforms == ["PC", "PS4", "PS5"] and steam.igdb_game_id == 820
+    assert (prov.resolution, prov.igdb_game_id, prov.igdb_parent_game_id) == ("flagged", 820, None)
+    assert prov.added_platforms == ["PC", "PS4", "PS5"]
+    assert client.id_lookups == []  # parent_game is no edition link: no parent is fetched
+
+
+async def test_the_miles_morales_steam_row_stays_with_the_reviewed_row_that_owns_it(db_factory):
+    """The registry reviewed Miles Morales by hand, so its Steam row is `registry_owned` by its
+    own name before IGDB is asked, and a Steam row IGDB claims for it is `native_owned`: the
+    standalone expansion's wider walk does not flag or duplicate what the registry owns."""
+    assert title_key(MILES) in registry_title_keys()
+    await seed(db_factory, [(910021, MILES)])
+    claim = miles(platforms=(PC, PS4, PS5))
+
+    result = await run(db_factory, FakeIGDB(claims={910021: (claim,)}), part="flags")
+
+    assert result.flags.counts == {"registry_owned": 1}
+    steam, _ = await load(db_factory, 910021)
+    assert steam.platforms != ["PC", "PS4", "PS5"]

@@ -17,10 +17,13 @@ from hyperion.catalog.igdb import IGDBGameRecord
 from hyperion.profile.connected import title_key
 from hyperion.profile.xbox_history import xbox_title_key
 
-# IGDB game_type (formerly category): 0 main_game, 8 remake, 9 remaster, 10 expanded_game,
-# 11 port. DLC, expansions, bundles, mods, episodes, seasons, forks, packs and updates are
-# never the game a person played.
-ACCEPTED_GAME_TYPES = frozenset({0, 8, 9, 10, 11})
+# IGDB game_type (formerly category): 0 main_game, 4 standalone_expansion (Miles Morales, The
+# Lost Legacy: a game of its own that needs no base game), 8 remake, 9 remaster,
+# 10 expanded_game, 11 port. DLC, expansions, bundles, mods, episodes, seasons, forks, packs and
+# updates are never the game a person played. Changing this set changes what IGDB answers, so
+# it needs `playstation-catalog --refresh` and `console-metadata --refresh`
+# (docs/runbooks/playstation-igdb-catalog.md).
+ACCEPTED_GAME_TYPES = frozenset({0, 4, 8, 9, 10, 11})
 
 # IGDB platform ids. Xbox: 6 PC (Windows), 11 Xbox, 12 Xbox 360, 49 Xbox One, 169 Series X|S.
 XBOX_FAMILY_PLATFORMS = (6, 11, 12, 49, 169)
