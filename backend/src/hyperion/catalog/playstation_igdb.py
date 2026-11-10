@@ -19,7 +19,14 @@ Two rules keep one game from being two rows (live evidence, 2026-11-09):
   game a ``steam_flag`` provenance row resolved to as on Steam, so it is never republished.
   Registry native rows keep owning their game (``native_owned``).
 - An expanded game (``game_type`` 10, IGDB's Director's Cut, linked by ``parent_game``) is an
-  edition exactly like a ``version_parent`` edition; ``edition_parent`` decides both.
+  edition exactly like a ``version_parent`` edition in the NATIVE pass (``edition_parent``): there
+  the question is whether a PS-only base should be published beside its expanded game or a
+  registry row. In the FLAG pass it is a release of its own (``release_parent``: ``version_parent``
+  only, for the group key, the platform union, the parent fetch and ``igdb_parent_game_id``): the
+  question there is whether that Steam product is on PS4/PS5, and an expanded game has its own
+  platforms (Dark Souls II is not on PS4, Scholar of the First Sin is; Bully: Scholarship Edition
+  never was, whatever Bully's re-release did). Grouping it with its original made both
+  ``shared_release`` and labelled neither, and its parent's platforms invented labels.
 - The native pass leaves an edition to its parent only when the parent is itself a PS4/PS5 game
   in the unfloored name pass (``defers_to_parent``). Catherine: Full Body, an edition of the PS3
   game Catherine, is the only PlayStation game of its line and is decided as a game of its own.
@@ -94,7 +101,7 @@ class PlaystationIGDB(Protocol):
 
 
 def edition_parent(record: IGDBGameRecord) -> int | None:
-    """The game this record is an edition of, else None. The one place the rule lives.
+    """The game this record is an edition of, else None: the native pass's rule, in one place.
 
     IGDB links a GOTY or Complete edition to its game with ``version_parent``, and an expanded
     game (``game_type`` 10, a Director's Cut) with ``parent_game``. ``parent_game`` on any other
@@ -105,6 +112,18 @@ def edition_parent(record: IGDBGameRecord) -> int | None:
     if record.game_type == EXPANDED_GAME_TYPE:
         return record.parent_game
     return None
+
+
+def release_parent(record: IGDBGameRecord) -> int | None:
+    """The game this Steam release is the same release as, else None: ``version_parent`` only.
+
+    The flag pass asks whether a Steam row is the PS4/PS5 game's own release. A GOTY or Complete
+    edition is (``version_parent``: same game, GTA V on two Steam rows is shared). An expanded
+    game (``game_type`` 10, ``parent_game``) is a different product with its own platforms:
+    Dark Souls II: Scholar of the First Sin is on PS4, Dark Souls II is not, and Bully: Scholarship
+    Edition was never on PS4 whatever Bully's re-release did. The native pass asks another
+    question (``edition_parent``) and keeps reading both links."""
+    return record.version_parent
 
 
 def defers_to_parent(record: IGDBGameRecord, playstation_ids: frozenset[int]) -> bool:
@@ -183,8 +202,9 @@ class SteamFlagDecision:
 
 
 def _group_key(record: IGDBGameRecord) -> int:
-    """An edition (or expanded game) and the game it belongs to are one release: the parent's id."""
-    return edition_parent(record) or record.game_id
+    """A ``version_parent`` edition and the game it belongs to are one release: the parent's id.
+    An expanded game is a release of its own (``release_parent``)."""
+    return release_parent(record) or record.game_id
 
 
 def _parent_keys(parent: IGDBGameRecord | None) -> set[str]:
@@ -208,8 +228,8 @@ def decide_steam_flags(
 ) -> list[SteamFlagDecision]:
     """Pure decision per Steam app id, spec 5.3 steps 3 to 6.
 
-    ``claims`` holds every game claiming each app id; ``parents`` the edition-parent records
-    (``version_parent``, or ``parent_game`` of an expanded game) fetched by id;
+    ``claims`` holds every game claiming each app id; ``parents`` the ``version_parent`` records
+    (``release_parent``) fetched by id;
     ``native_igdb_ids`` the IGDB ids the reviewed registry's native rows carry (an IGDB-native
     row is not an owner: a Steam row resolving to its game proves it is on Steam, and the
     caller withdraws that row instead); ``existing_igdb`` each row's own ``igdb_game_id``.
@@ -230,7 +250,7 @@ def decide_steam_flags(
             out[app] = SteamFlagDecision(app, "ambiguous")
         else:
             record = next(iter(accepted.values()))
-            link = edition_parent(record)
+            link = release_parent(record)
             parent = parents.get(link) if link is not None else None
             resolved[app] = (record, parent, _group_key(record))
     members: dict[int, set[int]] = defaultdict(set)
@@ -419,7 +439,7 @@ async def run_flag_pass(
             link
             for found in claims.values()
             for r in found
-            if r.game_type in ACCEPTED_GAME_TYPES and (link := edition_parent(r)) is not None
+            if r.game_type in ACCEPTED_GAME_TYPES and (link := release_parent(r)) is not None
         }
     )
     parents: dict[int, IGDBGameRecord] = {}
@@ -473,7 +493,7 @@ async def run_flag_pass(
             "origin": "steam_flag",
             "resolution": decision.resolution,
             "igdb_game_id": record.game_id if record else None,
-            "igdb_parent_game_id": edition_parent(record) if record else None,
+            "igdb_parent_game_id": release_parent(record) if record else None,
             "igdb_url": (record.url or None) if record else None,
             "igdb_game_type": record.game_type if record else None,
             "igdb_platforms": sorted(union),

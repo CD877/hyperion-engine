@@ -34,6 +34,7 @@ from hyperion.catalog.playstation_igdb import (
     edition_parent_facts,
     native_catalog_id,
     refresh_playstation_catalog,
+    release_parent,
     run_flag_pass,
 )
 from hyperion.catalog.playstation_registry import registry_title_keys
@@ -102,30 +103,64 @@ def test_edition_parent_facts_read_steam_and_registry_names_through_both_links()
     assert facts.registry_owned == {1, 6}  # an alternative name counts too
 
 
-def test_an_expanded_game_claim_uses_its_parents_platforms_and_cites_the_parent():
-    cut = rec(80, "X Director's Cut", platforms=(PC,), game_type=10, parent_game=77)
+def test_an_expanded_game_claim_is_judged_on_its_own_platforms_and_cites_no_parent():
     parent = rec(77, "X", platforms=(PC, PS4))
-    decision = {
+    pc_only = rec(80, "X Director's Cut", platforms=(PC,), game_type=10, parent_game=77)
+    on_ps4 = rec(81, "X Cut Two", platforms=(PC, PS4), game_type=10, parent_game=77)
+    decisions = {
         d.app_id: d
         for d in decide_steam_flags(
-            [620], {620: (cut,)}, {77: parent}, native_igdb_ids=frozenset(), existing_igdb={}
+            [620, 621],
+            {620: (pc_only,), 621: (on_ps4,)},
+            {77: parent},
+            native_igdb_ids=frozenset(),
+            existing_igdb={},
         )
-    }[620]
-    assert (decision.resolution, decision.labels) == ("flagged", ("PS4",))
-    assert decision.parent is not None and decision.parent.game_id == 77
+    }
+    # The original's PS4 release is no evidence about a different product.
+    assert (decisions[620].resolution, decisions[620].labels) == ("not_on_playstation", ())
+    assert (decisions[621].resolution, decisions[621].labels) == ("flagged", ("PS4",))
+    assert decisions[620].parent is None and decisions[621].parent is None
 
 
-def test_an_expanded_game_and_a_version_edition_of_one_parent_share_a_release():
-    cut = rec(80, "X Cut", platforms=(PC,), game_type=10, parent_game=77)
+def test_an_expanded_game_never_shares_a_release_with_its_original_or_a_version_edition():
+    cut = rec(80, "X Cut", platforms=(PC, PS4), game_type=10, parent_game=77)
+    original = rec(77, "X", platforms=(PC,))
     goty = rec(81, "X GOTY", platforms=(PC,), version_parent=77)
     decisions = decide_steam_flags(
         [1, 2],
-        {1: (cut,), 2: (goty,)},
+        {1: (cut,), 2: (original,)},
+        {},
+        native_igdb_ids=frozenset(),
+        existing_igdb={},
+    )
+    assert [d.resolution for d in decisions] == ["flagged", "not_on_playstation"]
+    # A version_parent edition and its original are one release (GTA V): shared, flagged on neither.
+    shared = decide_steam_flags(
+        [1, 2],
+        {1: (goty,), 2: (original,)},
         {77: rec(77, platforms=(PC, PS4))},
         native_igdb_ids=frozenset(),
         existing_igdb={},
     )
-    assert [d.resolution for d in decisions] == ["shared_release", "shared_release"]
+    assert [d.resolution for d in shared] == ["shared_release", "shared_release"]
+    # An expanded game does not join that group either.
+    three = decide_steam_flags(
+        [1, 2, 3],
+        {1: (cut,), 2: (goty,), 3: (original,)},
+        {77: rec(77, platforms=(PC, PS4))},
+        native_igdb_ids=frozenset(),
+        existing_igdb={},
+    )
+    assert [d.resolution for d in three] == ["flagged", "shared_release", "shared_release"]
+
+
+def test_release_parent_reads_version_parent_only():
+    assert release_parent(rec(1, version_parent=9)) == 9
+    assert release_parent(rec(1, game_type=10, version_parent=8, parent_game=9)) == 8
+    assert release_parent(rec(1, game_type=10, parent_game=9)) is None  # a different product
+    assert release_parent(rec(1, game_type=4, parent_game=9)) is None
+    assert release_parent(rec(1)) is None
 
 
 def decide_native(records, **kwargs):
@@ -409,7 +444,7 @@ async def test_two_steam_editions_of_a_native_game_are_shared_and_still_withdraw
     await publish(db_factory, game)
     claims = {
         910101: (rec(501, "Alpha Standard", platforms=(PC,), version_parent=500),),
-        910102: (rec(502, "Alpha Cut", platforms=(PC,), game_type=10, parent_game=500),),
+        910102: (rec(502, "Alpha Cut", platforms=(PC,), version_parent=500),),
     }
 
     result = await run(
@@ -497,16 +532,17 @@ async def test_a_steam_edition_of_a_registry_game_stays_native_owned_beside_igdb
     assert (await load(db_factory, key(900)))[0].metadata_status == "ready"
 
 
-async def test_a_steam_row_claiming_an_expanded_game_is_flagged_from_its_parent(db_factory):
+async def test_a_steam_row_claiming_an_expanded_game_is_judged_on_its_own_platforms(db_factory):
     await seed(db_factory, [(620, "X Director's Cut")])
     cut = rec(80, "X Director's Cut", platforms=(PC,), game_type=10, parent_game=77)
     client = FakeIGDB(claims={620: (cut,)}, games=[rec(77, "X", platforms=(PC, PS4, PS5))])
     async with db_factory.begin() as session:
         await run_flag_pass(session, client, now=NOW, refresh=False, limit=None)
     game, prov = await load(db_factory, 620)
-    assert game.platforms == ["PC", "PS4", "PS5"] and game.igdb_game_id == 80
-    assert prov.igdb_game_id == 80 and prov.igdb_parent_game_id == 77
-    assert prov.igdb_platforms == [6, 48, 167] and client.id_lookups == [[77]]
+    assert game.platforms == [] and game.igdb_game_id is None
+    assert prov.resolution == "not_on_playstation" and prov.igdb_game_id == 80
+    assert prov.igdb_parent_game_id is None and prov.igdb_platforms == [6]
+    assert client.id_lookups == []  # parent_game is no release link: no parent is fetched
 
 
 # ---------------------------------------------------------------------------
@@ -984,3 +1020,149 @@ async def test_the_miles_morales_steam_row_stays_with_the_reviewed_row_that_owns
     assert result.flags.counts == {"registry_owned": 1}
     steam, _ = await load(db_factory, 910021)
     assert steam.platforms != ["PC", "PS4", "PS5"]
+
+
+# ---------------------------------------------------------------------------
+# Rule 4: the flag pass treats an expanded game as a release of its own
+# ---------------------------------------------------------------------------
+
+PS3, X360, XONE = 9, 12, 49
+
+EXPANDED_ON_STEAM = [
+    pytest.param(
+        1000, "Dark Souls II", 1001, "Dark Souls II: Scholar of the First Sin", id="dark-souls-2"
+    ),
+    pytest.param(1010, "Devil May Cry 4", 1011, "Devil May Cry 4 Special Edition", id="dmc-4"),
+    pytest.param(1020, "Strike Suit Zero", 1021, "Strike Suit Zero: Director's Cut", id="ssz"),
+    pytest.param(1030, "Observer", 1031, "Observer: System Redux", id="observer"),
+]
+
+
+@pytest.mark.parametrize(("orig_id", "orig_name", "cut_id", "cut_name"), EXPANDED_ON_STEAM)
+async def test_a_steam_expanded_game_and_its_original_are_flagged_on_their_own_platforms(
+    db_factory, orig_id, orig_name, cut_id, cut_name
+):
+    original_app, cut_app = 910000 + orig_id, 910000 + cut_id
+    await seed(db_factory, [(original_app, orig_name), (cut_app, cut_name)])
+    original = rec(orig_id, orig_name, platforms=(PC, PS3, X360))  # never on PS4
+    cut = rec(
+        cut_id,
+        cut_name,
+        platforms=(PC, PS3, X360, PS4, XONE),
+        game_type=10,
+        parent_game=orig_id,
+    )
+    client = FakeIGDB(claims={original_app: (original,), cut_app: (cut,)}, games=[original, cut])
+
+    result = await run(db_factory, client, part="flags")
+
+    assert result.flags.counts == {"not_on_playstation": 1, "flagged": 1}
+    steam_original, original_prov = await load(db_factory, original_app)
+    assert steam_original.platforms == []
+    assert original_prov.resolution == "not_on_playstation"
+    steam_cut, cut_prov = await load(db_factory, cut_app)
+    assert steam_cut.platforms == ["PC", "PS4"] and cut_prov.resolution == "flagged"
+    assert cut_prov.igdb_game_id == cut_id and cut_prov.igdb_parent_game_id is None
+    assert cut_prov.igdb_platforms == [PC, PS3, X360, PS4, XONE]
+    assert client.id_lookups == []  # parent_game is no release link: nothing is fetched
+
+
+async def test_a_steam_expanded_game_never_invents_the_ps4_label_of_its_parent_game(db_factory):
+    """Bully: Scholarship Edition (type 10, never on PS4) beside Bully's PS4 re-release."""
+    await seed(db_factory, [(910110, "Bully: Scholarship Edition")])
+    bully = native(1100, "Bully", platforms=(PS4,))
+    await publish(db_factory, bully)
+    scholarship = rec(
+        1101, "Bully: Scholarship Edition", platforms=(PC, X360), game_type=10, parent_game=1100
+    )
+    client = FakeIGDB(walk=[bully], claims={910110: (scholarship,)}, games=[bully])
+
+    result = await run(db_factory, client, now=NOW + DAY)
+
+    assert result.flags.counts == {"not_on_playstation": 1}
+    steam, prov = await load(db_factory, 910110)
+    assert steam.platforms == [] and prov.resolution == "not_on_playstation"
+    row, native_prov = await load(db_factory, key(1100))
+    assert row.metadata_status == "ready" and row.platforms == ["PS4"]
+    assert native_prov.resolution == "published" and native_prov.withdrawn_reason is None
+    # No Steam proof exists for Bully: the cited games are the Steam release's own.
+    assert (prov.igdb_game_id, prov.igdb_parent_game_id) == (1101, None)
+    # ... and later runs, past the 30-day re-ask, publish and withdraw nothing.
+    again = await run(db_factory, client, now=NOW + 2 * REASK_AFTER)
+    assert again.native.counts == {"published": 1} and "withdrawn" not in again.flags.counts
+    assert (await load(db_factory, key(1100)))[0].metadata_status == "ready"
+
+
+async def test_the_flag_pass_alone_never_withdraws_the_base_of_a_flagged_expanded_game(
+    db_factory,
+):
+    await seed(db_factory, [(910120, "Alpha Director's Cut")])
+    base = native(1200, "Alpha Base")
+    await publish(db_factory, base)
+    cut = rec(1201, "Alpha Director's Cut", platforms=(PC, PS4), game_type=10, parent_game=1200)
+    client = FakeIGDB(claims={910120: (cut,)}, games=[base])
+
+    result = await run(db_factory, client, part="flags", now=NOW + DAY)
+
+    assert result.flags.counts == {"flagged": 1}  # the claim cites the cut, not the base
+    assert (await load(db_factory, key(1200)))[0].metadata_status == "ready"
+
+
+async def test_a_native_base_whose_directors_cut_is_on_steam_and_ps4_is_still_on_steam(
+    db_factory,
+):
+    await seed(db_factory, [(910130, "Alpha Director's Cut")])
+    base = native(1200, "Alpha Base")
+    await publish(db_factory, base)
+    cut = native(
+        1201,
+        "Alpha Director's Cut",
+        platforms=(PC, PS4, PS5),
+        game_type=10,
+        parent_game=1200,
+        steam=("910130",),
+    )
+    client = FakeIGDB(walk=[base, cut], claims={910130: (cut,)}, games=[base])
+
+    result = await run(db_factory, client, now=NOW + DAY)
+
+    # The native pass reads the cut as an edition: its Steam uid puts the base on Steam.
+    assert result.native.counts == {"on_steam": 1, "edition": 1, "withdrawn": 1}
+    row, prov = await load(db_factory, key(1200))
+    assert row.metadata_status == "withdrawn" and prov.withdrawn_reason == "now_on_steam"
+    # The flag pass judges the Steam row on the cut's own platforms.
+    assert result.flags.counts == {"flagged": 1}
+    steam, steam_prov = await load(db_factory, 910130)
+    assert steam.platforms == ["PC", "PS4", "PS5"]
+    assert (steam_prov.igdb_game_id, steam_prov.igdb_parent_game_id) == (1201, None)
+    assert client.id_lookups == []
+
+    # Nothing changes the next time.
+    games, before = await games_snapshot(db_factory), await version(db_factory)
+    again = await run(db_factory, client, now=NOW + 2 * DAY)
+    assert again.changed == 0 and not again.bumped
+    assert await games_snapshot(db_factory) == games and await version(db_factory) == before
+
+
+async def test_a_version_edition_of_a_native_game_still_withdraws_it_beside_an_expanded_game(
+    db_factory,
+):
+    """Godfall Ultimate Edition (version_parent) proves Godfall is on Steam; a Steam expanded
+    game of the same game, a different product, is flagged on its own and proves nothing."""
+    await seed(db_factory, [(910140, "Godfall Ultimate Edition"), (910141, "Godfall Cut")])
+    game = native(1300, "Godfall")
+    await publish(db_factory, game)
+    claims = {
+        910140: (rec(1301, "Godfall Ultimate Edition", platforms=(PC,), version_parent=1300),),
+        910141: (rec(1302, "Godfall Cut", platforms=(PC,), game_type=10, parent_game=1300),),
+    }
+
+    result = await run(
+        db_factory, FakeIGDB(claims=claims, games=[game]), part="flags", now=NOW + DAY
+    )
+
+    assert result.flags.counts == {"flagged": 1, "not_on_playstation": 1, "withdrawn": 1}
+    row, prov = await load(db_factory, key(1300))
+    assert row.metadata_status == "withdrawn" and prov.withdrawn_reason == "now_on_steam"
+    assert (await load(db_factory, 910140))[0].platforms == ["PC", "PS4", "PS5"]
+    assert (await load(db_factory, 910141))[0].platforms == []
