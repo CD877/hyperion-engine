@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable
+from urllib.parse import parse_qs
 
 import httpx
 import pytest
@@ -104,10 +106,51 @@ async def test_acquires_token_on_first_call():
 
     oauth_calls = [r for r in requests_seen if "id.twitch.tv" in r.url.host]
     assert len(oauth_calls) == 1
-    # Confirms client-credentials flow + secret payload in query string.
-    assert oauth_calls[0].url.params["client_id"] == FAKE_ID
-    assert oauth_calls[0].url.params["client_secret"] == FAKE_SECRET
-    assert oauth_calls[0].url.params["grant_type"] == "client_credentials"
+    # Client-credentials flow with the credentials in the form body. A URL reaches request
+    # logs, error messages and tracebacks; the body reaches none of them.
+    assert str(oauth_calls[0].url) == "https://id.twitch.tv/oauth2/token"
+    assert oauth_calls[0].headers["Content-Type"] == "application/x-www-form-urlencoded"
+    assert parse_qs(oauth_calls[0].content.decode("ascii")) == {
+        "client_id": [FAKE_ID],
+        "client_secret": [FAKE_SECRET],
+        "grant_type": ["client_credentials"],
+    }
+
+
+@pytest.mark.asyncio
+async def test_token_request_leaves_no_credential_in_any_log_record(
+    caplog: pytest.LogCaptureFixture,
+):
+    """httpx logs every request URL at INFO, which is how the secret reached an operator log."""
+    async with IGDBClient(
+        FAKE_ID, FAKE_SECRET, _transport=httpx.MockTransport(_make_handler()), request_delay_s=0
+    ) as client:
+        # Every logger at DEBUG, httpx included: the client must be safe under any log level.
+        with caplog.at_level(logging.DEBUG), caplog.at_level(logging.DEBUG, logger="httpx"):
+            await client.lookup_external_games(CATEGORY_STEAM, ["730"])
+
+    token_lines = [r.getMessage() for r in caplog.records if "id.twitch.tv" in r.getMessage()]
+    assert token_lines, "the token request was not logged, so this test proved nothing"
+    for record in caplog.records:
+        assert FAKE_SECRET not in record.getMessage()
+        assert FAKE_ID not in record.getMessage()
+
+
+@pytest.mark.asyncio
+async def test_rejected_credentials_raise_without_the_secret_in_the_error():
+    """A mistyped secret ends in a traceback on the operator's terminal; it must not print it."""
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, json={"status": 403, "message": "invalid client secret"})
+
+    async with IGDBClient(
+        FAKE_ID, FAKE_SECRET, _transport=httpx.MockTransport(handler), request_delay_s=0
+    ) as client:
+        with pytest.raises(httpx.HTTPStatusError) as raised:
+            await client.lookup_external_games(CATEGORY_STEAM, ["730"])
+
+    assert FAKE_SECRET not in str(raised.value)
+    assert FAKE_SECRET not in str(raised.value.request.url)
 
 
 @pytest.mark.asyncio

@@ -442,7 +442,9 @@ of Git and unnecessary reviewer context. Settings SecretStr covers selected secr
 fields, not arbitrary database/Redis URL strings. Accepted Q2 logging recursively masks sensitive keys/query fields and credential
 URLs through one bounded structured/standard-library boundary, omits exception text
 and uses allowlisted operation fields/keyed owner references. This is not complete
-DLP. Historical Q2 logging/rotation/network/cookie proof retains its exact image
+DLP. The catalog command line logs plain text outside that boundary: it quiets `httpx`, and
+the IGDB client sends its Twitch credentials in the token request's form body, never a URL
+(2026-11-10, after the secret was printed in operator output; see `docs/SECURITY.md`). Historical Q2 logging/rotation/network/cookie proof retains its exact image
 scope; final common-source runtime still needs applicable evidence. Source does not implement SafeText,
 OG sanitizer, CSP/HSTS middleware or a dangerous-HTML ESLint ban; do not claim them.
 The current UI uses React text rendering/numeric Steam links with hostile fixtures.
