@@ -103,8 +103,8 @@ sends the Twitch client ID and secret in the token request's form body, never in
 neither the request log nor an `HTTPStatusError` can print them. Tests:
 `backend/tests/catalog/test_cli_logging.py` and the token tests in
 `backend/tests/catalog/test_igdb.py`. Before 2026-11-10 the secret rode in the token URL and
-was printed in operator output on every IGDB command; a secret used before that fix is
-exposed and must be rotated (`docs/runbooks/console-title-metadata.md`). Nothing masks the
+was printed in operator output whenever a catalog command requested a token; a secret used
+before that fix is exposed and must be rotated (`docs/runbooks/console-title-metadata.md`). Nothing masks the
 plain-text CLI output, so a new provider call there must keep credentials out of URLs.
 
 **Scan requirement:** `scripts/pre-commit.sh` warns/skips absent Gitleaks; silence

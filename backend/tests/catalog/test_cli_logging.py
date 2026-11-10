@@ -16,19 +16,28 @@ import pytest
 LEAK = "MUST-NOT-REACH-A-LOG"
 
 
+def _leaked_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    """Send one request with a credential in its URL, as the CLI's root logger (INFO) sees it."""
+    caplog.clear()
+    transport = httpx.MockTransport(lambda request: httpx.Response(200))
+    with caplog.at_level(logging.INFO), httpx.Client(transport=transport) as client:
+        client.get("https://provider.test/oauth2/token", params={"client_secret": LEAK})
+    return [r.getMessage() for r in caplog.records if LEAK in r.getMessage()]
+
+
 def test_catalog_cli_logs_no_request_url(caplog: pytest.LogCaptureFixture) -> None:
     httpx_logger = logging.getLogger("httpx")
     saved = httpx_logger.level
-    # Another test may have imported the API logging boundary, which quiets httpx for the
-    # whole process. Start from the library default so this test judges the CLI alone.
+    # Importing the API logging module, or this CLI, quiets httpx for the whole process, so an
+    # earlier test may already have done it. Start from the library default.
     httpx_logger.setLevel(logging.NOTSET)
     try:
+        # Control: at the library default the URL is logged. Without this the assertion below
+        # would also pass if httpx stopped logging URLs or caplog stopped seeing them.
+        assert len(_leaked_lines(caplog)) == 1
+
         importlib.reload(importlib.import_module("hyperion.catalog.__main__"))
-        transport = httpx.MockTransport(lambda request: httpx.Response(200))
-        # The CLI runs with the root logger at INFO.
-        with caplog.at_level(logging.INFO), httpx.Client(transport=transport) as client:
-            client.get("https://provider.test/oauth2/token", params={"client_secret": LEAK})
+
+        assert _leaked_lines(caplog) == []
     finally:
         httpx_logger.setLevel(saved)
-
-    assert [r.getMessage() for r in caplog.records if LEAK in r.getMessage()] == []
