@@ -1,0 +1,218 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import type { Consequence, FavouriteProperty } from "./favourites-api";
+import * as copy from "./favourites";
+import {
+  BANNED_COPY,
+  GUESS_HEADING,
+  basisLines,
+  consequenceText,
+  shortConsequence,
+} from "./favourites";
+
+const facet = (id: string, label = id.replace("_", " ")): FavouriteProperty => ({
+  kind: "facet",
+  key: id,
+  label,
+  facet_id: id,
+});
+const tag = (label: string): FavouriteProperty => ({
+  kind: "tag",
+  key: label.toLowerCase(),
+  label,
+  facet_id: null,
+});
+const SIMILAR: FavouriteProperty = { kind: "similar", key: "", label: "", facet_id: null };
+
+const shaping = (property: FavouriteProperty, extra: Partial<Consequence> = {}): Consequence => ({
+  shapes: true,
+  property,
+  catalog_count: 38,
+  library_count: 12,
+  already: false,
+  still_elsewhere: false,
+  reason: null,
+  ...extra,
+});
+const NOT_SHAPING: Consequence = {
+  shapes: false,
+  property: null,
+  catalog_count: null,
+  library_count: null,
+  already: false,
+  still_elsewhere: false,
+  reason: null,
+};
+
+describe("consequenceText", () => {
+  it("names a curated subgenre by its display name with both counts", () => {
+    expect(consequenceText(shaping(facet("jrpg")), "Persona 5")).toBe(
+      "Persona 5 now shapes your suggestions through JRPGs. The catalog has 38 others, 12 of them in your library.",
+    );
+  });
+  it("names a tag by the catalog's own casing", () => {
+    expect(consequenceText(shaping(tag("Roguelike")), "Hades")).toBe(
+      "Hades now shapes your suggestions through games tagged Roguelike. The catalog has 38 others, 12 of them in your library.",
+    );
+  });
+  it("falls back to the label then the key for a facet this page does not know", () => {
+    expect(consequenceText(shaping(facet("new_facet", "new facet")), "A")).toContain(
+      "through new facet.",
+    );
+    expect(consequenceText(shaping({ ...facet("new_facet", ""), label: "" }), "A")).toContain(
+      "through new_facet.",
+    );
+  });
+  it("says only what is known about the library and a singular catalog count", () => {
+    expect(consequenceText(shaping(facet("jrpg"), { library_count: null }), "A")).toBe(
+      "A now shapes your suggestions through JRPGs. The catalog has 38 others.",
+    );
+    expect(
+      consequenceText(shaping(facet("jrpg"), { catalog_count: 1, library_count: 1 }), "A"),
+    ).toContain("The catalog has 1 other, 1 of them in your library.");
+    expect(
+      consequenceText(shaping(facet("jrpg"), { catalog_count: 5, library_count: 0 }), "A"),
+    ).toContain("The catalog has 5 others, none of them in your library.");
+    expect(
+      consequenceText(shaping(facet("jrpg"), { catalog_count: 0, library_count: 0 }), "A"),
+    ).toContain("The catalog has no others.");
+  });
+  it("describes a vector-only favourite without a count", () => {
+    expect(
+      consequenceText(shaping(SIMILAR, { catalog_count: null, library_count: null }), "Tetris"),
+    ).toBe("Tetris now shapes your suggestions through games similar to it.");
+  });
+  it("says when there is nothing to shape suggestions with", () => {
+    expect(consequenceText({ ...NOT_SHAPING, reason: "no_anchor" }, "Obscure Game")).toBe(
+      "Saved as a favourite. Hyperion has no tags or description for Obscure Game yet, so it can't shape suggestions.",
+    );
+  });
+  it("says it already shapes suggestions, and removal in both forms", () => {
+    expect(consequenceText(shaping(facet("jrpg"), { already: true }), "A")).toBe(
+      "Already shaping your suggestions through JRPGs.",
+    );
+    expect(consequenceText(NOT_SHAPING, "Old Game")).toBe(
+      "Old Game no longer shapes your suggestions.",
+    );
+    expect(consequenceText(shaping(facet("jrpg"), { still_elsewhere: true }), "Old Game")).toBe(
+      "Old Game is still on another shelf, so it still shapes your suggestions.",
+    );
+  });
+  it("explains a Not for me favourite", () => {
+    expect(consequenceText({ ...NOT_SHAPING, reason: "not_for_me" }, "A")).toBe(
+      "Not shaping suggestions: you marked it Not for me.",
+    );
+  });
+});
+
+describe("shortConsequence", () => {
+  it("is the one-line form for the list", () => {
+    expect(shortConsequence(shaping(facet("jrpg")))).toBe("Shapes suggestions through JRPGs");
+    expect(shortConsequence(shaping(tag("Roguelike")))).toBe(
+      "Shapes suggestions through games tagged Roguelike",
+    );
+    expect(shortConsequence(shaping(SIMILAR))).toBe(
+      "Shapes suggestions through games similar to it",
+    );
+    expect(shortConsequence({ ...NOT_SHAPING, reason: "not_for_me" })).toBe(
+      "Not shaping suggestions: you marked it Not for me",
+    );
+    expect(shortConsequence({ ...NOT_SHAPING, reason: "no_anchor" })).toBe(
+      "Saved. No tags or description yet, so it can't shape suggestions",
+    );
+  });
+});
+
+describe("basisLines", () => {
+  const guess = (basis: string[], hours_total: number | null = null) =>
+    ({ app_id: 1, name: "A", cover_url: "", hours_total, basis }) as never;
+  it("lists the reasons in a fixed order", () => {
+    expect(basisLines(guess(["enjoyed", "reported_completed", "hours"], 120))).toEqual([
+      "You marked it enjoyed",
+      "You marked it finished",
+      "Played for about 120 hours",
+    ]);
+  });
+  it("tells a cited unlock record from a reported finish, and prefers the report", () => {
+    expect(basisLines(guess(["completion_record"]))).toEqual(["Your unlocks show you finished it"]);
+    expect(basisLines(guess(["reported_completed", "completion_record"]))).toEqual([
+      "You marked it finished",
+    ]);
+  });
+  it("never invents hours", () => {
+    expect(basisLines(guess(["hours"], null))).toEqual([]);
+  });
+});
+
+describe("copy rules", () => {
+  // The one required heading says what the guess is built from; the ban is on points as
+  // a game mechanic, so that exact string is exempt and nothing else is.
+  const stripHeading = (text: string) => text.split(GUESS_HEADING).join("");
+  const scan = (text: string) =>
+    BANNED_COPY.filter((pattern) => pattern.test(stripHeading(text))).map(String);
+
+  it("keeps the required heading exactly", () => {
+    expect(GUESS_HEADING).toBe("Games your history points at");
+  });
+  it("bans the gamified and judgemental words", () => {
+    for (const bad of [
+      "dropped",
+      "bounced",
+      "abandoned",
+      "gave up",
+      "barely started",
+      "love",
+      "loved",
+      "points",
+      "streak",
+      "badge",
+      "score",
+      "progress",
+      "50%",
+      "3 of 7",
+    ])
+      expect(
+        BANNED_COPY.some((pattern) => pattern.test(bad)),
+        bad,
+      ).toBe(true);
+  });
+  it("matches none of the exported strings", () => {
+    const strings = Object.values(copy).filter(
+      (value): value is string => typeof value === "string",
+    );
+    expect(strings.length).toBeGreaterThan(3);
+    for (const text of strings) expect(scan(text), text).toEqual([]);
+    for (const text of Object.values<string>(copy.PROMPTS)) expect(scan(text), text).toEqual([]);
+    const samples = [
+      consequenceText(shaping(facet("jrpg")), "A"),
+      consequenceText(shaping(tag("Roguelike")), "A"),
+      consequenceText(shaping(SIMILAR), "A"),
+      consequenceText({ ...NOT_SHAPING, reason: "no_anchor" }, "A"),
+      consequenceText({ ...NOT_SHAPING, reason: "not_for_me" }, "A"),
+      consequenceText(NOT_SHAPING, "A"),
+      consequenceText(shaping(facet("jrpg"), { already: true }), "A"),
+      consequenceText(shaping(facet("jrpg"), { still_elsewhere: true }), "A"),
+      shortConsequence(shaping(facet("jrpg"))),
+      shortConsequence({ ...NOT_SHAPING, reason: "no_anchor" }),
+      ...basisLines({
+        app_id: 1,
+        name: "A",
+        cover_url: "",
+        hours_total: 120,
+        basis: ["enjoyed", "reported_completed", "completion_record", "hours"],
+      }),
+    ];
+    for (const text of samples) expect(scan(text), text).toEqual([]);
+  });
+  it("matches none of the literals in the components or the copy module", () => {
+    for (const file of [
+      "src/lib/favourites.ts",
+      "src/components/favourites-section.tsx",
+      "src/components/favourites-opener.tsx",
+    ]) {
+      const source = readFileSync(join(process.cwd(), file), "utf8");
+      expect(scan(source), file).toEqual([]);
+    }
+  });
+});
