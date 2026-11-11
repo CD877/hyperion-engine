@@ -256,6 +256,85 @@ async def test_guesses_without_snapshot(run, games):
     assert result.guesses == () and result.has_history is False
 
 
+async def test_has_history_is_false_for_a_snapshot_of_zero_games(run, games, monkeypatch):
+    # A synced library of zero games still builds a profile snapshot, but its pool is empty.
+    async def fake(session, steam_id, as_of, *, expected_auth_generation):
+        return ()
+
+    monkeypatch.setattr(service, "get_latest_profile_evidence", fake)
+    result = await run(guesses)
+    assert result.guesses == () and result.has_history is False
+
+
+async def test_has_history_is_false_when_nothing_in_the_snapshot_can_be_guessed(
+    run, db_factory, account_generations, games, monkeypatch
+):
+    # Game 1 is Not for me, game 2 is withdrawn from the catalog, game 3 has no hours or record.
+    evidence = refs_with_hours({1: 600.0, WITHDRAWN: 500.0, 3: 0.0})
+    async with db_factory.begin() as db:
+        db.add(
+            UserGameStateRow(
+                steam_id=101,
+                auth_generation=account_generations[101],
+                app_id=1,
+                enjoyment="not_for_me",
+            )
+        )
+
+    async def fake(session, steam_id, as_of, *, expected_auth_generation):
+        return evidence
+
+    monkeypatch.setattr(service, "get_latest_profile_evidence", fake)
+    result = await run(guesses)
+    assert result.guesses == () and result.has_history is False
+
+
+async def test_has_history_stays_true_after_every_guess_is_answered(run, games, monkeypatch):
+    evidence = refs_with_hours({1: 600.0, 2: 500.0, 3: 400.0})
+
+    async def fake(session, steam_id, as_of, *, expected_auth_generation):
+        return evidence
+
+    monkeypatch.setattr(service, "get_latest_profile_evidence", fake)
+    await run(declare, TOP_FIVE, 1)
+    await run(set_pass, 2)
+    await run(set_pass, 3)
+    result = await run(guesses)
+    assert result.guesses == () and result.has_history is True
+
+
+async def test_has_history_stays_true_when_the_top_five_is_full(run, games, monkeypatch):
+    evidence = refs_with_hours({1: 600.0, 6: 100.0})
+
+    async def fake(session, steam_id, as_of, *, expected_auth_generation):
+        return evidence
+
+    monkeypatch.setattr(service, "get_latest_profile_evidence", fake)
+    for app_id in range(1, 6):
+        await run(declare, TOP_FIVE, app_id)
+    result = await run(guesses)
+    assert result.guesses == () and result.has_history is True
+
+
+async def test_passing_a_game_leaves_its_edition_sibling_to_guess(
+    run, db_factory, games, monkeypatch
+):
+    # The exclusion still applies before the one-per-edition choice, as it did before.
+    async with db_factory.begin() as db:
+        db.add(CatalogGame(app_id=301, name="Stellar Quest"))
+        db.add(CatalogGame(app_id=302, name="Stellar Quest Definitive Edition"))
+    evidence = refs_with_hours({301: 900.0, 302: 800.0})
+
+    async def fake(session, steam_id, as_of, *, expected_auth_generation):
+        return evidence
+
+    monkeypatch.setattr(service, "get_latest_profile_evidence", fake)
+    assert [g.app_id for g in (await run(guesses)).guesses] == [301]
+    await run(set_pass, 301)
+    result = await run(guesses)
+    assert [g.app_id for g in result.guesses] == [302] and result.has_history is True
+
+
 async def test_no_account_context_leaks_between_accounts(
     run, db_factory, account_generations, games
 ):

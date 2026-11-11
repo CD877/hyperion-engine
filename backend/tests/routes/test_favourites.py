@@ -187,6 +187,15 @@ async def test_guesses_without_snapshot(client, headers):
     assert body == {"guesses": [], "has_history": False}
 
 
+async def test_guesses_for_a_snapshot_of_zero_games(client, headers, monkeypatch):
+    async def fake(session, steam_id, as_of, *, expected_auth_generation):
+        return ()
+
+    monkeypatch.setattr(service, "get_latest_profile_evidence", fake)
+    body = (await client.get("/favourites/guesses", headers=headers)).json()
+    assert body == {"guesses": [], "has_history": False}
+
+
 async def test_stale_incarnation_409(client, headers, account_sessions):
     stale = {**headers, "X-Account-Incarnation": str(account_sessions[202])}
     for call in (
@@ -439,3 +448,74 @@ async def test_duel_routes_require_context_and_csrf(client, headers, account_ses
     missing = await client.get(DUEL)
     assert missing.status_code == 400
     assert missing.json()["detail"]["code"] == "account_context_required"
+
+
+# The page reads again only the lists an answer can have changed (frontend/src/lib/
+# favourites-reads.ts), so the lists it leaves alone have to stay as they were.
+async def test_an_answer_leaves_the_lists_the_page_does_not_read_again_unchanged(
+    client, headers, monkeypatch
+):
+    refs = tuple(
+        EvidenceRef(
+            evidence_id=f"game_trajectory:{n}",
+            kind="game_trajectory",
+            source="steam",
+            app_ids=(n,),
+            observed_at=datetime(2026, 11, 1, tzinfo=UTC),
+            sample_size=1,
+            coverage=None,
+            strength="limited",
+            detail={"app_id": n, "name": f"Game {n}", "hours_total": float(100 - n)},
+        )
+        for n in range(1, 8)
+    )
+
+    async def fake(session, steam_id, as_of, *, expected_auth_generation):
+        return refs
+
+    monkeypatch.setattr(service, "get_latest_profile_evidence", fake)
+    for app_id in (1, 2, 3):
+        await client.put(f"{TOP}/{app_id}", headers=headers)
+    paths = {
+        "favourites": "/favourites",
+        "guesses": "/favourites/guesses",
+        "shelves": "/favourites/shelves",
+        "duels": DUEL,
+    }
+
+    async def read() -> dict:
+        return {
+            name: (await client.get(path, headers=headers)).json() for name, path in paths.items()
+        }
+
+    def unchanged(before: dict, after: dict) -> set[str]:
+        return {name for name in paths if before[name] == after[name]}
+
+    start = await read()
+    assert start["guesses"]["guesses"] and start["duels"]["pairs"]
+
+    # A pass changes the guesses, the shelves' chips and the pairs; the list stays as it was.
+    await client.put("/favourites/passes/4", headers=headers)
+    after_pass = await read()
+    assert unchanged(start, after_pass) >= {"favourites"}
+    assert after_pass["guesses"] != start["guesses"]
+
+    # A shelf skip changes only the shelves.
+    await client.put(f"{SKIP}/comfort", headers=headers)
+    after_skip = await read()
+    assert unchanged(after_pass, after_skip) == {"favourites", "guesses", "duels"}
+    assert after_skip["shelves"] != after_pass["shelves"]
+
+    # A shelf answer never touches the guesses, even for a game that is one of them.
+    assert 5 in [g["app_id"] for g in after_skip["guesses"]["guesses"]]
+    await client.put("/favourites/declared/story/5", headers=headers)
+    after_shelf = await read()
+    assert unchanged(after_skip, after_shelf) >= {"guesses"}
+    assert after_shelf["favourites"] != after_skip["favourites"]
+
+    # A pair answer changes the list's order and the pairs, never the guesses.
+    await client.put(f"{DUEL}/1/2", headers=headers, json={"choice": "high"})
+    after_pair = await read()
+    assert unchanged(after_shelf, after_pair) >= {"guesses"}
+    assert after_pair["favourites"] != after_shelf["favourites"]
+    assert after_pair["duels"] != after_shelf["duels"]

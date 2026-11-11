@@ -8,6 +8,7 @@ deleted; passes never move it. The consequence copy is built in ``consequence.py
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
@@ -53,6 +54,7 @@ from hyperion.models.favourite import (
     UserFavouriteRow,
     UserFavouriteShelfSkipRow,
 )
+from hyperion.preferences.contracts import UserGameState
 from hyperion.preferences.service import (
     AccountContextChanged,
     UnknownCatalogGame,
@@ -105,7 +107,9 @@ class GuessEntry:
 @dataclass(frozen=True)
 class GuessResult:
     guesses: tuple[GuessEntry, ...]
-    # False when no profile snapshot exists yet, so the person sees the empty-history copy.
+    # False when there is no profile snapshot or the history pool is empty (a synced library of
+    # zero games), so the person sees the empty-history copy. The pool is counted before
+    # declared and passed games leave it, so answering every guess keeps it True.
     has_history: bool
 
 
@@ -517,24 +521,25 @@ async def guesses(
     )
     if evidence is None:
         return GuessResult((), False)
+    inputs = await _history_inputs(
+        session, steam_id, evidence, expected_auth_generation=expected_auth_generation
+    )
+    # "History" is the pool before declared and passed games leave it: a synced library of
+    # zero games builds a snapshot with an empty pool, while someone who has answered every
+    # guess still has a history.
+    has_history = bool(_pool_from(inputs, exclude=frozenset()))
     top_five = {d.app_id for d in declared if TOP_FIVE in d.prompt_keys}
     open_slots = TOP_FIVE_LIMIT - len(top_five)
     if open_slots <= 0:
-        return GuessResult((), True)
+        return GuessResult((), has_history)
     passed = await _passed(session, steam_id, expected_auth_generation)
-    pool, covers = await _history_pool(
-        session,
-        steam_id,
-        evidence,
-        exclude=top_five | passed,
-        expected_auth_generation=expected_auth_generation,
-    )
+    pool = _pool_from(inputs, exclude=top_five | passed)
     return GuessResult(
         tuple(
-            GuessEntry(g.app_id, g.name, covers[g.app_id], g.hours_total, g.basis)
+            GuessEntry(g.app_id, g.name, inputs.covers[g.app_id], g.hours_total, g.basis)
             for g in pool[:open_slots]
         ),
-        True,
+        has_history,
     )
 
 
@@ -549,6 +554,20 @@ async def _passed(session: AsyncSession, steam_id: int, generation: UUID) -> set
     )
 
 
+@dataclass(frozen=True)
+class _HistoryInputs:
+    """What the guess pool is drawn from, read once so it can be filtered more than one way."""
+
+    refs: tuple[EvidenceRef, ...]
+    states: Mapping[int, UserGameState]
+    eligible: Mapping[int, tuple[str, Mapping[str, object]]]
+    covers: dict[int, str]
+
+
+def _pool_from(inputs: _HistoryInputs, *, exclude: AbstractSet[int]) -> tuple[Guess, ...]:
+    return guess_pool(inputs.refs, inputs.states, eligible=inputs.eligible, exclude=exclude)
+
+
 async def _history_pool(
     session: AsyncSession,
     steam_id: int,
@@ -558,6 +577,19 @@ async def _history_pool(
     expected_auth_generation: UUID,
 ) -> tuple[tuple[Guess, ...], dict[int, str]]:
     """The ordered guess pool over the person's own history, and the cover of each game in it."""
+    inputs = await _history_inputs(
+        session, steam_id, evidence, expected_auth_generation=expected_auth_generation
+    )
+    return _pool_from(inputs, exclude=exclude), inputs.covers
+
+
+async def _history_inputs(
+    session: AsyncSession,
+    steam_id: int,
+    evidence: Sequence[EvidenceRef],
+    *,
+    expected_auth_generation: UUID,
+) -> _HistoryInputs:
     states = await list_game_states(
         session, steam_id, expected_auth_generation=expected_auth_generation
     )
@@ -578,8 +610,9 @@ async def _history_pool(
     eligible: Mapping[int, tuple[str, Mapping[str, object]]] = {
         app_id: (row.name, row.tags) for app_id, row in catalog.items()
     }
-    pool: tuple[Guess, ...] = guess_pool(refs, states, eligible=eligible, exclude=exclude)
-    return pool, {app_id: row.cover_url for app_id, row in catalog.items()}
+    return _HistoryInputs(
+        tuple(refs), states, eligible, {app_id: row.cover_url for app_id, row in catalog.items()}
+    )
 
 
 async def shelves(
