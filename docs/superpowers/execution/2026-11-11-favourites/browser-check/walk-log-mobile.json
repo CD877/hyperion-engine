@@ -1,0 +1,111 @@
+{
+  "steps": [
+    {
+      "name": "375px: opener with guesses",
+      "ok": true,
+      "note": "no horizontal overflow (375 <= 375)"
+    },
+    {
+      "name": "375px: swap search with results",
+      "ok": true,
+      "note": "no horizontal overflow (375 <= 375)"
+    },
+    {
+      "name": "375px: favourites list with the long and hostile titles",
+      "ok": true,
+      "note": "no horizontal overflow (375 <= 375)"
+    },
+    {
+      "name": "375px: hall of fame, answered, skipped and open",
+      "ok": true,
+      "note": "no horizontal overflow (375 <= 375)"
+    },
+    {
+      "name": "375px: pairs",
+      "ok": true,
+      "note": "no horizontal overflow (375 <= 375)"
+    },
+    {
+      "name": "375px: tap a pair, nomination card and shelf choices",
+      "ok": true,
+      "note": "no horizontal overflow (375 <= 375)"
+    },
+    {
+      "name": "375px: keyboard focus ring on a mobile-width control",
+      "ok": true,
+      "note": "captured"
+    }
+  ],
+  "copy": {},
+  "net": {},
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+  ],
+  "notes": [
+    {
+      "seeded": "10017:200 10002:200 10005:200"
+    },
+    {
+      "overflow": "mobile opener",
+      "page": true,
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "wide": []
+    },
+    {
+      "overflow": "mobile search",
+      "page": true,
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "wide": []
+    },
+    {
+      "overflow": "mobile list",
+      "page": true,
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "wide": []
+    },
+    {
+      "overflow": "mobile shelves",
+      "page": true,
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "wide": []
+    },
+    {
+      "overflow": "mobile pairs",
+      "page": true,
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "wide": []
+    },
+    {
+      "mobilePairButtons": [
+        "The Unreasonably Long Chronicle of the Last Lighthouse Keeper and the Moon",
+        "<img src=x onerror=\"window.__q1_xss=1\"> 星河 & Synthetic",
+        "Can't choose",
+        "Skip for now"
+      ]
+    },
+    {
+      "overflow": "mobile nomination",
+      "page": true,
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "wide": []
+    }
+  ],
+  "shots": [
+    "60-mobile-opener.png",
+    "61-mobile-search-results.png",
+    "62-mobile-favourites-list.png",
+    "63-mobile-shelves.png",
+    "64-mobile-shelves-skipped-shown.png",
+    "65-mobile-pairs.png",
+    "66-mobile-nomination-card.png",
+    "67-mobile-nomination-shelves.png",
+    "68-mobile-after-answer.png",
+    "69-mobile-focus-ring.png"
+  ]
+}
