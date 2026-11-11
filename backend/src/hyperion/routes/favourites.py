@@ -14,7 +14,7 @@ from hyperion.auth.deps import require_account_context, require_private_csrf
 from hyperion.auth.session import CurrentUser
 from hyperion.db import get_session
 from hyperion.favourites import service
-from hyperion.favourites.contracts import PROMPT_KEYS
+from hyperion.favourites.contracts import PROMPT_KEYS, SHELF_KEYS
 from hyperion.preferences.service import AccountContextChanged, UnknownCatalogGame
 from hyperion.routes.preferences import CorrectionRoute, correction_error
 from hyperion.security.ratelimit import rate_limit
@@ -33,6 +33,13 @@ _SEARCH = Depends(rate_limit("favourites_search", limit=60, window_s=60))
 
 def _prompt(prompt_key: str) -> str:
     if prompt_key not in PROMPT_KEYS:
+        raise HTTPException(422, detail={"code": "unknown_prompt_key"})
+    return prompt_key
+
+
+def _shelf(prompt_key: str) -> str:
+    """The top five is never skipped, so only the ten shelf keys pass."""
+    if prompt_key not in SHELF_KEYS:
         raise HTTPException(422, detail={"code": "unknown_prompt_key"})
     return prompt_key
 
@@ -82,6 +89,17 @@ async def guesses(user: Reader, session: Session) -> dict[str, object]:
     }
 
 
+@router.get("/shelves", dependencies=[_READ])
+async def shelves(user: Reader, session: Session) -> dict[str, object]:
+    try:
+        result = await service.shelves(
+            session, user.steam_id, expected_auth_generation=user.auth_generation
+        )
+    except AccountContextChanged as error:
+        raise _error(error) from None
+    return asdict(result)
+
+
 @router.get("/search", dependencies=[_SEARCH])
 async def search(
     user: Reader,
@@ -127,6 +145,36 @@ async def undeclare(
             user.steam_id,
             _prompt(prompt_key),
             app_id,
+            expected_auth_generation=user.auth_generation,
+        )
+        await session.commit()
+    except AccountContextChanged as error:
+        raise _error(error) from None
+    return _written(result)
+
+
+@router.put("/shelf-skips/{prompt_key}", dependencies=[_WRITE])
+async def skip_shelf(prompt_key: str, user: Writer, session: Session) -> dict[str, object]:
+    try:
+        result = await service.set_shelf_skip(
+            session,
+            user.steam_id,
+            _shelf(prompt_key),
+            expected_auth_generation=user.auth_generation,
+        )
+        await session.commit()
+    except AccountContextChanged as error:
+        raise _error(error) from None
+    return _written(result)
+
+
+@router.delete("/shelf-skips/{prompt_key}", dependencies=[_WRITE])
+async def unskip_shelf(prompt_key: str, user: Writer, session: Session) -> dict[str, object]:
+    try:
+        result = await service.clear_shelf_skip(
+            session,
+            user.steam_id,
+            _shelf(prompt_key),
             expected_auth_generation=user.auth_generation,
         )
         await session.commit()

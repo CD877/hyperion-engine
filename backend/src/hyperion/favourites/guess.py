@@ -36,7 +36,7 @@ def _hours(detail: Mapping[str, object]) -> float | None:
     return float(value) if value > 0 else None
 
 
-def _order(guess: Guess) -> tuple[int, float, int]:
+def hours_order(guess: Guess) -> tuple[int, float, int]:
     # Hours descending with unknown last, then app id.
     known = guess.hours_total is not None
     return (0 if known else 1, -(guess.hours_total or 0.0), guess.app_id)
@@ -84,7 +84,7 @@ def _one_per_edition(candidates: Iterable[Guess]) -> list[Guess]:
     for guess in candidates:
         key = edition_base_key(guess.name)
         kept = best.get(key)
-        if kept is None or _order(guess) < _order(kept):
+        if kept is None or hours_order(guess) < hours_order(kept):
             best[key] = guess
     return list(best.values())
 
@@ -101,7 +101,7 @@ def guess_pool(
     ``eligible`` maps every non-withdrawn catalog id to its name and tags.
     """
     pool = sorted(
-        _one_per_edition(_candidates(trajectory_refs, states, eligible, exclude)), key=_order
+        _one_per_edition(_candidates(trajectory_refs, states, eligible, exclude)), key=hours_order
     )
     enjoyed = [g for g in pool if "enjoyed" in g.basis]
     played = [g for g in pool if "hours" in g.basis]

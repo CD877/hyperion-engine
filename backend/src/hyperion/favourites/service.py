@@ -7,7 +7,7 @@ deleted; passes never move it. The consequence copy is built in ``consequence.py
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hyperion.catalog import encoder
 from hyperion.catalog.store import catalog_feature_from_game
 from hyperion.data_versions import AccountChanged, bump_state_revision, lock_account
+from hyperion.evidence import EvidenceRef
 from hyperion.favourites.anchor import FavouriteProperty
 from hyperion.favourites.consequence import (
     NOT_SHAPING,
@@ -28,13 +29,19 @@ from hyperion.favourites.consequence import (
 )
 from hyperion.favourites.contracts import (
     PROMPT_KEYS,
+    SHELF_KEYS,
     TOP_FIVE,
     TOP_FIVE_LIMIT,
     DeclaredFavourite,
 )
 from hyperion.favourites.guess import Guess, GuessBasis, guess_pool
+from hyperion.favourites.shelves import shelf_dose, shelf_suggestions
 from hyperion.models.catalog_game import CatalogGame
-from hyperion.models.favourite import UserFavouritePassRow, UserFavouriteRow
+from hyperion.models.favourite import (
+    UserFavouritePassRow,
+    UserFavouriteRow,
+    UserFavouriteShelfSkipRow,
+)
 from hyperion.preferences.service import (
     AccountContextChanged,
     UnknownCatalogGame,
@@ -97,6 +104,38 @@ class SearchHit:
     cover_url: str
 
 
+@dataclass(frozen=True)
+class ShelfAnswer:
+    prompt_key: str
+    app_id: int
+    name: str
+
+
+@dataclass(frozen=True)
+class ShelfSuggestionEntry:
+    app_id: int
+    name: str
+    cover_url: str
+    hours_total: float | None
+    basis: tuple[GuessBasis, ...]
+    nominated: bool
+
+
+@dataclass(frozen=True)
+class ShelfDose:
+    prompt_key: str
+    suggestions: tuple[ShelfSuggestionEntry, ...]
+
+
+@dataclass(frozen=True)
+class ShelvesResult:
+    answered: tuple[ShelfAnswer, ...]
+    # Shelf keys the person hid and has not answered since, in table order.
+    skipped: tuple[str, ...]
+    # The next prompts to ask (at most three); empty once every shelf is answered or skipped.
+    dose: tuple[ShelfDose, ...]
+
+
 async def _fence(
     session: AsyncSession, steam_id: int, generation: UUID, *, read: bool = False
 ) -> None:
@@ -109,6 +148,12 @@ async def _fence(
 def _check_prompt(prompt_key: str) -> None:
     if prompt_key not in PROMPT_KEYS:
         raise ValueError(f"unknown prompt key {prompt_key!r}")
+
+
+def _check_shelf(prompt_key: str) -> None:
+    """The top five is never skipped: only the ten shelves are."""
+    if prompt_key not in SHELF_KEYS:
+        raise ValueError(f"not a shelf key {prompt_key!r}")
 
 
 async def resolve_favourite_game(session: AsyncSession, app_id: int) -> CatalogGame | None:
@@ -218,6 +263,14 @@ async def declare(
                 UserFavouriteRow.prompt_key == prompt_key,
             )
         )
+        # Answering a skipped shelf un-skips it in the same transaction.
+        await session.execute(
+            delete(UserFavouriteShelfSkipRow).where(
+                UserFavouriteShelfSkipRow.steam_id == steam_id,
+                UserFavouriteShelfSkipRow.auth_generation == expected_auth_generation,
+                UserFavouriteShelfSkipRow.prompt_key == prompt_key,
+            )
+        )
     session.add(
         UserFavouriteRow(
             steam_id=steam_id,
@@ -320,6 +373,51 @@ async def clear_pass(
     return FavouriteWrite(gone.first() is not None, None)
 
 
+async def set_shelf_skip(
+    session: AsyncSession, steam_id: int, prompt_key: str, *, expected_auth_generation: UUID
+) -> FavouriteWrite:
+    """Hide a shelf. An answered shelf has nothing to hide, so it stays unchanged."""
+    _check_shelf(prompt_key)
+    await _fence(session, steam_id, expected_auth_generation)
+    answered = await session.scalar(
+        select(func.count())
+        .select_from(UserFavouriteRow)
+        .join(CatalogGame, CatalogGame.app_id == UserFavouriteRow.app_id)
+        .where(
+            UserFavouriteRow.steam_id == steam_id,
+            UserFavouriteRow.auth_generation == expected_auth_generation,
+            UserFavouriteRow.prompt_key == prompt_key,
+            CatalogGame.metadata_status != "withdrawn",
+        )
+    )
+    if answered:
+        return FavouriteWrite(False, None)
+    stored = await session.execute(
+        insert(UserFavouriteShelfSkipRow)
+        .values(steam_id=steam_id, auth_generation=expected_auth_generation, prompt_key=prompt_key)
+        .on_conflict_do_nothing()
+        .returning(UserFavouriteShelfSkipRow.prompt_key)
+    )
+    return FavouriteWrite(stored.first() is not None, None)
+
+
+async def clear_shelf_skip(
+    session: AsyncSession, steam_id: int, prompt_key: str, *, expected_auth_generation: UUID
+) -> FavouriteWrite:
+    _check_shelf(prompt_key)
+    await _fence(session, steam_id, expected_auth_generation)
+    gone = await session.execute(
+        delete(UserFavouriteShelfSkipRow)
+        .where(
+            UserFavouriteShelfSkipRow.steam_id == steam_id,
+            UserFavouriteShelfSkipRow.auth_generation == expected_auth_generation,
+            UserFavouriteShelfSkipRow.prompt_key == prompt_key,
+        )
+        .returning(UserFavouriteShelfSkipRow.prompt_key)
+    )
+    return FavouriteWrite(gone.first() is not None, None)
+
+
 async def list_favourites(
     session: AsyncSession, steam_id: int, *, expected_auth_generation: UUID
 ) -> tuple[FavouriteEntry, ...]:
@@ -379,14 +477,43 @@ async def guesses(
     open_slots = TOP_FIVE_LIMIT - len(top_five)
     if open_slots <= 0:
         return GuessResult((), True)
-    passed = set(
+    passed = await _passed(session, steam_id, expected_auth_generation)
+    pool, covers = await _history_pool(
+        session,
+        steam_id,
+        evidence,
+        exclude=top_five | passed,
+        expected_auth_generation=expected_auth_generation,
+    )
+    return GuessResult(
+        tuple(
+            GuessEntry(g.app_id, g.name, covers[g.app_id], g.hours_total, g.basis)
+            for g in pool[:open_slots]
+        ),
+        True,
+    )
+
+
+async def _passed(session: AsyncSession, steam_id: int, generation: UUID) -> set[int]:
+    return set(
         await session.scalars(
             select(UserFavouritePassRow.app_id).where(
                 UserFavouritePassRow.steam_id == steam_id,
-                UserFavouritePassRow.auth_generation == expected_auth_generation,
+                UserFavouritePassRow.auth_generation == generation,
             )
         )
     )
+
+
+async def _history_pool(
+    session: AsyncSession,
+    steam_id: int,
+    evidence: Sequence[EvidenceRef],
+    *,
+    exclude: set[int],
+    expected_auth_generation: UUID,
+) -> tuple[tuple[Guess, ...], dict[int, str]]:
+    """The ordered guess pool over the person's own history, and the cover of each game in it."""
     states = await list_game_states(
         session, steam_id, expected_auth_generation=expected_auth_generation
     )
@@ -407,14 +534,88 @@ async def guesses(
     eligible: Mapping[int, tuple[str, Mapping[str, object]]] = {
         app_id: (row.name, row.tags) for app_id, row in catalog.items()
     }
-    pool: tuple[Guess, ...] = guess_pool(refs, states, eligible=eligible, exclude=top_five | passed)
-    return GuessResult(
-        tuple(
-            GuessEntry(g.app_id, g.name, catalog[g.app_id].cover_url, g.hours_total, g.basis)
-            for g in pool[:open_slots]
-        ),
-        True,
+    pool: tuple[Guess, ...] = guess_pool(refs, states, eligible=eligible, exclude=exclude)
+    return pool, {app_id: row.cover_url for app_id, row in catalog.items()}
+
+
+async def shelves(
+    session: AsyncSession, steam_id: int, *, expected_auth_generation: UUID
+) -> ShelvesResult:
+    """What the hall of fame shows: answered shelves, skipped keys and the next three prompts.
+
+    A game the person passed on stays out of the chips, as it stays out of the top-five
+    guesses; a top-five game stays in so its own history shows beside it.
+    """
+    declared = await load_declared(
+        session, steam_id, expected_auth_generation=expected_auth_generation
     )
+    answered = tuple(
+        ShelfAnswer(key, d.app_id, d.name or "")
+        for key in SHELF_KEYS
+        for d in declared
+        if key in d.prompt_keys
+    )
+    answered_keys = {a.prompt_key for a in answered}
+    hidden = set(
+        await session.scalars(
+            select(UserFavouriteShelfSkipRow.prompt_key).where(
+                UserFavouriteShelfSkipRow.steam_id == steam_id,
+                UserFavouriteShelfSkipRow.auth_generation == expected_auth_generation,
+            )
+        )
+    )
+    skipped = tuple(key for key in SHELF_KEYS if key in hidden and key not in answered_keys)
+    keys = shelf_dose(answered_keys, set(skipped))
+    if not keys:
+        return ShelvesResult(answered, skipped, ())
+    top_five = [d.app_id for d in declared if TOP_FIVE in d.prompt_keys]
+    evidence = await get_latest_profile_evidence(
+        session, steam_id, datetime.now(UTC), expected_auth_generation=expected_auth_generation
+    )
+    pool: tuple[Guess, ...] = ()
+    covers: dict[int, str] = {}
+    if evidence is not None:
+        pool, covers = await _history_pool(
+            session,
+            steam_id,
+            evidence,
+            exclude=await _passed(session, steam_id, expected_auth_generation),
+            expected_auth_generation=expected_auth_generation,
+        )
+    missing = [app_id for app_id in top_five if app_id not in covers]
+    if missing:
+        covers.update(
+            {
+                row.app_id: row.cover_url
+                for row in await session.execute(
+                    select(CatalogGame.app_id, CatalogGame.cover_url).where(
+                        CatalogGame.app_id.in_(missing)
+                    )
+                )
+            }
+        )
+    names = {d.app_id: d.name for d in declared if d.name}
+    on_shelves = {a.app_id for a in answered}
+    dose = tuple(
+        ShelfDose(
+            key,
+            tuple(
+                ShelfSuggestionEntry(
+                    s.app_id, s.name, covers.get(s.app_id, ""), s.hours_total, s.basis, s.nominated
+                )
+                for s in shelf_suggestions(
+                    key,
+                    nominations=(),
+                    declared_top_five=top_five,
+                    on_shelves=on_shelves,
+                    pool=pool,
+                    names=names,
+                )
+            ),
+        )
+        for key in keys
+    )
+    return ShelvesResult(answered, skipped, dose)
 
 
 def _escape_like(value: str) -> str:

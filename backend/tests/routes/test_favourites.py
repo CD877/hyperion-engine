@@ -226,3 +226,103 @@ async def test_other_account_is_isolated(client, headers, account_sessions):
     await client.put(f"{TOP}/1", headers=headers)
     other = await login(client, 202, account_sessions)
     assert (await client.get("/favourites", headers=other)).json()["favourites"] == []
+
+
+SKIP = "/favourites/shelf-skips"
+
+
+async def test_shelves_read_lists_answers_skips_and_dose(client, headers):
+    await client.put(f"{TOP}/1", headers=headers)
+    await client.put("/favourites/declared/story/2", headers=headers)
+    await client.put(f"{SKIP}/comfort", headers=headers)
+    body = (await client.get("/favourites/shelves", headers=headers)).json()
+    assert body["answered"] == [{"prompt_key": "story", "app_id": 2, "name": "Game 2"}]
+    assert body["skipped"] == ["comfort"]
+    assert [d["prompt_key"] for d in body["dose"]] == [
+        "made_me_a_gamer",
+        "first_time_again",
+        "world",
+    ]
+    first = body["dose"][0]["suggestions"]
+    # The top-five game is offered on an open shelf; the shelf game is not offered again.
+    assert [s["app_id"] for s in first] == [1]
+    assert set(first[0]) == {
+        "app_id",
+        "name",
+        "cover_url",
+        "hours_total",
+        "basis",
+        "nominated",
+    }
+    assert first[0]["name"] == "Game 1" and first[0]["nominated"] is False
+
+
+async def test_shelf_skip_roundtrip_never_bumps_revision(client, headers, db_factory):
+    from sqlalchemy import select
+
+    from hyperion.models.data_version import UserDataVersion
+
+    async def revision() -> int:
+        async with db_factory() as db:
+            return (
+                await db.scalar(
+                    select(UserDataVersion.state_revision).where(UserDataVersion.steam_id == 101)
+                )
+                or 0
+            )
+
+    assert (await client.put(f"{SKIP}/story", headers=headers)).json()["changed"] is True
+    assert (await client.put(f"{SKIP}/story", headers=headers)).json()["changed"] is False
+    shelves = (await client.get("/favourites/shelves", headers=headers)).json()
+    assert shelves["skipped"] == ["story"]
+    assert "story" not in [d["prompt_key"] for d in shelves["dose"]]
+    assert (await client.delete(f"{SKIP}/story", headers=headers)).json()["changed"] is True
+    assert (await client.delete(f"{SKIP}/story", headers=headers)).json()["changed"] is False
+    assert await revision() == 0
+    await client.put("/favourites/declared/story/2", headers=headers)
+    assert await revision() == 1
+
+
+async def test_answering_a_skipped_shelf_over_http_clears_the_skip(client, headers):
+    await client.put(f"{SKIP}/story", headers=headers)
+    await client.put("/favourites/declared/story/3", headers=headers)
+    body = (await client.get("/favourites/shelves", headers=headers)).json()
+    assert body["skipped"] == [] and [a["app_id"] for a in body["answered"]] == [3]
+
+
+@pytest.mark.parametrize("key", ["top_five", "not_a_shelf"])
+async def test_top_five_key_rejected_for_skip(client, headers, key):
+    for method in ("PUT", "DELETE"):
+        response = await client.request(method, f"{SKIP}/{key}", headers=headers)
+        assert response.status_code == 422
+        assert response.json()["detail"]["code"] == "unknown_prompt_key"
+    assert (await client.get("/favourites/shelves", headers=headers)).json()["skipped"] == []
+
+
+async def test_shelf_routes_require_context_and_csrf(client, headers, account_sessions):
+    # A write with no token or a bad one is a 403 csrf_failed, and changes nothing.
+    no_token = {"X-Account-Incarnation": headers["X-Account-Incarnation"]}
+    for token in (None, "bad"):
+        sent = {**no_token, **({"X-CSRF-Token": token} if token else {})}
+        for method in ("PUT", "DELETE"):
+            response = await client.request(method, f"{SKIP}/story", headers=sent)
+            assert response.status_code == 403
+            assert response.json()["detail"]["code"] == "csrf_failed"
+    # A stale incarnation is a 409 on the read and on both writes.
+    stale = {**headers, "X-Account-Incarnation": str(account_sessions[202])}
+    for method, path in (
+        ("GET", "/favourites/shelves"),
+        ("PUT", f"{SKIP}/story"),
+        ("DELETE", f"{SKIP}/story"),
+    ):
+        response = await client.request(method, path, headers=stale)
+        assert response.status_code == 409
+        assert response.json()["detail"]["code"] == "account_context_changed"
+    assert (await client.get("/favourites/shelves", headers=headers)).json()["skipped"] == []
+    # Without a session the read is a 401; with one but no header, a 400.
+    client.cookies.clear()
+    assert (await client.get("/favourites/shelves")).status_code == 401
+    await login(client, 101, account_sessions)  # cookie only; the headers are dropped
+    missing = await client.get("/favourites/shelves")
+    assert missing.status_code == 400
+    assert missing.json()["detail"]["code"] == "account_context_required"
