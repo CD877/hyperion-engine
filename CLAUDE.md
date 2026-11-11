@@ -13,7 +13,7 @@ local MiniLM 384-dimensional encoder, and Next.js 15/React 19/Tailwind. Keep exi
 stack and locks. API and durable worker are separate processes in one application;
 there is no new queue/broker. Development can run host processes; the private
 package and immutable image identities are qualified separately by Q2. Schema
-migrations through 0024 are explicit and never run automatically at startup.
+migrations through 0025 are explicit and never run automatically at startup.
 Do not infer a deployed schema or runtime from repository migration files.
 
 Steam imports enter the guarded durable sync worker. Library/recent stages publish
@@ -377,6 +377,35 @@ all-platform scope. Builder `evidence-v1.5.5-playstation-igdb-catalog`; policy u
 credentials, deploy, the live dry runs at three floors, the aggregate probe and
 `docs/superpowers/execution/2026-11-09-playstation-catalog/real-library-read.md` are the
 operator's. Runbook: `docs/runbooks/playstation-igdb-catalog.md`.
+
+## Favourites (2026-11-11 handoff, branch claude/favourites-opener)
+
+Ticket 1 of three (spec `docs/superpowers/specs/2026-11-11-favourites-design.md`, plan beside it).
+A person names up to five games (`top_five`) from guesses drawn from their own history or from a
+catalog search. A declaration is testimony, never an observation: it never enters a profile snapshot
+(builder unchanged). Migration 0025 adds four owner-scoped tables, `user_favourites`,
+`user_favourite_passes`, `user_favourite_shelf_skips` and `user_favourite_duels` (the last two belong
+to tickets 2 and 3), all in the privacy export and erasure maps. `routes/favourites.py` serves
+`/favourites` (list, `/guesses`, `/search`, `PUT|DELETE /declared/{prompt_key}/{app_id}`,
+`PUT|DELETE /passes/{app_id}`) under the usual captured incarnation and CSRF; a write moves
+`state_revision` only when a favourite row is inserted or deleted and answers `{changed, consequence}`,
+the consequence counted from the catalog (`favourites/consequence.py`), never from a run.
+`favourites.service.resolve_favourite_game` is the one eligibility rule (a catalog row that is not
+withdrawn, native rows included). Ranking: `load_inputs` fills `RankingInputs.favourites`;
+`favourites/anchor.py` builds the single-title anchor behind one interest-channel query per favourite
+(`recommender/channels.py`) and Similar's cosine input; `recommender/policy.py` alone owns
+`declared_favourite` eligibility (a declared game is never suggested back: exact app, whatever its
+reported state), and the limited-or-supported rule lives only in `anchor.favourite_refs` (supported
+when `FAVOURITE_SUPPORTED_MIN = 2` favourites share the property, otherwise limited). Reasons cite
+`fav:` refs and `invalid_favourite_facts` audits them. Policy `evidence-v1.8.0-declared-favourites`;
+saved runs regenerate on the next current read; frozen evaluation with no favourites is unchanged.
+Frontend: `lib/favourites.ts` (all copy, scanned for banned words), `lib/favourites-api.ts`, and
+`components/favourites-section.tsx` and `favourites-opener.tsx` on `/dna`. Not done: tickets 2 (hall
+of fame shelves) and 3 (this or that), applying 0025 anywhere, deploy. The dated top-20 read is the
+operator's: `backend/scripts/preview_runs.py --favourite PROMPT:APP_ID` (repeatable, in memory,
+replaces the saved set, rolls back) with its template at
+`docs/superpowers/execution/2026-11-11-favourites/real-library-read.md`. Spec §12 holds the questions
+only Dennie can answer.
 
 ## Rules that protect factual output
 
