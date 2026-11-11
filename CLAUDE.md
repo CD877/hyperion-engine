@@ -400,12 +400,32 @@ when `FAVOURITE_SUPPORTED_MIN = 2` favourites share the property, otherwise limi
 `fav:` refs and `invalid_favourite_facts` audits them. Policy `evidence-v1.8.0-declared-favourites`;
 saved runs regenerate on the next current read; frozen evaluation with no favourites is unchanged.
 Frontend: `lib/favourites.ts` (all copy, scanned for banned words), `lib/favourites-api.ts`, and
-`components/favourites-section.tsx` and `favourites-opener.tsx` on `/dna`. Not done: tickets 2 (hall
-of fame shelves) and 3 (this or that), applying 0025 anywhere, deploy. The dated top-20 read is the
+`components/favourites-section.tsx` and `favourites-opener.tsx` on `/dna`. Not done: ticket 3 (this or
+that), applying 0025 anywhere, deploy. The dated top-20 read is the
 operator's: `backend/scripts/preview_runs.py --favourite PROMPT:APP_ID` (repeatable, in memory,
 replaces the saved set, rolls back) with its template at
 `docs/superpowers/execution/2026-11-11-favourites/real-library-read.md`. Spec §12 holds the questions
 only Dennie can answer.
+
+Ticket 2, the hall of fame (2026-11-11, branch claude/favourites-shelves-880055, cut from ticket 1;
+no migration, policy or builder change). Ten shelf prompts (`SHELF_KEYS`, stored order; the wording
+lives in `lib/favourites.ts` `PROMPTS`) each take one game, a catalog game like the top five and
+shaping suggestions the same way (Dennie, 2026-11-11). `favourites/shelves.py` is pure: `shelf_dose`
+returns the next three open shelves (not answered, not skipped, in order) and `shelf_suggestions` up
+to three chips per shelf (duel nominations, then top-five favourites not already on a shelf, then
+history guesses, with a shelf-specific preference for finished or played games). `GET
+/favourites/shelves` answers `{answered, skipped, dose}`; `PUT|DELETE /favourites/shelf-skips/{key}`
+write `user_favourite_shelf_skips` (`top_five` and unknown keys are 422) and never move
+`state_revision`, which only a favourite insert or delete moves; declaring a shelf game deletes any
+skip for that shelf and the shelf's previous game, so a shelf holds one game. Frontend:
+`components/favourites-shelves.tsx` renders the dose on `/dna` once a favourite exists, each shelf
+answered by a chip or its own catalog search or skipped, an answer printing the same consequence
+sentence as the top five; a finished shelf can be changed (search only) or removed, and skipped
+shelves sit behind a toggle with Ask again. The section reads `/favourites/shelves` with its other two
+reads and reloads only through `/favourites`: no run, no quota. No count of remaining shelves appears
+anywhere, and a skip or its undo announces nothing. Not done: ticket 3 (duel nominations are carried
+as `nominated` on a chip but nothing writes them), applying 0025, deploy, any look at `/dna` in a
+browser. Spec §7.8; plan Tasks 2.1 and 2.2.
 
 ## Rules that protect factual output
 
