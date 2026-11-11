@@ -57,6 +57,18 @@ async def bump_ingestion_revision(
     return row.ingestion_revision
 
 
+async def bump_state_revision(
+    session: AsyncSession, steam_id: int, *, expected_auth_generation: UUID
+) -> int:
+    """One increment for one real change to the account's declared state."""
+    row = await get_data_versions(
+        session, steam_id, expected_auth_generation=expected_auth_generation
+    )
+    row.state_revision += 1
+    await session.flush()
+    return row.state_revision
+
+
 async def get_catalog_version(session: AsyncSession, *, lock: bool = False) -> str:
     query = select(CatalogVersion.generation).where(CatalogVersion.id == 1)
     if lock:

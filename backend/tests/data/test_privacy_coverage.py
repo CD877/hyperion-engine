@@ -8,7 +8,14 @@ from sqlalchemy import select, text
 
 from hyperion.db import Base
 from hyperion.models.achievement_sync_coverage import AchievementSyncCoverage
+from hyperion.models.catalog_game import CatalogGame
 from hyperion.models.excluded_game import ExcludedGame
+from hyperion.models.favourite import (
+    UserFavouriteDuelRow,
+    UserFavouritePassRow,
+    UserFavouriteRow,
+    UserFavouriteShelfSkipRow,
+)
 from hyperion.models.gog import GogConnection, GogEvidence, GogStream
 from hyperion.models.library_membership import CurrentLibraryMembership, LibraryMembershipSnapshot
 from hyperion.models.owned_game import OwnedGame
@@ -38,6 +45,8 @@ async def test_all_owned_tables_export_erase_and_other_owner_unchanged(
 
     async with db_factory.begin() as db:
         db.add(GameAchievementPct(app_id=730, api_name="SHARED", percent=50))
+        if await db.get(CatalogGame, 9731) is None:
+            db.add(CatalogGame(app_id=9731, name="Second favourite"))
     for owner in (101, 202):
         run = await saved_run_factory(steam_id=owner)
         generation = account_generations[owner]
@@ -144,6 +153,12 @@ async def test_all_owned_tables_export_erase_and_other_owner_unchanged(
                         **common, app_id=730, last_outcome="blocked", next_due_at=now
                     ),
                     UserPreference(**common, facet_weights={"rpg": 1.2}),
+                    UserFavouriteRow(**common, prompt_key="comfort", app_id=730),
+                    UserFavouritePassRow(**common, app_id=9731),
+                    UserFavouriteShelfSkipRow(**common, prompt_key="soundtrack"),
+                    UserFavouriteDuelRow(
+                        **common, low_app_id=730, high_app_id=9731, choice="neither"
+                    ),
                     UserGameStateRow(
                         **common, app_id=730, status="playing", note="private-owner-" + str(owner)
                     ),
