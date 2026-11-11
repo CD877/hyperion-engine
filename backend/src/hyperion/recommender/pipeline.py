@@ -67,9 +67,13 @@ def completion_refs(app_id: int, signals: tuple[CompletionSignal, ...]) -> tuple
 
 
 def _same_edition(favourite: DeclaredFavourite, candidate: Candidate) -> bool:
-    """A favourite never supports, nor is compared with, another edition of itself."""
-    return favourite.name is not None and edition_base_key(favourite.name) == edition_base_key(
-        candidate.name
+    """A favourite never supports, nor is compared with, itself or another edition of itself.
+
+    The exact app matters since a favourite reported playing or paused stays a candidate.
+    """
+    return favourite.app_id == candidate.app_id or (
+        favourite.name is not None
+        and edition_base_key(favourite.name) == edition_base_key(candidate.name)
     )
 
 

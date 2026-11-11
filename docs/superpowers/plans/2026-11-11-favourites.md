@@ -4,7 +4,7 @@
 
 **Goal:** Build a Favourites section on `/dna` in three tickets: the guess-and-correct opener, ten hall-of-fame shelves, and this-or-that duels. A declared favourite reaches suggestions only as the person's own words.
 
-**Architecture:** Four account-owned tables (migration 0025) and one `/favourites` router store what the person says. A declared favourite becomes a single-title `TasteAnchor` (`source="favourite"`), built during retrieval next to the observed projection. It feeds the interest channel and Similar scoring, is excluded from picks as `declared_favourite`, and is cited by a `declared_favourite` reason claim. Duels and shelf skips change no ranking input.
+**Architecture:** Four account-owned tables (migration 0025) and one `/favourites` router store what the person says. A declared favourite becomes a single-title `TasteAnchor` (`source="favourite"`), built during retrieval next to the observed projection. It feeds the interest channel and Similar scoring, is excluded from picks as `declared_favourite` (unless its reported status is `playing` or `paused`), and is cited by a `declared_favourite` reason claim. Duels and shelf skips change no ranking input.
 
 **Tech Stack:** FastAPI/SQLAlchemy async, PostgreSQL 16, Alembic; Next.js 15/React 19, Vitest.
 
@@ -187,7 +187,7 @@
   - `test_no_favourites_trace_identical`: with `favourites=()`, the generated run's trace equals the trace produced before this change (compare against a fixture run built on this branch with the field omitted).
   - `test_favourite_adds_interest_spec`: a favourite with facet `metroidvania` adds a `fav:{app_id}` citation in the interest channel. The familiar specs are unchanged.
   - `test_interest_quota_kept_with_favourites_only`: with no facet weights and one favourite, the interest quota is not transferred.
-  - `test_favourite_itself_excluded`: eligibility code `declared_favourite`, counted in `exclusions_summary`.
+  - `test_favourite_itself_excluded`: eligibility code `declared_favourite`, counted in `exclusions_summary`. Follow-up (Dennie, 2026-11-11): with status `playing` or `paused` the favourite is eligible, not counted, and never supports or cites itself (`test_playing_or_paused_favourite_stays_a_resumable_pick`, `test_eligible_favourite_never_supports_or_cites_itself`); `unknown`, `unplayed` and `dropped` stay excluded.
   - `test_edition_not_excluded_and_not_supported`: "Dark Souls Remastered" stays a candidate while "Dark Souls" is a favourite. The favourite is absent from its `favourite_support_ids` and from its Similar maximum.
   - `test_similar_max_includes_favourite_anchor`: a candidate close only to the favourite's vector gets that favourite in `favourite_support_ids`.
   - `test_playstyle_and_mood_unchanged`: the raw scores in those modes are equal with and without the favourite, except for the excluded favourite itself.

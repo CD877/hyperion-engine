@@ -163,7 +163,7 @@ A favourite never supports a candidate with its own `edition_base_key`, in retri
 
 **Support.** The pipeline records `favourite_support_ids` per candidate: the favourites whose spec retrieved it, plus the favourite whose anchor gave its Similar maximum. These are kept apart from `vector_support_ids`, and an observed claim never cites a title that only a favourite supports.
 
-**Eligibility.** A new code, `declared_favourite`, comes after `reported_not_for_me` and before `observed_completed` in `policy.eligibility`. It applies to the exact app only, so editions of a favourite remain candidates (without that favourite's support). It is counted in `exclusions_summary`.
+**Eligibility.** A new code, `declared_favourite`, comes after `reported_not_for_me` and before `observed_completed` in `policy.eligibility`. It applies to the exact app only, so editions of a favourite remain candidates (without that favourite's support). It is counted in `exclusions_summary`. It applies unless the reported status is `playing` or `paused` (Dennie, 2026-11-11, question 4): such a favourite stays eligible and can appear in the picks as a resumable game, while every other state keeps its own earlier code or this one (no state, `unknown`, `unplayed` and `dropped` are still excluded as `declared_favourite`). An eligible favourite never supports or cites itself: the exact-app and own-`edition_base_key` rule applies to it as to any edition, and it stays a taste anchor either way.
 
 Why: suggesting someone's own favourite back to them tells them nothing. The exclusion is easy to reverse if Dennie disagrees (§12).
 
@@ -304,7 +304,7 @@ Counts appear only in the consequence sentences of §7.7, which say what the cat
 - **Ranking:**
   - With no favourites, every trace is identical to the current output.
   - A favourite adds `fav:` retrieval citations.
-  - The favourite itself is excluded as `declared_favourite`, and its edition is not.
+  - The favourite itself is excluded as `declared_favourite` (no state, `unknown`, `unplayed`, `dropped`), and its edition is not. A favourite reported `playing` or `paused` is eligible, is not counted in `exclusions_summary`, and never supports or cites itself.
   - An edition is never supported by that favourite.
   - A Not-for-me favourite has no anchor.
   - Observed claims never cite favourite-only titles.
@@ -329,6 +329,6 @@ The exact Pydantic models and TypeScript types. The search and count SQL, reusin
 1. Catalog-only v1 means Xbox 360 and pre-2005 console-only favourites cannot be named. Is that acceptable for v1, or should the `console_title_key` seam (§7.2) be built first?
 2. Should every shelf answer shape suggestions (my call), or only the top five, with shelves kept as a record?
 3. Should one favourite on its own make a pick "supported", or stay "limited" (my call: limited, and supported only when two favourites agree)?
-4. Should a declared favourite be excluded from the picks (my call: yes, exact app only)?
+4. Should a declared favourite be excluded from the picks (my call: yes, exact app only)? **Decided 2026-11-11 (Dennie): yes, except while its reported status is `playing` or `paused`, when it stays eligible as a resumable pick.** See �7.6.
 5. Which five favourites should the dated top-20 read use, or may the guess stand in for them?
 6. Is `/dna` the right home, or should favourites have their own route (my call: `/dna`)?

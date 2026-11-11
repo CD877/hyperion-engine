@@ -150,6 +150,55 @@ async def test_favourite_itself_excluded_with_its_ref():
     assert by_app(traces)[60].eligible
 
 
+@pytest.mark.parametrize("status", ["unknown", "unplayed", "dropped"])
+async def test_favourite_with_any_other_reported_status_is_still_excluded(status):
+    inputs = fav_data([declared(50)], states={50: UserGameState(50, status=status)})
+    trace = by_app(rank_with([pp.cand(50, vector=pp.V1)], inputs))[50]
+    assert not trace.eligible and trace.exclusion_codes == ("declared_favourite",)
+
+
+@pytest.mark.parametrize("status", ["playing", "paused"])
+async def test_playing_or_paused_favourite_stays_a_resumable_pick(status):
+    fav = pp.feature(50, ("RPG",), pp.V1)
+    inputs = fav_data([declared(50)], states={50: UserGameState(50, status=status)})
+    traces = rank_with(
+        [pp.cand(50, vector=pp.V1), pp.cand(60, vector=pp.V1)], inputs, fav_features=[fav]
+    )
+    trace = by_app(traces)[50]
+    assert trace.eligible and trace.exclusion_codes == ()
+    run = build_generated_run(traces, inputs, pp.req(), notes=(), sampling_seed="s")
+    assert "declared_favourite" not in run.exclusions_summary
+
+
+@pytest.mark.parametrize("name", ["50", None])
+async def test_eligible_favourite_never_supports_or_cites_itself(name):
+    own = pp.feature(50, ("RPG",), pp.V1)
+    other = pp.feature(51, ("RPG",), pp.V2)
+    # The helper fills a missing name, so build the unloaded-name case directly.
+    declared_own = DeclaredFavourite(50, ("top_five",), pp.NOW, name)
+    inputs = fav_data(
+        [declared_own, declared(51)], states={50: UserGameState(50, status="playing")}
+    )
+    traces = by_app(
+        rank_with(
+            [pp.cand(50, vector=pp.V1), pp.cand(60, vector=pp.V1)],
+            inputs,
+            fav_features=[own, other],
+        )
+    )
+    trace = traces[50]
+    assert trace.eligible
+    # Its own anchor is not in its Similar max: V1 against the other favourite's V2 is 0.
+    assert trace.features["anchor_cosine"] == pytest.approx(0.0)
+    # Nothing but its own catalog row names it, and no declaration of it is cited.
+    naming = {r.kind for r in trace.evidence_refs if 50 in r.app_ids}
+    assert naming <= {"catalog_candidate"}
+    assert "fav:50" not in {r.evidence_id for r in trace.evidence_refs}
+    # Control: a different game on the same vector does cite the favourite.
+    assert traces[60].features["anchor_cosine"] == pytest.approx(1.0)
+    assert "fav:50" in {r.evidence_id for r in traces[60].evidence_refs}
+
+
 async def test_not_for_me_favourite_carries_both_codes_in_order():
     states = {50: UserGameState(50, enjoyment="not_for_me")}
     inputs = fav_data([declared(50)], states=states)
