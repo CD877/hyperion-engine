@@ -16,6 +16,7 @@ from hyperion.redis_client import close_redis, get_redis
 from hyperion.routes.catalog import router as catalog_router
 from hyperion.routes.decision import router as decision_router
 from hyperion.routes.exclusions import router as exclusions_router
+from hyperion.routes.favourites import router as favourites_router
 from hyperion.routes.health import router as health_router
 from hyperion.routes.library import router as library_router
 from hyperion.routes.me import router as me_router
@@ -73,6 +74,7 @@ def create_app() -> FastAPI:
     app.include_router(preferences_router)
     app.include_router(library_router)
     app.include_router(exclusions_router)
+    app.include_router(favourites_router)
     app.include_router(decision_router)
     app.include_router(catalog_router)
 

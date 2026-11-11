@@ -1,0 +1,201 @@
+"""The /favourites routes over real HTTP, session, CSRF and SQL (spec §7.4)."""
+
+from datetime import UTC, datetime
+
+import pytest
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+
+from hyperion.auth.session import create_session
+from hyperion.evidence import EvidenceRef
+from hyperion.favourites import service
+from hyperion.models.catalog_game import CatalogGame
+from hyperion.security.csrf import mint_token
+
+TOP = "/favourites/declared/top_five"
+
+
+@pytest.fixture
+async def client(db_factory, account_sessions, fake_redis):
+    from hyperion.routes import favourites
+
+    app = FastAPI()
+    app.include_router(favourites.router)
+    async with db_factory.begin() as db:
+        db.add_all(CatalogGame(app_id=n, name=f"Game {n}") for n in range(1, 8))
+        db.add(CatalogGame(app_id=-7, name="Native Game", metadata_status="ready"))
+        db.add(CatalogGame(app_id=90, name="Gone Game", metadata_status="withdrawn"))
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as http:
+        yield http
+
+
+async def login(http, steam_id, generations):
+    attrs = await create_session(steam_id, auth_generation=generations[steam_id])
+    http.cookies.set(attrs["key"], attrs["value"])
+    return {
+        "X-Account-Incarnation": str(generations[steam_id]),
+        "X-CSRF-Token": mint_token(attrs["value"]),
+    }
+
+
+@pytest.fixture
+async def headers(client, account_sessions):
+    return await login(client, 101, account_sessions)
+
+
+async def test_put_is_idempotent_and_reported(client, headers):
+    first = await client.put(f"{TOP}/1", headers=headers)
+    assert first.status_code == 200 and first.json()["changed"] is True
+    again = await client.put(f"{TOP}/1", headers=headers)
+    assert again.status_code == 200 and again.json()["changed"] is False
+    listing = await client.get("/favourites", headers=headers)
+    assert [f["app_id"] for f in listing.json()["favourites"]] == [1]
+    gone = await client.delete(f"{TOP}/1", headers=headers)
+    assert gone.status_code == 200 and gone.json()["changed"] is True
+    absent = await client.delete(f"{TOP}/1", headers=headers)
+    assert absent.status_code == 200 and absent.json()["changed"] is False
+
+
+async def test_sixth_top_five_is_409(client, headers):
+    for app_id in range(1, 6):
+        assert (await client.put(f"{TOP}/{app_id}", headers=headers)).status_code == 200
+    response = await client.put(f"{TOP}/6", headers=headers)
+    assert response.status_code == 409 and response.json()["detail"]["code"] == "top_five_full"
+
+
+async def test_not_for_me_is_409(client, headers, db_factory, account_sessions):
+    from hyperion.models.user_game_state import UserGameStateRow
+
+    async with db_factory.begin() as db:
+        db.add(
+            UserGameStateRow(
+                steam_id=101,
+                auth_generation=account_sessions[101],
+                app_id=1,
+                enjoyment="not_for_me",
+            )
+        )
+    response = await client.put(f"{TOP}/1", headers=headers)
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "favourite_not_for_me"
+
+
+@pytest.mark.parametrize("app_id", [999, 90])
+async def test_unknown_and_withdrawn_404(client, headers, app_id):
+    for method, path in (("PUT", f"{TOP}/{app_id}"), ("PUT", f"/favourites/passes/{app_id}")):
+        response = await client.request(method, path, headers=headers)
+        assert response.status_code == 404
+        assert response.json()["detail"]["code"] == "unknown_catalog_game"
+
+
+async def test_bad_prompt_key_422(client, headers):
+    for method in ("PUT", "DELETE"):
+        response = await client.request(
+            method, "/favourites/declared/not_a_prompt/1", headers=headers
+        )
+        assert response.status_code == 422
+
+
+async def test_native_row_declares(client, headers):
+    response = await client.put(f"{TOP}/-7", headers=headers)
+    assert response.status_code == 200
+    assert [
+        f["app_id"] for f in (await client.get("/favourites", headers=headers)).json()["favourites"]
+    ] == [-7]
+
+
+async def test_passes_roundtrip(client, headers):
+    assert (await client.put("/favourites/passes/1", headers=headers)).json()["changed"] is True
+    assert (await client.put("/favourites/passes/1", headers=headers)).json()["changed"] is False
+    assert (await client.delete("/favourites/passes/1", headers=headers)).json()["changed"] is True
+
+
+async def test_search_min_length_and_limit(client, headers, db_factory):
+    async with db_factory.begin() as db:
+        db.add_all(CatalogGame(app_id=100 + n, name=f"Search Hit {n:02d}") for n in range(15))
+        db.add(CatalogGame(app_id=201, name="100% Orange Juice"))
+        db.add(CatalogGame(app_id=202, name="1000 Orange Juice"))
+    assert (
+        await client.get("/favourites/search", params={"q": "a"}, headers=headers)
+    ).status_code == 422
+    assert (await client.get("/favourites/search", headers=headers)).status_code == 422
+    hits = (
+        await client.get("/favourites/search", params={"q": "search hit"}, headers=headers)
+    ).json()
+    assert len(hits["hits"]) == 10
+    literal = (await client.get("/favourites/search", params={"q": "100%"}, headers=headers)).json()
+    assert [h["name"] for h in literal["hits"]] == ["100% Orange Juice"]
+
+
+async def test_guesses_fill_open_slots(client, headers, monkeypatch):
+    refs = tuple(
+        EvidenceRef(
+            evidence_id=f"game_trajectory:{n}",
+            kind="game_trajectory",
+            source="steam",
+            app_ids=(n,),
+            observed_at=datetime(2026, 11, 1, tzinfo=UTC),
+            sample_size=1,
+            coverage=None,
+            strength="limited",
+            detail={"app_id": n, "name": f"Game {n}", "hours_total": float(100 - n)},
+        )
+        for n in range(1, 7)
+    )
+
+    async def fake(session, steam_id, as_of, *, expected_auth_generation):
+        return refs
+
+    monkeypatch.setattr(service, "get_latest_profile_evidence", fake)
+    for app_id in (1, 2):
+        await client.put(f"{TOP}/{app_id}", headers=headers)
+    body = (await client.get("/favourites/guesses", headers=headers)).json()
+    assert [g["app_id"] for g in body["guesses"]] == [3, 4, 5]
+    assert body["has_history"] is True
+    assert body["guesses"][0]["basis"] == ["hours"]
+
+
+async def test_guesses_without_snapshot(client, headers):
+    body = (await client.get("/favourites/guesses", headers=headers)).json()
+    assert body == {"guesses": [], "has_history": False}
+
+
+async def test_stale_incarnation_409(client, headers, account_sessions):
+    stale = {**headers, "X-Account-Incarnation": str(account_sessions[202])}
+    for call in (
+        client.get("/favourites", headers=stale),
+        client.put(f"{TOP}/1", headers=stale),
+    ):
+        response = await call
+        assert response.status_code == 409
+        assert response.json()["detail"]["code"] == "account_context_changed"
+
+
+async def test_reads_need_a_session_and_the_incarnation_header(client, account_sessions):
+    assert (await client.get("/favourites")).status_code == 401
+    await login(client, 101, account_sessions)  # cookie only; the headers are dropped
+    # Without the header a read is a 400, not a legacy fallback.
+    bare = await client.get("/favourites")
+    assert bare.status_code == 400
+    assert bare.json()["detail"]["code"] == "account_context_required"
+
+
+async def test_mutation_without_csrf_403(client, headers):
+    no_token = {"X-Account-Incarnation": headers["X-Account-Incarnation"]}
+    for token in (None, "bad"):
+        sent = {**no_token, **({"X-CSRF-Token": token} if token else {})}
+        for method, path in (
+            ("PUT", f"{TOP}/1"),
+            ("DELETE", f"{TOP}/1"),
+            ("PUT", "/favourites/passes/1"),
+        ):
+            response = await client.request(method, path, headers=sent)
+            assert response.status_code == 403
+            assert response.json()["detail"]["code"] == "csrf_failed"
+    assert (await client.get("/favourites", headers=headers)).json()["favourites"] == []
+
+
+async def test_other_account_is_isolated(client, headers, account_sessions):
+    await client.put(f"{TOP}/1", headers=headers)
+    other = await login(client, 202, account_sessions)
+    assert (await client.get("/favourites", headers=other)).json()["favourites"] == []
