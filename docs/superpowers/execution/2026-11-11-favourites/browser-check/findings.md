@@ -28,10 +28,12 @@ No real account, no weakened auth, nothing on 3000/8000.
 
 The walker spaces favourites reads to 27 per 61 s because the API limits them to 30 per 60 s (finding 3).
 
-Run results: main phase 30 passed; `walk-log-empty.json` 4/4; `walk-log-mobile.json` 7/7.
-`walk-log-full-first-run.json` is the first all-phase run (40 passed, 2 failed); both failures are
-explained below (one script bug, one real observation) and the two phases were rerun after fixing the
-script. The only console errors across the walk: `GET /me` 401 before sign-in (expected), the 409s the
+Run results: `walk-log-full-first-run.json` is the all-phase run: 42 steps, 40 passed, 2 failed (main
+31/31, empty 3/4, 375 px 6/7). Both failures are explained below (the empty one is finding 1, a real
+observation the step had asserted away; the 375 px one was a script bug). After fixing the script the
+empty and 375 px phases were rerun alone: `walk-log-empty.json` 4/4, `walk-log-mobile.json` 7/7. The main
+phase was not rerun, because nothing it exercises changed. Earlier partial runs (before the script learned
+the read throttle) are not kept. The only console errors across the walk: `GET /me` 401 before sign-in (expected), the 409s the
 walk causes on purpose (top five full, Not for me) and the 429 of the rate-limit step. No 5xx anywhere.
 
 ## What works as designed
@@ -59,8 +61,11 @@ walk causes on purpose (top five full, Not for me) and the 429 of the rate-limit
 - **No run, no quota.** After every answer the network log holds only favourites reads
   (`/favourites`, `/guesses`, `/shelves`, `/duels`, plus the ordinary other `/dna` panels on a reload).
   Recommendation runs stayed at 0 for the whole walk, no `/recommend` or `/decision` request was made.
-- **Copy.** Every string shown through the walk was scanned against `BANNED_COPY`: nothing matched. The
-  exact wording is pinned by the unit copy test; I did not re-read it word for word against spec §8.
+- **Copy.** The walker scanned the section's visible text against the banned-word list at two points only
+  (first load, and the empty account): nothing matched. It did not scan every intermediate screen. The
+  status and consequence sentences seen during the walk all come from `lib/favourites.ts`, whose strings
+  the unit copy test scans. I read them as printed in the screenshots but did not check them word for
+  word against spec §8.
 - **Layout.** No horizontal overflow at 1280 px or 375 px in any state; buttons wrap, long and hostile
   titles break inside their buttons (`60`–`68`).
 - **Keyboard.** 39 tab stops in the section, every one shows a focus ring (`40`, `41`, mobile `69`); a
@@ -70,7 +75,7 @@ walk causes on purpose (top five full, Not for me) and the 429 of the rate-limit
 
 ## Defects
 
-None fixed. No layout break, overflow, dead control, missing focus ring or wrong copy was found.
+None fixed. No layout break, overflow, dead control, missing focus ring or wrong copy was found in the states walked.
 Two things came close and are left as findings 1 and 4 because the fix is a choice, not a repair.
 
 ## Findings left open
@@ -118,5 +123,7 @@ Two things came close and are left as findings 1 and 4 because the fix is a choi
   untracked `stack.json` beside the runner.
 - `walk-log-full-first-run.json`, `walk-log-empty.json`, `walk-log-mobile.json`: step results, network
   traces per action, copy snapshots, overflow measurements.
+- The three logs record each step as pass/fail with its observation; a step passing means the script's
+  expectation held, not that the UI is above criticism (see the findings list).
 - `01`–`33` desktop walk; `40`–`41` focus rings; `50`–`53` empty account; `60`–`69` 375 px; `70`–`71`
   rate limit. (`24` has two files: `24-duels-heading-without-a-pair.png`, `24-shelf-answer-removed.png`.)
