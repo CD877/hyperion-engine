@@ -329,6 +329,6 @@ The exact Pydantic models and TypeScript types. The search and count SQL, reusin
 1. Catalog-only v1 means Xbox 360 and pre-2005 console-only favourites cannot be named. Is that acceptable for v1, or should the `console_title_key` seam (§7.2) be built first?
 2. Should every shelf answer shape suggestions (my call), or only the top five, with shelves kept as a record?
 3. Should one favourite on its own make a pick "supported", or stay "limited" (my call: limited, and supported only when two favourites agree)?
-4. Should a declared favourite be excluded from the picks (my call: yes, exact app only)? **Decided 2026-11-11 (Dennie): yes, except while its reported status is `playing` or `paused`, when it stays eligible as a resumable pick.** See �7.6.
+4. Should a declared favourite be excluded from the picks (my call: yes, exact app only)? **Decided 2026-11-11 (Dennie): yes, except while its reported status is `playing` or `paused`, when it stays eligible as a resumable pick.** See §7.6.
 5. Which five favourites should the dated top-20 read use, or may the guess stand in for them?
 6. Is `/dna` the right home, or should favourites have their own route (my call: `/dna`)?
