@@ -423,9 +423,24 @@ answered by a chip or its own catalog search or skipped, an answer printing the 
 sentence as the top five; a finished shelf can be changed (search only) or removed, and skipped
 shelves sit behind a toggle with Ask again. The section reads `/favourites/shelves` with its other two
 reads and reloads only through `/favourites`: no run, no quota. No count of remaining shelves appears
-anywhere, and a skip or its undo announces nothing. Not done: ticket 3 (duel nominations are carried
-as `nominated` on a chip but nothing writes them), applying 0025, deploy, any look at `/dna` in a
-browser. Spec §7.8; plan Tasks 2.1 and 2.2.
+anywhere, and a skip or its undo announces nothing. Not done: applying 0025, deploy, any look at
+`/dna` in a browser. Spec §7.8; plan Tasks 2.1 and 2.2.
+
+Ticket 3, this or that (2026-11-11, branch claude/favourites-duels-338b35, cut from ticket 2; no
+migration, policy or builder change). A duel answer is testimony about memory, never an observation,
+and never reaches ranking: it only reorders the person's own favourites list and nominates a game for a
+shelf. `favourites/duels.py` is pure (`shortlist`, `pair_order` in a per-account sha256 order, up to 12,
+`favourite_order` by games chosen over then times passed over, `nominations` of an undeclared game
+chosen over at least two others); `GET /favourites/duels` answers `{pairs, nominations}` and
+`PUT /favourites/duels/{low}/{high}` (`low < high`, else 422 `duel_order`) takes `{choice: low|high|
+neither}` into `user_favourite_duels` and returns `{changed, consequence: null}`. `GET /favourites` is
+ordered by `favourite_order`. No duel answer moves `state_revision` or a saved trace. Frontend:
+`components/favourites-duels.tsx` shows three pairs at a time after the shelves, with "Three more" only
+when more were fetched, "Skip for now" sending nothing, an answer that moves a favourite up marking it
+briefly (no number anywhere), a nominated game offering the next three open shelves, and "Kept" when an
+answer changes neither list nor nominations; it reads only `/favourites`, `/favourites/duels` and
+`/favourites/shelves` again, so no run starts and no quota is spent. Not done: applying 0025, deploy, any
+look at `/dna` in a browser. Spec §7.9; plan Tasks 3.1 and 3.2.
 
 ## Rules that protect factual output
 
