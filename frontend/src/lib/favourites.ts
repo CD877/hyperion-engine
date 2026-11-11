@@ -95,6 +95,29 @@ export const shelfSearchName = (prompt: string) => `Search the catalog for: ${pr
 // Fallback for a removal whose answer carried no consequence.
 export const shelfRemovedText = (name: string) => `${name} is off that shelf.`;
 
+// This or that: the person weighs two of their own favourites. An answer reorders their list
+// and may nominate a game for a shelf. It never says how many pairs there are or how many are
+// left.
+export const DUELS_HEADING = "Which meant more to you?";
+export const CANT_CHOOSE_LABEL = "Can't choose";
+export const DUEL_SKIP_LABEL = "Skip for now";
+export const DUELS_MORE_LABEL = "Three more";
+export const CHOOSE_SHELF_LABEL = "Choose a shelf";
+export const DUEL_KEPT_TEXT = "Kept. Hyperion won't ask about this pair again.";
+
+/** The name of a pair's group: the two games, in the order shown. */
+export const duelPairName = (first: string, second: string) => `${first} or ${second}`;
+/** The line on the card that offers a shelf to a game chosen over others. */
+export function nominationText(name: string, over: string[]): string {
+  const rest =
+    over.length > 1
+      ? `${over.slice(0, -1).join(", ")} and ${over[over.length - 1]}`
+      : over.join("");
+  return `You chose ${name} over ${rest}. Put it on a shelf?`;
+}
+/** Said to a screen reader when an answer moved a favourite up its list. */
+export const movedUpText = (name: string) => `${name} moved up.`;
+
 /** What a property is called on screen: the curated subgenre's name, else the catalog's own label. */
 function propertyName(property: FavouriteProperty): string {
   const id = property.facet_id;

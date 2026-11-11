@@ -220,6 +220,21 @@ describe("copy rules", () => {
       copy.shelfRemovedText("A"),
     ];
     for (const text of shelfCopy) expect(scan(text), text).toEqual([]);
+    const duelCopy = [
+      copy.DUELS_HEADING,
+      copy.CANT_CHOOSE_LABEL,
+      copy.DUEL_SKIP_LABEL,
+      copy.DUELS_MORE_LABEL,
+      copy.CHOOSE_SHELF_LABEL,
+      copy.NOT_NOW_LABEL,
+      copy.DUEL_KEPT_TEXT,
+      copy.duelPairName("A", "B"),
+      copy.nominationText("C", ["A", "B"]),
+      copy.nominationText("D", ["A", "B", "C"]),
+      copy.nominationText("E", ["A", "B", "C", "D"]),
+      copy.movedUpText("A"),
+    ];
+    for (const text of duelCopy) expect(scan(text), text).toEqual([]);
   });
   it("matches none of the literals in the components or the copy module", () => {
     for (const file of [
@@ -227,6 +242,7 @@ describe("copy rules", () => {
       "src/components/favourites-section.tsx",
       "src/components/favourites-opener.tsx",
       "src/components/favourites-shelves.tsx",
+      "src/components/favourites-duels.tsx",
     ]) {
       const source = readFileSync(join(process.cwd(), file), "utf8");
       expect(scan(source), file).toEqual([]);
@@ -280,5 +296,34 @@ describe("shelf prompts", () => {
       "Remove your answer: The story that stayed with you",
     );
     expect(copy.askAgainName(copy.PROMPTS.story)).toBe("Ask again: The story that stayed with you");
+  });
+});
+
+describe("this or that copy", () => {
+  it("words the block and its buttons exactly as the spec does", () => {
+    expect(copy.DUELS_HEADING).toBe("Which meant more to you?");
+    expect(copy.CANT_CHOOSE_LABEL).toBe("Can't choose");
+    expect(copy.DUEL_SKIP_LABEL).toBe("Skip for now");
+    expect(copy.DUELS_MORE_LABEL).toBe("Three more");
+    expect(copy.CHOOSE_SHELF_LABEL).toBe("Choose a shelf");
+    expect(copy.NOT_NOW_LABEL).toBe("Not now");
+    expect(copy.DUEL_KEPT_TEXT).toBe("Kept. Hyperion won't ask about this pair again.");
+  });
+  it("names a pair as its two games", () => {
+    expect(copy.duelPairName("Hades", "Celeste")).toBe("Hades or Celeste");
+  });
+  it("lists the games a nomination was chosen over", () => {
+    expect(copy.nominationText("C", ["A", "B"])).toBe(
+      "You chose C over A and B. Put it on a shelf?",
+    );
+    expect(copy.nominationText("D", ["A", "B", "C"])).toBe(
+      "You chose D over A, B and C. Put it on a shelf?",
+    );
+    expect(copy.nominationText("E", ["A", "B", "C", "D"])).toBe(
+      "You chose E over A, B, C and D. Put it on a shelf?",
+    );
+  });
+  it("says which favourite moved without a number", () => {
+    expect(copy.movedUpText("Hades")).toBe("Hades moved up.");
   });
 });

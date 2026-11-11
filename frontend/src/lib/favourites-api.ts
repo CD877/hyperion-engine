@@ -90,6 +90,28 @@ export interface Shelves {
   dose: ShelfDose[];
 }
 
+/** Two of the person's own favourites to weigh against each other, always `low < high`. */
+export interface DuelPair {
+  low: number;
+  high: number;
+  low_name: string;
+  high_name: string;
+}
+export interface DuelGame {
+  app_id: number;
+  name: string;
+}
+/** A game the person chose over at least two others: offered a place on a shelf. */
+export interface DuelNomination extends DuelGame {
+  over: DuelGame[];
+}
+export interface Duels {
+  pairs: DuelPair[];
+  nominations: DuelNomination[];
+}
+export const DUEL_CHOICES = ["low", "high", "neither"] as const;
+export type DuelChoice = (typeof DUEL_CHOICES)[number];
+
 const MAX_ID = 2147483647;
 const MAX_QUERY = 100;
 const MIN_QUERY = 2;
@@ -208,6 +230,36 @@ function shelves(value: unknown): Shelves {
   };
 }
 
+function duelGame(value: unknown): DuelGame {
+  const g = record(value);
+  if (!validId(g.app_id)) bad();
+  return { app_id: g.app_id as number, name: text(g.name) };
+}
+
+function duelPair(value: unknown): DuelPair {
+  const p = record(value);
+  if (!validId(p.low) || !validId(p.high) || p.low >= p.high) bad();
+  return {
+    low: p.low as number,
+    high: p.high as number,
+    low_name: text(p.low_name),
+    high_name: text(p.high_name),
+  };
+}
+
+function duelNomination(value: unknown): DuelNomination {
+  const n = record(value);
+  return { ...duelGame(n), over: list(n.over).map(duelGame) };
+}
+
+function duels(value: unknown): Duels {
+  const body = record(value);
+  return {
+    pairs: list(body.pairs).map(duelPair),
+    nominations: list(body.nominations).map(duelNomination),
+  };
+}
+
 function hit(value: unknown): SearchHit {
   const h = record(value);
   if (!validId(h.app_id)) bad();
@@ -248,6 +300,10 @@ export async function getShelves(
   signal?: AbortSignal,
 ): Promise<Shelves> {
   return shelves(await jsonRequest<unknown>("/favourites/shelves", { signal }, scope));
+}
+
+export async function getDuels(scope: AccountRequestScope, signal?: AbortSignal): Promise<Duels> {
+  return duels(await jsonRequest<unknown>("/favourites/duels", { signal }, scope));
 }
 
 export async function searchCatalog(
@@ -306,6 +362,36 @@ export async function unskipShelf(
   signal?: AbortSignal,
 ): Promise<Written> {
   return write("DELETE", `/favourites/shelf-skips/${shelfKey(key)}`, scope, signal);
+}
+
+/**
+ * Say which of two favourites meant more: the lower ID, the higher ID, or neither. The pair is
+ * always sent in ascending order, as the server stores it. A duel is the person's own word; it
+ * reorders their list and nominates games for shelves and never reaches a suggestion.
+ */
+export async function answerDuel(
+  low: number,
+  high: number,
+  choice: DuelChoice,
+  scope: AccountRequestScope,
+  signal?: AbortSignal,
+): Promise<Written> {
+  const lower = gameId(low);
+  const higher = gameId(high);
+  if (lower >= higher) throw new Error("A pair is sent in ascending order");
+  if (!(DUEL_CHOICES as readonly unknown[]).includes(choice)) throw new Error("Unknown choice");
+  return written(
+    await jsonRequest<unknown>(
+      `/favourites/duels/${lower}/${higher}`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ choice }),
+        signal,
+      },
+      scope,
+    ),
+  );
 }
 
 export async function passGuess(

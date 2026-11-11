@@ -1,7 +1,9 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { invalidateClientSession, setAccountSession } from "./api";
 import {
+  answerDuel,
   declareFavourite,
+  getDuels,
   getFavourites,
   getGuesses,
   getShelves,
@@ -242,6 +244,114 @@ it("refuses to read the shelves for a replaced account before sending", async ()
   setAccountSession({ ...scope, epoch: 97, checking: false });
   await expect(getShelves(scope)).rejects.toMatchObject({ code: "account_context_changed" });
   await expect(skipShelf("story", scope)).rejects.toMatchObject({
+    code: "account_context_changed",
+  });
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+const duels = {
+  pairs: [
+    { low: 1, high: 2, low_name: "A", high_name: "B" },
+    { low: -5, high: 3, low_name: "E", high_name: "C" },
+  ],
+  nominations: [
+    {
+      app_id: 3,
+      name: "C",
+      over: [
+        { app_id: 1, name: "A" },
+        { app_id: 2, name: "B" },
+      ],
+    },
+  ],
+};
+
+it("reads the this-or-that pairs and nominations with the incarnation header", async () => {
+  const fetcher = serve({ "GET /favourites/duels": duels });
+  const read = await getDuels(scope);
+  expect(read.pairs).toEqual(duels.pairs);
+  expect(read.nominations).toEqual(duels.nominations);
+  const calls = fetcher.mock.calls.filter((c) => !String(c[0]).endsWith("/api/csrf"));
+  expect(calls).toHaveLength(1);
+  expect(new Headers(calls[0][1]?.headers).get("X-Account-Incarnation")).toBe(
+    scope.accountIncarnation,
+  );
+});
+
+it("sends a duel answer as JSON with CSRF and the incarnation", async () => {
+  const fetcher = serve({
+    "PUT /favourites/duels/1/2": { changed: true, consequence: null },
+    "PUT /favourites/duels/-5/3": { changed: false, consequence: null },
+  });
+  expect(await answerDuel(1, 2, "high", scope)).toEqual({ changed: true, consequence: null });
+  expect((await answerDuel(-5, 3, "neither", scope)).changed).toBe(false);
+  const writes = fetcher.mock.calls.filter((c) => c[1]?.method === "PUT");
+  expect(writes.map((c) => c[1]?.body)).toEqual([
+    JSON.stringify({ choice: "high" }),
+    JSON.stringify({ choice: "neither" }),
+  ]);
+  for (const call of writes) {
+    const headers = new Headers(call[1]?.headers);
+    expect(headers.get("Content-Type")).toBe("application/json");
+    expect(headers.get("X-CSRF-Token")).toBe("t");
+    expect(headers.get("X-Account-Incarnation")).toBe(scope.accountIncarnation);
+  }
+});
+
+it("never sends a pair that is out of order, has a bad ID or names no choice", async () => {
+  const fetcher = vi.spyOn(globalThis, "fetch");
+  const calls: [unknown, unknown, unknown][] = [
+    [2, 1, "low"],
+    [2, 2, "low"],
+    [0, 1, "low"],
+    [1, 2.5, "low"],
+    [1, 2147483648, "low"],
+    ["1", 2, "low"],
+    [1, 2, "both"],
+    [1, 2, ""],
+    [1, 2, undefined],
+  ];
+  for (const [low, high, choice] of calls) {
+    await expect(
+      answerDuel(low as never, high as never, choice as never, scope),
+      JSON.stringify([low, high, choice]),
+    ).rejects.toThrow();
+  }
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("rejects a malformed duels response", async () => {
+  const pair = duels.pairs[0];
+  const nomination = duels.nominations[0];
+  const bad = (patch: Record<string, unknown>) => ({ ...duels, ...patch });
+  const cases: Record<string, unknown>[] = [
+    bad({ pairs: [{ ...pair, low: 0 }] }),
+    bad({ pairs: [{ ...pair, high: "2" }] }),
+    bad({ pairs: [{ ...pair, low: 2, high: 1 }] }),
+    bad({ pairs: [{ ...pair, high: pair.low }] }),
+    bad({ pairs: [{ ...pair, low_name: 4 }] }),
+    bad({ pairs: [{ low: 1, high: 2, low_name: "A" }] }),
+    bad({ pairs: "none" }),
+    bad({ nominations: [{ ...nomination, app_id: 0 }] }),
+    bad({ nominations: [{ ...nomination, name: null }] }),
+    bad({ nominations: [{ ...nomination, over: [{ app_id: 1 }] }] }),
+    bad({ nominations: [{ ...nomination, over: [{ app_id: 0, name: "A" }] }] }),
+    bad({ nominations: [{ ...nomination, over: "A" }] }),
+    { pairs: [] },
+    { nominations: [] },
+  ];
+  for (const body of cases) {
+    serve({ "GET /favourites/duels": body });
+    await expect(getDuels(scope), JSON.stringify(body)).rejects.toThrow();
+    vi.restoreAllMocks();
+  }
+});
+
+it("refuses to read or answer duels for a replaced account before sending", async () => {
+  const fetcher = vi.spyOn(globalThis, "fetch");
+  setAccountSession({ ...scope, epoch: 98, checking: false });
+  await expect(getDuels(scope)).rejects.toMatchObject({ code: "account_context_changed" });
+  await expect(answerDuel(1, 2, "low", scope)).rejects.toMatchObject({
     code: "account_context_changed",
   });
   expect(fetcher).not.toHaveBeenCalled();
