@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { FavouritesSection } from "./favourites-section";
@@ -49,6 +49,7 @@ beforeEach(() => {
   routes = {
     "GET /favourites": () => json({ favourites: [] }),
     "GET /favourites/guesses": () => json({ guesses: [], has_history: false }),
+    "GET /favourites/shelves": () => json({ answered: [], skipped: [], dose: [] }),
   };
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = new URL(String(input));
@@ -127,6 +128,65 @@ it("removes a favourite and says what changed", async () => {
     "Persona 5 no longer shapes your suggestions.",
   );
   await waitFor(() => expect(screen.queryByText("Shapes suggestions through JRPGs")).toBeNull());
+});
+
+const openShelves = (extra: Record<string, unknown> = {}) => ({
+  answered: [],
+  skipped: [],
+  dose: [
+    {
+      prompt_key: "made_me_a_gamer",
+      suggestions: [{ ...guess(2, "Hades"), nominated: false }],
+    },
+  ],
+  ...extra,
+});
+
+it("keeps the hall of fame away until a favourite exists", async () => {
+  routes["GET /favourites/shelves"] = () => json(openShelves());
+  render(<FavouritesSection scope={scope} />);
+  await waitFor(() => expect(seen).toContain("GET /favourites/guesses"));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(screen.queryByRole("heading", { name: "Hall of fame" })).toBeNull();
+  expect(screen.queryByRole("group", { name: "The one that made you a gamer" })).toBeNull();
+});
+
+it("shows the hall of fame once the first favourite is declared", async () => {
+  routes["GET /favourites/guesses"] = () =>
+    json({ guesses: [guess(1, "Persona 5")], has_history: true });
+  routes["GET /favourites/shelves"] = () => json(openShelves());
+  routes["PUT /favourites/declared/top_five/1"] = () => {
+    routes["GET /favourites"] = () => json({ favourites: [entry(1, "Persona 5")] });
+    return json({ changed: true, consequence: shaping });
+  };
+  render(<FavouritesSection scope={scope} />);
+  await userEvent.click(await screen.findByRole("button", { name: "Yes, a favourite: Persona 5" }));
+  expect(await screen.findByRole("heading", { name: "Hall of fame" })).toBeVisible();
+  expect(screen.getByRole("group", { name: "The one that made you a gamer" })).toBeVisible();
+});
+
+it("answers a shelf from the hall, then reloads only the free reads", async () => {
+  routes["GET /favourites"] = () => json({ favourites: [entry(1, "Persona 5")] });
+  routes["GET /favourites/shelves"] = () => json(openShelves());
+  routes["PUT /favourites/declared/made_me_a_gamer/2"] = () => {
+    routes["GET /favourites/shelves"] = () =>
+      json(
+        openShelves({
+          answered: [{ prompt_key: "made_me_a_gamer", app_id: 2, name: "Hades" }],
+          dose: [],
+        }),
+      );
+    return json({ changed: true, consequence: shaping });
+  };
+  render(<FavouritesSection scope={scope} />);
+  const shelf = await screen.findByRole("group", { name: "The one that made you a gamer" });
+  await userEvent.click(within(shelf).getByRole("button", { name: "Hades" }));
+  expect(await screen.findByText("The one that made you a gamer: Hades")).toBeVisible();
+  expect(screen.getByRole("status")).toHaveTextContent("Hades now shapes your suggestions");
+  expect(seen.filter((key) => key === "GET /favourites")).toHaveLength(2);
+  expect(seen.filter((key) => key === "GET /favourites/guesses")).toHaveLength(2);
+  expect(seen.filter((key) => key === "GET /favourites/shelves")).toHaveLength(2);
+  for (const key of seen) expect(key, key).toMatch(/^(GET|PUT|DELETE) \/favourites(\/|$)/);
 });
 
 it("Not now collapses it, stops reading, and the choice survives a remount", async () => {

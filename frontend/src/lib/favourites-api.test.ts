@@ -4,10 +4,13 @@ import {
   declareFavourite,
   getFavourites,
   getGuesses,
+  getShelves,
   passGuess,
   removeFavourite,
   searchCatalog,
+  skipShelf,
   unpassGuess,
+  unskipShelf,
 } from "./favourites-api";
 import wire from "../../../docs/contracts/fixtures/private-api-v1.json";
 
@@ -150,6 +153,95 @@ it("refuses a request from a replaced account before sending it", async () => {
   setAccountSession({ ...scope, epoch: 97, checking: false });
   await expect(getFavourites(scope)).rejects.toMatchObject({ code: "account_context_changed" });
   await expect(declareFavourite("top_five", 8, scope)).rejects.toMatchObject({
+    code: "account_context_changed",
+  });
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+const suggestion = {
+  app_id: 4,
+  name: "Hades",
+  cover_url: "",
+  hours_total: 31.5,
+  basis: ["enjoyed", "hours"],
+  nominated: false,
+};
+const shelves = {
+  answered: [{ prompt_key: "story", app_id: 8, name: "Persona 5" }],
+  skipped: ["comfort"],
+  dose: [
+    { prompt_key: "made_me_a_gamer", suggestions: [suggestion, { ...suggestion, app_id: -5 }] },
+    { prompt_key: "first_time_again", suggestions: [] },
+  ],
+};
+
+it("reads the shelves with the incarnation header", async () => {
+  const fetcher = serve({ "GET /favourites/shelves": shelves });
+  const read = await getShelves(scope);
+  expect(read.answered).toEqual([{ prompt_key: "story", app_id: 8, name: "Persona 5" }]);
+  expect(read.skipped).toEqual(["comfort"]);
+  expect(read.dose.map((d) => d.prompt_key)).toEqual(["made_me_a_gamer", "first_time_again"]);
+  expect(read.dose[0].suggestions.map((s) => s.app_id)).toEqual([4, -5]);
+  expect(read.dose[0].suggestions[0]).toMatchObject({ hours_total: 31.5, nominated: false });
+  const calls = fetcher.mock.calls.filter((c) => !String(c[0]).endsWith("/api/csrf"));
+  expect(calls).toHaveLength(1);
+  expect(new Headers(calls[0][1]?.headers).get("X-Account-Incarnation")).toBe(
+    scope.accountIncarnation,
+  );
+});
+
+it("sends CSRF and the incarnation on a shelf skip and its undo", async () => {
+  const fetcher = serve({
+    "PUT /favourites/shelf-skips/story": { changed: true, consequence: null },
+    "DELETE /favourites/shelf-skips/story": { changed: false, consequence: null },
+  });
+  expect(await skipShelf("story", scope)).toEqual({ changed: true, consequence: null });
+  expect((await unskipShelf("story", scope)).changed).toBe(false);
+  const writes = fetcher.mock.calls.filter((c) => !["GET", undefined].includes(c[1]?.method));
+  expect(writes).toHaveLength(2);
+  for (const call of writes) {
+    const headers = new Headers(call[1]?.headers);
+    expect(headers.get("X-CSRF-Token")).toBe("t");
+    expect(headers.get("X-Account-Incarnation")).toBe(scope.accountIncarnation);
+  }
+});
+
+it("never skips the top five or an unknown key", async () => {
+  const fetcher = vi.spyOn(globalThis, "fetch");
+  for (const key of ["top_five", "not_a_shelf", "../x", ""]) {
+    await expect(skipShelf(key as never, scope)).rejects.toThrow();
+    await expect(unskipShelf(key as never, scope)).rejects.toThrow();
+  }
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("rejects a malformed shelves response", async () => {
+  const bad = (patch: Record<string, unknown>) => ({ ...shelves, ...patch });
+  const cases: Record<string, unknown>[] = [
+    bad({ answered: [{ prompt_key: "top_five", app_id: 8, name: "P" }] }),
+    bad({ answered: [{ prompt_key: "story", app_id: 0, name: "P" }] }),
+    bad({ answered: [{ prompt_key: "story", app_id: 8 }] }),
+    bad({ skipped: ["top_five"] }),
+    bad({ skipped: "comfort" }),
+    bad({ dose: [{ prompt_key: "nope", suggestions: [] }] }),
+    bad({ dose: [{ prompt_key: "story", suggestions: [{ ...suggestion, basis: ["hunch"] }] }] }),
+    bad({ dose: [{ prompt_key: "story", suggestions: [{ ...suggestion, nominated: "yes" }] }] }),
+    bad({ dose: [{ prompt_key: "story", suggestions: [{ ...suggestion, hours_total: -1 }] }] }),
+    bad({ dose: [{ prompt_key: "story" }] }),
+    { skipped: [], dose: [] },
+  ];
+  for (const body of cases) {
+    serve({ "GET /favourites/shelves": body });
+    await expect(getShelves(scope), JSON.stringify(body)).rejects.toThrow();
+    vi.restoreAllMocks();
+  }
+});
+
+it("refuses to read the shelves for a replaced account before sending", async () => {
+  const fetcher = vi.spyOn(globalThis, "fetch");
+  setAccountSession({ ...scope, epoch: 97, checking: false });
+  await expect(getShelves(scope)).rejects.toMatchObject({ code: "account_context_changed" });
+  await expect(skipShelf("story", scope)).rejects.toMatchObject({
     code: "account_context_changed",
   });
   expect(fetcher).not.toHaveBeenCalled();

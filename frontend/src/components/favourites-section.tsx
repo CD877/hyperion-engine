@@ -2,14 +2,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActionableError } from "@/components/actionable-error";
 import { FavouritesOpener } from "@/components/favourites-opener";
+import { FavouritesShelves } from "@/components/favourites-shelves";
 import { assertAccountScope, type AccountRequestScope } from "@/lib/api";
 import {
   TOP_FIVE,
   getFavourites,
   getGuesses,
+  getShelves,
   removeFavourite,
   type FavouriteEntry,
   type GuessEntry,
+  type Shelves,
 } from "@/lib/favourites-api";
 import {
   LOAD_ERROR,
@@ -33,6 +36,7 @@ interface Loaded {
   favourites: FavouriteEntry[];
   guesses: GuessEntry[];
   hasHistory: boolean;
+  shelves: Shelves;
 }
 
 const storageKey = (accountIncarnation: string) =>
@@ -87,9 +91,10 @@ export function FavouritesSection({ scope }: { scope: AccountRequestScope }) {
     const originating = Object.freeze({ accountIncarnation, epoch });
     const mine = ++ticket.current;
     try {
-      const [favourites, guesses] = await Promise.all([
+      const [favourites, guesses, shelves] = await Promise.all([
         getFavourites(originating),
         getGuesses(originating),
+        getShelves(originating),
       ]);
       assertAccountScope(originating);
       if (!alive.current || mine !== ticket.current) return;
@@ -98,6 +103,7 @@ export function FavouritesSection({ scope }: { scope: AccountRequestScope }) {
         favourites,
         guesses: guesses.guesses,
         hasHistory: guesses.has_history,
+        shelves,
       });
       setFailedKey(null);
     } catch {
@@ -215,6 +221,14 @@ export function FavouritesSection({ scope }: { scope: AccountRequestScope }) {
               guesses={current.guesses}
               hasHistory={current.hasHistory}
               favouriteCount={topFive.length}
+              onWritten={written}
+            />
+          )}
+          {current && current.favourites.length > 0 && (
+            <FavouritesShelves
+              key={scopeKey}
+              scope={scope}
+              shelves={current.shelves}
               onWritten={written}
             />
           )}

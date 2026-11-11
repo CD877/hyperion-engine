@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { Consequence, FavouriteProperty } from "./favourites-api";
+import { SHELF_KEYS, type Consequence, type FavouriteProperty } from "./favourites-api";
 import * as copy from "./favourites";
 import {
   BANNED_COPY,
@@ -178,7 +178,7 @@ describe("copy rules", () => {
       ).toBe(true);
   });
   it("matches none of the exported strings", () => {
-    const strings = Object.values(copy).filter(
+    const strings = Object.values<unknown>(copy).filter(
       (value): value is string => typeof value === "string",
     );
     expect(strings.length).toBeGreaterThan(3);
@@ -204,15 +204,81 @@ describe("copy rules", () => {
       }),
     ];
     for (const text of samples) expect(scan(text), text).toEqual([]);
+    const shelfCopy = [
+      copy.SHELVES_HEADING,
+      copy.SKIP_LABEL,
+      copy.SHOW_SKIPPED_LABEL,
+      copy.HIDE_SKIPPED_LABEL,
+      copy.CHANGE_LABEL,
+      copy.REMOVE_LABEL,
+      copy.ASK_AGAIN_LABEL,
+      copy.shelfAnswerLine("The story that stayed with you", "A"),
+      copy.changeAnswerName("The story that stayed with you"),
+      copy.removeAnswerName("The story that stayed with you"),
+      copy.askAgainName("The story that stayed with you"),
+      copy.shelfSearchName("The story that stayed with you"),
+      copy.shelfRemovedText("A"),
+    ];
+    for (const text of shelfCopy) expect(scan(text), text).toEqual([]);
   });
   it("matches none of the literals in the components or the copy module", () => {
     for (const file of [
       "src/lib/favourites.ts",
       "src/components/favourites-section.tsx",
       "src/components/favourites-opener.tsx",
+      "src/components/favourites-shelves.tsx",
     ]) {
       const source = readFileSync(join(process.cwd(), file), "utf8");
       expect(scan(source), file).toEqual([]);
     }
+  });
+});
+
+describe("shelf prompts", () => {
+  // Duplicated on purpose from SHELF_KEYS in backend/src/hyperion/favourites/contracts.py:
+  // the prompt copy must change together with the stored keys, and this list makes a
+  // one-sided change fail here.
+  const KEYS = [
+    "made_me_a_gamer",
+    "first_time_again",
+    "comfort",
+    "story",
+    "world",
+    "hidden_gem",
+    "took_over",
+    "proudest",
+    "soundtrack",
+    "changed_games",
+  ];
+
+  it("holds exactly the ten shelf keys, in the stored order", () => {
+    expect(Object.keys(copy.PROMPTS)).toEqual(KEYS);
+    expect([...SHELF_KEYS]).toEqual(KEYS);
+  });
+  it("words each shelf exactly as the spec does", () => {
+    expect(copy.PROMPTS).toEqual({
+      made_me_a_gamer: "The one that made you a gamer",
+      first_time_again: "The one you'd forget so you could play it for the first time again",
+      comfort: "The one you go back to when you want something familiar",
+      story: "The story that stayed with you",
+      world: "The world you'd move into",
+      hidden_gem: "The one you wish more people knew about",
+      took_over: "The one that took over a whole summer",
+      proudest: "The one you're proudest of beating",
+      soundtrack: "The soundtrack you still hear in your head",
+      changed_games: "The one that changed what you thought games could be",
+    });
+  });
+  it("builds the finished-shelf line and the shelf-scoped button names", () => {
+    expect(copy.shelfAnswerLine(copy.PROMPTS.story, "Disco Elysium")).toBe(
+      "The story that stayed with you: Disco Elysium",
+    );
+    expect(copy.changeAnswerName(copy.PROMPTS.story)).toBe(
+      "Change your answer: The story that stayed with you",
+    );
+    expect(copy.removeAnswerName(copy.PROMPTS.story)).toBe(
+      "Remove your answer: The story that stayed with you",
+    );
+    expect(copy.askAgainName(copy.PROMPTS.story)).toBe("Ask again: The story that stayed with you");
   });
 });

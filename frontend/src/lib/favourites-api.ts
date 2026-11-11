@@ -69,6 +69,26 @@ export interface Written {
   changed: boolean;
   consequence: Consequence | null;
 }
+/** A finished shelf: its prompt and the one game that answers it. */
+export interface ShelfAnswer {
+  prompt_key: ShelfKey;
+  app_id: number;
+  name: string;
+}
+/** A chip on an open shelf: a guess, plus whether a duel nominated it (ticket 3). */
+export interface ShelfSuggestion extends GuessEntry {
+  nominated: boolean;
+}
+export interface ShelfDose {
+  prompt_key: ShelfKey;
+  suggestions: ShelfSuggestion[];
+}
+export interface Shelves {
+  answered: ShelfAnswer[];
+  skipped: ShelfKey[];
+  /** The next open shelves, at most three. There is deliberately no count of the rest. */
+  dose: ShelfDose[];
+}
 
 const MAX_ID = 2147483647;
 const MAX_QUERY = 100;
@@ -159,6 +179,35 @@ function guess(value: unknown): GuessEntry {
   };
 }
 
+const SHELF_LIST: readonly string[] = SHELF_KEYS;
+// The top five is never a shelf, so a response that names it as one is malformed.
+const shelfOf = (value: unknown): ShelfKey =>
+  typeof value === "string" && SHELF_LIST.includes(value) ? (value as ShelfKey) : bad();
+
+function suggestion(value: unknown): ShelfSuggestion {
+  const s = record(value);
+  return { ...guess(s), nominated: flag(s.nominated) };
+}
+
+function shelves(value: unknown): Shelves {
+  const body = record(value);
+  return {
+    answered: list(body.answered).map((item) => {
+      const a = record(item);
+      if (!validId(a.app_id)) bad();
+      return { prompt_key: shelfOf(a.prompt_key), app_id: a.app_id as number, name: text(a.name) };
+    }),
+    skipped: list(body.skipped).map(shelfOf),
+    dose: list(body.dose).map((item) => {
+      const d = record(item);
+      return {
+        prompt_key: shelfOf(d.prompt_key),
+        suggestions: list(d.suggestions).map(suggestion),
+      };
+    }),
+  };
+}
+
 function hit(value: unknown): SearchHit {
   const h = record(value);
   if (!validId(h.app_id)) bad();
@@ -172,6 +221,10 @@ function gameId(appId: unknown): number {
 function promptKey(key: unknown): PromptKey {
   if (typeof key !== "string" || !PROMPT_KEYS.includes(key)) throw new Error("Unknown prompt");
   return key as PromptKey;
+}
+function shelfKey(key: unknown): ShelfKey {
+  if (typeof key !== "string" || !SHELF_LIST.includes(key)) throw new Error("Unknown shelf");
+  return key as ShelfKey;
 }
 
 export async function getFavourites(
@@ -188,6 +241,13 @@ export async function getGuesses(
 ): Promise<Guesses> {
   const body = record(await jsonRequest<unknown>("/favourites/guesses", { signal }, scope));
   return { guesses: list(body.guesses).map(guess), has_history: flag(body.has_history) };
+}
+
+export async function getShelves(
+  scope: AccountRequestScope,
+  signal?: AbortSignal,
+): Promise<Shelves> {
+  return shelves(await jsonRequest<unknown>("/favourites/shelves", { signal }, scope));
 }
 
 export async function searchCatalog(
@@ -229,6 +289,23 @@ export async function removeFavourite(
   signal?: AbortSignal,
 ): Promise<Written> {
   return write("DELETE", `/favourites/declared/${promptKey(key)}/${gameId(appId)}`, scope, signal);
+}
+
+/** Hide a shelf. Only the ten shelves can be skipped, never the top five. */
+export async function skipShelf(
+  key: ShelfKey,
+  scope: AccountRequestScope,
+  signal?: AbortSignal,
+): Promise<Written> {
+  return write("PUT", `/favourites/shelf-skips/${shelfKey(key)}`, scope, signal);
+}
+
+export async function unskipShelf(
+  key: ShelfKey,
+  scope: AccountRequestScope,
+  signal?: AbortSignal,
+): Promise<Written> {
+  return write("DELETE", `/favourites/shelf-skips/${shelfKey(key)}`, scope, signal);
 }
 
 export async function passGuess(

@@ -62,8 +62,38 @@ export const removeName = (name: string) => `Remove ${name}`;
 export const savedText = (name: string) => `${name} is saved as a favourite.`;
 export const removedText = (name: string) => `${name} is no longer a favourite.`;
 
-// Prompt wording for the shelves a later ticket adds; keyed so each one is type-checked.
-export const PROMPTS = {} as const satisfies Partial<Record<ShelfKey, string>>;
+// The hall of fame: ten prompts, in the stored order. The keys are type-checked against
+// SHELF_KEYS, and the copy test pins the exact wording.
+export const PROMPTS = {
+  made_me_a_gamer: "The one that made you a gamer",
+  first_time_again: "The one you'd forget so you could play it for the first time again",
+  comfort: "The one you go back to when you want something familiar",
+  story: "The story that stayed with you",
+  world: "The world you'd move into",
+  hidden_gem: "The one you wish more people knew about",
+  took_over: "The one that took over a whole summer",
+  proudest: "The one you're proudest of beating",
+  soundtrack: "The soundtrack you still hear in your head",
+  changed_games: "The one that changed what you thought games could be",
+} as const satisfies Record<ShelfKey, string>;
+
+export const SHELVES_HEADING = "Hall of fame";
+export const SKIP_LABEL = "Skip this one";
+export const SHOW_SKIPPED_LABEL = "Show skipped shelves";
+export const HIDE_SKIPPED_LABEL = "Hide skipped shelves";
+export const CHANGE_LABEL = "Change";
+export const REMOVE_LABEL = "Remove";
+export const ASK_AGAIN_LABEL = "Ask again";
+
+/** A finished shelf: "{prompt}: {Game}". */
+export const shelfAnswerLine = (prompt: string, name: string) => `${prompt}: ${name}`;
+// Buttons that sit in a list of shelves name the shelf too, so they differ from each other.
+export const changeAnswerName = (prompt: string) => `Change your answer: ${prompt}`;
+export const removeAnswerName = (prompt: string) => `Remove your answer: ${prompt}`;
+export const askAgainName = (prompt: string) => `Ask again: ${prompt}`;
+export const shelfSearchName = (prompt: string) => `Search the catalog for: ${prompt}`;
+// Fallback for a removal whose answer carried no consequence.
+export const shelfRemovedText = (name: string) => `${name} is off that shelf.`;
 
 /** What a property is called on screen: the curated subgenre's name, else the catalog's own label. */
 function propertyName(property: FavouriteProperty): string {
