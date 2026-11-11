@@ -378,7 +378,7 @@ credentials, deploy, the live dry runs at three floors, the aggregate probe and
 `docs/superpowers/execution/2026-11-09-playstation-catalog/real-library-read.md` are the
 operator's. Runbook: `docs/runbooks/playstation-igdb-catalog.md`.
 
-## Favourites (2026-11-11 handoff, branch claude/favourites-opener)
+## Favourites (2026-11-11 handoff, branch claude/favourites-opener-5761bd)
 
 Ticket 1 of three (spec `docs/superpowers/specs/2026-11-11-favourites-design.md`, plan beside it).
 A person names up to five games (`top_five`) from guesses drawn from their own history or from a
@@ -394,8 +394,8 @@ the consequence counted from the catalog (`favourites/consequence.py`), never fr
 withdrawn, native rows included). Ranking: `load_inputs` fills `RankingInputs.favourites`;
 `favourites/anchor.py` builds the single-title anchor behind one interest-channel query per favourite
 (`recommender/channels.py`) and Similar's cosine input; `recommender/policy.py` alone owns
-`declared_favourite` eligibility (a declared game is never suggested back: exact app, whatever its
-reported state), and the limited-or-supported rule lives only in `anchor.favourite_refs` (supported
+`declared_favourite` eligibility (a declared game is never suggested back, exact app, unless its
+reported status is `playing` or `paused`, when it stays a resumable pick; Dennie, 2026-11-11), and the limited-or-supported rule lives only in `anchor.favourite_refs` (supported
 when `FAVOURITE_SUPPORTED_MIN = 2` favourites share the property, otherwise limited). Reasons cite
 `fav:` refs and `invalid_favourite_facts` audits them. Policy `evidence-v1.8.0-declared-favourites`;
 saved runs regenerate on the next current read; frozen evaluation with no favourites is unchanged.
