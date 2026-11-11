@@ -16,6 +16,7 @@ import {
   DUELS_HEADING,
   DUELS_MORE_LABEL,
   DUEL_KEPT_TEXT,
+  DUEL_OR_LABEL,
   DUEL_SKIP_LABEL,
   NOT_FOR_ME_ERROR,
   NOT_NOW_LABEL,
@@ -26,9 +27,14 @@ import {
   nominationText,
   savedText,
 } from "@/lib/favourites";
+import type { WriteKind } from "@/lib/favourites-reads";
 
 const button =
   "rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-200 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50";
+// The two games are the choice, so they are the louder buttons, equal in width and allowed to wrap
+// a long title inside themselves. Can't choose and Skip for now are the quieter ones below.
+const choiceButton =
+  "w-full min-w-0 break-words rounded-lg border border-indigo-500/50 px-3 py-2 text-sm text-indigo-200 hover:bg-indigo-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50";
 const DOSE = 3;
 
 /** What the section is told when an answer was saved: the pair and the choice, nothing else. */
@@ -72,7 +78,7 @@ const fresh = (owner: string): Visit => ({
 const keyOf = (pair: DuelPair) => `${pair.low}:${pair.high}`;
 
 /** The same games chosen over the same number of others: the answer added nothing to ask about. */
-function sameNominations(before: DuelNomination[], after: DuelNomination[]): boolean {
+export function sameNominations(before: DuelNomination[], after: DuelNomination[]): boolean {
   return (
     before.length === after.length &&
     before.every(
@@ -99,7 +105,7 @@ export function FavouritesDuels({
   openShelves: readonly ShelfKey[];
   /** Reads the free lists again after a saved answer. Null when that read failed. */
   onAnswered: (answer: DuelAnswerInfo) => Promise<DuelEffect | null>;
-  onWritten: () => void;
+  onWritten: (kind: WriteKind) => void;
 }) {
   const { accountIncarnation, epoch } = scope;
   const owner = `${accountIncarnation}:${epoch}`;
@@ -139,8 +145,27 @@ export function FavouritesDuels({
     setVisit(current);
   }
 
-  const dose = current.dose ?? [];
-  const onShow = pairs.filter((p) => dose.includes(keyOf(p)) && !current.done.includes(keyOf(p)));
+  let dose = current.dose ?? [];
+  let onShow = pairs.filter((p) => dose.includes(keyOf(p)) && !current.done.includes(keyOf(p)));
+  // A pair on offer can leave the read without the person touching it (a favourite was removed,
+  // so every pair that named it is gone). When that empties the dose, the next pairs are offered
+  // at once: "Three more" is for a dose the person settled themselves.
+  if (
+    current.dose !== null &&
+    onShow.length === 0 &&
+    dose.some((k) => !current.done.includes(k) && !pairs.some((p) => keyOf(p) === k))
+  ) {
+    const next = pairs
+      .filter((p) => !current.seen.includes(keyOf(p)))
+      .slice(0, DOSE)
+      .map(keyOf);
+    if (next.length > 0) {
+      current = { ...current, dose: next, seen: [...current.seen, ...next] };
+      setVisit(current);
+      dose = next;
+      onShow = pairs.filter((p) => next.includes(keyOf(p)));
+    }
+  }
   const unseen = pairs.filter((p) => !current.seen.includes(keyOf(p)));
   const asking = onShow.length > 0;
   const canMore = current.dose !== null && !asking && unseen.length > 0;
@@ -243,7 +268,7 @@ export function FavouritesDuels({
             }
           : v,
       );
-      onWrittenRef.current();
+      onWrittenRef.current("shelf");
     });
   }
 
@@ -259,35 +284,42 @@ export function FavouritesDuels({
           key={keyOf(pair)}
           role="group"
           aria-label={duelPairName(pair.low_name, pair.high_name)}
-          className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-900/60 p-3"
+          className="space-y-3 rounded-lg bg-slate-900/60 p-3"
         >
-          <button
-            type="button"
-            className={button}
-            disabled={busy}
-            onClick={() => choose(pair, "low")}
-          >
-            {pair.low_name}
-          </button>
-          <button
-            type="button"
-            className={button}
-            disabled={busy}
-            onClick={() => choose(pair, "high")}
-          >
-            {pair.high_name}
-          </button>
-          <button
-            type="button"
-            className={button}
-            disabled={busy}
-            onClick={() => choose(pair, "neither")}
-          >
-            {CANT_CHOOSE_LABEL}
-          </button>
-          <button type="button" className={button} disabled={busy} onClick={() => skip(pair)}>
-            {DUEL_SKIP_LABEL}
-          </button>
+          <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+            <button
+              type="button"
+              className={choiceButton}
+              disabled={busy}
+              onClick={() => choose(pair, "low")}
+            >
+              {pair.low_name}
+            </button>
+            <span aria-hidden="true" className="text-center text-xs text-slate-400">
+              {DUEL_OR_LABEL}
+            </span>
+            <button
+              type="button"
+              className={choiceButton}
+              disabled={busy}
+              onClick={() => choose(pair, "high")}
+            >
+              {pair.high_name}
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className={button}
+              disabled={busy}
+              onClick={() => choose(pair, "neither")}
+            >
+              {CANT_CHOOSE_LABEL}
+            </button>
+            <button type="button" className={button} disabled={busy} onClick={() => skip(pair)}>
+              {DUEL_SKIP_LABEL}
+            </button>
+          </div>
         </div>
       ))}
       {canMore && (

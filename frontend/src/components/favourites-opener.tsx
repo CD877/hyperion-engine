@@ -36,6 +36,8 @@ import {
   swapName,
   yesName,
 } from "@/lib/favourites";
+import type { WriteKind } from "@/lib/favourites-reads";
+import { focusKey, useFocusHandoff } from "@/lib/use-focus-handoff";
 
 const button =
   "rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-200 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50";
@@ -61,7 +63,7 @@ export function FavouritesOpener({
   guesses: readonly GuessEntry[];
   hasHistory: boolean;
   favouriteCount: number;
-  onWritten: () => void;
+  onWritten: (kind: WriteKind) => void;
 }) {
   const { accountIncarnation, epoch } = scope;
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -73,8 +75,12 @@ export function FavouritesOpener({
   const locked = useRef(false);
   const alive = useRef(true);
   const lastSearch = useRef(0);
+  const root = useRef<HTMLDivElement>(null);
   const onWrittenRef = useRef(onWritten);
   onWrittenRef.current = onWritten;
+  // The guess that was answered leaves the list; focus goes to the nearest control that stays,
+  // once the guesses have been read again.
+  const focus = useFocusHandoff(root, guesses, !busy);
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -113,7 +119,7 @@ export function FavouritesOpener({
         if (code === "account_context_changed") return;
         if (code === "top_five_full") {
           setAnswer({ text: TOP_FIVE_FULL_ERROR, undo: null });
-          onWrittenRef.current(); // The list on screen was stale.
+          onWrittenRef.current("favourite"); // The list on screen was stale.
         } else if (code === "favourite_not_for_me") {
           setAnswer({ text: NOT_FOR_ME_ERROR, undo: null });
         } else setAnswer({ text: WRITE_ERROR, undo: null });
@@ -124,7 +130,22 @@ export function FavouritesOpener({
     }
   }
 
+  // Where focus goes when `game` leaves the list: the Yes button of the guess after it, else the
+  // one before it, else the search box.
+  function around(game: GuessEntry | undefined): string[] {
+    const at = game ? shown.findIndex((item) => item.app_id === game.app_id) : -1;
+    const after = at >= 0 ? shown[at + 1] : undefined;
+    const beforeIt = at > 0 ? shown[at - 1] : undefined;
+    return [
+      ...(after ? [`yes:${after.app_id}`] : []),
+      ...(beforeIt ? [`yes:${beforeIt.app_id}`] : []),
+      "search",
+    ];
+  }
+
   function declare(target: { app_id: number; name: string }, passing: GuessEntry | null) {
+    const held = focus.begin();
+    const keys = around(passing ?? shown.find((item) => item.app_id === target.app_id));
     void run(async (originating) => {
       const result = await declareFavourite(TOP_FIVE, target.app_id, originating);
       assertAccountScope(originating);
@@ -146,27 +167,34 @@ export function FavouritesOpener({
       setSwapping(null);
       setQuery("");
       setHits(null);
-      onWrittenRef.current();
+      focus.arm(held, keys);
+      onWrittenRef.current("favourite");
     });
   }
 
   function pass(game: GuessEntry) {
+    const held = focus.begin();
+    const keys = around(game);
     void run(async (originating) => {
       await passGuess(game.app_id, originating);
       assertAccountScope(originating);
       if (!alive.current) return;
       setAnswer({ text: PASS_LINE, undo: game.app_id });
-      onWrittenRef.current();
+      focus.arm(held, keys);
+      onWrittenRef.current("pass");
     });
   }
 
+  // The guess that comes back takes its place in the list, so focus goes to its Yes button.
   function undo(appId: number) {
+    const held = focus.begin();
     void run(async (originating) => {
       await unpassGuess(appId, originating);
       assertAccountScope(originating);
       if (!alive.current) return;
       setAnswer(null);
-      onWrittenRef.current();
+      focus.arm(held, [`yes:${appId}`, "search"]);
+      onWrittenRef.current("pass");
     });
   }
 
@@ -212,7 +240,7 @@ export function FavouritesOpener({
   if (full) return status || null;
 
   return (
-    <div className="space-y-4">
+    <div ref={root} className="space-y-4">
       {status}
       {shown.length > 0 && (
         <div className="space-y-3">
@@ -236,6 +264,7 @@ export function FavouritesOpener({
                       className={button}
                       disabled={busy}
                       aria-label={yesName(game.name)}
+                      {...focusKey(`yes:${game.app_id}`)}
                       onClick={() => declare(game, null)}
                     >
                       {YES_LABEL}
@@ -280,6 +309,7 @@ export function FavouritesOpener({
               value={query}
               maxLength={100}
               aria-label={SEARCH_INPUT_LABEL}
+              {...focusKey("search")}
               aria-describedby="favourites-search-hint"
               onChange={(event) => setQuery(event.target.value)}
               className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"

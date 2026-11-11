@@ -206,6 +206,125 @@ it("keeps the pairs on show steady when the read changes under them", async () =
   expect(screen.queryByRole("group", { name: "Game 7 or Game 8" })).toBeNull();
 });
 
+function again(
+  view: ReturnType<typeof ask>["view"],
+  read: Duels,
+  handlers: {
+    onAnswered: (answer: DuelAnswerInfo) => Promise<DuelEffect | null>;
+    onWritten: () => void;
+  },
+) {
+  view.rerender(
+    <FavouritesDuels
+      scope={scope}
+      duels={read}
+      openShelves={["story"]}
+      onAnswered={handlers.onAnswered}
+      onWritten={handlers.onWritten}
+    />,
+  );
+}
+
+it("moves on to the next pairs when every pair on show has left the read", () => {
+  const handlers = ask();
+  // Removing a favourite takes every pair that involved it out of the read.
+  again(handlers.view, duels({ pairs: [pair(7, 8), pair(9, 10)] }), handlers);
+  expect(screen.getByRole("heading", { name: "Which meant more to you?" })).toBeVisible();
+  expect(screen.getAllByRole("group")).toHaveLength(2);
+  expect(pairGroup(7, 8)).toBeVisible();
+  expect(pairGroup(9, 10)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Three more" })).toBeNull();
+});
+
+it("moves on after some pairs were skipped and the rest left the read", async () => {
+  const handlers = ask();
+  await skip(1, 2);
+  again(handlers.view, duels({ pairs: [pair(1, 2), pair(7, 8)] }), handlers);
+  // 1-2 was skipped this visit and stays out; 3-4 and 5-6 left the read; 7-8 is the next dose.
+  expect(screen.getAllByRole("group")).toHaveLength(1);
+  expect(pairGroup(7, 8)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Three more" })).toBeNull();
+});
+
+it("shows neither the heading nor a lone Three more when the pairs on show left and nothing is next", () => {
+  const handlers = ask(duels({ pairs: [pair(1, 2), pair(3, 4), pair(5, 6)] }));
+  again(handlers.view, duels({ pairs: [] }), handlers);
+  expect(screen.queryByRole("heading", { name: "Which meant more to you?" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Three more" })).toBeNull();
+  expect(handlers.view.container).toBeEmptyDOMElement();
+});
+
+it("still offers Three more when the person settled the whole dose, even if the read dropped them", async () => {
+  const handlers = ask();
+  await skip(1, 2);
+  await skip(3, 4);
+  await skip(5, 6);
+  // The read no longer lists the settled pairs (an answer would remove them); that is not a vanished dose.
+  again(handlers.view, duels({ pairs: [pair(7, 8), pair(9, 10)] }), handlers);
+  expect(screen.getByRole("heading", { name: "Which meant more to you?" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Three more" })).toBeVisible();
+  expect(screen.queryByRole("group", { name: "Game 7 or Game 8" })).toBeNull();
+});
+
+it("lays the two games on a row of their own with 'or' between, the escapes on a row below", () => {
+  ask();
+  const group = pairGroup(1, 2);
+  const first = within(group).getByRole("button", { name: "Game 1" });
+  const second = within(group).getByRole("button", { name: "Game 2" });
+  const cant = within(group).getByRole("button", { name: "Can't choose" });
+  const later = within(group).getByRole("button", { name: "Skip for now" });
+  const games = first.parentElement as HTMLElement;
+  const escapes = cant.parentElement as HTMLElement;
+  expect(second.parentElement).toBe(games);
+  expect(later.parentElement).toBe(escapes);
+  expect(games).not.toBe(escapes);
+  expect(games.parentElement).toBe(group);
+  expect(escapes.parentElement).toBe(group);
+  expect(games.compareDocumentPosition(escapes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // The word between the games is for the eye: the group's name already reads "Game 1 or Game 2".
+  expect(Array.from(games.children).map((child) => child.textContent)).toEqual([
+    "Game 1",
+    "or",
+    "Game 2",
+  ]);
+  expect(games.children[1].getAttribute("aria-hidden")).toBe("true");
+  expect(
+    within(group)
+      .getAllByRole("button")
+      .map((b) => b.textContent),
+  ).toEqual(["Game 1", "Game 2", "Can't choose", "Skip for now"]);
+});
+
+it("gives both game buttons the same width and the escapes a quieter look", () => {
+  ask();
+  const group = pairGroup(1, 2);
+  const first = within(group).getByRole("button", { name: "Game 1" });
+  const second = within(group).getByRole("button", { name: "Game 2" });
+  const cant = within(group).getByRole("button", { name: "Can't choose" });
+  expect(first.className).toBe(second.className);
+  expect(first.className).toMatch(/\bw-full\b/);
+  expect(first.className).not.toBe(cant.className);
+  // Two columns of equal share with the word between at desktop, one column at phone width.
+  const games = first.parentElement as HTMLElement;
+  expect(games.className).toMatch(/\bgrid\b/);
+  expect(games.className).toMatch(/grid-cols-1/);
+  expect(games.className).toMatch(/sm:grid-cols-\[minmax\(0,1fr\)_auto_minmax\(0,1fr\)\]/);
+});
+
+it("lets a very long or hostile title wrap inside its button instead of pushing the page wide", () => {
+  const long = "A".repeat(180);
+  const hostile = ('<img src=x onerror="alert(1)"> ' + "Ωmega ".repeat(20)).trim();
+  ask(duels({ pairs: [{ low: 1, high: 2, low_name: long, high_name: hostile }] }));
+  const group = screen.getByRole("group", { name: `${long} or ${hostile}` });
+  const first = within(group).getByRole("button", { name: long });
+  const second = within(group).getByRole("button", { name: hostile });
+  expect(first.className).toMatch(/break-words|\[overflow-wrap:anywhere\]/);
+  expect(second.className).toMatch(/break-words|\[overflow-wrap:anywhere\]/);
+  expect(first.className).toMatch(/\bmin-w-0\b/);
+  expect(group.querySelector("img")).toBeNull();
+  expect(second.textContent).toBe(hostile);
+});
+
 it("says nothing when the answer reordered the list: the list shows it", async () => {
   routes["PUT /favourites/duels/1/2"] = () => json({ changed: true, consequence: null });
   const { onAnswered } = ask(duels(), { effect: effect({ reordered: true }) });

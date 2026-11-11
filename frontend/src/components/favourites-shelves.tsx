@@ -24,6 +24,7 @@ import {
   SEARCH_ERROR,
   SEARCH_HINT,
   SEARCH_LABEL,
+  SHELF_SEARCH_PLACEHOLDER,
   SHELVES_HEADING,
   SHOW_SKIPPED_LABEL,
   SKIP_LABEL,
@@ -39,6 +40,8 @@ import {
   shelfRemovedText,
   shelfSearchName,
 } from "@/lib/favourites";
+import type { WriteKind } from "@/lib/favourites-reads";
+import { focusKey, useFocusHandoff } from "@/lib/use-focus-handoff";
 
 const button =
   "rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-200 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50";
@@ -50,12 +53,15 @@ function ShelfSearch({
   shelf,
   scope,
   busy,
+  first,
   onChoose,
   onCancel,
 }: {
   shelf: ShelfKey;
   scope: AccountRequestScope;
   busy: boolean;
+  /** True when the search box is the first control of its shelf (the shelf has no suggestions). */
+  first: boolean;
   onChoose: (hit: SearchHit) => void;
   onCancel?: () => void;
 }) {
@@ -112,6 +118,8 @@ function ShelfSearch({
           value={query}
           maxLength={100}
           aria-label={shelfSearchName(PROMPTS[shelf])}
+          placeholder={SHELF_SEARCH_PLACEHOLDER}
+          {...focusKey(...(first ? [`search:${shelf}`, `first:${shelf}`] : [`search:${shelf}`]))}
           aria-describedby={showHint ? hintId : undefined}
           onChange={(event) => setQuery(event.target.value)}
           className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
@@ -183,7 +191,7 @@ export function FavouritesShelves({
 }: {
   scope: AccountRequestScope;
   shelves: Shelves;
-  onWritten: () => void;
+  onWritten: (kind: WriteKind) => void;
 }) {
   const { accountIncarnation, epoch } = scope;
   const skippedId = useId();
@@ -195,8 +203,12 @@ export function FavouritesShelves({
   const [busy, setBusy] = useState(false);
   const locked = useRef(false);
   const alive = useRef(true);
+  const root = useRef<HTMLDivElement>(null);
   const onWrittenRef = useRef(onWritten);
   onWrittenRef.current = onWritten;
+  // The control that was pressed usually leaves with the answer; focus goes to the nearest one
+  // that stays, once the lists have been read again.
+  const focus = useFocusHandoff(root, shelves, !busy);
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -234,7 +246,11 @@ export function FavouritesShelves({
     }
   }
 
+  const { answered, skipped, dose } = shelves;
+
+  // An answered shelf keeps its place, so its Change button is where focus lands.
   function declare(shelf: ShelfKey, target: { app_id: number; name: string }) {
+    const held = focus.begin();
     void run(async (originating) => {
       const result = await declareFavourite(shelf, target.app_id, originating);
       assertAccountScope(originating);
@@ -246,11 +262,18 @@ export function FavouritesShelves({
       );
       setChanging(null);
       setSearches((count) => count + 1);
-      onWrittenRef.current();
+      focus.arm(held, [`change:${shelf}`]);
+      onWrittenRef.current("shelf");
     });
   }
 
+  // A removed answer reopens its shelf, so focus goes to that shelf's search box; when the shelf
+  // is not on offer yet, to the answer that follows it, else the one before it.
   function remove(answer: ShelfAnswer) {
+    const held = focus.begin();
+    const at = answered.findIndex((item) => item.prompt_key === answer.prompt_key);
+    const after = at >= 0 ? answered[at + 1] : undefined;
+    const beforeIt = at > 0 ? answered[at - 1] : undefined;
     void run(async (originating) => {
       const result = await removeFavourite(answer.prompt_key, answer.app_id, originating);
       assertAccountScope(originating);
@@ -261,24 +284,36 @@ export function FavouritesShelves({
           : shelfRemovedText(answer.name),
       );
       setChanging(null);
-      onWrittenRef.current();
+      focus.arm(held, [
+        `search:${answer.prompt_key}`,
+        after && `change:${after.prompt_key}`,
+        beforeIt && `change:${beforeIt.prompt_key}`,
+      ]);
+      onWrittenRef.current("shelf");
     });
   }
 
-  // A skip and its undo announce nothing: the shelf simply leaves or joins the open ones.
-  function setSkipped(shelf: ShelfKey, skipped: boolean) {
+  // A skip and its undo announce nothing: the shelf simply leaves or joins the open ones. After
+  // a skip focus goes to the next open shelf's first control, else the Show skipped button; after
+  // Ask again, to that shelf's first control when it is on offer.
+  function setSkipped(shelf: ShelfKey, skip: boolean) {
+    const held = focus.begin();
+    const at = dose.findIndex((open) => open.prompt_key === shelf);
+    const next = skip && at >= 0 ? dose[at + 1] : undefined;
     void run(async (originating) => {
-      await (skipped ? skipShelf(shelf, originating) : unskipShelf(shelf, originating));
+      await (skip ? skipShelf(shelf, originating) : unskipShelf(shelf, originating));
       assertAccountScope(originating);
       if (!alive.current) return;
-      onWrittenRef.current();
+      focus.arm(held, [
+        skip ? next && `first:${next.prompt_key}` : `first:${shelf}`,
+        "show-skipped",
+      ]);
+      onWrittenRef.current("skip");
     });
   }
 
-  const { answered, skipped, dose } = shelves;
-
   return (
-    <div className="space-y-4">
+    <div ref={root} className="space-y-4">
       <h3 className="text-sm font-medium text-slate-100">{SHELVES_HEADING}</h3>
       {note && (
         <div
@@ -292,7 +327,7 @@ export function FavouritesShelves({
         <ShelfGroup key={open.prompt_key} shelf={open.prompt_key}>
           {open.suggestions.length > 0 && (
             <ul className="space-y-2">
-              {open.suggestions.map((suggestion) => {
+              {open.suggestions.map((suggestion, index) => {
                 const lines = basisLines(suggestion);
                 return (
                   <li key={suggestion.app_id} className="space-y-1">
@@ -300,6 +335,7 @@ export function FavouritesShelves({
                       type="button"
                       className={button}
                       disabled={busy}
+                      {...(index === 0 ? focusKey(`first:${open.prompt_key}`) : {})}
                       onClick={() => declare(open.prompt_key, suggestion)}
                     >
                       {suggestion.name}
@@ -321,6 +357,7 @@ export function FavouritesShelves({
             shelf={open.prompt_key}
             scope={scope}
             busy={busy}
+            first={open.suggestions.length === 0}
             onChoose={(hit) => declare(open.prompt_key, hit)}
           />
           <button
@@ -348,6 +385,7 @@ export function FavouritesShelves({
                     className={button}
                     disabled={busy}
                     aria-label={changeAnswerName(prompt)}
+                    {...focusKey(`change:${answer.prompt_key}`)}
                     onClick={() =>
                       setChanging(changing === answer.prompt_key ? null : answer.prompt_key)
                     }
@@ -370,6 +408,7 @@ export function FavouritesShelves({
                     shelf={answer.prompt_key}
                     scope={scope}
                     busy={busy}
+                    first={false}
                     onChoose={(hit) => declare(answer.prompt_key, hit)}
                     onCancel={() => setChanging(null)}
                   />
@@ -387,6 +426,7 @@ export function FavouritesShelves({
             disabled={busy}
             aria-expanded={showSkipped}
             aria-controls={skippedId}
+            {...focusKey("show-skipped")}
             onClick={() => setShowSkipped(!showSkipped)}
           >
             {showSkipped ? HIDE_SKIPPED_LABEL : SHOW_SKIPPED_LABEL}
@@ -400,6 +440,7 @@ export function FavouritesShelves({
                     shelf={shelf}
                     scope={scope}
                     busy={busy}
+                    first
                     onChoose={(hit) => declare(shelf, hit)}
                   />
                   <button

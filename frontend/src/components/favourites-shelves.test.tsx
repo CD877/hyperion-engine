@@ -100,6 +100,17 @@ it("shows the open shelves in the spec's words, each with chips and a search", (
   expect(within(group("comfort")).queryAllByRole("button", { name: /^Game \d$/ })).toHaveLength(0);
 });
 
+it("each shelf search box says what it is for on screen, and keeps its full accessible name", () => {
+  hall();
+  for (const key of ["made_me_a_gamer", "first_time_again", "comfort"] as const) {
+    const box = within(group(key)).getByRole("searchbox", {
+      name: `Search the catalog for: ${PROMPTS[key]}`,
+    });
+    expect(box).toHaveAttribute("placeholder", "Search for a game");
+  }
+  expect(screen.getAllByPlaceholderText("Search for a game")).toHaveLength(3);
+});
+
 it("never says how many shelves remain", () => {
   const { view } = hall(
     shelves({

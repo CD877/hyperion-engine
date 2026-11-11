@@ -217,6 +217,7 @@ describe("copy rules", () => {
       copy.removeAnswerName("The story that stayed with you"),
       copy.askAgainName("The story that stayed with you"),
       copy.shelfSearchName("The story that stayed with you"),
+      copy.SHELF_SEARCH_PLACEHOLDER,
       copy.shelfRemovedText("A"),
     ];
     for (const text of shelfCopy) expect(scan(text), text).toEqual([]);
@@ -225,6 +226,7 @@ describe("copy rules", () => {
       copy.CANT_CHOOSE_LABEL,
       copy.DUEL_SKIP_LABEL,
       copy.DUELS_MORE_LABEL,
+      copy.DUEL_OR_LABEL,
       copy.CHOOSE_SHELF_LABEL,
       copy.NOT_NOW_LABEL,
       copy.DUEL_KEPT_TEXT,
@@ -297,6 +299,9 @@ describe("shelf prompts", () => {
     );
     expect(copy.askAgainName(copy.PROMPTS.story)).toBe("Ask again: The story that stayed with you");
   });
+  it("tells the eye what a shelf search box is for, apart from its full accessible name", () => {
+    expect(copy.SHELF_SEARCH_PLACEHOLDER).toBe("Search for a game");
+  });
 });
 
 describe("this or that copy", () => {
@@ -305,6 +310,7 @@ describe("this or that copy", () => {
     expect(copy.CANT_CHOOSE_LABEL).toBe("Can't choose");
     expect(copy.DUEL_SKIP_LABEL).toBe("Skip for now");
     expect(copy.DUELS_MORE_LABEL).toBe("Three more");
+    expect(copy.DUEL_OR_LABEL).toBe("or");
     expect(copy.CHOOSE_SHELF_LABEL).toBe("Choose a shelf");
     expect(copy.NOT_NOW_LABEL).toBe("Not now");
     expect(copy.DUEL_KEPT_TEXT).toBe("Kept. Hyperion won't ask about this pair again.");

@@ -92,6 +92,8 @@ export const changeAnswerName = (prompt: string) => `Change your answer: ${promp
 export const removeAnswerName = (prompt: string) => `Remove your answer: ${prompt}`;
 export const askAgainName = (prompt: string) => `Ask again: ${prompt}`;
 export const shelfSearchName = (prompt: string) => `Search the catalog for: ${prompt}`;
+/** Shown inside an empty shelf search box; the accessible name stays the longer one above. */
+export const SHELF_SEARCH_PLACEHOLDER = "Search for a game";
 // Fallback for a removal whose answer carried no consequence.
 export const shelfRemovedText = (name: string) => `${name} is off that shelf.`;
 
@@ -102,6 +104,8 @@ export const DUELS_HEADING = "Which meant more to you?";
 export const CANT_CHOOSE_LABEL = "Can't choose";
 export const DUEL_SKIP_LABEL = "Skip for now";
 export const DUELS_MORE_LABEL = "Three more";
+/** The small word between a pair's two games. It is for the eye; the group's name already says it. */
+export const DUEL_OR_LABEL = "or";
 export const CHOOSE_SHELF_LABEL = "Choose a shelf";
 export const DUEL_KEPT_TEXT = "Kept. Hyperion won't ask about this pair again.";
 
