@@ -145,10 +145,17 @@ def _item(
         "evidence_ids": tuple(e.evidence_id for e in selected_refs),
         "facts": tuple(_FACT.dump_python(e, mode="json", warnings="error") for e in selected_refs),
         "sample_size": max((e.sample_size for e in refs), default=0),
+        # A declared favourite is a source the owner named, never an observed (played) title.
         "source_count": len({app for e in refs for app in e.app_ids})
         + native_count
-        + sum(e.kind == "explicit_interest" for e in refs),
-        "observed_title_count": len({app for e in refs for app in e.app_ids}) + native_count,
+        + sum(
+            e.kind == "explicit_interest" or (e.kind == "declared_favourite" and not e.app_ids)
+            for e in refs
+        ),
+        "observed_title_count": len(
+            {app for e in refs if e.kind != "declared_favourite" for app in e.app_ids}
+        )
+        + native_count,
         "coverage_numerator": None,
         "coverage_denominator": None,
         "coverage": None,

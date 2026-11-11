@@ -17,11 +17,14 @@ from hyperion.preferences.contracts import Enjoyment, GameStatus
 from hyperion.recommender.contracts import Candidate, CandidateTrace, RankingInputs
 from hyperion.recommender.tag_idf import IDF_CEILING
 
-AffinityReasonCode = Literal["explicit_interest", "played_tag_overlap", "aggregate_similarity"]
+AffinityReasonCode = Literal[
+    "explicit_interest", "played_tag_overlap", "aggregate_similarity", "declared_favourite"
+]
 ReasonCode = Literal[
     "explicit_interest",
     "played_tag_overlap",
     "aggregate_similarity",
+    "declared_favourite",
     "exploration",
     "reported_played_elsewhere",
     "reported_excluded",
@@ -84,6 +87,8 @@ def _claim(ref: EvidenceRef) -> AffinityReasonCode | None:
         and (ref.app_ids or native_citations(ref))
     ):
         return "aggregate_similarity"
+    if _declared_app(ref) is not None and isinstance(ref.detail.get("name"), str):
+        return "declared_favourite"
     return None
 
 
@@ -100,6 +105,8 @@ def classify_evidence(evidence: DecisionEvidence) -> DecisionAssessment:
                     _claim(ref) == "played_tag_overlap"
                     and len(set(ref.app_ids)) + len(native_citations(ref)) >= 2
                 )
+                # The strength rule for favourites lives in favourites.anchor.favourite_refs.
+                or (_claim(ref) == "declared_favourite" and ref.strength == "supported")
                 for ref in refs
             )
             else "limited"
@@ -130,10 +137,44 @@ def classify_evidence(evidence: DecisionEvidence) -> DecisionAssessment:
     return DecisionAssessment(verdict, strength, tuple(code for code in codes if code))
 
 
+def _favourite_names(names: list[str]) -> str:
+    """One name, two, or the first two and a count; the owner's own names, never a prompt."""
+    if len(names) == 1:
+        return f"{names[0]}, one of the favourites you named"
+    if len(names) == 2:
+        return f"{names[0]} and {names[1]}, favourites you named"
+    return f"{names[0]} and {names[1]} and {len(names) - 2} more, favourites you named"
+
+
+def _favourite_reason(refs: tuple[EvidenceRef, ...]) -> str:
+    """Name the property the favourites share with the pick, else catalog similarity alone.
+
+    Never says played, never quotes the shelf prompt. Favourites that share the named
+    property are the ones named; the rest stay in the cited facts.
+    """
+    favourites = [ref for ref in refs if _claim(ref) == "declared_favourite"]
+    shared = next((ref for ref in favourites if ref.detail.get("facet_label")), None)
+    if shared is None:
+        return (
+            "Catalog similarity to "
+            + _favourite_names([str(ref.detail["name"]) for ref in favourites])
+            + "; evidence is limited."
+        )
+    key = (shared.detail.get("facet_kind"), shared.detail.get("facet"))
+    names = [
+        str(ref.detail["name"])
+        for ref in favourites
+        if (ref.detail.get("facet_kind"), ref.detail.get("facet")) == key
+    ]
+    return f"Shares {shared.detail['facet_label']} with {_favourite_names(names)}."
+
+
 def render_reason(refs: tuple[EvidenceRef, ...]) -> str:
     """Render allowlisted stable claims, never legacy free strings or score traits."""
     for ref in refs:
         code = _claim(ref)
+        if code == "declared_favourite":
+            return _favourite_reason(refs)
         if code == "explicit_interest":
             return f"You declared an interest in {ref.detail['facet']}."
         if code == "played_tag_overlap":
@@ -190,7 +231,74 @@ def _select_claim(
     return min(shared.items(), key=lambda pair: (-len(pair[1]), pair[0]))
 
 
+def _has_catalog_ref(trace: CandidateTrace, candidate: Candidate | None) -> bool:
+    """The candidate and its trace agree, and the trace cites the candidate's own feature."""
+    return (
+        candidate is not None
+        and candidate.app_id == trace.app_id
+        and candidate.feature_hash == trace.feature_hash
+        and any(
+            e.kind == "catalog_candidate"
+            and e.source == "catalog"
+            and e.app_ids == (trace.app_id,)
+            and e.detail.get("feature_hash") == trace.feature_hash
+            for e in trace.evidence_refs
+        )
+    )
+
+
+def _declared_app(ref: EvidenceRef) -> int | None:
+    """The favourite a `declared_favourite` ref names, from its own `fav:` id."""
+    if ref.kind != "declared_favourite" or ref.source != "user_report":
+        return None
+    prefix, _, tail = ref.evidence_id.partition(":")
+    try:
+        app = int(tail)
+    except ValueError:
+        return None
+    return app if prefix == "fav" and app != 0 else None
+
+
+def _favourite_refs(trace: CandidateTrace, inputs: RankingInputs) -> tuple[EvidenceRef, ...]:
+    """The favourites cited on this pick: declared by the owner, never the pick itself."""
+    declared = {f.app_id for f in inputs.favourites}
+    refs = {
+        app: ref
+        for ref in trace.evidence_refs
+        if (app := _declared_app(ref)) is not None
+        and app in declared
+        and app != trace.app_id
+        and isinstance(ref.detail.get("name"), str)
+    }
+    return tuple(refs[app] for app in sorted(refs))
+
+
 def resolve_reason_refs(
+    trace: CandidateTrace,
+    inputs: RankingInputs,
+    candidate: Candidate | None,
+    *,
+    tag_idf: Mapping[str, float] | None = None,
+) -> tuple[EvidenceRef, ...]:
+    """The one claim a pick cites. Order: a declared interest, then played titles that
+    share a property (at least two), then favourites the owner named, then the rest.
+
+    A favourite is cited as one the owner named, never as played; this ordering is the
+    one place it can be moved.
+    """
+    refs = _affinity_refs(trace, inputs, candidate, tag_idf=tag_idf)
+    first = refs[0] if refs else None
+    if first is not None and (
+        first.kind == "explicit_interest"
+        or (first.kind == "played_tag_overlap" and first.strength == "supported")
+    ):
+        return refs
+    if not _has_catalog_ref(trace, candidate):
+        return ()
+    return _favourite_refs(trace, inputs) or refs
+
+
+def _affinity_refs(
     trace: CandidateTrace,
     inputs: RankingInputs,
     candidate: Candidate | None,
@@ -203,24 +311,7 @@ def resolve_reason_refs(
     its sole AffinityProjection. Match its immutable hashes and current positive
     contributions again here. Missing candidate/source facts fail closed.
     """
-    if (
-        candidate is None
-        or candidate.app_id != trace.app_id
-        or candidate.feature_hash != trace.feature_hash
-    ):
-        return ()
-    catalog = next(
-        (
-            e
-            for e in trace.evidence_refs
-            if e.kind == "catalog_candidate"
-            and e.source == "catalog"
-            and e.app_ids == (trace.app_id,)
-            and e.detail.get("feature_hash") == trace.feature_hash
-        ),
-        None,
-    )
-    if catalog is None:
+    if candidate is None or not _has_catalog_ref(trace, candidate):
         return ()
     for ref in trace.evidence_refs:
         if ref.kind != "explicit_preferences" or ref.source != "explicit":

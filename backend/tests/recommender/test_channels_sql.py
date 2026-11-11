@@ -297,3 +297,16 @@ async def test_representative_synthetic_catalog_measurement(db_session, monkeypa
             for r in results
         )
     )
+
+
+async def test_load_apps_reads_named_rows_and_skips_withdrawn(db_session):
+    withdrawn = game(3, {"JRPG": 1})
+    withdrawn.metadata_status = "withdrawn"
+    db_session.add_all([game(1, {"JRPG": 1}), game(2, {"Strategy": 1}), withdrawn])
+    await db_session.flush()
+    repo = retrieval.SQLCandidateRepository(db_session, inputs(), request(), None)
+    loaded = await repo.load_apps([2, 1, 3, 99, 1])
+    # A withdrawn or unknown id is absent, never an error; the rest carry their own feature.
+    assert sorted(loaded) == [1, 2]
+    assert loaded[1].name == "Synthetic 1" and loaded[1].tags == (("JRPG", 1),)
+    assert await repo.load_apps([]) == {}

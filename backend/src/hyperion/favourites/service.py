@@ -16,12 +16,20 @@ from sqlalchemy import case, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from hyperion.catalog import encoder
+from hyperion.catalog.store import catalog_feature_from_game
 from hyperion.data_versions import AccountChanged, bump_state_revision, lock_account
+from hyperion.favourites.anchor import FavouriteProperty
+from hyperion.favourites.consequence import (
+    NOT_SHAPING,
+    Consequence,
+    build_consequence,
+    shaping,
+)
 from hyperion.favourites.contracts import (
     PROMPT_KEYS,
     TOP_FIVE,
     TOP_FIVE_LIMIT,
-    Consequence,
     DeclaredFavourite,
 )
 from hyperion.favourites.guess import Guess, GuessBasis, guess_pool
@@ -33,6 +41,7 @@ from hyperion.preferences.service import (
     list_game_states,
 )
 from hyperion.profile.service import get_latest_profile_evidence
+from hyperion.recommender.tag_idf import get_tag_idf
 
 SEARCH_MIN_LENGTH = 2
 SEARCH_LIMIT = 10
@@ -61,6 +70,8 @@ class FavouriteEntry:
     # False when a favourite is kept but does not shape suggestions; ``reason`` says why.
     shapes: bool
     reason: str | None
+    # The one property it shapes suggestions through; None when it shapes none.
+    property: FavouriteProperty | None
 
 
 @dataclass(frozen=True)
@@ -131,7 +142,10 @@ async def load_declared(
     rows = (
         await session.execute(
             select(
-                UserFavouriteRow.app_id, UserFavouriteRow.prompt_key, UserFavouriteRow.declared_at
+                UserFavouriteRow.app_id,
+                UserFavouriteRow.prompt_key,
+                UserFavouriteRow.declared_at,
+                CatalogGame.name,
             )
             .join(CatalogGame, CatalogGame.app_id == UserFavouriteRow.app_id)
             .where(
@@ -143,7 +157,9 @@ async def load_declared(
     ).all()
     keys: dict[int, set[str]] = {}
     first: dict[int, datetime] = {}
+    names: dict[int, str] = {}
     for row in rows:
+        names[row.app_id] = row.name
         keys.setdefault(row.app_id, set()).add(row.prompt_key)
         if row.app_id not in first or row.declared_at < first[row.app_id]:
             first[row.app_id] = row.declared_at
@@ -153,22 +169,9 @@ async def load_declared(
             app_id=app_id,
             prompt_keys=tuple(key for key in PROMPT_KEYS if key in keys[app_id]),
             declared_at=first[app_id],
+            name=names[app_id],
         )
         for app_id in ordered
-    )
-
-
-def _no_anchor_consequence(game: CatalogGame, *, already: bool) -> Consequence:
-    return Consequence(
-        shapes=False,
-        property=None,
-        catalog_count=None,
-        library_count=None,
-        already=already,
-        message=(
-            f"Saved as a favourite. Hyperion has no tags or description for {game.name} yet, "
-            "so it can't shape suggestions."
-        ),
     )
 
 
@@ -194,7 +197,16 @@ async def declare(
     rows = await _owned_rows(session, steam_id, expected_auth_generation)
     already = any(row.app_id == app_id for row in rows)
     if any(row.prompt_key == prompt_key and row.app_id == app_id for row in rows):
-        return FavouriteWrite(False, _no_anchor_consequence(game, already=True))
+        return FavouriteWrite(
+            False,
+            await build_consequence(
+                session,
+                steam_id,
+                app_id,
+                expected_auth_generation=expected_auth_generation,
+                already=True,
+            ),
+        )
     if prompt_key == TOP_FIVE:
         if sum(1 for row in rows if row.prompt_key == TOP_FIVE) >= TOP_FIVE_LIMIT:
             raise TopFiveFull()
@@ -216,7 +228,16 @@ async def declare(
     )
     await session.flush()
     await bump_state_revision(session, steam_id, expected_auth_generation=expected_auth_generation)
-    return FavouriteWrite(True, _no_anchor_consequence(game, already=already))
+    return FavouriteWrite(
+        True,
+        await build_consequence(
+            session,
+            steam_id,
+            app_id,
+            expected_auth_generation=expected_auth_generation,
+            already=already,
+        ),
+    )
 
 
 async def remove(
@@ -244,7 +265,28 @@ async def remove(
         await bump_state_revision(
             session, steam_id, expected_auth_generation=expected_auth_generation
         )
-    return FavouriteWrite(changed, None)
+    # A game kept on another shelf still shapes suggestions; only the last row ends it.
+    elsewhere = await session.scalar(
+        select(func.count())
+        .select_from(UserFavouriteRow)
+        .where(
+            UserFavouriteRow.steam_id == steam_id,
+            UserFavouriteRow.auth_generation == expected_auth_generation,
+            UserFavouriteRow.app_id == app_id,
+        )
+    )
+    if not elsewhere:
+        return FavouriteWrite(changed, NOT_SHAPING)
+    return FavouriteWrite(
+        changed,
+        await build_consequence(
+            session,
+            steam_id,
+            app_id,
+            expected_auth_generation=expected_auth_generation,
+            still_elsewhere=True,
+        ),
+    )
 
 
 async def set_pass(
@@ -291,25 +333,31 @@ async def list_favourites(
     )
     games = {
         row.app_id: row
-        for row in await session.execute(
-            select(CatalogGame.app_id, CatalogGame.name, CatalogGame.cover_url).where(
-                CatalogGame.app_id.in_([d.app_id for d in declared])
-            )
+        for row in await session.scalars(
+            select(CatalogGame).where(CatalogGame.app_id.in_([d.app_id for d in declared]))
         )
     }
+    tag_idf = await get_tag_idf(session)
+    expected = encoder.verified_encoder_version()
     entries: list[FavouriteEntry] = []
     for favourite in declared:
         state = states.get(favourite.app_id)
-        not_for_me = state is not None and state.enjoyment == "not_for_me"
         game = games[favourite.app_id]
+        prop, reason = shaping(
+            catalog_feature_from_game(game),
+            not_for_me=state is not None and state.enjoyment == "not_for_me",
+            tag_idf=tag_idf,
+            expected_encoder_version=expected,
+        )
         entries.append(
             FavouriteEntry(
                 app_id=favourite.app_id,
                 name=game.name,
                 cover_url=game.cover_url,
                 prompt_keys=favourite.prompt_keys,
-                shapes=not not_for_me,
-                reason="not_for_me" if not_for_me else None,
+                shapes=prop is not None,
+                reason=reason,
+                property=prop,
             )
         )
     return tuple(entries)

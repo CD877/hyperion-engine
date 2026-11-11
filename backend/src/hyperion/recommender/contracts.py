@@ -17,6 +17,7 @@ from hyperion.evidence import CompletionSignal as CompletionSignal
 from hyperion.evidence import EvidenceRef as EvidenceRef
 from hyperion.evidence import Ownership as Ownership
 from hyperion.evidence import Strength as Strength
+from hyperion.favourites.contracts import DeclaredFavourite
 from hyperion.immutable import ImmutableMapping, freeze_mapping
 from hyperion.preferences.contracts import AvailableMinutes, PreferencesOut, UserGameState
 from hyperion.profile.contracts import ProfileSnapshot
@@ -105,6 +106,8 @@ class RankingInputs:
     played_edition_keys: frozenset[str] = frozenset()
     # Cited completion records per catalog game, strongest first (profile.completion).
     completions: ImmutableMapping[int, tuple[CompletionSignal, ...]] = field(default_factory=dict)
+    # Games the owner declared as favourites, earliest declaration first (spec §7.6).
+    favourites: tuple[DeclaredFavourite, ...] = ()
 
     @property
     def library_app_ids(self) -> frozenset[int]:

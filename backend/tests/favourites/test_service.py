@@ -34,7 +34,15 @@ WITHDRAWN = 90
 async def games(db_factory):
     async with db_factory.begin() as db:
         db.add_all(CatalogGame(app_id=n, name=f"Game {n}") for n in range(1, 8))
-        db.add(CatalogGame(app_id=NATIVE, name="Native Game", metadata_status="ready"))
+        # A real native row always carries its PlayStation catalog identity.
+        db.add(
+            CatalogGame(
+                app_id=NATIVE,
+                name="Native Game",
+                metadata_status="ready",
+                catalog_id="playstation:native-game",
+            )
+        )
         db.add(CatalogGame(app_id=WITHDRAWN, name="Gone Game", metadata_status="withdrawn"))
 
 
@@ -257,3 +265,10 @@ async def test_no_account_context_leaks_between_accounts(
         assert other == ()
         total = await db.scalar(select(func.count()).select_from(UserFavouriteRow))
         assert total == 1
+
+
+async def test_load_declared_carries_the_catalog_name(run, games):
+    await run(declare, TOP_FIVE, 1)
+    await run(declare, TOP_FIVE, NATIVE)
+    declared = await run(load_declared)
+    assert {d.app_id: d.name for d in declared} == {1: "Game 1", NATIVE: "Native Game"}

@@ -28,19 +28,6 @@ DUEL_CHOICES: tuple[str, ...] = ("low", "high", "neither")
 
 
 @dataclass(frozen=True)
-class Consequence:
-    """What a write changed for suggestions (spec §7.7). ``message`` is the fixed copy."""
-
-    shapes: bool
-    # The shaping property: a curated subgenre or a tag label, else None.
-    property: str | None
-    catalog_count: int | None
-    library_count: int | None
-    already: bool
-    message: str
-
-
-@dataclass(frozen=True)
 class DeclaredFavourite:
     """One declared game. ``declared_at`` is the earliest of its rows; ``prompt_keys``
     follows ``PROMPT_KEYS`` order."""
@@ -48,3 +35,5 @@ class DeclaredFavourite:
     app_id: int
     prompt_keys: tuple[str, ...]
     declared_at: datetime
+    # The catalog's own name, for reasons and the edition rule; None when not loaded.
+    name: str | None = None

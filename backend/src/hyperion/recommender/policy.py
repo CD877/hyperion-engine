@@ -3,6 +3,9 @@
 The one observed fact that excludes is a cited completion record (an unlock whose own
 text says the game was finished, the platinum, or a complete unlock set). It applies only
 while the reported state is unknown: any state the player reported outranks it.
+
+A game the owner declared a favourite is never suggested back to them (`declared_favourite`),
+whatever its reported state: it is exactly that title that shapes their suggestions.
 """
 
 from collections.abc import Mapping
@@ -26,6 +29,7 @@ class CandidatePolicyFacts:
     last_played: datetime | None = None
     hltb_main_hours: float | None = None
     completion: CompletionSignal | None = None
+    declared_favourite: bool = False
 
 
 def eligibility(candidate: Candidate, facts: CandidatePolicyFacts) -> tuple[str, ...]:
@@ -37,6 +41,10 @@ def eligibility(candidate: Candidate, facts: CandidatePolicyFacts) -> tuple[str,
             (facts.explicit_state == "completed", "explicit_completed"),
             (facts.explicit_state == "played_elsewhere", "reported_played_elsewhere"),
             (facts.enjoyment == "not_for_me", "reported_not_for_me"),
+            # A declared favourite is a game the player already knows and named: it shapes
+            # suggestions and is never suggested back. Unconditional on any reported state
+            # (the spec has no "reported state outranks" clause); the one place to change it.
+            (facts.declared_favourite, "declared_favourite"),
             (
                 facts.completion is not None and facts.explicit_state in (None, "unknown"),
                 "observed_completed",

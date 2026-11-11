@@ -23,8 +23,16 @@ async def client(db_factory, account_sessions, fake_redis):
     app.include_router(favourites.router)
     async with db_factory.begin() as db:
         db.add_all(CatalogGame(app_id=n, name=f"Game {n}") for n in range(1, 8))
-        db.add(CatalogGame(app_id=-7, name="Native Game", metadata_status="ready"))
+        db.add(
+            CatalogGame(
+                app_id=-7,
+                name="Native Game",
+                metadata_status="ready",
+                catalog_id="playstation:native-game",
+            )
+        )
         db.add(CatalogGame(app_id=90, name="Gone Game", metadata_status="withdrawn"))
+        db.add_all(CatalogGame(app_id=n, name=f"RPG {n}", tags={"JRPG": 10}) for n in (8, 9))
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as http:
         yield http
 
@@ -41,6 +49,25 @@ async def login(http, steam_id, generations):
 @pytest.fixture
 async def headers(client, account_sessions):
     return await login(client, 101, account_sessions)
+
+
+async def test_write_reports_the_consequence_as_structure(client, headers):
+    written = await client.put(f"{TOP}/8", headers=headers)
+    assert written.status_code == 200
+    assert written.json()["consequence"] == {
+        "shapes": True,
+        "property": {"kind": "facet", "key": "jrpg", "label": "jrpg", "facet_id": "jrpg"},
+        "catalog_count": 1,
+        "library_count": None,
+        "already": False,
+        "still_elsewhere": False,
+        "reason": None,
+    }
+    listing = (await client.get("/favourites", headers=headers)).json()["favourites"]
+    assert listing[0]["property"] == written.json()["consequence"]["property"]
+    assert listing[0]["shapes"] is True
+    removed = await client.delete(f"{TOP}/8", headers=headers)
+    assert removed.json()["consequence"]["shapes"] is False
 
 
 async def test_put_is_idempotent_and_reported(client, headers):
