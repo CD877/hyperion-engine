@@ -5,9 +5,10 @@ changes nothing is still 200 with ``changed: false``, so a retry is safe.
 """
 
 from dataclasses import asdict
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hyperion.auth.deps import require_account_context, require_private_csrf
@@ -42,6 +43,14 @@ def _shelf(prompt_key: str) -> str:
     if prompt_key not in SHELF_KEYS:
         raise HTTPException(422, detail={"code": "unknown_prompt_key"})
     return prompt_key
+
+
+class DuelBody(BaseModel):
+    """One this-or-that answer: the game chosen (``low`` or ``high``) or ``neither``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    choice: Literal["low", "high", "neither"]
 
 
 def _error(
@@ -93,6 +102,17 @@ async def guesses(user: Reader, session: Session) -> dict[str, object]:
 async def shelves(user: Reader, session: Session) -> dict[str, object]:
     try:
         result = await service.shelves(
+            session, user.steam_id, expected_auth_generation=user.auth_generation
+        )
+    except AccountContextChanged as error:
+        raise _error(error) from None
+    return asdict(result)
+
+
+@router.get("/duels", dependencies=[_READ])
+async def duels(user: Reader, session: Session) -> dict[str, object]:
+    try:
+        result = await service.list_duels(
             session, user.steam_id, expected_auth_generation=user.auth_generation
         )
     except AccountContextChanged as error:
@@ -179,6 +199,32 @@ async def unskip_shelf(prompt_key: str, user: Writer, session: Session) -> dict[
         )
         await session.commit()
     except AccountContextChanged as error:
+        raise _error(error) from None
+    return _written(result)
+
+
+@router.put("/duels/{low_app_id}/{high_app_id}", dependencies=[_WRITE])
+async def answer_duel(
+    low_app_id: CatalogKey,
+    high_app_id: CatalogKey,
+    body: DuelBody,
+    user: Writer,
+    session: Session,
+) -> dict[str, object]:
+    """Store or replace one answer. It never moves ``state_revision``."""
+    if low_app_id >= high_app_id:
+        raise HTTPException(422, detail={"code": "duel_order"})
+    try:
+        result = await service.answer_duel(
+            session,
+            user.steam_id,
+            low_app_id,
+            high_app_id,
+            body.choice,
+            expected_auth_generation=user.auth_generation,
+        )
+        await session.commit()
+    except (AccountContextChanged, UnknownCatalogGame) as error:
         raise _error(error) from None
     return _written(result)
 

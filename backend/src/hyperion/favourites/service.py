@@ -15,6 +15,7 @@ from uuid import UUID
 from sqlalchemy import case, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from hyperion.catalog import encoder
 from hyperion.catalog.store import catalog_feature_from_game
@@ -28,16 +29,26 @@ from hyperion.favourites.consequence import (
     shaping,
 )
 from hyperion.favourites.contracts import (
+    DUEL_CHOICES,
     PROMPT_KEYS,
     SHELF_KEYS,
     TOP_FIVE,
     TOP_FIVE_LIMIT,
     DeclaredFavourite,
 )
+from hyperion.favourites.duels import (
+    DuelAnswer,
+    Nomination,
+    favourite_order,
+    pair_order,
+    shortlist,
+)
+from hyperion.favourites.duels import nominations as find_nominations
 from hyperion.favourites.guess import Guess, GuessBasis, guess_pool
 from hyperion.favourites.shelves import shelf_dose, shelf_suggestions
 from hyperion.models.catalog_game import CatalogGame
 from hyperion.models.favourite import (
+    UserFavouriteDuelRow,
     UserFavouritePassRow,
     UserFavouriteRow,
     UserFavouriteShelfSkipRow,
@@ -48,6 +59,7 @@ from hyperion.preferences.service import (
     list_game_states,
 )
 from hyperion.profile.service import get_latest_profile_evidence
+from hyperion.recommender.editions import edition_base_key
 from hyperion.recommender.tag_idf import get_tag_idf
 
 SEARCH_MIN_LENGTH = 2
@@ -134,6 +146,35 @@ class ShelvesResult:
     skipped: tuple[str, ...]
     # The next prompts to ask (at most three); empty once every shelf is answered or skipped.
     dose: tuple[ShelfDose, ...]
+
+
+@dataclass(frozen=True)
+class DuelPair:
+    low: int
+    high: int
+    low_name: str
+    high_name: str
+
+
+@dataclass(frozen=True)
+class DuelOver:
+    app_id: int
+    name: str
+
+
+@dataclass(frozen=True)
+class DuelNomination:
+    app_id: int
+    name: str
+    # The games it was chosen over, ascending by app id; at least two.
+    over: tuple[DuelOver, ...]
+
+
+@dataclass(frozen=True)
+class DuelsResult:
+    # Up to twelve pairs to ask about, in a stable per-account order.
+    pairs: tuple[DuelPair, ...]
+    nominations: tuple[DuelNomination, ...]
 
 
 async def _fence(
@@ -437,8 +478,11 @@ async def list_favourites(
     }
     tag_idf = await get_tag_idf(session)
     expected = encoder.verified_encoder_version()
+    answers, _ = await _duel_answers(session, steam_id, expected_auth_generation)
+    by_app = {favourite.app_id: favourite for favourite in declared}
     entries: list[FavouriteEntry] = []
-    for favourite in declared:
+    for app_id in favourite_order(declared, answers):
+        favourite = by_app[app_id]
         state = states.get(favourite.app_id)
         game = games[favourite.app_id]
         prop, reason = shaping(
@@ -595,6 +639,16 @@ async def shelves(
             }
         )
     names = {d.app_id: d.name for d in declared if d.name}
+    answers, known = await _duel_answers(session, steam_id, expected_auth_generation)
+    blocked = await _blocked(session, steam_id, expected_auth_generation)
+    nominated = [
+        n.app_id
+        for n in find_nominations(answers, {d.app_id for d in declared}, blocked)
+        if n.app_id in known
+    ]
+    for app_id in nominated:
+        names.setdefault(app_id, known[app_id][0])
+        covers.setdefault(app_id, known[app_id][1])
     on_shelves = {a.app_id for a in answered}
     dose = tuple(
         ShelfDose(
@@ -605,7 +659,7 @@ async def shelves(
                 )
                 for s in shelf_suggestions(
                     key,
-                    nominations=(),
+                    nominations=nominated,
                     declared_top_five=top_five,
                     on_shelves=on_shelves,
                     pool=pool,
@@ -616,6 +670,150 @@ async def shelves(
         for key in keys
     )
     return ShelvesResult(answered, skipped, dose)
+
+
+async def _duel_answers(
+    session: AsyncSession, steam_id: int, generation: UUID
+) -> tuple[tuple[DuelAnswer, ...], dict[int, tuple[str, str]]]:
+    """The person's answers whose two games the catalog still serves, and each game's
+    ``(name, cover_url)``. An answer touching a withdrawn game counts for nothing."""
+    low_game = aliased(CatalogGame)
+    high_game = aliased(CatalogGame)
+    rows = (
+        await session.execute(
+            select(
+                UserFavouriteDuelRow.low_app_id,
+                UserFavouriteDuelRow.high_app_id,
+                UserFavouriteDuelRow.choice,
+                low_game.name.label("low_name"),
+                low_game.cover_url.label("low_cover"),
+                high_game.name.label("high_name"),
+                high_game.cover_url.label("high_cover"),
+            )
+            .join(low_game, low_game.app_id == UserFavouriteDuelRow.low_app_id)
+            .join(high_game, high_game.app_id == UserFavouriteDuelRow.high_app_id)
+            .where(
+                UserFavouriteDuelRow.steam_id == steam_id,
+                UserFavouriteDuelRow.auth_generation == generation,
+                low_game.metadata_status != "withdrawn",
+                high_game.metadata_status != "withdrawn",
+            )
+            .order_by(UserFavouriteDuelRow.low_app_id, UserFavouriteDuelRow.high_app_id)
+        )
+    ).all()
+    known: dict[int, tuple[str, str]] = {}
+    for row in rows:
+        known[row.low_app_id] = (row.low_name, row.low_cover)
+        known[row.high_app_id] = (row.high_name, row.high_cover)
+    return (
+        tuple(DuelAnswer(row.low_app_id, row.high_app_id, row.choice) for row in rows),
+        known,
+    )
+
+
+async def _blocked(session: AsyncSession, steam_id: int, generation: UUID) -> set[int]:
+    """Games a duel never offers or nominates: passed and marked Not for me."""
+    states = await list_game_states(session, steam_id, expected_auth_generation=generation)
+    return await _passed(session, steam_id, generation) | {
+        app_id for app_id, state in states.items() if state.enjoyment == "not_for_me"
+    }
+
+
+async def answer_duel(
+    session: AsyncSession,
+    steam_id: int,
+    low_app_id: int,
+    high_app_id: int,
+    choice: str,
+    *,
+    expected_auth_generation: UUID,
+) -> FavouriteWrite:
+    """Store which of two games meant more, or ``neither``; a later answer replaces it.
+
+    Testimony only: it never moves ``state_revision`` and nothing the recommender reads.
+    ``changed`` is False when the stored choice is already this one.
+    """
+    if choice not in DUEL_CHOICES:
+        raise ValueError(f"not a duel choice: {choice!r}")
+    if low_app_id >= high_app_id:
+        raise ValueError("a duel is stored with the lower app id first")
+    await _fence(session, steam_id, expected_auth_generation)
+    for app_id in (low_app_id, high_app_id):
+        if await resolve_favourite_game(session, app_id) is None:
+            raise UnknownCatalogGame()
+    statement = insert(UserFavouriteDuelRow).values(
+        steam_id=steam_id,
+        auth_generation=expected_auth_generation,
+        low_app_id=low_app_id,
+        high_app_id=high_app_id,
+        choice=choice,
+        answered_at=func.now(),
+    )
+    stored = await session.execute(
+        statement.on_conflict_do_update(
+            index_elements=["steam_id", "low_app_id", "high_app_id"],
+            set_={"choice": statement.excluded.choice, "answered_at": func.now()},
+            where=UserFavouriteDuelRow.choice != statement.excluded.choice,
+        ).returning(UserFavouriteDuelRow.low_app_id)
+    )
+    return FavouriteWrite(stored.first() is not None, None)
+
+
+def _nomination_entry(
+    nomination: Nomination, known: Mapping[int, tuple[str, str]]
+) -> DuelNomination:
+    return DuelNomination(
+        nomination.app_id,
+        known[nomination.app_id][0],
+        tuple(DuelOver(app_id, known[app_id][0]) for app_id in nomination.over),
+    )
+
+
+async def list_duels(
+    session: AsyncSession, steam_id: int, *, expected_auth_generation: UUID
+) -> DuelsResult:
+    """The pairs to ask about and the games to nominate for a shelf (spec §7.9).
+
+    The shortlist is the declared favourites plus a few of the person's own history games;
+    the pairs are every unanswered pair among them that is not blocked or two editions of one
+    game. Nothing here is written.
+    """
+    declared = await load_declared(
+        session, steam_id, expected_auth_generation=expected_auth_generation
+    )
+    blocked = await _blocked(session, steam_id, expected_auth_generation)
+    answers, known = await _duel_answers(session, steam_id, expected_auth_generation)
+    evidence = await get_latest_profile_evidence(
+        session, steam_id, datetime.now(UTC), expected_auth_generation=expected_auth_generation
+    )
+    pool: tuple[Guess, ...] = ()
+    if evidence is not None:
+        pool, _ = await _history_pool(
+            session,
+            steam_id,
+            evidence,
+            exclude=blocked,
+            expected_auth_generation=expected_auth_generation,
+        )
+    askable = [favourite for favourite in declared if favourite.app_id not in blocked]
+    names = {favourite.app_id: favourite.name for favourite in askable if favourite.name}
+    names.update({guess.app_id: guess.name for guess in pool})
+    pairs = pair_order(
+        steam_id,
+        shortlist(askable, pool),
+        answered={(answer.low_app_id, answer.high_app_id) for answer in answers},
+        blocked=blocked,
+        edition_keys={app_id: edition_base_key(name) for app_id, name in names.items()},
+    )
+    return DuelsResult(
+        tuple(DuelPair(low, high, names[low], names[high]) for low, high in pairs),
+        tuple(
+            _nomination_entry(nomination, known)
+            for nomination in find_nominations(
+                answers, {favourite.app_id for favourite in declared}, blocked
+            )
+        ),
+    )
 
 
 def _escape_like(value: str) -> str:

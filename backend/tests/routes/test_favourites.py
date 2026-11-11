@@ -326,3 +326,116 @@ async def test_shelf_routes_require_context_and_csrf(client, headers, account_se
     missing = await client.get("/favourites/shelves")
     assert missing.status_code == 400
     assert missing.json()["detail"]["code"] == "account_context_required"
+
+
+DUEL = "/favourites/duels"
+
+
+async def test_duels_read_lists_pairs_with_names_and_nothing_else(client, headers):
+    assert (await client.get(DUEL, headers=headers)).json() == {"pairs": [], "nominations": []}
+    for app_id in (1, 2, 3):
+        await client.put(f"{TOP}/{app_id}", headers=headers)
+    body = (await client.get(DUEL, headers=headers)).json()
+    assert set(body) == {"pairs", "nominations"} and body["nominations"] == []
+    assert {(p["low"], p["high"]) for p in body["pairs"]} == {(1, 2), (1, 3), (2, 3)}
+    assert set(body["pairs"][0]) == {"low", "high", "low_name", "high_name"}
+    names = {(p["low"], p["low_name"]) for p in body["pairs"]} | {
+        (p["high"], p["high_name"]) for p in body["pairs"]
+    }
+    assert names == {(1, "Game 1"), (2, "Game 2"), (3, "Game 3")}
+
+
+async def test_duel_put_answers_replaces_and_reorders_the_list(client, headers):
+    for app_id in (1, 2):
+        await client.put(f"{TOP}/{app_id}", headers=headers)
+    first = await client.put(f"{DUEL}/1/2", headers=headers, json={"choice": "high"})
+    assert first.status_code == 200
+    assert first.json() == {"changed": True, "consequence": None}
+    assert [
+        f["app_id"] for f in (await client.get("/favourites", headers=headers)).json()["favourites"]
+    ] == [2, 1]
+    # The pair is answered, so it is not offered again; the same answer again changes nothing.
+    assert (await client.get(DUEL, headers=headers)).json()["pairs"] == []
+    again = await client.put(f"{DUEL}/1/2", headers=headers, json={"choice": "high"})
+    assert again.json()["changed"] is False
+    # A later answer replaces the earlier one.
+    replaced = await client.put(f"{DUEL}/1/2", headers=headers, json={"choice": "low"})
+    assert replaced.json()["changed"] is True
+    assert [
+        f["app_id"] for f in (await client.get("/favourites", headers=headers)).json()["favourites"]
+    ] == [1, 2]
+
+
+async def test_duel_put_validates_order_and_choice(client, headers):
+    for app_id in (1, 2):
+        await client.put(f"{TOP}/{app_id}", headers=headers)
+    # The pair is written lower id first, always.
+    for path in (f"{DUEL}/2/1", f"{DUEL}/2/2"):
+        response = await client.put(path, headers=headers, json={"choice": "low"})
+        assert response.status_code == 422
+        assert response.json()["detail"]["code"] == "duel_order"
+    # An unknown choice, a missing body and extra fields are all 422.
+    for body in ({"choice": "both"}, {"choice": ""}, {}, {"choice": "low", "winner": 1}, None):
+        response = await client.put(f"{DUEL}/1/2", headers=headers, json=body)
+        assert response.status_code == 422, body
+    # An unknown or withdrawn game is a 404, and nothing is stored.
+    for path in (f"{DUEL}/1/999", f"{DUEL}/1/90"):
+        response = await client.put(path, headers=headers, json={"choice": "low"})
+        assert response.status_code == 404
+        assert response.json()["detail"]["code"] == "unknown_catalog_game"
+    assert (await client.get(DUEL, headers=headers)).json()["pairs"] != []
+
+
+async def test_duel_never_bumps_revision(client, headers, db_factory):
+    from sqlalchemy import select
+
+    from hyperion.models.data_version import UserDataVersion
+
+    async def revision() -> int:
+        async with db_factory() as db:
+            return (
+                await db.scalar(
+                    select(UserDataVersion.state_revision).where(UserDataVersion.steam_id == 101)
+                )
+                or 0
+            )
+
+    for app_id in (1, 2):
+        await client.put(f"{TOP}/{app_id}", headers=headers)
+    before = await revision()
+    for path, choice in (
+        (f"{DUEL}/1/2", "low"),
+        (f"{DUEL}/1/2", "neither"),
+        (f"{DUEL}/1/3", "high"),
+    ):
+        answered = await client.put(path, headers=headers, json={"choice": choice})
+        assert answered.status_code == 200
+    assert await revision() == before == 2
+
+
+async def test_duel_routes_require_context_and_csrf(client, headers, account_sessions):
+    for app_id in (1, 2):
+        await client.put(f"{TOP}/{app_id}", headers=headers)
+    no_token = {"X-Account-Incarnation": headers["X-Account-Incarnation"]}
+    for token in (None, "bad"):
+        sent = {**no_token, **({"X-CSRF-Token": token} if token else {})}
+        response = await client.put(f"{DUEL}/1/2", headers=sent, json={"choice": "low"})
+        assert response.status_code == 403
+        assert response.json()["detail"]["code"] == "csrf_failed"
+    stale = {**headers, "X-Account-Incarnation": str(account_sessions[202])}
+    for method in ("GET", "PUT"):
+        kwargs = {"json": {"choice": "low"}} if method == "PUT" else {}
+        path = DUEL if method == "GET" else f"{DUEL}/1/2"
+        response = await client.request(method, path, headers=stale, **kwargs)
+        assert response.status_code == 409
+        assert response.json()["detail"]["code"] == "account_context_changed"
+    # Every rejected write above stored nothing: the pair is still unanswered.
+    pairs = (await client.get(DUEL, headers=headers)).json()["pairs"]
+    assert [(p["low"], p["high"]) for p in pairs] == [(1, 2)]
+    client.cookies.clear()
+    assert (await client.get(DUEL)).status_code == 401
+    assert (await client.put(f"{DUEL}/1/2", json={"choice": "low"})).status_code == 401
+    await login(client, 101, account_sessions)  # cookie only; the headers are dropped
+    missing = await client.get(DUEL)
+    assert missing.status_code == 400
+    assert missing.json()["detail"]["code"] == "account_context_required"
