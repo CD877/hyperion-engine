@@ -1,8 +1,10 @@
 # Favourites on `/dna`: first look in a real browser (2026-11-11)
 
-Code under test: `84d44c1` (tip of `claude/favourites-duels-338b35`: opener, hall of fame, this or that).
-Nothing was changed in `frontend/` or `backend/`; no clear frontend defect turned up (see "Defects" and
-"Findings left open"). Everything here is **synthetic data on a disposable stack**.
+Code under test: `84d44c1` (tip of `claude/favourites-duels-338b35`: opener, hall of fame, this or that) for
+the first look; the polish pass on top of it (branch `claude/zen-benz-a970e7`) is under "After polish" below.
+The first look changed nothing in `frontend/` or `backend/`; the sections from "How the signed-in page was
+reached" to "Findings left open" are that first look as it was written, before any fix. Everything here is
+**synthetic data on a disposable stack**.
 
 ## How the signed-in page was reached
 
@@ -27,6 +29,7 @@ No real account, no weakened auth, nothing on 3000/8000.
    `BC_ROOT=<checkout> python bc_stack.py` then `BC_STACK=<scratch>/stack.json node walk.mjs --phase all`.
 
 The walker spaces favourites reads to 27 per 61 s because the API limits them to 30 per 60 s (finding 3).
+(In the polish re-run this became 26 per 66 s; see "After polish".)
 
 Run results: `walk-log-full-first-run.json` is the all-phase run: 42 steps, 40 passed, 2 failed (main
 31/31, empty 3/4, 375 px 6/7). Both failures are explained below (the empty one is finding 1, a real
@@ -117,13 +120,100 @@ Two things came close and are left as findings 1 and 4 because the fix is a choi
 - The favourites sections' wording against spec §8 word for word.
 - Other `/dna` panels (PlayStation, Xbox, GOG): they appear in the network log on reload, untouched.
 
+## After polish (2026-11-11, branch `claude/zen-benz-a970e7`)
+
+Same disposable stack and synthetic data, same walker (changed only where noted). Findings 1, 2, 4, 5 and
+6 are fixed; finding 3 is measured and the frontend's read use trimmed, the server limit untouched;
+findings 7 and 8 are deliberately left alone. Nothing changed under `backend/src/hyperion/recommender/`,
+`decision/` or `backend/migrations/`; no migration, no policy or builder version change, and the answers
+that move `state_revision` are the same (only a favourite insert or delete).
+
+Final all-phase run (`walk-log-after-polish.json`): **43 steps, 43 passed, 0 failed.** Console errors: the
+`GET /me` 401 before sign-in, the 409s the walk causes on purpose and the 429 of the rate steps; no 5xx.
+Recommendation runs stayed at 0 (`runsBefore 0, runsAfter 0`, no `/recommend` or `/decision` request).
+The run retook the screenshots (45 existing PNGs differ from the first look) and added
+`24-duels-after-the-list-changed.png` and `72-quick-answers-429.png`. Two earlier polish runs each failed
+one step; both are harness problems and are described under finding 3 and finding 4, not hidden.
+
+1. **No-history line (fixed).** `GET /favourites/guesses` now answers `has_history` from the history pool
+   the guesses are drawn from, before declared and passed games are filtered out, instead of from "a
+   snapshot exists". The empty synced account (zero games) now shows "Hyperion has no play history to
+   guess from yet. Search for a game instead." above the search (`50-empty-no-history.png`; step
+   "empty: the section with no history": line shown, search shown, shelves not shown). Someone with a
+   history who passes on every guess does not get that line (backend test).
+2. **Heading with no pair (fixed).** When the pairs on offer leave the read without the person touching
+   them (a favourite was removed, so every pair naming it is gone), `favourites-duels.tsx` now offers the
+   next unseen pairs at once; if none are left it shows nothing, so the heading and a lone "Three more"
+   no longer appear over a dose that lost its pairs. "Three more" still appears after a dose the person
+   settled themselves when more pairs were fetched (two guard tests pin both). Re-run: after the list
+   changed, two pairs on screen, one heading, no "Three more" (`24-duels-after-the-list-changed.png`;
+   the old `24-duels-heading-without-a-pair.png` is deleted). Reading: the finding was fixed as "do not
+   print the heading without pairs after the list changed", not as "never show a heading beside only
+   Three more", which is the ordinary state after the person has answered or skipped a dose.
+4. **Focus after an answer (fixed for the opener, the hall of fame and the top five).** New hook
+   `lib/use-focus-handoff.ts`: before a write it records that the pressed control may leave; when the next
+   read arrives it focuses a named stand-in (answered shelf: its Change; Skip this one: the next open
+   shelf's first control, else Show skipped shelves; shelf Remove: that shelf's search box; favourite
+   Remove: the next favourite's Remove), else the section heading (`h2`, `tabIndex={-1}`). It does
+   nothing when focus already sits on a surviving control, when focus was outside the section, on a plain
+   refetch, or when the handoff is older than 10 s. Re-run (keyboard steps): after a shelf answer focus
+   is on that shelf's Change; after Skip this one on a button of the next open shelf; after removing a
+   favourite on the next favourite's Remove; after removing a shelf answer on that shelf's search box.
+   None was `body`.
+   Limits: the this-or-that pairs are not covered (not asked for, not measured); and a refresh that
+   fails or takes more than 10 s drops the handoff, so focus can still land on `body` then.
+   The first polish re-run failed this step ("focus after Remove is body"). Probable cause: the walker's
+   own read throttle was holding the refresh past the hook's 10 s window, and its selector pulled a
+   top-five Remove where the step expected a shelf one. This is **not proven**. The step now waits for
+   read budget before acting (`roomFor`), checks the favourite and the shelf Remove separately and
+   records how long the walker held reads (`readsHeldByTheWalkerMs`: 0 in the passing run). A genuine
+   refresh slower than 10 s remains the known limit above.
+5. **Pair buttons (fixed).** The two games are the louder, equal-width buttons (long titles wrap inside),
+   "or" sits between them (side by side at 1280 px, stacked at 375 px), and Can't choose and Skip for now
+   are the quieter row below (`25-duels-first-dose.png`, `65-mobile-pairs.png`). No horizontal
+   overflow at 375 px (the 375 px steps pass).
+6. **Shelf search label (fixed).** Each shelf's box shows the placeholder "Search for a game"; the longer
+   `aria-label` ("Search the catalog for: <prompt>") is kept (`15-shelves-open.png`,
+   `63-mobile-shelves.png`; the run records all three labels). Not changed, and noticed on the way: the
+   opener's own search box (`50`, `05`) still has no placeholder, only the sentence above and the hint
+   below it. Left for a decision.
+3. **Read limit (measured, backend untouched).** Every `rate_limit(...)` in `routes/favourites.py` is as
+   it was: the four reads share one allowance of 30 per 60 s (a fixed-window Redis counter, a refused
+   request still counts). The frontend now reads only the lists a write can change
+   (`lib/favourites-reads.ts`; a backend route test pins the dependency matrix): top five all four,
+   a pass guesses + shelves + duels, a shelf answer favourites + shelves + duels, a skip the shelves only,
+   a pair answer favourites + duels (shelves only if the nominations changed). Partial reads are used
+   only when the lists on screen are known current; otherwise all four are read, and Try again always
+   reads all four.
+
+   | | Reads on load | Reads per quick pair answer | Pair answers before the first 429 |
+   |---|---|---|---|
+   | Before (`84d44c1`) | 4 | 3 (favourites, duels, shelves) | **8 fully refreshed, the 9th saved with its refresh refused — computed** (4 + 3n ≤ 30). About 7 were seen in the first look's walk, which was not a controlled count. |
+   | After | 4 (measured) | 2 (measured, every answer) | **13 fully refreshed, the 14th saved with its refresh refused — measured** (30 reads served, then 429 on `/favourites`; the Try again banner showed) |
+
+   Measured in `rate: quick pair answers before the first 429`: five favourites seeded, the throttle
+   switched off, the window allowed to roll over, answers clicked back to back, every API response
+   counted. The "before" row is computed from the code at `77ee281` (the duels answer re-read favourites,
+   duels and shelves) and was not re-measured on the old frontend. A 429 during a free read leaves the
+   stale list in place with a Try again banner (`72-quick-answers-429.png`) and the next read recovers
+   on its own. It is still the same limit at the end of about 14 quick answers.
+   Harness: the walker spaces favourites reads to 26 per rolling 66 s (it was 27 per 61 s), because
+   one polish run saw a refresh refused after a DELETE although the walker believed it had room; the exact
+   cause (a server-side window edge) is not proven, and the slack covers it. `readThrottleWaitedMs` for
+   the whole walk was about 113 s.
+7. **Stale status line (not changed).** As described above.
+8. **Nomination card placement and repeated chips (not changed).** As described above.
+
 ## Files
 
 - `walk.mjs`, `bc_stack.py`, `bc_app.py`: the harness. No secrets; the run token lives only in the
   untracked `stack.json` beside the runner.
-- `walk-log-full-first-run.json`, `walk-log-empty.json`, `walk-log-mobile.json`: step results, network
-  traces per action, copy snapshots, overflow measurements.
-- The three logs record each step as pass/fail with its observation; a step passing means the script's
+- `walk-log-full-first-run.json`, `walk-log-empty.json`, `walk-log-mobile.json`: the first look (before
+  polish). `walk-log-after-polish.json`: the final all-phase run after polish (`walk.mjs --phase all`
+  writes `walk-log.json`; renamed here). Step results, network traces per action, copy snapshots,
+  overflow measurements.
+- The logs record each step as pass/fail with its observation; a step passing means the script's
   expectation held, not that the UI is above criticism (see the findings list).
-- `01`–`33` desktop walk; `40`–`41` focus rings; `50`–`53` empty account; `60`–`69` 375 px; `70`–`71`
-  rate limit. (`24` has two files: `24-duels-heading-without-a-pair.png`, `24-shelf-answer-removed.png`.)
+- `01`–`33` desktop walk (`24-shelf-answer-removed.png` and `24-duels-after-the-list-changed.png` share
+  the number); `40`–`41` focus rings; `50`–`53` empty account; `60`–`69` 375 px; `70`–`71` rate limit
+  page; `72` the 429 after quick pair answers. All retaken in the after-polish run.

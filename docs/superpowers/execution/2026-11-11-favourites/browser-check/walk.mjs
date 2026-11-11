@@ -5,7 +5,7 @@
 // operator started on loopback 13000 (frontend) and 18000 (API). It never touches any other
 // port. Usage, from any directory:
 //
-//   BC_STACK=<path to stack.json> node walk.mjs [--phase main|empty|mobile|all]
+//   BC_STACK=<path to stack.json> node walk.mjs [--phase main|empty|mobile|rate|all]
 //
 // stack.json carries { "token": "<HYPERION_E2E_TOKEN of the disposable run>" }. Screenshots land
 // beside this file; walk-log.json records every step, copy read and network set.
@@ -69,11 +69,14 @@ const evidence = async (request) => {
 
 // The favourites read routes allow 30 requests a minute per signed-in session (the write and
 // search routes allow 60). A real person never meets that while a script does, so the walker
-// holds its own read requests to 27 per rolling 61 s at the network layer, unless a step turns
-// the throttle off on purpose to look at the limit itself.
+// holds its own read requests to 26 per rolling 66 s at the network layer, unless a step turns
+// the throttle off on purpose to look at the limit itself. The server counts in a fixed
+// 60 s window that starts at the first read; a first re-run with 27 per 61 s still saw 31 reads
+// counted inside one server window (and so a 429 on a refresh after Remove), so the budget
+// and the window both carry a few seconds and a few reads of slack.
 const READ_PATHS = new Set(["/favourites", "/favourites/guesses", "/favourites/shelves", "/favourites/duels"]);
-const READ_BUDGET = 27;
-const WINDOW_MS = 61000;
+const READ_BUDGET = 26;
+const WINDOW_MS = 66000;
 
 async function newWalker(browser, viewport, scale = 1) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: scale });
@@ -527,6 +530,17 @@ async function mainWalk(browser, request) {
       els.map((el) => el.getAttribute("aria-label") ?? el.querySelector("h4")?.textContent ?? ""),
     );
     await shot(w, "15-shelves-open", shelvesRoot());
+    // Finding 6: the shelf search boxes had no visible label. They now carry a placeholder and
+    // keep their accessible name.
+    const searchboxes = await shelvesRoot()
+      .locator('input[type="search"]')
+      .evaluateAll((els) =>
+        els.map((el) => ({ placeholder: el.getAttribute("placeholder"), label: el.getAttribute("aria-label") })),
+      );
+    const unlabelled = searchboxes.filter((s) => s.placeholder !== "Search for a game" || !s.label);
+    if (!searchboxes.length || unlabelled.length)
+      throw new Error(`shelf search boxes without the placeholder or accessible name: ${JSON.stringify(unlabelled)}`);
+    log.notes.push({ shelfSearchboxes: searchboxes });
     return groups.filter((g) => g && !/ or /.test(g));
   });
 
@@ -639,15 +653,19 @@ async function mainWalk(browser, request) {
       els.map((el) => [...el.querySelectorAll("button")].slice(0, 2).map((b) => b.textContent.trim())),
     );
 
-  // Found by this walk: the first pairs offered to a visit are fixed when they first arrive. When
-  // the list then changes under them (a favourite is removed), the heading and "Three more" stay
-  // with no pair between them. Recorded as found, then a fresh visit gives the real first dose.
-  await step("duels: as found after the list changed under the first pairs", async () => {
-    await duelsRoot().waitFor({ timeout: 10000 });
+  // Found by the first walk: the first pairs offered to a visit are fixed when they first arrive,
+  // and when the list then changed under them (a favourite was removed) the heading and "Three
+  // more" stayed with no pair between them. Fixed: a heading or "Three more" with no pair on
+  // screen is now a failure of this step.
+  await step("duels: no heading or Three more without a pair after the list changed", async () => {
+    await w.settle(300);
     const pairs = await readPairs();
-    const more = await section.getByRole("button", { name: "Three more", exact: true }).isVisible();
-    await shot(w, "24-duels-heading-without-a-pair", duelsRoot());
-    return { pairsOnScreen: pairs.length, threeMoreVisible: more, top: await topFiveNames(section) };
+    const heading = await page.getByRole("heading", { name: "Which meant more to you?", level: 3 }).count();
+    const more = await section.getByRole("button", { name: "Three more", exact: true }).count();
+    await shot(w, "24-duels-after-the-list-changed", section);
+    if (!pairs.length && (heading || more))
+      throw new Error(`no pair on screen but heading=${heading} threeMore=${more}`);
+    return { pairsOnScreen: pairs.length, heading, threeMore: more, top: await topFiveNames(section) };
   });
 
   await step("duels: first three pairs (fresh visit)", async () => {
@@ -882,8 +900,32 @@ async function mainWalk(browser, request) {
     });
     log.notes.push({ focusAfterShelfAnswer: focusAfter });
     if (!answered) throw new Error("answer not saved by keyboard");
+    // Finding 4: the pressed control left the page and focus fell to <body>. The stand-in for an
+    // answered shelf is its own Change button.
+    if (!/^button\[Change/.test(focusAfter))
+      throw new Error(`focus after the shelf answer is ${focusAfter}, expected the shelf's Change button`);
     return { focusAfter };
   });
+
+  // The app gives up a focus hand-off whose lists have not arrived within 10 s, and the walker's own
+  // read throttle can hold a refresh for far longer than that. A step that looks at where focus
+  // lands therefore first waits until the throttle has room for the reads the answer will make, and
+  // records how long the throttle held anything while the step ran (it should be 0).
+  const roomFor = async (reads) => {
+    for (;;) {
+      const now = Date.now();
+      w.readTimes = w.readTimes.filter((t) => now - t < WINDOW_MS);
+      if (w.readTimes.length + reads <= READ_BUDGET) return;
+      await new Promise((r) => setTimeout(r, 400));
+    }
+  };
+  const activeLabel = () =>
+    page.evaluate(() => {
+      const el = document.activeElement;
+      return el
+        ? `${el.tagName.toLowerCase()}${el.getAttribute("aria-label") ? `[${el.getAttribute("aria-label")}]` : ""}`
+        : "none";
+    });
 
   await step("keyboard: where focus goes after Skip this one and Remove", async () => {
     const g = section
@@ -891,23 +933,44 @@ async function mainWalk(browser, request) {
       .filter({ has: page.getByRole("button", { name: "Skip this one" }) })
       .first();
     const skip = g.getByRole("button", { name: "Skip this one" });
+    await roomFor(6);
+    const heldBefore = w.throttledMs;
     await skip.focus();
     await page.keyboard.press("Enter");
     await w.settle();
-    const afterSkip = await page.evaluate(() => {
-      const el = document.activeElement;
-      return el ? `${el.tagName.toLowerCase()}${el.getAttribute("aria-label") ? `[${el.getAttribute("aria-label")}]` : ""}` : "none";
-    });
-    const remove = section.getByRole("button", { name: /^Remove (?!your answer)/ }).first();
-    await remove.focus();
+    const afterSkip = await activeLabel();
+
+    // A top-five favourite's Remove: focus goes to the next favourite's Remove, else the heading.
+    await roomFor(6);
+    const favouriteRemove = section.getByRole("button", { name: /^Remove (?!your answer)/ }).first();
+    await favouriteRemove.focus();
     await page.keyboard.press("Enter");
     await w.settle();
-    const afterRemove = await page.evaluate(() => {
-      const el = document.activeElement;
-      return el ? `${el.tagName.toLowerCase()}${el.getAttribute("aria-label") ? `[${el.getAttribute("aria-label")}]` : ""}` : "none";
-    });
-    log.notes.push({ focusAfterSkip: afterSkip, focusAfterRemove: afterRemove });
-    return { afterSkip, afterRemove };
+    const afterFavouriteRemove = await activeLabel();
+
+    // A shelf answer's Remove: focus goes to the reopened shelf's search box.
+    let afterShelfRemove = "no answered shelf";
+    const shelfRemove = section.getByRole("button", { name: /^Remove your answer/ }).first();
+    if (await shelfRemove.count()) {
+      await roomFor(6);
+      await shelfRemove.focus();
+      await page.keyboard.press("Enter");
+      await w.settle();
+      afterShelfRemove = await activeLabel();
+    }
+    const heldMs = w.throttledMs - heldBefore;
+    log.notes.push({ focusAfterSkip: afterSkip, focusAfterFavouriteRemove: afterFavouriteRemove, focusAfterShelfRemove: afterShelfRemove, readsHeldByTheWalkerMs: heldMs });
+    // Finding 4: none may fall back to <body>. After Skip the next open shelf's first control (its
+    // search box), else the Show skipped shelves toggle.
+    for (const [what, label] of Object.entries({ "Skip this one": afterSkip, "a favourite's Remove": afterFavouriteRemove, "a shelf's Remove": afterShelfRemove }))
+      if (/^body/.test(label) || label === "none") throw new Error(`focus after ${what} is ${label} (reads held by the walker: ${heldMs} ms)`);
+    if (!/^button\[Remove /.test(afterFavouriteRemove) && !/^h2/.test(afterFavouriteRemove))
+      throw new Error(`focus after a favourite's Remove is ${afterFavouriteRemove}, expected the next favourite's Remove or the heading`);
+    // The reopened shelf's search box, or (when the shelf is not among the three on offer) the
+    // Change button of a neighbouring answered shelf.
+    if (afterShelfRemove !== "no answered shelf" && !/^input/.test(afterShelfRemove) && !/^button\[Change /.test(afterShelfRemove))
+      throw new Error(`focus after a shelf's Remove is ${afterShelfRemove}, expected the reopened shelf's search box`);
+    return { afterSkip, afterFavouriteRemove, afterShelfRemove, readsHeldByTheWalkerMs: heldMs };
   });
 
   await step("copy: no banned wording anywhere in what was shown", async () => {
@@ -930,7 +993,8 @@ async function mainWalk(browser, request) {
       const me = await (await fetch(`${api}/me`, { credentials: "include" })).json();
       const headers = { "X-Account-Incarnation": me.account_incarnation };
       const out = [];
-      for (let i = 0; i < 29; i += 1) {
+      // All 30 reads the minute allows, so the one read a shelf Skip now makes is the 31st.
+      for (let i = 0; i < 30; i += 1) {
         const r = await fetch(`${api}/favourites`, { credentials: "include", headers });
         out.push(r.status);
       }
@@ -982,14 +1046,15 @@ async function emptyWalk(browser, request) {
     await shot(w, "50-empty-no-history", section);
     const text = await section.innerText();
     log.copy.empty = text;
-    // Observed, not asserted: spec 7.5 says an empty pool shows the no-history line, but the
-    // service reports has_history = false only when no profile snapshot exists, and a synced
-    // account with zero games has one. Recorded as finding 1 in findings.md.
+    // Finding 1 of the first walk: a synced account with zero games has a profile snapshot, so
+    // `has_history` stayed true and the no-history line (spec 7.5) never showed. Fixed: the flag
+    // now says whether the history pool is empty before declared and passed games are removed.
     const noHistoryLine = text.includes(
       "Hyperion has no play history to guess from yet. Search for a game instead.",
     );
     const search = await section.getByRole("searchbox", { name: "Search the catalog", exact: true }).count();
     if (!search) throw new Error("standalone search missing");
+    if (!noHistoryLine) throw new Error("the no-history line is not shown for an account with no history");
     return {
       noHistoryLine,
       searchShown: true,
@@ -1153,6 +1218,88 @@ async function mobileWalk(browser, request) {
   await w.context.close();
 }
 
+// ---------------------------------------------------------------- quick pair answers
+
+// Finding 3: how many pair answers in a row, as fast as a person can click, before the favourites
+// reads (30 a minute per account, shared by all four lists) are refused. Measured, not computed:
+// the throttle is off, the minute is allowed to roll over first, and every API response is
+// counted. The backend limit is untouched.
+async function rateWalk(browser, request) {
+  const w = await standardSetup(browser, request, { width: 1280, height: 900 });
+  const { page } = w;
+  const responses = [];
+  page.on("response", (r) => {
+    const u = new URL(r.url());
+    if (u.port !== "18000") return;
+    responses.push({ method: r.request().method(), path: u.pathname, status: r.status() });
+  });
+  const isRead = (r) => r.method === "GET" && READ_PATHS.has(r.path);
+  const isAnswer = (r) => r.method === "PUT" && r.path.startsWith("/favourites/duels/");
+
+  await step("rate: quick pair answers before the first 429", async () => {
+    for (const id of [10006, 10018, 10001, 10002, 10003]) {
+      const result = await privateApi(page, `/favourites/declared/top_five/${id}`, "PUT");
+      if (result.status !== 200) throw new Error(`declare ${id}: ${result.status}`);
+    }
+    await page.waitForTimeout(WINDOW_MS + 1500); // let every earlier read leave the minute
+    w.throttle = false;
+    responses.length = 0;
+    const from = w.net.length;
+    const section = await openDna(w);
+    const pairGroups = () =>
+      section.getByRole("group").filter({ has: page.getByRole("button", { name: "Skip for now" }) });
+    const loadReads = responses.filter(isRead).length;
+
+    let stoppedBecause = "guard";
+    for (let guard = 0; guard < 80; guard += 1) {
+      if (responses.some((r) => r.status === 429)) {
+        stoppedBecause = "a read was refused (429)";
+        break;
+      }
+      if (await pairGroups().count()) {
+        await pairGroups().first().getByRole("button").first().click();
+      } else {
+        const more = section.getByRole("button", { name: "Three more", exact: true });
+        if (!(await more.count())) {
+          stoppedBecause = "no pair and no Three more left";
+          break;
+        }
+        await more.click(); // a client-side dose: sends nothing
+      }
+      await w.settle(120);
+    }
+    await w.settle(400);
+
+    const firstRefused = responses.findIndex((r) => r.status === 429);
+    const upTo = firstRefused < 0 ? responses : responses.slice(0, firstRefused);
+    const answersOk = (list) => list.filter((r) => isAnswer(r) && r.status === 200).length;
+    const readsPerAnswer = [];
+    for (const r of responses) {
+      if (isAnswer(r) && r.status === 200) readsPerAnswer.push(0);
+      else if (isRead(r) && readsPerAnswer.length) readsPerAnswer[readsPerAnswer.length - 1] += 1;
+    }
+    const banner = await section.getByRole("button", { name: "Try again", exact: true }).count();
+    await shot(w, "72-quick-answers-429", section);
+    netCheck(w, "quick pair answers", from);
+    const result = {
+      loadReads,
+      answersMade: answersOk(responses),
+      answersUpToFirst429: answersOk(upTo),
+      refusedPath: firstRefused < 0 ? null : responses[firstRefused].path,
+      readsAnsweredBeforeRefusal: upTo.filter((r) => isRead(r) && r.status === 200).length,
+      readsPerAnswer,
+      stoppedBecause,
+      tryAgainBanner: banner > 0,
+    };
+    log.notes.push({ quickAnswers: result });
+    if (firstRefused < 0) throw new Error(`no 429 within ${result.answersMade} answers: ${stoppedBecause}`);
+    w.throttle = true;
+    return result;
+  });
+
+  await w.context.close();
+}
+
 // ---------------------------------------------------------------- entry
 
 const browser = await chromium.launch();
@@ -1161,6 +1308,7 @@ try {
   if (["all", "main"].includes(phaseArg)) await mainWalk(browser, request);
   if (["all", "empty"].includes(phaseArg)) await emptyWalk(browser, request);
   if (["all", "mobile"].includes(phaseArg)) await mobileWalk(browser, request);
+  if (["all", "rate"].includes(phaseArg)) await rateWalk(browser, request);
 } finally {
   log.shots = shots;
   log.consoleErrors = [...new Set(log.consoleErrors)];

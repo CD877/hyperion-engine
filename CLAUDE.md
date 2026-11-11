@@ -438,9 +438,27 @@ ordered by `favourite_order`. No duel answer moves `state_revision` or a saved t
 `components/favourites-duels.tsx` shows three pairs at a time after the shelves, with "Three more" only
 when more were fetched, "Skip for now" sending nothing, an answer that moves a favourite up marking it
 briefly (no number anywhere), a nominated game offering the next three open shelves, and "Kept" when an
-answer changes neither list nor nominations; it reads only `/favourites`, `/favourites/duels` and
-`/favourites/shelves` again, so no run starts and no quota is spent. Not done: applying 0025, deploy, any
-look at `/dna` in a browser. Spec §7.9; plan Tasks 3.1 and 3.2.
+answer changes neither list nor nominations; it reads only the free lists again (see the read sets
+below), so no run starts and no quota is spent. Not done: applying 0025, deploy. Spec §7.9; plan Tasks
+3.1 and 3.2.
+
+Browser-check polish (2026-11-11, branch claude/zen-benz-a970e7; no migration, policy, builder or
+`state_revision` change; findings and re-run in `docs/superpowers/execution/2026-11-11-favourites/
+browser-check/findings.md`). `GET /favourites/guesses` `has_history` means the history pool the guesses
+are drawn from is non-empty *before* declared and passed games are filtered out, so only an account with
+no play history at all shows the no-history line. Focus rule (`lib/use-focus-handoff.ts`, the opener, the
+hall of fame and the top five; the pairs have none): after an answer the pressed control usually leaves, so the
+next read moves focus to a named stand-in (answered shelf: its Change; Skip: the next open shelf's first
+control, else Show skipped shelves; shelf Remove: that shelf's search box; favourite Remove: the next
+favourite's Remove), else the section heading (`tabIndex={-1}`), and never on a plain refetch or when focus was
+outside the section. Pair layout: the two games are the louder,
+equal-width buttons (long titles wrap inside), "or" sits between them, and Can't choose and Skip for now
+are the quieter row below. Read sets (`lib/favourites-reads.ts`, one allowance of 30 reads a minute shared
+by all four reads; `rate_limit` untouched): a top-five favourite reads all four lists, a pass reads
+guesses, shelves and duels, a shelf answer reads favourites, shelves and duels, a skip reads only the
+shelves, and a pair answer reads favourites and duels, then the shelves only when the nominations
+changed. Partial reads are used only when the lists on screen are known current (same account, no other
+read on its way, last read not failed); otherwise all four are read.
 
 ## Rules that protect factual output
 
