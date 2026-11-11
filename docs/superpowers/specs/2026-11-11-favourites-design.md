@@ -105,7 +105,7 @@ Why separate tables: each holds a different statement, with a different key and 
 | 3 | `GET /favourites/duels` | up to 12 unanswered pairs in their stable order, and nominations |
 | 3 | `PUT /favourites/duels/{low_app_id}/{high_app_id}` | body `{"choice": "low" \| "high" \| "neither"}` |
 
-Errors: an unknown or withdrawn game is 404 `unknown_catalog_game`. A game marked Not for me is 409 `favourite_not_for_me`. A sixth top-five game is 409 `top_five_full`. A bad prompt key or `low >= high` is 422. Rate limits: `favourites` 30/60 s for reads, `favourites_write` 60/60 s, `favourites_search` 60/60 s.
+Errors: an unknown or withdrawn game is 404 `unknown_catalog_game`. A game marked Not for me is 409 `favourite_not_for_me`. A sixth top-five game is 409 `top_five_full`. A bad prompt key or `low >= high` is 422. Rate limits: `favourites` 120/60 s for reads (30/60 s as first built; the owner raised it on 2026-11-11 after the browser check, finding 3), `favourites_write` 60/60 s, `favourites_search` 60/60 s.
 
 Paths name their kind (`declared`, `passes`, `shelf-skips`, `duels`) so no literal segment can be read as a prompt key.
 

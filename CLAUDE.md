@@ -453,8 +453,9 @@ control, else Show skipped shelves; shelf Remove: that shelf's search box; favou
 favourite's Remove), else the section heading (`tabIndex={-1}`), and never on a plain refetch or when focus was
 outside the section. Pair layout: the two games are the louder,
 equal-width buttons (long titles wrap inside), "or" sits between them, and Can't choose and Skip for now
-are the quieter row below. Read sets (`lib/favourites-reads.ts`, one allowance of 30 reads a minute shared
-by all four reads; `rate_limit` untouched): a top-five favourite reads all four lists, a pass reads
+are the quieter row below. Read sets (`lib/favourites-reads.ts`, one allowance of 120 reads a minute shared
+by all four reads; it was 30 when built and measured, and the owner raised it on 2026-11-11 after the
+browser check; writes and search stay at 60): a top-five favourite reads all four lists, a pass reads
 guesses, shelves and duels, a shelf answer reads favourites, shelves and duels, a skip reads only the
 shelves, and a pair answer reads favourites and duels, then the shelves only when the nominations
 changed. Partial reads are used only when the lists on screen are known current (same account, no other

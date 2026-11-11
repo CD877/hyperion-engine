@@ -27,7 +27,7 @@ Reader = Annotated[CurrentUser, Depends(require_account_context)]
 Writer = Annotated[CurrentUser, Depends(require_private_csrf)]
 Session = Annotated[AsyncSession, Depends(get_session)]
 
-_READ = Depends(rate_limit("favourites", limit=30, window_s=60))
+_READ = Depends(rate_limit("favourites", limit=120, window_s=60))
 _WRITE = Depends(rate_limit("favourites_write", limit=60, window_s=60))
 _SEARCH = Depends(rate_limit("favourites_search", limit=60, window_s=60))
 

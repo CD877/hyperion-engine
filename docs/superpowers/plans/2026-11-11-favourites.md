@@ -25,7 +25,7 @@
 - At most 5 `top_five` rows per account; one game per shelf.
 - New private routes require `X-Account-Incarnation` (`require_account_context`). Mutations also require CSRF (`require_private_csrf`).
 - Error codes: 404 `unknown_catalog_game`, 409 `favourite_not_for_me`, 409 `top_five_full`, 422 for a bad prompt key or `low >= high`.
-- Rate limits: `favourites` 30/60 s (reads), `favourites_write` 60/60 s, `favourites_search` 60/60 s.
+- Rate limits: `favourites` 30/60 s (reads; raised to 120/60 s on 2026-11-11 after the browser check), `favourites_write` 60/60 s, `favourites_search` 60/60 s.
 - Only a real change to `user_favourites` bumps `state_revision`. Passes, shelf skips and duels never do.
 - Policy version `evidence-v1.8.0-declared-favourites` (from `evidence-v1.7.4-anchor-without-self`). The builder version is unchanged.
 - An answer never starts a recommendation run and never spends quota. The page refreshes only its own `/favourites` reads.

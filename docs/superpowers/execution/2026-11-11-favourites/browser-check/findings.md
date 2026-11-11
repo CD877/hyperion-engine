@@ -201,6 +201,12 @@ one step; both are harness problems and are described under finding 3 and findin
    one polish run saw a refresh refused after a DELETE although the walker believed it had room; the exact
    cause (a server-side window edge) is not proven, and the slack covers it. `readThrottleWaitedMs` for
    the whole walk was about 113 s.
+   Decision after this run (2026-11-11): the owner raised the read limit to 120 per 60 s (`_READ` in
+   `routes/favourites.py`; writes and search stay at 60 per 60 s). At two reads a pair answer that is
+   58 quick pair answers after a page load before a refusal (computed: 4 + 2n ≤ 120), and the opener's
+   five guesses plus three shelf answers (4 + 5×4 + 3×3 = 33 reads) fit in one window. Nothing in this
+   file was re-measured at 120: the numbers and screenshots describe the limit of 30, and `walk.mjs`
+   still assumes 30 (its read spacing and its rate steps need the new number before a re-run).
 7. **Stale status line (not changed).** As described above.
 8. **Nomination card placement and repeated chips (not changed).** As described above.
 
