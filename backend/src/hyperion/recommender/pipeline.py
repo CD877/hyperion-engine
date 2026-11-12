@@ -22,6 +22,8 @@ from math import isfinite, log1p, sqrt
 from hyperion.catalog.feature_contracts import platform_matches
 from hyperion.catalog.tag_classes import MODE_TAGS
 from hyperion.evidence import CompletionSignal, EvidenceRef
+from hyperion.favourites.anchor import declaration_ref, favourite_property, favourite_refs
+from hyperion.favourites.contracts import DeclaredFavourite
 from hyperion.profile.affinity import (
     AffinityProjection,
     CentroidBasis,
@@ -62,6 +64,41 @@ def completion_refs(app_id: int, signals: tuple[CompletionSignal, ...]) -> tuple
         )
         for signal in signals
     )
+
+
+def _same_edition(favourite: DeclaredFavourite, candidate: Candidate) -> bool:
+    """A favourite never supports, nor is compared with, itself or another edition of itself.
+
+    The exact app matters since a favourite reported playing or paused stays a candidate.
+    """
+    return favourite.app_id == candidate.app_id or (
+        favourite.name is not None
+        and edition_base_key(favourite.name) == edition_base_key(candidate.name)
+    )
+
+
+def favourite_similarities(
+    candidate: Candidate,
+    anchors: Iterable[TasteAnchor],
+    favourites: dict[int, DeclaredFavourite],
+) -> tuple[tuple[float | None, TasteAnchor], ...]:
+    """Candidate cosine to each declared favourite's anchor (Similar mode only)."""
+    return tuple(
+        (cosine(candidate.embedding, anchor.embedding), anchor)
+        for anchor in anchors
+        if (favourite := favourites.get(anchor.app_ids[0])) is not None
+        and not _same_edition(favourite, candidate)
+    )
+
+
+def retrieval_favourite_ids(candidate: Candidate) -> set[int]:
+    """The favourites the interest channel retrieved this candidate for."""
+    ids: set[int] = set()
+    for ref in candidate.evidence:
+        cited = ref.detail.get("favourite_app_ids") if ref.kind == "retrieval" else None
+        if isinstance(cited, tuple):
+            ids.update(app for app in cited if isinstance(app, int))
+    return ids
 
 
 SECONDARY_WEIGHT = 0.005  # a tiebreak only: the mode's primary signal leads
@@ -215,6 +252,8 @@ def rank_candidates(
     traces: dict[int, CandidateTrace] = {}
     scores: dict[int, float] = {}
     vectors = {c.app_id: c.embedding for c in candidates}
+    favourite_by_app = {f.app_id: f for f in inputs.favourites}
+    favourite_anchor_by_app = {a.app_ids[0]: a for a in affinity.favourite_anchors}
     for candidate in sorted(candidates, key=lambda c: c.app_id):
         state = inputs.game_states.get(candidate.app_id)
         completions = inputs.completions.get(candidate.app_id, ())
@@ -225,6 +264,7 @@ def rank_candidates(
                 excluded=state.excluded if state else False,
                 enjoyment=state.enjoyment if state else None,
                 completion=completions[0] if completions else None,
+                declared_favourite=candidate.app_id in favourite_by_app,
             ),
         )
         if not platform_matches(candidate.app_id, candidate.platforms, request.context.platform):
@@ -256,9 +296,18 @@ def rank_candidates(
                 0.0,
                 0.0,
                 (),
-                completion_refs(candidate.app_id, completions)
-                if "observed_completed" in codes
-                else (),
+                (
+                    *(
+                        completion_refs(candidate.app_id, completions)
+                        if "observed_completed" in codes
+                        else ()
+                    ),
+                    *(
+                        (declaration_ref(favourite_by_app[candidate.app_id]),)
+                        if "declared_favourite" in codes
+                        else ()
+                    ),
+                ),
                 {},
                 candidate.feature_hash,
             )
@@ -274,7 +323,17 @@ def rank_candidates(
             )
             for a in anchors
         )
-        lifetime = max((v for v, _ in similarities if v is not None), default=None)
+        # Similar only: a declared favourite is one more anchor in the max, but never in the
+        # observed-support filters below, so a favourite-only max cites no played title.
+        favoured = (
+            favourite_similarities(candidate, affinity.favourite_anchors, favourite_by_app)
+            if request.mode == "similar"
+            else ()
+        )
+        lifetime = max(
+            (v for v, _ in (*similarities, *favoured) if v is not None),
+            default=None,
+        )
         recent_centroid = (
             affinity.recent_basis.without(member.vector, member.recent_weight)
             if member is not None and member.recent_weight > 0
@@ -514,6 +573,27 @@ def rank_candidates(
                     },
                 )
             )
+        # Favourites behind this pick: those the interest channel retrieved it for, plus the
+        # one whose cosine made the Similar max. Each is cited through the property the
+        # candidate actually shares with it, else as catalog similarity alone.
+        supporting = retrieval_favourite_ids(candidate)
+        if request.mode == "similar" and lifetime is not None and lifetime > 0:
+            supporting.update(a.app_ids[0] for v, a in favoured if v == lifetime)
+        favourite_support = [
+            (
+                favourite_by_app[app],
+                favourite_property(
+                    favourite_anchor_by_app[app],
+                    candidate_facets=candidate.facets,
+                    candidate_tags=candidate.tags,
+                ),
+            )
+            for app in sorted(supporting)
+            if app in favourite_by_app
+            and app in favourite_anchor_by_app
+            and not _same_edition(favourite_by_app[app], candidate)
+        ]
+        refs.extend(favourite_refs(favourite_support))
         traces[candidate.app_id] = CandidateTrace(
             candidate.app_id,
             pool,

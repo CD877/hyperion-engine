@@ -18,6 +18,11 @@ interface DisplayFact {
   // Set only when the claim is one of the curated subgenre facets.
   subgenre: string | null;
   sourceTitles: string[];
+  // A declared favourite names itself: it is a title the owner chose, never one in the
+  // observed history, so it stays out of `sourceTitles` and `citedTitlesFor`.
+  name: string | null;
+  // "facet" or "tag"; with `facet` it identifies the one property a favourite shares.
+  facetKind: string | null;
 }
 
 function text(value: unknown): string | null {
@@ -56,7 +61,9 @@ function facts(item: RunItem): DisplayFact[] {
           (name): name is string => typeof name === "string" && name.trim().length > 0,
         )
       : [];
-    result.push({ kind: fact.kind, appIds, facet, label, subgenre, sourceTitles });
+    const name = fact.kind === "declared_favourite" ? text(detail?.name) : null;
+    const facetKind = text(detail?.facet_kind);
+    result.push({ kind: fact.kind, appIds, facet, label, subgenre, sourceTitles, name, facetKind });
   }
   return result;
 }
@@ -79,10 +86,36 @@ function listNames(names: string[], total: number): string {
   return extra > 0 ? `${joined} and ${extra} more` : joined;
 }
 
+// Favourites the owner named, never played titles. Mirrors the server's sentence: the
+// property is the first labelled one, named with only the favourites that share it.
+function favouriteReason(all: DisplayFact[]): string | null {
+  const named = all.filter((fact) => fact.kind === "declared_favourite" && fact.name);
+  if (!named.length) return null;
+  const lead = named.find((fact) => fact.label);
+  const group = lead
+    ? named.filter((fact) => fact.facet === lead.facet && fact.facetKind === lead.facetKind)
+    : named;
+  const names = group.map((fact) => fact.name as string);
+  const joined = listNames(names, names.length);
+  const who =
+    names.length === 1
+      ? `${joined}, one of the favourites you named`
+      : `${joined}, favourites you named`;
+  return lead
+    ? `Shares ${lead.label} with ${who}.`
+    : `Catalog similarity to ${who}; evidence is limited.`;
+}
+
 // One friendly sentence for the card header. Falls back to the issued reason
 // whenever the typed facts do not carry an allowlisted claim.
 export function primaryReason(item: RunItem, titles: CitedTitles): string {
-  for (const fact of facts(item)) {
+  const all = facts(item);
+  for (const fact of all) {
+    if (fact.kind === "declared_favourite") {
+      const sentence = favouriteReason(all);
+      if (sentence) return sentence;
+      continue;
+    }
     if (fact.kind === "explicit_interest" && fact.label)
       return `Matches your declared interest in ${fact.label}.`;
     if (fact.kind === "played_tag_overlap" && fact.label) {
@@ -117,9 +150,25 @@ const STRENGTH_LABELS: Record<string, string> = {
   unknown: "An exploratory pick with little direct evidence.",
 };
 
+const FAVOURITE_SUPPORTED_LABEL = "Good supporting evidence from favourites you named.";
+const LEADING_KINDS = new Set([
+  "explicit_interest",
+  "played_tag_overlap",
+  "declared_favourite",
+  "aggregate_similarity",
+]);
+
 export function strengthLabel(item: RunItem): string | null {
   const strength = item.explanation.strength;
-  return typeof strength === "string" ? (STRENGTH_LABELS[strength] ?? null) : null;
+  if (typeof strength !== "string") return null;
+  // Supported evidence is described by the claim the card leads with: a pick led by
+  // favourites the owner named is not "from your play history".
+  if (
+    strength === "supported" &&
+    facts(item).find((f) => LEADING_KINDS.has(f.kind))?.kind === "declared_favourite"
+  )
+    return FAVOURITE_SUPPORTED_LABEL;
+  return STRENGTH_LABELS[strength] ?? null;
 }
 
 export interface ReportedState {

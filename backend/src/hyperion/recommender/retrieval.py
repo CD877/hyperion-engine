@@ -86,6 +86,15 @@ def facet_predicate(facet: str) -> ColumnElement[bool]:
     return rules.get(facet, false())
 
 
+def attribute_predicate(tags: Iterable[str], facets: Iterable[str]) -> ColumnElement[bool]:
+    """Rows carrying any named tag or matching any named facet.
+
+    The interest and backlog queries and the favourites consequence count share it, so
+    the number shown after an answer is the number the channel's own query would reach.
+    """
+    return or_(_tag_filter(*tags), *(facet_predicate(f) for f in facets))
+
+
 class SQLCandidateRepository:
     """Bounded SQL reads plus immutable public writes, all caller-transaction owned."""
 
@@ -109,6 +118,18 @@ class SQLCandidateRepository:
         # Never commit: successful D3 generation may publish these PUBLIC rows;
         # failed generation rolls them back. D3 owns all private finalization.
         await ensure_public_features(self.session, features)
+
+    async def load_apps(self, app_ids: Iterable[int]) -> dict[int, CatalogFeatureData]:
+        """The current feature of each named catalog game; a withdrawn row is not returned."""
+        wanted = sorted(set(app_ids))
+        if not wanted:
+            return {}
+        rows = await self.session.scalars(
+            select(CatalogGame).where(
+                CatalogGame.app_id.in_(wanted), CatalogGame.metadata_status != "withdrawn"
+            )
+        )
+        return {row.app_id: catalog_feature_from_game(row) for row in rows}
 
     async def fetch(self, query: RetrievalQuery) -> tuple[CatalogFeatureData, ...]:
         if not 1 <= query.limit <= 300 or not 0 <= query.offset <= 1200:
@@ -139,7 +160,7 @@ class SQLCandidateRepository:
                 if self.inputs.current_owned_app_ids is None
                 else CatalogGame.app_id.not_in(owned | self.inputs.uncertain_app_ids)
             )
-        attributes = or_(_tag_filter(*query.tags), *(facet_predicate(f) for f in query.facets))
+        attributes = attribute_predicate(query.tags, query.facets)
         if query.kind == "vector":
             if len(query.vector) != 384:
                 raise ValueError("vector retrieval requires 384 dimensions")

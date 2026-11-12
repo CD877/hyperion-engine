@@ -135,6 +135,61 @@ it("prints the catalog's own tag casing and the subgenre's display name when iss
     "Shares roguelike with games you've played, like Ultra Street Fighter IV.",
   );
 });
+it("names declared favourites as ones the owner named, never as played", () => {
+  const item = base();
+  const shared = { facet: "souls-like", facet_label: "Souls-like" };
+  const favourite = (id: number, name: string, detail: Record<string, unknown> = {}) => ({
+    kind: "declared_favourite",
+    app_ids: id > 0 ? [id] : [],
+    detail: { name, ...detail },
+  });
+  const withFacts = (...facts: unknown[]) => ({ ...item, explanation: { facts } });
+  expect(primaryReason(withFacts(favourite(50, "Elden Ring", shared)), {})).toBe(
+    "Shares Souls-like with Elden Ring, one of the favourites you named.",
+  );
+  expect(
+    primaryReason(
+      withFacts(favourite(50, "Elden Ring", shared), favourite(51, "Dark Souls", shared)),
+      {},
+    ),
+  ).toBe("Shares Souls-like with Elden Ring and Dark Souls, favourites you named.");
+  // A native console title has no app id; the fact still carries its name.
+  expect(primaryReason(withFacts(favourite(-5, "Bloodborne")), {})).toBe(
+    "Catalog similarity to Bloodborne, one of the favourites you named; evidence is limited.",
+  );
+  // A curated subgenre prints its display name.
+  expect(
+    primaryReason(
+      withFacts(
+        favourite(50, "Persona 5", { facet: "jrpg", facet_id: "jrpg", facet_label: "jrpg" }),
+      ),
+      {},
+    ),
+  ).toBe("Shares JRPGs with Persona 5, one of the favourites you named.");
+  for (const fact of [favourite(50, "Elden Ring", shared), favourite(-5, "Bloodborne")]) {
+    expect(primaryReason(withFacts(fact), {})).not.toMatch(/played|loved/i);
+  }
+  // A fact with no usable name falls back to the issued reason.
+  expect(
+    primaryReason(
+      {
+        ...withFacts({ kind: "declared_favourite", app_ids: [50], detail: {} }),
+        shown_reason: "Issued.",
+      },
+      {},
+    ),
+  ).toBe("Issued.");
+});
+it("does not credit a favourite-only claim to the play history", () => {
+  const item = {
+    ...base(),
+    explanation: {
+      strength: "supported",
+      facts: [{ kind: "declared_favourite", app_ids: [50], detail: { name: "Elden Ring" } }],
+    },
+  };
+  expect(strengthLabel(item)).toBe("Good supporting evidence from favourites you named.");
+});
 it("maps strength without exposing the raw enum", () => {
   expect(strengthLabel({ ...base(), explanation: { strength: "supported" } })).not.toMatch(
     /supported/,

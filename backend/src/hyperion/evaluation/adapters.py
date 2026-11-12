@@ -233,6 +233,10 @@ class FrozenRepository:
     async def load_sources(self, hashes: Iterable[str]) -> dict[str, CatalogFeatureData]:
         return {h: self.by_hash[h] for h in hashes if h in self.by_hash}
 
+    async def load_apps(self, app_ids: Iterable[int]) -> dict[int, CatalogFeatureData]:
+        wanted = set(app_ids)
+        return {f.app_id: f for f in self.rows if f.app_id in wanted}
+
     async def ensure(self, features: Iterable[CatalogFeatureData]) -> None:
         if any(self.by_hash.get(f.feature_hash) != f for f in features):
             raise ValueError("frozen feature integrity failure")

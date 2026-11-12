@@ -1,0 +1,82 @@
+{
+  "steps": [
+    {
+      "name": "empty: the section with no history",
+      "ok": true,
+      "note": {
+        "noHistoryLine": false,
+        "searchShown": true,
+        "shelvesShown": false
+      }
+    },
+    {
+      "name": "empty: search and add the first favourite",
+      "ok": true,
+      "note": {
+        "top": [
+          "Tidebound II"
+        ],
+        "status": [
+          "Tidebound II now shapes your suggestions through JRPGs. The catalog has 2 others, none of them in your library."
+        ],
+        "shelvesShown": true
+      }
+    },
+    {
+      "name": "empty: a second favourite brings the first pair",
+      "ok": true,
+      "note": {
+        "duelsShown": true
+      }
+    },
+    {
+      "name": "empty: no run started",
+      "ok": true,
+      "note": {
+        "runs": 0
+      }
+    }
+  ],
+  "copy": {
+    "empty": "Favourites\nNot now\n\nFavourites are your own words. They don't change your play history.\n\nSearch\n\nType at least two letters."
+  },
+  "net": {
+    "empty add": [
+      "GET /favourites/search?q=Tidebound",
+      "GET /api/csrf",
+      "PUT /favourites/declared/top_five/10024",
+      "GET /favourites",
+      "GET /favourites/guesses",
+      "GET /favourites/shelves",
+      "GET /favourites/duels"
+    ],
+    "empty second": [
+      "GET /favourites/search?q=Skyward",
+      "PUT /favourites/declared/top_five/10023",
+      "GET /favourites",
+      "GET /favourites/guesses",
+      "GET /favourites/shelves",
+      "GET /favourites/duels"
+    ]
+  },
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+  ],
+  "notes": [
+    {
+      "emptyAccount": {
+        "jobs": [
+          "succeeded"
+        ],
+        "profiles": 1,
+        "owned": 0
+      }
+    }
+  ],
+  "shots": [
+    "50-empty-no-history.png",
+    "51-empty-search-results.png",
+    "52-empty-first-favourite.png",
+    "53-empty-two-favourites.png"
+  ]
+}

@@ -8,7 +8,12 @@ run is saved, no quota is charged, no snapshot persists. Names and app ids only.
 Usage (from backend, with DATABASE_URL pointing at the account's database; inside the
 private api container this is the mounted .env):
     python scripts/preview_runs.py --steam-id <id> [--modes similar,playstyle,mood]
-        [--scopes library,discovery] [--top 12]
+        [--scopes library,discovery] [--top 12] [--favourite PROMPT:APP_ID ...]
+
+`--favourite` (repeatable, for example `--favourite top_five:367520`) declares a favourite in
+memory before retrieval and ranking, replacing the owner's saved ones for that read; the
+games must be eligible catalog rows. Nothing is written either way. The run still loads the
+saved favourites, so the database must already carry migration 0025.
 
 To read a checkout's code against the live database without deploying it, run it in a
 throwaway container from the private api image with that checkout's `src` mounted
@@ -19,15 +24,18 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from hyperion.auth.models import User
 from hyperion.db import dispose_engine, get_sessionmaker
+from hyperion.favourites.contracts import PROMPT_KEYS, DeclaredFavourite
+from hyperion.favourites.service import resolve_favourite_game
 from hyperion.models.catalog_game import CatalogGame
 from hyperion.profile import service as profiles
 from hyperion.profile.builder import BUILDER_VERSION
@@ -64,12 +72,62 @@ def _reason(item: object, names: Mapping[int, str]) -> str:
     return str(explanation.get("reason_codes", ("-",))[0])
 
 
-async def main() -> None:
+def _favourite(value: str) -> tuple[str, int]:
+    """``PROMPT:APP_ID``, for example ``story:367520`` or ``top_five:-12`` (a native row)."""
+    prompt, separator, raw_id = value.partition(":")
+    if not separator or prompt not in PROMPT_KEYS:
+        raise argparse.ArgumentTypeError(
+            f"{value!r} is not PROMPT:APP_ID with PROMPT one of {', '.join(PROMPT_KEYS)}"
+        )
+    try:
+        return prompt, int(raw_id)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{value!r} has no integer APP_ID") from None
+
+
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--steam-id", type=int, required=True)
     parser.add_argument("--modes", default="similar,playstyle,mood")
     parser.add_argument("--scopes", default="library,discovery")
     parser.add_argument("--top", type=int, default=12)
+    parser.add_argument(
+        "--favourite",
+        action="append",
+        default=[],
+        type=_favourite,
+        metavar="PROMPT:APP_ID",
+        help="declare a favourite in memory (repeatable); when given, replaces the saved ones",
+    )
+    return parser
+
+
+async def _declared(
+    session: AsyncSession, pairs: Sequence[tuple[str, int]], now: datetime
+) -> tuple[DeclaredFavourite, ...]:
+    """The in-memory favourites for ``--favourite``, resolved by the one eligibility rule."""
+    keys: dict[int, set[str]] = {}
+    names: dict[int, str] = {}
+    for prompt, app_id in pairs:
+        game = await resolve_favourite_game(session, app_id)
+        if game is None:
+            raise SystemExit(f"--favourite: no eligible catalog game {app_id}")
+        keys.setdefault(app_id, set()).add(prompt)
+        names[app_id] = game.name
+    # Declared in argument order, so "oldest declaration first" follows the command line.
+    return tuple(
+        DeclaredFavourite(
+            app_id,
+            tuple(k for k in PROMPT_KEYS if k in prompts),
+            now + timedelta(microseconds=position),
+            name=names[app_id],
+        )
+        for position, (app_id, prompts) in enumerate(keys.items())
+    )
+
+
+async def main() -> None:
+    parser = build_parser()
     args = parser.parse_args()
     if not 1 <= args.steam_id < 2**63:
         parser.error("--steam-id must be a positive signed 64-bit integer")
@@ -101,6 +159,16 @@ async def main() -> None:
                             session, args.steam_id, request, expected_auth_generation=generation
                         )
                         inputs = replace(captured.ranking, previous_suggested_app_ids=frozenset())
+                        if args.favourite:
+                            # Replaces the saved set so a read can be repeated exactly; both
+                            # retrieval and ranking see these. Nothing is written.
+                            inputs = replace(
+                                inputs, favourites=await _declared(session, args.favourite, now)
+                            )
+                        favourites = [
+                            f"{'+'.join(f.prompt_keys)}:{f.name or f.app_id}"
+                            for f in inputs.favourites
+                        ]
                         # One retrieval feeds both the printed anchors and the run, exactly
                         # as the canonical generator composes them.
                         detailed = await channels.retrieve_candidates_detailed(
@@ -144,6 +212,7 @@ async def main() -> None:
                     for a in detailed.affinity.anchors
                 ]
                 print(f"\n=== {mode} / {scope}  snapshot={snapshot.builder_version}")
+                print(f"favourites: {favourites}")
                 print(f"anchors: {anchors}")
                 coverage = ", ".join(
                     f"{c}={v.returned}/{v.requested}{' EXHAUSTED' if v.exhausted else ''}"

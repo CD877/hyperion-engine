@@ -68,8 +68,9 @@ async def test_route_recovers_profile_commit_after_snapshot(
         assert response.status_code == 200, (response.text, errors)
         data = response.json()
         assert data["steam_id"] == "101"
-        # Three header fields and all 37 owner sections (PSN source identities, Xbox, GOG included).
-        assert len(data) == 40
+        # Three header fields and all 41 owner sections (PSN source identities, Xbox, GOG and
+        # the four favourites tables included).
+        assert len(data) == 44
         assert data["users"][0]["auth_generation"] == str(generation)
         assert data["users"][0]["last_active_at"].startswith("2030-01-02")
         assert errors == ["40001"]
@@ -102,7 +103,7 @@ async def test_retried_snapshot_stays_consistent(db_factory, account_generations
         chunks = [chunk async for chunk in stream]
     data = json.loads(b"".join(chunks))
     assert data["excluded_games"][0]["notes"] == "before"
-    assert len(data) == 40 and max(map(len, chunks)) <= 16384
+    assert len(data) == 44 and max(map(len, chunks)) <= 16384
     assert errors == ["40001"] and len(snapshots) == 2
 
 

@@ -3,6 +3,10 @@
 The one observed fact that excludes is a cited completion record (an unlock whose own
 text says the game was finished, the platinum, or a complete unlock set). It applies only
 while the reported state is unknown: any state the player reported outranks it.
+
+A game the owner declared a favourite is not suggested back to them (`declared_favourite`):
+it is exactly that title that shapes their suggestions. The one exception is a game they
+report as playing or paused, which stays eligible as a resumable pick.
 """
 
 from collections.abc import Mapping
@@ -26,6 +30,7 @@ class CandidatePolicyFacts:
     last_played: datetime | None = None
     hltb_main_hours: float | None = None
     completion: CompletionSignal | None = None
+    declared_favourite: bool = False
 
 
 def eligibility(candidate: Candidate, facts: CandidatePolicyFacts) -> tuple[str, ...]:
@@ -37,6 +42,13 @@ def eligibility(candidate: Candidate, facts: CandidatePolicyFacts) -> tuple[str,
             (facts.explicit_state == "completed", "explicit_completed"),
             (facts.explicit_state == "played_elsewhere", "reported_played_elsewhere"),
             (facts.enjoyment == "not_for_me", "reported_not_for_me"),
+            # A declared favourite is a game the player already knows and named: it shapes
+            # suggestions and is not suggested back, except while they report it playing or
+            # paused (a resumable pick; Dennie, 2026-11-11). The one place to change it.
+            (
+                facts.declared_favourite and facts.explicit_state not in ("playing", "paused"),
+                "declared_favourite",
+            ),
             (
                 facts.completion is not None and facts.explicit_state in (None, "unknown"),
                 "observed_completed",

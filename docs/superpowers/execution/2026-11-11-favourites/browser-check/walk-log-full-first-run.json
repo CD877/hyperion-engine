@@ -1,0 +1,1152 @@
+{
+  "steps": [
+    {
+      "name": "open /dna and read the section",
+      "ok": true,
+      "note": {
+        "banned": [],
+        "guesses": [
+          "Ironwood Tactics",
+          "Neon Parry",
+          "Kettle Kingdom",
+          "Hollow Lantern",
+          "Tidebound"
+        ]
+      }
+    },
+    {
+      "name": "opener: accept a guess (Yes)",
+      "ok": true,
+      "note": {
+        "accepted": "Ironwood Tactics",
+        "status": [
+          "Ironwood Tactics now shapes your suggestions through Tactical RPGs. The catalog has no others."
+        ]
+      }
+    },
+    {
+      "name": "opener: pass a guess (Not one of mine) and Undo",
+      "ok": true,
+      "note": {
+        "status": [
+          "Hyperion won't guess it again.\nUndo"
+        ]
+      }
+    },
+    {
+      "name": "opener: swap search (hint, results, no results)",
+      "ok": true,
+      "note": {
+        "oneLetterDisabled": true,
+        "hits": [
+          "Hollow Lantern",
+          "Hollow Lantern 2",
+          "Lantern Festival"
+        ],
+        "noResultsLine": true
+      }
+    },
+    {
+      "name": "opener: swap in a catalog game (Harbor Lights)",
+      "ok": true,
+      "note": {
+        "status": [
+          "Harbor Lights now shapes your suggestions through games tagged Story Rich. The catalog has 3 others, 3 of them in your library."
+        ]
+      }
+    },
+    {
+      "name": "opener: hostile title renders as text",
+      "ok": true,
+      "note": "literal text, no <img>, no script ran"
+    },
+    {
+      "name": "opener: a Not for me game cannot be added",
+      "ok": true,
+      "note": [
+        "You marked that game Not for me, so it can't be a favourite."
+      ]
+    },
+    {
+      "name": "opener: very long title in the list",
+      "ok": true,
+      "note": {
+        "listed": 4
+      }
+    },
+    {
+      "name": "opener: stale list, top five full (409 top_five_full)",
+      "ok": true,
+      "note": {
+        "status": [
+          "Your top five is full. Remove one to add another."
+        ],
+        "listedAfter": 5
+      }
+    },
+    {
+      "name": "remove a favourite (Harbor Lights)",
+      "ok": true,
+      "note": {
+        "status": [
+          "Harbor Lights no longer shapes your suggestions."
+        ],
+        "listed": 4,
+        "guessesBack": 1
+      }
+    },
+    {
+      "name": "shelves: three open prompts",
+      "ok": true,
+      "note": [
+        "The one that made you a gamer",
+        "The one you'd forget so you could play it for the first time again",
+        "The one you go back to when you want something familiar"
+      ]
+    },
+    {
+      "name": "shelf: answer with a chip",
+      "ok": true,
+      "note": {
+        "chip": "Ironwood Tactics",
+        "status": [
+          "Already shaping your suggestions through Tactical RPGs."
+        ]
+      }
+    },
+    {
+      "name": "shelf: answer with its own search",
+      "ok": true,
+      "note": {
+        "hits": [
+          "Tidebound",
+          "Tidebound II",
+          "Tidebound: Definitive Edition"
+        ],
+        "status": [
+          "Tidebound II now shapes your suggestions through JRPGs. The catalog has 2 others, 2 of them in your library."
+        ]
+      }
+    },
+    {
+      "name": "shelf: skip, show skipped, ask again",
+      "ok": true,
+      "note": {
+        "openBefore": 3,
+        "skipped": "The one you go back to when you want something familiar",
+        "statusAfterSkip": []
+      }
+    },
+    {
+      "name": "shelf: Change (cancel, then change) and Remove",
+      "ok": true,
+      "note": {
+        "status": [
+          "Salt Road no longer shapes your suggestions."
+        ]
+      }
+    },
+    {
+      "name": "shelf: a Not for me game on a shelf",
+      "ok": true,
+      "note": [
+        "You marked that game Not for me, so it can't be a favourite."
+      ]
+    },
+    {
+      "name": "duels: as found after the list changed under the first pairs",
+      "ok": true,
+      "note": {
+        "pairsOnScreen": 0,
+        "threeMoreVisible": true,
+        "top": [
+          "Ironwood Tactics",
+          "<img src=x onerror=\"window.__q1_xss=1\"> 星河 & Synthetic",
+          "The Unreasonably Long Chronicle of the Last Lighthouse Keeper and the Moon",
+          "Starfall Drifters"
+        ]
+      }
+    },
+    {
+      "name": "duels: first three pairs (fresh visit)",
+      "ok": true,
+      "note": {
+        "pairs": [
+          [
+            "The Unreasonably Long Chronicle of the Last Lighthouse Keeper and the Moon",
+            "<img src=x onerror=\"window.__q1_xss=1\"> 星河 & Synthetic"
+          ],
+          [
+            "The Unreasonably Long Chronicle of the Last Lighthouse Keeper and the Moon",
+            "Cinder Court"
+          ],
+          [
+            "Starfall Drifters",
+            "Brine & Ember"
+          ]
+        ],
+        "top": [
+          "Ironwood Tactics",
+          "<img src=x onerror=\"window.__q1_xss=1\"> 星河 & Synthetic",
+          "The Unreasonably Long Chronicle of the Last Lighthouse Keeper and the Moon",
+          "Starfall Drifters"
+        ]
+      }
+    },
+    {
+      "name": "duels: pick a game, the favourite that rose is marked",
+      "ok": true,
+      "note": {
+        "chosen": {
+          "idx": 0,
+          "name": "The Unreasonably Long Chronicle of the Last Lighthouse Keeper and the Moon",
+          "pair": [
+            "The Unreasonably Long Chronicle of the Last Lighthouse Keeper and the Moon",
+            "<img src=x onerror=\"window.__q1_xss=1\"> 星河 & Synthetic"
+          ]
+        },
+        "marked": true,
+        "srAnnouncement": [
+          "The Unreasonably Long Chronicle of the Last Lighthouse Keeper and the Moon moved up."
+        ],
+        "orderBefore": [
+          "Ironwood Tactics",
+          "<img src=x onerror=\"window.__q1_xss=1\"> 星河 & Synthetic",
+          "The Unreasonably Long Chronicle of the Last Lighthouse Keeper and the Moon",
+          "Starfall Drifters"
+        ],
+        "orderAfter": [
+          "The Unreasonably Long Chronicle of the Last Lighthouse Keeper and the Moon",
+          "Ironwood Tactics",
+          "Starfall Drifters",
+          "<img src=x onerror=\"window.__q1_xss=1\"> 星河 & Synthetic"
+        ],
+        "clearedAfter2500ms": true
+      }
+    },
+    {
+      "name": "duels: Can't choose says Kept",
+      "ok": true,
+      "note": {
+        "status": [
+          "Kept. Hyperion won't ask about this pair again."
+        ]
+      }
+    },
+    {
+      "name": "duels: Skip for now sends nothing",
+      "ok": true,
+      "note": {
+        "requestsSent": 0,
+        "pairsLeft": 0
+      }
+    },
+    {
+      "name": "duels: Three more",
+      "ok": true,
+      "note": {
+        "pairs": [
+          [
+            "Starfall Drifters",
+            "Cinder Court"
+          ],
+          [
+            "Starfall Drifters",
+            "Kettle Kingdom"
+          ],
+          [
+            "Brine & Ember",
+            "<img src=x onerror=\"window.__q1_xss=1\"> 星河 & Synthetic"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "duels: choose undeclared games until a nomination card appears",
+      "ok": true,
+      "note": {
+        "cardText": "You chose Cinder Court over Starfall Drifters and <img src=x onerror=\"window.__q1_xss=1\"> 星河 & Synthetic. Put it on a shelf?",
+        "wins": {
+          "Cinder Court": 2,
+          "Kettle Kingdom": 1,
+          "Brine & Ember": 1
+        }
+      }
+    },
+    {
+      "name": "duels: place the nominated game on a shelf",
+      "ok": true,
+      "note": {
+        "options": [
+          "The one you'd forget so you could play it for the first time again",
+          "The one you go back to when you want something familiar",
+          "The story that stayed with you",
+          "Not now"
+        ],
+        "status": [
+          "Starfall Drifters moved up.",
+          "Cinder Court now shapes your suggestions through games tagged Card Game. The catalog has no others."
+        ]
+      }
+    },
+    {
+      "name": "no run started anywhere in the walk",
+      "ok": true,
+      "note": {
+        "runsBefore": 0,
+        "runsAfter": 0,
+        "forbiddenRequests": 0
+      }
+    },
+    {
+      "name": "desktop: no horizontal overflow",
+      "ok": true,
+      "note": "no horizontal overflow (1280 <= 1280)"
+    },
+    {
+      "name": "keyboard: reach every control and see a focus ring",
+      "ok": true,
+      "note": {
+        "stops": 39
+      }
+    },
+    {
+      "name": "keyboard: complete a shelf answer without a mouse",
+      "ok": true,
+      "note": {
+        "focusAfter": "body"
+      }
+    },
+    {
+      "name": "keyboard: where focus goes after Skip this one and Remove",
+      "ok": true,
+      "note": {
+        "afterSkip": "body",
+        "afterRemove": "body"
+      }
+    },
+    {
+      "name": "copy: no banned wording anywhere in what was shown",
+      "ok": true,
+      "note": "1 reads clean"
+    },
+    {
+      "name": "rate limit: the page when the favourites reads are refused (429)",
+      "ok": true,
+      "note": {
+        "burnStatuses": [
+          200
+        ],
+        "status": [],
+        "alerts": [
+          "Favourites could not be loaded.\n\nTry again"
+        ],
+        "sawBanner": true,
+        "recovered": true
+      }
+    },
+    {
+      "name": "empty: the section with no history",
+      "ok": false,
+      "error": "no-history line missing; saw: Favourites"
+    },
+    {
+      "name": "empty: search and add the first favourite",
+      "ok": true,
+      "note": {
+        "top": [
+          "Tidebound II"
+        ],
+        "status": [
+          "Tidebound II now shapes your suggestions through JRPGs. The catalog has 2 others, none of them in your library."
+        ],
+        "shelvesShown": true
+      }
+    },
+    {
+      "name": "empty: a second favourite brings the first pair",
+      "ok": true,
+      "note": {
+        "duelsShown": true
+      }
+    },
+    {
+      "name": "empty: no run started",
+      "ok": true,
+      "note": {
+        "runs": 0
+      }
+    },
+    {
+      "name": "375px: opener with guesses",
+      "ok": true,
+      "note": "no horizontal overflow (375 <= 375)"
+    },
+    {
+      "name": "375px: swap search with results",
+      "ok": true,
+      "note": "no horizontal overflow (375 <= 375)"
+    },
+    {
+      "name": "375px: favourites list with the long and hostile titles",
+      "ok": true,
+      "note": "no horizontal overflow (375 <= 375)"
+    },
+    {
+      "name": "375px: hall of fame, answered, skipped and open",
+      "ok": true,
+      "note": "no horizontal overflow (375 <= 375)"
+    },
+    {
+      "name": "375px: pairs",
+      "ok": true,
+      "note": "no horizontal overflow (375 <= 375)"
+    },
+    {
+      "name": "375px: tap a pair, nomination card and shelf choices",
+      "ok": false,
+      "error": "favs.body.filter is not a function"
+    },
+    {
+      "name": "375px: keyboard focus ring on a mobile-width control",
+      "ok": true,
+      "note": "captured"
+    }
+  ],
+  "copy": {
+    "initial": "Favourites\nNot now\n\nFavourites are your own words. They don't change your play history.\n\nGames your history points at\n\nIronwood Tactics\n\nYou marked it enjoyed\nPlayed for about 96 hours\nYes, a favourite\nNot one of mine\nSwap in another\n\nNeon Parry\n\nPlayed for about 300 hours\nYes, a favourite\nNot one of mine\nSwap in another\n\nKettle Kingdom\n\nYou marked it finished\nPlayed for about 45 hours\nYes, a favourite\nNot one of mine\nSwap in another\n\nHollow Lantern\n\nPlayed for about 210 hours\nYes, a favourite\nNot one of mine\nSwap in another\n\nTidebound\n\nPlayed for about 120 hours\nYes, a favourite\nNot one of mine\nSwap in another",
+    "empty": "Favourites\nNot now\n\nFavourites are your own words. They don't change your play history.\n\nSearch\n\nType at least two letters."
+  },
+  "net": {
+    "opener accept": [
+      "GET /api/csrf",
+      "PUT /favourites/declared/top_five/10002",
+      "GET /favourites",
+      "GET /favourites/guesses",
+      "GET /favourites/shelves",
+      "GET /favourites/duels"
+    ],
+    "opener pass": [
+      "PUT /favourites/passes/10012",
+      "GET /favourites",
+      "GET /favourites/guesses",
+      "GET /favourites/shelves",
+      "GET /favourites/duels"
+    ],
+    "opener undo": [
+      "PUT /favourites/passes/10012",
+      "GET /favourites",
+      "GET /favourites/guesses",
+      "GET /favourites/shelves",
+      "GET /favourites/duels",
+      "DELETE /favourites/passes/10012"
+    ],
+    "opener swap": [
+      "GET /favourites/search?q=Harbor",
+      "PUT /favourites/declared/top_five/10020",
+      "PUT /favourites/passes/10012",
+      "GET /favourites",
+      "GET /favourites/guesses",
+      "GET /favourites/shelves",
+      "GET /favourites/duels"
+    ],
+    "hostile add": [
+      "GET /favourites/search?q=img+src",
+      "PUT /favourites/declared/top_five/10018",
+      "PUT /favourites/passes/10001",
+      "GET /favourites",
+      "GET /favourites/guesses",
+      "GET /favourites/shelves",
+      "GET /favourites/duels"
+    ],
+    "not for me": [
+      "GET /favourites/search?q=Rally",
+      "PUT /favourites/declared/top_five/10017"
+    ],
+    "long title": [
+      "GET /favourites/search?q=Lighthouse",
+      "PUT /favourites/declared/top_five/10006",
+      "PUT /favourites/passes/10008",
+      "GET /favourites",
+      "GET /favourites/guesses",
+      "GET /favourites/shelves",
+      "GET /favourites/duels",
+      "GET /connections/playstation",
+      "GET /connections/xbox",
+      "GET /connections/gog"
+    ],
+    "top five full": [
+      "PUT /favourites/declared/top_five/10014",
+      "GET /favourites",
+      "GET /favourites/guesses",
+      "GET /favourites/shelves",
+      "GET /favourites/duels"
+    ],
+    "remove favourite": [
+      "DELETE /favourites/declared/top_five/10020",
+      "GET /favourites",
+      "GET /favourites/guesses",
+      "GET /favourites/shelves",
+      "GET /favourites/duels"
+    ],
+    "shelf chip": [
+      "PUT /favourites/declared/made_me_a_gamer/10002",
+      "GET /favourites",
+      "GET /favourites/guesses",
+      "GET /favourites/shelves",
+      "GET /favourites/duels"
+    ],
+    "shelf search": [
+      "GET /favourites/search?q=Tidebound",
+      "PUT /favourites/declared/first_time_again/10024",
+      "GET /favourites",
+      "GET /favourites/guesses",
+      "GET /favourites/shelves",
+      "GET /favourites/duels"
+    ],
+    "shelf skip": [
+      "PUT /favourites/shelf-skips/comfort",
+      "GET /favourites",
+      "GET /favourites/guesses",
+      "GET /favourites/shelves",
+      "GET /favourites/duels",
+      "DELETE /favourites/shelf-skips/comfort"
+    ],
+    "shelf change/remove": [
+      "GET /favourites/search?q=Salt",
+      "PUT /favourites/declared/first_time_again/10011",
+      "GET /favourites",
+      "GET /favourites/guesses",
+      "GET /favourites/shelves",
+      "GET /favourites/duels",
+      "GET /connections/playstation",
+      "GET /connections/xbox",
+      "GET /connections/gog",
+      "DELETE /favourites/declared/first_time_again/10011"
+    ],
+    "shelf not for me": [
+      "GET /favourites/search?q=Rally",
+      "PUT /favourites/declared/first_time_again/10017"
+    ],
+    "duel pick": [
+      "GET /api/csrf",
+      "PUT /favourites/duels/10006/10018",
+      "GET /favourites",
+      "GET /favourites/duels",
+      "GET /favourites/shelves"
+    ],
+    "duel cant choose": [
+      "PUT /favourites/duels/10006/10014",
+      "GET /favourites",
+      "GET /favourites/duels",
+      "GET /favourites/shelves"
+    ],
+    "duel nomination rounds": [
+      "PUT /favourites/duels/10003/10014",
+      "GET /favourites",
+      "GET /favourites/duels",
+      "GET /favourites/shelves",
+      "PUT /favourites/duels/10003/10005",
+      "PUT /favourites/duels/10004/10018",
+      "PUT /favourites/duels/10014/10018",
+      "GET /connections/playstation",
+      "GET /connections/xbox",
+      "GET /connections/gog"
+    ],
+    "duel place on shelf": [
+      "PUT /favourites/declared/first_time_again/10014",
+      "GET /favourites",
+      "GET /favourites/guesses",
+      "GET /favourites/shelves",
+      "GET /favourites/duels"
+    ],
+    "all (unique)": [
+      "GET /me",
+      "GET /auth/steam/login",
+      "GET /__test/provider?openid.ns=http%3A%2F%2Fspecs.openid.net%2Fauth%2F2.0&openid.mode=checkid_setup&openid.return_to=http%3A%2F%2F127.0.0.1%3A18000%2Fauth%2Fsteam%2Fcallback%3Fnonce%3DzpbA9lFfZxb6YQY2D23sTBXo43ufEZVw5UApRa2Szzg&openid.realm=http%3A%2F%2F127.0.0.1%3A18000&openid.identity=http%3A%2F%2Fspecs.openid.net%2Fauth%2F2.0%2Fidentifier_select&openid.claimed_id=http%3A%2F%2Fspecs.openid.net%2Fauth%2F2.0%2Fidentifier_select",
+      "GET /__test/provider?openid.ns=http%3A%2F%2Fspecs.openid.net%2Fauth%2F2.0&openid.mode=checkid_setup&openid.return_to=http%3A%2F%2F127.0.0.1%3A18000%2Fauth%2Fsteam%2Fcallback%3Fnonce%3DzpbA9lFfZxb6YQY2D23sTBXo43ufEZVw5UApRa2Szzg&openid.realm=http%3A%2F%2F127.0.0.1%3A18000&openid.identity=http%3A%2F%2Fspecs.openid.net%2Fauth%2F2.0%2Fidentifier_select&openid.claimed_id=http%3A%2F%2Fspecs.openid.net%2Fauth%2F2.0%2Fidentifier_select&case=A",
+      "GET /auth/steam/callback?nonce=zpbA9lFfZxb6YQY2D23sTBXo43ufEZVw5UApRa2Szzg&openid.ns=http%3A%2F%2Fspecs.openid.net%2Fauth%2F2.0&openid.mode=id_res&openid.claimed_id=https%3A%2F%2Fsteamcommunity.com%2Fopenid%2Fid%2F76561198000001001&openid.identity=https%3A%2F%2Fsteamcommunity.com%2Fopenid%2Fid%2F76561198000001001&openid.return_to=http%3A%2F%2F127.0.0.1%3A18000%2Fauth%2Fsteam%2Fcallback%3Fnonce%3DzpbA9lFfZxb6YQY2D23sTBXo43ufEZVw5UApRa2Szzg&openid.op_endpoint=http%3A%2F%2F127.0.0.1%3A18000%2F__test%2Fprovider&openid.response_nonce=2026-11-11T21%3A22%3A46Z244aeb2d8e1f9578&openid.signed=claimed_id%2Cidentity%2Creturn_to%2Cresponse_nonce%2Cop_endpoint&openid.sig=W6-Qy4k-jwGDC4BAE_kptnp_4Rd-8IsB37eY8FkImvA",
+      "GET /sync/status",
+      "GET /api/csrf",
+      "PATCH /library/games/10017/state",
+      "PATCH /library/games/10002/state",
+      "PATCH /library/games/10005/state",
+      "GET /favourites/guesses",
+      "GET /favourites",
+      "GET /favourites/shelves",
+      "GET /favourites/duels",
+      "GET /connections/playstation",
+      "GET /connections/xbox",
+      "GET /connections/gog",
+      "GET /exclusions",
+      "GET /profile",
+      "GET /preferences",
+      "PUT /favourites/declared/top_five/10002",
+      "PUT /favourites/passes/10012",
+      "DELETE /favourites/passes/10012",
+      "GET /favourites/search?q=Lantern",
+      "GET /favourites/search?q=zzzzqq",
+      "GET /favourites/search?q=Harbor",
+      "PUT /favourites/declared/top_five/10020",
+      "GET /favourites/search?q=img+src",
+      "PUT /favourites/declared/top_five/10018",
+      "PUT /favourites/passes/10001",
+      "GET /favourites/search?q=Rally",
+      "PUT /favourites/declared/top_five/10017",
+      "GET /favourites/search?q=Lighthouse",
+      "PUT /favourites/declared/top_five/10006",
+      "PUT /favourites/passes/10008",
+      "PUT /favourites/declared/top_five/10003",
+      "PUT /favourites/declared/top_five/10014",
+      "DELETE /favourites/declared/top_five/10020",
+      "PUT /favourites/declared/made_me_a_gamer/10002",
+      "GET /favourites/search?q=Tidebound",
+      "PUT /favourites/declared/first_time_again/10024",
+      "PUT /favourites/shelf-skips/comfort",
+      "DELETE /favourites/shelf-skips/comfort",
+      "GET /favourites/search?q=Salt",
+      "PUT /favourites/declared/first_time_again/10011",
+      "DELETE /favourites/declared/first_time_again/10011",
+      "PUT /favourites/declared/first_time_again/10017",
+      "PUT /favourites/duels/10006/10018",
+      "PUT /favourites/duels/10006/10014",
+      "PUT /favourites/duels/10003/10014",
+      "PUT /favourites/duels/10003/10005",
+      "PUT /favourites/duels/10004/10018",
+      "PUT /favourites/duels/10014/10018",
+      "PUT /favourites/declared/first_time_again/10014"
+    ],
+    "empty add": [
+      "GET /favourites/search?q=Tidebound",
+      "GET /api/csrf",
+      "PUT /favourites/declared/top_five/10024",
+      "GET /favourites",
+      "GET /favourites/guesses",
+      "GET /favourites/shelves",
+      "GET /favourites/duels"
+    ],
+    "empty second": [
+      "GET /favourites/search?q=Skyward",
+      "PUT /favourites/declared/top_five/10023",
+      "GET /favourites",
+      "GET /favourites/guesses",
+      "GET /favourites/shelves",
+      "GET /favourites/duels"
+    ]
+  },
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 409 (Conflict)",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+  ],
+  "notes": [
+    {
+      "seeded": "10017:200 10002:200 10005:200"
+    },
+    {
+      "guessPool": [
+        "Ironwood Tactics [enjoyed+hours]",
+        "Neon Parry [hours]",
+        "Kettle Kingdom [reported_completed+hours]",
+        "Hollow Lantern [hours]",
+        "Tidebound [hours]"
+      ],
+      "hasHistory": true
+    },
+    {
+      "nominationWins": {
+        "Cinder Court": 2,
+        "Kettle Kingdom": 1,
+        "Brine & Ember": 1
+      }
+    },
+    {
+      "overflow": "desktop 1280",
+      "page": true,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "wide": []
+    },
+    {
+      "keyboardStops": [
+        {
+          "i": 0,
+          "inside": true,
+          "tag": "button",
+          "name": "Not now",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 1,
+          "inside": true,
+          "tag": "button",
+          "name": "Remove The Unreasonably Long Chronicle of the Last Lighthouse Keeper and the Moon",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 2,
+          "inside": true,
+          "tag": "button",
+          "name": "Remove Ironwood Tactics",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 3,
+          "inside": true,
+          "tag": "button",
+          "name": "Remove Starfall Drifters",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 4,
+          "inside": true,
+          "tag": "button",
+          "name": "Remove <img src=x onerror=\"window.__q1_xss=1\"> 星河 & Synthetic",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 5,
+          "inside": true,
+          "tag": "button",
+          "name": "Yes, a favourite: Cinder Court",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 6,
+          "inside": true,
+          "tag": "button",
+          "name": "Not one of mine: Cinder Court",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 7,
+          "inside": true,
+          "tag": "button",
+          "name": "Swap in another: Cinder Court",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 8,
+          "inside": true,
+          "tag": "button",
+          "name": "<img src=x onerror=\"window.__q1_xss=1\"> 星河 & Synthetic",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 9,
+          "inside": true,
+          "tag": "button",
+          "name": "The Unreasonably Long Chronicle of the Last Lighthouse Keepe",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 10,
+          "inside": true,
+          "tag": "button",
+          "name": "Starfall Drifters",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 11,
+          "inside": true,
+          "tag": "input",
+          "name": "Search the catalog for: The one you go back to when you want something familiar",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 12,
+          "inside": true,
+          "tag": "button",
+          "name": "Skip this one",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 13,
+          "inside": true,
+          "tag": "button",
+          "name": "<img src=x onerror=\"window.__q1_xss=1\"> 星河 & Synthetic",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 14,
+          "inside": true,
+          "tag": "button",
+          "name": "The Unreasonably Long Chronicle of the Last Lighthouse Keepe",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 15,
+          "inside": true,
+          "tag": "button",
+          "name": "Starfall Drifters",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 16,
+          "inside": true,
+          "tag": "input",
+          "name": "Search the catalog for: The story that stayed with you",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 17,
+          "inside": true,
+          "tag": "button",
+          "name": "Skip this one",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 18,
+          "inside": true,
+          "tag": "button",
+          "name": "<img src=x onerror=\"window.__q1_xss=1\"> 星河 & Synthetic",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 19,
+          "inside": true,
+          "tag": "button",
+          "name": "The Unreasonably Long Chronicle of the Last Lighthouse Keepe",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 20,
+          "inside": true,
+          "tag": "button",
+          "name": "Starfall Drifters",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 21,
+          "inside": true,
+          "tag": "input",
+          "name": "Search the catalog for: The world you'd move into",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 22,
+          "inside": true,
+          "tag": "button",
+          "name": "Skip this one",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 23,
+          "inside": true,
+          "tag": "button",
+          "name": "Change your answer: The one that made you a gamer",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 24,
+          "inside": true,
+          "tag": "button",
+          "name": "Remove your answer: The one that made you a gamer",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 25,
+          "inside": true,
+          "tag": "button",
+          "name": "Change your answer: The one you'd forget so you could play it for the first time again",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 26,
+          "inside": true,
+          "tag": "button",
+          "name": "Remove your answer: The one you'd forget so you could play it for the first time again",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 27,
+          "inside": true,
+          "tag": "button",
+          "name": "Starfall Drifters",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 28,
+          "inside": true,
+          "tag": "button",
+          "name": "Brine & Ember",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 29,
+          "inside": true,
+          "tag": "button",
+          "name": "Can't choose",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 30,
+          "inside": true,
+          "tag": "button",
+          "name": "Skip for now",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 31,
+          "inside": true,
+          "tag": "button",
+          "name": "Ironwood Tactics",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 32,
+          "inside": true,
+          "tag": "button",
+          "name": "Brine & Ember",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 33,
+          "inside": true,
+          "tag": "button",
+          "name": "Can't choose",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 34,
+          "inside": true,
+          "tag": "button",
+          "name": "Skip for now",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 35,
+          "inside": true,
+          "tag": "button",
+          "name": "Ironwood Tactics",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 36,
+          "inside": true,
+          "tag": "button",
+          "name": "The Unreasonably Long Chronicle of the Last Lighthouse Keepe",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 37,
+          "inside": true,
+          "tag": "button",
+          "name": "Can't choose",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        },
+        {
+          "i": 38,
+          "inside": true,
+          "tag": "button",
+          "name": "Skip for now",
+          "ring": true,
+          "outline": false,
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "stopsWithoutRing": []
+    },
+    {
+      "focusAfterShelfAnswer": "body"
+    },
+    {
+      "focusAfterSkip": "body",
+      "focusAfterRemove": "body"
+    },
+    {
+      "rateLimit": {
+        "burnStatuses": [
+          200
+        ],
+        "skippedShelf": "The world you'd move into",
+        "status": [],
+        "alerts": [
+          "Favourites could not be loaded.\n\nTry again"
+        ],
+        "sawBanner": true,
+        "recovered": true
+      }
+    },
+    {
+      "readThrottleWaitedMs": 375659
+    },
+    {
+      "emptyAccount": {
+        "jobs": [
+          "succeeded"
+        ],
+        "profiles": 1,
+        "owned": 0
+      }
+    },
+    {
+      "seeded": "10017:200 10002:200 10005:200"
+    },
+    {
+      "overflow": "mobile opener",
+      "page": true,
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "wide": []
+    },
+    {
+      "overflow": "mobile search",
+      "page": true,
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "wide": []
+    },
+    {
+      "overflow": "mobile list",
+      "page": true,
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "wide": []
+    },
+    {
+      "overflow": "mobile shelves",
+      "page": true,
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "wide": []
+    },
+    {
+      "overflow": "mobile pairs",
+      "page": true,
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "wide": []
+    }
+  ],
+  "shots": [
+    "01-section-initial.png",
+    "02-opener-accepted.png",
+    "03-opener-passed-undo.png",
+    "04-opener-undone.png",
+    "05-swap-one-letter.png",
+    "06-swap-results.png",
+    "07-swap-no-results.png",
+    "08-opener-swapped.png",
+    "09-hostile-result.png",
+    "10-hostile-favourite.png",
+    "11-not-for-me-error.png",
+    "12-long-title-list.png",
+    "13-top-five-full-error.png",
+    "14-favourite-removed.png",
+    "15-shelves-open.png",
+    "16-shelf-answered-chip.png",
+    "17-shelf-search-results.png",
+    "18-shelf-answered-search.png",
+    "19-shelf-skipped.png",
+    "20-skipped-shown.png",
+    "21-shelf-asked-again.png",
+    "22-shelf-change-open.png",
+    "23-shelf-changed.png",
+    "24-shelf-answer-removed.png",
+    "24-duels-heading-without-a-pair.png",
+    "25-duels-first-dose.png",
+    "26-favourite-moved-highlight.png",
+    "26b-highlight-close.png",
+    "26c-after-duel-answer.png",
+    "27-cant-choose.png",
+    "28-duel-skipped.png",
+    "29-three-more-button.png",
+    "30-three-more-shown.png",
+    "31-nomination-card.png",
+    "32-nomination-choose-shelf.png",
+    "33-nomination-placed.png",
+    "40-focus-ring-yes.png",
+    "41-focus-ring-search.png",
+    "70-rate-limited-reload.png",
+    "71-rate-limit-recovered.png",
+    "50-empty-no-history.png",
+    "51-empty-search-results.png",
+    "52-empty-first-favourite.png",
+    "53-empty-two-favourites.png",
+    "60-mobile-opener.png",
+    "61-mobile-search-results.png",
+    "62-mobile-favourites-list.png",
+    "63-mobile-shelves.png",
+    "64-mobile-shelves-skipped-shown.png",
+    "69-mobile-focus-ring.png"
+  ]
+}

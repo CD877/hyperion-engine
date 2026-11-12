@@ -13,7 +13,7 @@ local MiniLM 384-dimensional encoder, and Next.js 15/React 19/Tailwind. Keep exi
 stack and locks. API and durable worker are separate processes in one application;
 there is no new queue/broker. Development can run host processes; the private
 package and immutable image identities are qualified separately by Q2. Schema
-migrations through 0024 are explicit and never run automatically at startup.
+migrations through 0025 are explicit and never run automatically at startup.
 Do not infer a deployed schema or runtime from repository migration files.
 
 Steam imports enter the guarded durable sync worker. Library/recent stages publish
@@ -377,6 +377,89 @@ all-platform scope. Builder `evidence-v1.5.5-playstation-igdb-catalog`; policy u
 credentials, deploy, the live dry runs at three floors, the aggregate probe and
 `docs/superpowers/execution/2026-11-09-playstation-catalog/real-library-read.md` are the
 operator's. Runbook: `docs/runbooks/playstation-igdb-catalog.md`.
+
+## Favourites (2026-11-11 handoff, branch claude/favourites-opener-5761bd)
+
+Ticket 1 of three (spec `docs/superpowers/specs/2026-11-11-favourites-design.md`, plan beside it).
+A person names up to five games (`top_five`) from guesses drawn from their own history or from a
+catalog search. A declaration is testimony, never an observation: it never enters a profile snapshot
+(builder unchanged). Migration 0025 adds four owner-scoped tables, `user_favourites`,
+`user_favourite_passes`, `user_favourite_shelf_skips` and `user_favourite_duels` (the last two belong
+to tickets 2 and 3), all in the privacy export and erasure maps. `routes/favourites.py` serves
+`/favourites` (list, `/guesses`, `/search`, `PUT|DELETE /declared/{prompt_key}/{app_id}`,
+`PUT|DELETE /passes/{app_id}`) under the usual captured incarnation and CSRF; a write moves
+`state_revision` only when a favourite row is inserted or deleted and answers `{changed, consequence}`,
+the consequence counted from the catalog (`favourites/consequence.py`), never from a run.
+`favourites.service.resolve_favourite_game` is the one eligibility rule (a catalog row that is not
+withdrawn, native rows included). Ranking: `load_inputs` fills `RankingInputs.favourites`;
+`favourites/anchor.py` builds the single-title anchor behind one interest-channel query per favourite
+(`recommender/channels.py`) and Similar's cosine input; `recommender/policy.py` alone owns
+`declared_favourite` eligibility (a declared game is never suggested back, exact app, unless its
+reported status is `playing` or `paused`, when it stays a resumable pick; Dennie, 2026-11-11), and the limited-or-supported rule lives only in `anchor.favourite_refs` (supported
+when `FAVOURITE_SUPPORTED_MIN = 2` favourites share the property, otherwise limited). Reasons cite
+`fav:` refs and `invalid_favourite_facts` audits them. Policy `evidence-v1.8.0-declared-favourites`;
+saved runs regenerate on the next current read; frozen evaluation with no favourites is unchanged.
+Frontend: `lib/favourites.ts` (all copy, scanned for banned words), `lib/favourites-api.ts`, and
+`components/favourites-section.tsx` and `favourites-opener.tsx` on `/dna`. Not done: ticket 3 (this or
+that), applying 0025 anywhere, deploy. The dated top-20 read is the
+operator's: `backend/scripts/preview_runs.py --favourite PROMPT:APP_ID` (repeatable, in memory,
+replaces the saved set, rolls back) with its template at
+`docs/superpowers/execution/2026-11-11-favourites/real-library-read.md`. Spec §12 holds the questions
+only Dennie can answer.
+
+Ticket 2, the hall of fame (2026-11-11, branch claude/favourites-shelves-880055, cut from ticket 1;
+no migration, policy or builder change). Ten shelf prompts (`SHELF_KEYS`, stored order; the wording
+lives in `lib/favourites.ts` `PROMPTS`) each take one game, a catalog game like the top five and
+shaping suggestions the same way (Dennie, 2026-11-11). `favourites/shelves.py` is pure: `shelf_dose`
+returns the next three open shelves (not answered, not skipped, in order) and `shelf_suggestions` up
+to three chips per shelf (duel nominations, then top-five favourites not already on a shelf, then
+history guesses, with a shelf-specific preference for finished or played games). `GET
+/favourites/shelves` answers `{answered, skipped, dose}`; `PUT|DELETE /favourites/shelf-skips/{key}`
+write `user_favourite_shelf_skips` (`top_five` and unknown keys are 422) and never move
+`state_revision`, which only a favourite insert or delete moves; declaring a shelf game deletes any
+skip for that shelf and the shelf's previous game, so a shelf holds one game. Frontend:
+`components/favourites-shelves.tsx` renders the dose on `/dna` once a favourite exists, each shelf
+answered by a chip or its own catalog search or skipped, an answer printing the same consequence
+sentence as the top five; a finished shelf can be changed (search only) or removed, and skipped
+shelves sit behind a toggle with Ask again. The section reads `/favourites/shelves` with its other two
+reads and reloads only through `/favourites`: no run, no quota. No count of remaining shelves appears
+anywhere, and a skip or its undo announces nothing. Not done: applying 0025, deploy, any look at
+`/dna` in a browser. Spec §7.8; plan Tasks 2.1 and 2.2.
+
+Ticket 3, this or that (2026-11-11, branch claude/favourites-duels-338b35, cut from ticket 2; no
+migration, policy or builder change). A duel answer is testimony about memory, never an observation,
+and never reaches ranking: it only reorders the person's own favourites list and nominates a game for a
+shelf. `favourites/duels.py` is pure (`shortlist`, `pair_order` in a per-account sha256 order, up to 12,
+`favourite_order` by games chosen over then times passed over, `nominations` of an undeclared game
+chosen over at least two others); `GET /favourites/duels` answers `{pairs, nominations}` and
+`PUT /favourites/duels/{low}/{high}` (`low < high`, else 422 `duel_order`) takes `{choice: low|high|
+neither}` into `user_favourite_duels` and returns `{changed, consequence: null}`. `GET /favourites` is
+ordered by `favourite_order`. No duel answer moves `state_revision` or a saved trace. Frontend:
+`components/favourites-duels.tsx` shows three pairs at a time after the shelves, with "Three more" only
+when more were fetched, "Skip for now" sending nothing, an answer that moves a favourite up marking it
+briefly (no number anywhere), a nominated game offering the next three open shelves, and "Kept" when an
+answer changes neither list nor nominations; it reads only the free lists again (see the read sets
+below), so no run starts and no quota is spent. Not done: applying 0025, deploy. Spec §7.9; plan Tasks
+3.1 and 3.2.
+
+Browser-check polish (2026-11-11, branch claude/zen-benz-a970e7; no migration, policy, builder or
+`state_revision` change; findings and re-run in `docs/superpowers/execution/2026-11-11-favourites/
+browser-check/findings.md`). `GET /favourites/guesses` `has_history` means the history pool the guesses
+are drawn from is non-empty *before* declared and passed games are filtered out, so only an account with
+no play history at all shows the no-history line. Focus rule (`lib/use-focus-handoff.ts`, the opener, the
+hall of fame and the top five; the pairs have none): after an answer the pressed control usually leaves, so the
+next read moves focus to a named stand-in (answered shelf: its Change; Skip: the next open shelf's first
+control, else Show skipped shelves; shelf Remove: that shelf's search box; favourite Remove: the next
+favourite's Remove), else the section heading (`tabIndex={-1}`), and never on a plain refetch or when focus was
+outside the section. Pair layout: the two games are the louder,
+equal-width buttons (long titles wrap inside), "or" sits between them, and Can't choose and Skip for now
+are the quieter row below. Read sets (`lib/favourites-reads.ts`, one allowance of 120 reads a minute shared
+by all four reads; it was 30 when built and measured, and the owner raised it on 2026-11-11 after the
+browser check; writes and search stay at 60): a top-five favourite reads all four lists, a pass reads
+guesses, shelves and duels, a shelf answer reads favourites, shelves and duels, a skip reads only the
+shelves, and a pair answer reads favourites and duels, then the shelves only when the nominations
+changed. Partial reads are used only when the lists on screen are known current (same account, no other
+read on its way, last read not failed); otherwise all four are read.
 
 ## Rules that protect factual output
 

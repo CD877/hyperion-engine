@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useAccountScope } from "@/components/account-shell";
 import { ActionableError } from "@/components/actionable-error";
 import { GamerDNACard } from "@/components/dna-card";
+import { FavouritesSection } from "@/components/favourites-section";
 import { PreferenceEditor } from "@/components/preference-editor";
 import { PrivacyControls } from "@/components/privacy-controls";
 import {
@@ -203,6 +204,9 @@ export function DnaClient({ children }: { children?: ReactNode } = {}) {
           )
         )}
       </details>
+      <FavouritesSection
+        scope={{ accountIncarnation: account.accountIncarnation, epoch: account.epoch }}
+      />
       {children}
       <PrivacyControls />
     </div>

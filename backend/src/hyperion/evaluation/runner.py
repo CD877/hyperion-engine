@@ -17,6 +17,7 @@ from hyperion.decision.evidence_rules import render_reason
 from hyperion.evaluation.adapters import FrozenInputs, FrozenRepository, build_frozen_inputs
 from hyperion.evaluation.dataset import canonical, digest, read_json, validate_capture
 from hyperion.evidence import EvidenceRef
+from hyperion.favourites.anchor import invalid_favourite_facts
 from hyperion.recommender.channels import is_eligible
 from hyperion.recommender.contracts import (
     Candidate,
@@ -234,11 +235,19 @@ def audit_run(
                 native_source = native.get(link.get("source_id"))
                 if native_source is None or dict(link) != native_source.citation():
                     lineage += 1
+        claim += invalid_favourite_facts(
+            cast(Any, item.explanation).get("facts", ()),
+            inputs.favourites,
+            app_id=item.app_id,
+            facets=candidate.facets,
+            tags=(tag for tag, _ in candidate.tags),
+        )
         for fact in cast(Any, item.explanation).get("facts", ()):
             if (fact["kind"], fact["source"]) not in {
                 ("explicit_interest", "explicit"),
                 ("played_tag_overlap", "observed_play"),
                 ("aggregate_similarity", "observed_play"),
+                ("declared_favourite", "user_report"),
             }:
                 claim += 1
                 continue

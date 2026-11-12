@@ -57,6 +57,9 @@ class AffinityProjection:
     anchor_bases: tuple[CentroidBasis, ...] = ()
     recent_basis: CentroidBasis = CentroidBasis()
     member_vectors: Mapping[int, MemberVector] = field(default_factory=dict)
+    # Declared favourites (one single-title anchor each): they shape retrieval and Similar
+    # ranking only. Never part of the observed fingerprint, anchors or `/profile`.
+    favourite_anchors: tuple[TasteAnchor, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "genre_fingerprint", freeze_mapping(self.genre_fingerprint))

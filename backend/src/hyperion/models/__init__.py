@@ -28,6 +28,12 @@ from hyperion.models.catalog_feature import CatalogFeature
 from hyperion.models.catalog_igdb_platform import CatalogIgdbPlatform
 from hyperion.models.console_title_metadata import ConsoleTitleMetadata
 from hyperion.models.data_version import CatalogVersion, UserDataVersion
+from hyperion.models.favourite import (
+    UserFavouriteDuelRow,
+    UserFavouritePassRow,
+    UserFavouriteRow,
+    UserFavouriteShelfSkipRow,
+)
 from hyperion.models.game_identity import (
     CatalogGameIdentity,
     HyperionGame,
@@ -83,6 +89,10 @@ __all__ += [
     "LibraryMembershipSnapshot",
     "CurrentLibraryMembership",
     "UserPreference",
+    "UserFavouriteDuelRow",
+    "UserFavouritePassRow",
+    "UserFavouriteRow",
+    "UserFavouriteShelfSkipRow",
     "UserGameStateRow",
     "RecommendationRun",
     "RecommendationRequest",

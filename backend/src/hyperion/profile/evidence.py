@@ -24,7 +24,7 @@ class TasteAnchor:
     app_ids: tuple[int, ...]
     embedding: tuple[float, ...]
     tags: tuple[str, ...]
-    source: Literal["lifetime", "recent", "interest"]
+    source: Literal["lifetime", "recent", "interest", "favourite"]
     evidence_ids: tuple[str, ...]
     # Exact verified positive-weight members of this vector, not all observations.
     vector_app_ids: tuple[int, ...] = ()

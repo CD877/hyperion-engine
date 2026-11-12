@@ -7,6 +7,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from hyperion.favourites.service import load_declared
 from hyperion.models.catalog_game import CatalogGame
 from hyperion.models.owned_game import OwnedGame
 from hyperion.models.recommendation_run import (
@@ -162,6 +163,9 @@ async def load_inputs(
         xbox_app_ids=connected.xbox_app_ids,
         played_edition_keys=played_edition_keys,
         completions=completions,
+        favourites=await load_declared(
+            session, steam_id, expected_auth_generation=expected_auth_generation
+        ),
     )
     return CapturedInputs(ranking, EVIDENCE_POLICY_VERSION)
 

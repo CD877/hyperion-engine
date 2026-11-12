@@ -9,6 +9,19 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
   usePathname: () => "/dna",
 }));
+// The section has its own tests and reads /favourites; most mocks below answer every
+// unknown path with a preferences body, so this file stubs it and checks only where it sits.
+vi.mock("@/components/favourites-section", async () => {
+  const { createElement } = await import("react");
+  return {
+    FavouritesSection: () =>
+      createElement(
+        "section",
+        { "data-testid": "favourites-section" },
+        createElement("h2", null, "Favourites"),
+      ),
+  };
+});
 const fetchMock = vi.fn();
 let me = structuredClone(wire.identity);
 const reply = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
@@ -394,4 +407,23 @@ it("acknowledges a completed connector import once in the profile header", async
     ),
   );
   expect(screen.queryByText(/Xbox connected/)).toBeNull();
+});
+
+it("puts the favourites section after the preferences and above the connected accounts", async () => {
+  render(
+    <AccountShell>
+      <DnaClient>
+        <div data-testid="connected-panels" />
+      </DnaClient>
+    </AccountShell>,
+  );
+  const section = await screen.findByTestId("favourites-section");
+  const following = (a: Element, b: Element) =>
+    Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  // The preferences panel is a closed <details>, so its heading is not exposed yet; its
+  // summary is the visible start of that block.
+  expect(following(screen.getByText("Your preferences", { selector: "summary" }), section)).toBe(
+    true,
+  );
+  expect(following(section, screen.getByTestId("connected-panels"))).toBe(true);
 });

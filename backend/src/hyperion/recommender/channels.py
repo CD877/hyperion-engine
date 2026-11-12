@@ -25,8 +25,10 @@ from hyperion.catalog.feature_contracts import (
 from hyperion.catalog.tag_classes import MODE_TAGS
 from hyperion.decision.facets import ALL_FACETS
 from hyperion.evidence import EvidenceRef, Ownership
+from hyperion.favourites.anchor import favourite_anchor
 from hyperion.immutable import ImmutableMapping, freeze_mapping
 from hyperion.profile.affinity import AffinityProjection, project_affinity
+from hyperion.profile.evidence import TasteAnchor
 from hyperion.recommender.contracts import (
     Candidate,
     Channel,
@@ -35,6 +37,7 @@ from hyperion.recommender.contracts import (
     RankingInputs,
     RunRequest,
 )
+from hyperion.recommender.editions import edition_base_key
 from hyperion.recommender.tag_idf import get_tag_idf
 from hyperion.recommender.version import EVIDENCE_POLICY_VERSION
 
@@ -65,6 +68,7 @@ class RetrievalQuery:
 
 class CandidateRepository(Protocol):
     async def load_sources(self, hashes: Iterable[str]) -> dict[str, CatalogFeatureData]: ...
+    async def load_apps(self, app_ids: Iterable[int]) -> dict[int, CatalogFeatureData]: ...
     async def fetch(self, query: RetrievalQuery) -> tuple[CatalogFeatureData, ...]: ...
     async def ensure(self, features: Iterable[CatalogFeatureData]) -> None: ...
 
@@ -214,6 +218,44 @@ def _matches(feature: CatalogFeatureData, query: RetrievalQuery) -> bool:
     )
 
 
+def favourite_query(channel: Channel, anchor: TasteAnchor) -> RetrievalQuery:
+    """The one interest-channel query a favourite adds (spec §7.6). It asks for the
+    property the reason will cite: the anchor's facets, else its tags. Only an anchor with
+    neither is retrieved by its vector. Its nearest neighbours that share no property are
+    reached through the Similar cosine, not retrieved here."""
+    if anchor.facets:
+        return RetrievalQuery(channel, "attributes", 0, facets=anchor.facets)
+    if anchor.tags:
+        return RetrievalQuery(channel, "attributes", 0, tags=anchor.tags)
+    return RetrievalQuery(channel, "vector", 0, vector=anchor.embedding)
+
+
+async def _favourite_anchors(
+    repository: CandidateRepository,
+    inputs: RankingInputs,
+    *,
+    tag_idf: Mapping[str, float] | None,
+    expected_encoder_version: str | None,
+) -> tuple[tuple[TasteAnchor, ...], dict[int, CatalogFeatureData]]:
+    """One anchor per declared favourite the catalog still holds. A favourite marked Not
+    for me, or withdrawn from the catalog, anchors nothing."""
+    if not inputs.favourites:
+        return (), {}
+    loaded = await repository.load_apps(f.app_id for f in inputs.favourites)
+    anchors: list[TasteAnchor] = []
+    for favourite in inputs.favourites:
+        state = inputs.game_states.get(favourite.app_id)
+        feature = loaded.get(favourite.app_id)
+        if feature is None or (state is not None and state.enjoyment == "not_for_me"):
+            continue
+        anchor = favourite_anchor(
+            feature, tag_idf=tag_idf or {}, expected_encoder_version=expected_encoder_version
+        )
+        if anchor is not None:
+            anchors.append(anchor)
+    return tuple(anchors), loaded
+
+
 async def retrieve_from_repository(
     repository: CandidateRepository,
     inputs: RankingInputs,
@@ -238,6 +280,12 @@ async def retrieve_from_repository(
         expected_encoder_version=expected_encoder_version,
         tag_idf=tag_idf,
     )
+    # Declared favourites are testimony, additional to observed play: they never enter the
+    # observed anchors, the fingerprint or the profile.
+    favourite_anchors, favourite_features = await _favourite_anchors(
+        repository, inputs, tag_idf=tag_idf, expected_encoder_version=expected_encoder_version
+    )
+    affinity = replace(affinity, favourite_anchors=favourite_anchors)
     supported = [
         features[s.feature_hash] for s in sources if s.app_id in affinity.supporting_app_ids
     ]
@@ -293,9 +341,14 @@ async def retrieve_from_repository(
         notes.append("catalog_only_fallback")
     if not recent:
         transfer("recent", "familiar" if anchors else "explore")
+    # The interest channel carries testimony: explicit facet weights and declared favourites.
+    interest_testimony = bool(explicit or favourite_anchors)
     if not compatible:
-        transfer("compatible", "interest" if explicit else "familiar" if anchors else "explore")
-    if not explicit:
+        transfer(
+            "compatible",
+            "interest" if interest_testimony else "familiar" if anchors else "explore",
+        )
+    if not interest_testimony:
         transfer("interest", "familiar" if anchors else "explore")
     if not inputs.library_app_ids or request.scope == "discovery":
         quotas["backlog"] = 0
@@ -377,6 +430,16 @@ async def retrieve_from_repository(
                     if feature.reviews < 50:
                         detail["limitations"] = ("limited_catalog_evidence",)
                     matched_refs = ref_ids
+                    if channel == "interest" and any(r.startswith("fav:") for r in ref_ids):
+                        # The favourites this row was retrieved for. A row that is an
+                        # edition of a favourite is the same game and is never supported by it.
+                        detail["favourite_app_ids"] = tuple(
+                            app
+                            for app in (int(r[4:]) for r in ref_ids if r.startswith("fav:"))
+                            if app in favourite_features
+                            and edition_base_key(favourite_features[app].name)
+                            != edition_base_key(feature.name)
+                        )
                     if channel == "compatible":
                         support = tuple(
                             sorted(
@@ -483,6 +546,9 @@ async def retrieve_from_repository(
                 )
                 for f in explicit
             ]
+            specs.extend(
+                (favourite_query(channel, a), a.evidence_ids) for a in affinity.favourite_anchors
+            )
         elif channel == "familiar":
             specs = [
                 (
@@ -513,9 +579,10 @@ async def retrieve_from_repository(
             ]
         elif channel == "backlog":
             specs = [(RetrievalQuery(channel, "backlog", 0, facets=explicit), ())]
-        # Identical vector queries are one observable, even when several anchors
-        # support it. Union their source refs before dividing the channel quota.
-        if channel == "familiar":
+        # Identical queries are one observable, even when several anchors (or a favourite
+        # and an explicit facet) support it. Union their source refs before dividing the
+        # channel quota.
+        if channel in {"familiar", "interest"}:
             grouped: dict[tuple[object, ...], tuple[RetrievalQuery, tuple[str, ...]]] = {}
             for spec, refs in specs:
                 identity = (
@@ -538,7 +605,7 @@ async def retrieve_from_repository(
         ):
             destination: Channel = (
                 "interest"
-                if channel == "compatible" and explicit
+                if channel == "compatible" and interest_testimony
                 else "familiar"
                 if anchors
                 else "explore"
@@ -547,7 +614,13 @@ async def retrieve_from_repository(
             quotas["explore"] = min(120, quotas["explore"])
     merged = merge_channels(candidates)
     # Retain only the canonical bounded set, through the producer's one hash/store.
-    public = tuple(retained[c.feature_hash] for c in merged)
+    # Favourite features ride along so every cited favourite has its immutable lineage.
+    public = tuple(
+        {
+            f.feature_hash: f
+            for f in (*(retained[c.feature_hash] for c in merged), *favourite_features.values())
+        }.values()
+    )
     await repository.ensure(public)
     if not merged:
         notes.append("no_usable_evidence")
