@@ -1,13 +1,13 @@
 # syntax=docker/dockerfile:1
 FROM ghcr.io/astral-sh/uv:0.11.7@sha256:733b4042187702f832f7fdecb3aff14a61b288c4ca37af188bb5715c1caebaf8 AS uv
-FROM docker.io/library/python:3.12-slim-bookworm@sha256:2ed6491b93cd49272ee6de2b5a38440c3448360322c089fc23e370722d74179d AS dependencies
+FROM docker.io/library/python:3.12-slim-bookworm@sha256:0f086103b026048cc50cb5da25ec435c023c5241a83fc44daea593377abc61c4 AS dependencies
 COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /opt/hyperion/backend
 COPY pyproject.toml uv.lock README.md ./
 ENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy
 RUN --mount=type=cache,id=hyperion-q2-uv-0117,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-project --no-build
 
-FROM docker.io/library/python:3.12-slim-bookworm@sha256:2ed6491b93cd49272ee6de2b5a38440c3448360322c089fc23e370722d74179d AS runtime
+FROM docker.io/library/python:3.12-slim-bookworm@sha256:0f086103b026048cc50cb5da25ec435c023c5241a83fc44daea593377abc61c4 AS runtime
 ARG OS_SECURITY_DATE=2026-10-16
 RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* && groupadd --gid 10001 hyperion && useradd --uid 10001 --gid 10001 --create-home --no-log-init hyperion
 WORKDIR /opt/hyperion/backend

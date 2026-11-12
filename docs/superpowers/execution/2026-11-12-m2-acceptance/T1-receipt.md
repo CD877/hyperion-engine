@@ -56,7 +56,19 @@ Line endings unchanged (0 CR bytes before and after in both files). `CLAUDE.md` 
   phase, so 3.12.16 is a newer security patch than the pinned 3.12.15.
 - Today's Docker Hub `3.12-slim-bookworm` and `3.12.16-slim-bookworm` both resolve to index
   `sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df`.
-- **Not changed.** No decision covers a Python bump; it changes backend build inputs. Left for Dennie (see "Open").
+- Dennie decided on 2026-11-12, after the first T1 commits: bump before the freeze.
+- New pin, same convention as before (tag `3.12-slim-bookworm`, linux/amd64 OCI image manifest):
+  `sha256:0f086103b026048cc50cb5da25ec435c023c5241a83fc44daea593377abc61c4`. Its config says linux/amd64,
+  `PYTHON_VERSION=3.12.16`, created 2026-11-05T08:01:02Z. It comes from the index above, which both tags shared on
+  2026-11-12.
+- `actions/python-versions` `versions-manifest.json` lists 3.12.16 as stable with a linux x64 build for Ubuntu 24.04,
+  so `setup-python` can install it on `ubuntu-latest`.
+- Changed: `backend/Dockerfile` lines 3 and 10 (`dependencies` and `runtime` stages), and `.github/workflows/ci.yml`
+  lines 38, 46, 94 and 101 (`python-version` and `uv sync --python`). Line endings unchanged. `backend/.python-version`
+  says `3.12` and needed no change.
+- This changes backend build inputs. No backend suite was run here: the bump changes no source file, the host venv is
+  Python 3.12.13 and not the image runtime, and the database tests need a strict D0 target. T3 (suites) and T5
+  (package build, smoke, OS advisory compare) prove the new base on the frozen candidate.
 
 ## tzdata (D2)
 
@@ -106,6 +118,5 @@ Backend checks were not run: T1 changes no backend file.
 
 ## Open
 
-- Python 3.12.16 (2026-10-25) is newer than the pinned 3.12.15. Bump before the freeze, or disclose? Needs Dennie.
 - Commits on this branch land on the engine branch at the start of the bug-fix window (run sheet 5.1), by whoever
   is told to merge.
