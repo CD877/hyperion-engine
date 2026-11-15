@@ -36,6 +36,9 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s %(message)s",
 )
+# httpx logs every request URL at INFO, and a URL can carry a credential. The API and worker
+# quiet it in `observability.logging`; an operator's captured output deserves the same.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger(__name__)
 
 

@@ -101,6 +101,32 @@ tagless, counted in the Xbox totals. The `xbox_catalog_matches`, `xbox_igdb_cata
 and `xbox_tagged_native_titles` observations show the per-basis counts. `BUILDER_VERSION` is
 `evidence-v1.5.4-console-title-metadata`; the policy version is unchanged.
 
+## The IGDB credentials
+
+The Twitch client ID and secret are read from the protected runtime env file and sent only in
+the form body of the token request to `id.twitch.tv`. The catalog command line logs no request
+URL. Builds before 2026-11-10 sent them in the token URL, which `httpx` printed at INFO
+whenever a command requested a token, so output captured from `canonical-ids`,
+`console-metadata` or `playstation-catalog` on such a build can hold the secret: redact or
+delete it, and rotate.
+
+Rotating (the owner does this; the values never go in chat, a ticket or a commit):
+
+1. Twitch developer console → the application → **New Secret**. The old secret stops working.
+2. Replace `IGDB_CLIENT_SECRET` in the protected runtime env file and recreate the api
+   container, as in step 3 of the deploy order below.
+3. Prove it with a run that asks IGDB about one Steam row and writes nothing:
+   `playstation-catalog --dry-run --refresh --part flags --limit 1` must exit 0 and print its
+   JSON result. With a wrong secret the token request fails and the run ends in an
+   `HTTPStatusError` naming `https://id.twitch.tv/oauth2/token` and the status (400 or 403),
+   nothing else. Do not use `console-metadata` as the proof: it counts a failed search, logs
+   only the error type and still exits 0 until 20 consecutive failures, and it requests no
+   token at all when no title is due. The same rules as any `playstation-catalog` run apply
+   (not while the worker is syncing; see
+   [playstation-igdb-catalog.md](playstation-igdb-catalog.md)).
+
+Only the catalog commands use these credentials; the API and worker never call IGDB.
+
 ## Deploy order (build session, with the owner's go-ahead)
 
 1. Backup (`just backup ...` as in `catalog-growth.md`; rollback is restoring it).

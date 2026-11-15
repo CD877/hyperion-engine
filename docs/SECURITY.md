@@ -96,6 +96,17 @@ pseudonym. Tests: `backend/tests/security/test_no_secret_leak.py`,
 complete DLP or proof that arbitrary raw private content is safe. Keep identity/library/activity/feedback/exports out of
 logs/reviewer context. Q2 qualifies actual package/worker logging and rotation.
 
+The catalog command line (`python -m hyperion.catalog`) is outside that boundary: it logs
+plain text through `logging.basicConfig`, and its output lands in whatever the operator
+captures. It quiets `httpx` to WARNING so no request URL is logged, and the IGDB client
+sends the Twitch client ID and secret in the token request's form body, never in a URL, so
+neither the request log nor an `HTTPStatusError` can print them. Tests:
+`backend/tests/catalog/test_cli_logging.py` and the token tests in
+`backend/tests/catalog/test_igdb.py`. Before 2026-11-10 the secret rode in the token URL and
+was printed in operator output whenever a catalog command requested a token; a secret used
+before that fix is exposed and must be rotated (`docs/runbooks/console-title-metadata.md`). Nothing masks the
+plain-text CLI output, so a new provider call there must keep credentials out of URLs.
+
 **Scan requirement:** `scripts/pre-commit.sh` warns/skips absent Gitleaks; silence
 is no result. `.github/workflows/security.yml` configures scans, not executed proof.
 Record actual version/checksum, staged command, literal committed range, exit code

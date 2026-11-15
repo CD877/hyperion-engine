@@ -301,9 +301,11 @@ class IGDBClient:
             return self._token
 
         log.info("requesting fresh IGDB token from Twitch OAuth")
+        # Form body, as Twitch documents it. Never the query string: a URL is printed by the
+        # HTTP library's request log and by every HTTPStatusError, and the secret with it.
         resp = await self._client.post(
             _TWITCH_OAUTH_URL,
-            params={
+            data={
                 "client_id": self._client_id,
                 "client_secret": self._client_secret,
                 "grant_type": "client_credentials",
