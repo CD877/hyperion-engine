@@ -431,11 +431,11 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
       status={connectorStatus(status, loadError)}
       body={
         several
-          ? `Game history and achievements from ${identities.length} Xbox accounts are imported and combined into one profile. Updates run daily.`
+          ? `Game history and achievements from ${identities.length} Xbox accounts are combined into one profile and help shape your picks. Updates run daily.`
           : viaGamertag
             ? "Public history for this gamertag, read with Hyperion’s own Xbox account. Updates run daily. Playtime is usually unavailable this way; signing in adds it and proves the account is yours."
             : status?.connected
-              ? "Your Xbox game history and achievements are imported. Updates run daily."
+              ? "Your Xbox games and achievements help shape your profile and picks. Updates run daily."
               : "Adds your Xbox games and achievements to your profile. Nothing to install."
       }
       alert={alert}
@@ -605,8 +605,8 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                 events, not play sessions. Played history does not confirm current access.
               </p>
               <p>
-                Xbox titles are not matched to the game catalog yet, so this history is shown but
-                not yet used for picks.
+                A title joins the game catalog on an exact name match or through a cited IGDB
+                record. Joined titles help shape your profile and picks.
               </p>
             </div>
           </details>

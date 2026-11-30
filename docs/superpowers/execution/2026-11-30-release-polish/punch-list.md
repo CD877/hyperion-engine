@@ -71,7 +71,7 @@ Landing copy (signed out):
 ## As built (2026-11-30)
 
 - B7: the page foot has one collapsed "About these picks" (pick settings, history date, data notes) with "Details for support" (reference and versions) nested inside it.
-- C5 not done: the profile carries no GOG observation, so the platform list cannot show a GOG row without a new fetch. Left for the engine.
+- C5 closed as a copy fix: GOG history does not reach the profile (no GOG join in `profile/connected.py`), so a GOG row in "Your gaming history", whose values are the profile's own observations, would claim an influence GOG does not have. The GOG card now says in its main text that GOG history does not shape picks yet. GOG joining the profile is engine work, not polish. The same pass found the Xbox card's "not matched to the game catalog yet, … not yet used for picks" was false on this engine (Xbox titles join by exact name or a cited IGDB record and feed the profile); the Xbox card now says they help shape the profile and picks.
 - Signed-out landing, auth-failed notice and not-found were looked at in a browser at desktop and phone width against a stub API.
 - Signed-in pages (home, Play next, Profile, with every disclosure open) were captured at 1280 and 375 px on the disposable e2e stack with synthetic data and reviewed. The capture spec was temporary and is not in the tree.
 - Fixed from that walk: one `max-w-4xl` column for header and every page; connector panels say "linking isn't available yet"; one disclosure style (`components/ui/disclosure.ts`); "Save preferences" and "Go to my picks" on the profile; "not checked, because ..." lines; on phones the store button takes its own line with the two plans beside each other under it.
@@ -81,4 +81,4 @@ Landing copy (signed out):
 
 - A walk of the deployed build with a real library: real covers, long titles, PlayStation/Xbox/GOG connected states and the Favourites shelves were only seen with synthetic data or not at all.
 - Done after the first hand-over: the preferences form is a compact list (genre name left, a narrow select right, a hairline between rows, unset values greyed), and each Favourites row has one outlined action ("Yes, a favourite") with the others as quiet text buttons; saved shelf answers are a list with quiet Change/Remove. Looked at in a capture at 1280 and 375 px. The swipe deck stays out of this release.
-- C5 (GOG row in "Your gaming history").
+- GOG history joining the profile and picks (engine work; the GOG card says it does not shape picks yet).

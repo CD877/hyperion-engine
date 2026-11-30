@@ -308,8 +308,8 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
       status={connectorStatus(status, loadError)}
       body={
         status?.connected
-          ? "Your GOG games, playtime and achievements are imported from your public profile. Updates run daily."
-          : "Adds the games, playtime and achievements on your public GOG profile. No password, no sign-in."
+          ? "Your GOG games, playtime and achievements are imported from your public profile and updated daily. They do not shape your picks yet."
+          : "Shows the games, playtime and achievements on your public GOG profile. They do not shape your picks yet. No password, no sign-in."
       }
       alert={alert}
       reward={reward ? { text: reward } : null}
@@ -463,8 +463,8 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                 current ownership.
               </p>
               <p>
-                GOG games are not matched to the game catalog yet, so this history is shown but not
-                yet used for picks.
+                GOG games are not matched to the game catalog yet, which is why this history does
+                not shape your picks.
               </p>
             </div>
           </details>
