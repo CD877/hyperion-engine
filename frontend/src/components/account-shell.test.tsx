@@ -255,3 +255,20 @@ it("confirms the connection without displaying the Steam identifier", async () =
   expect(screen.queryByText(new RegExp(me.steam_id))).toBeNull();
   expect(document.body.textContent).not.toContain(me.steam_id);
 });
+it("signed out shows the landing, no private nav, and no landing while checking", async () => {
+  signedIn = false;
+  render(
+    <AccountShell>
+      <Child />
+    </AccountShell>,
+  );
+  expect(screen.queryByRole("heading", { name: "What should you play tonight?" })).toBeNull();
+  expect(screen.getByTestId("account-status")).toHaveAttribute("role", "status");
+  expect(
+    await screen.findByRole("heading", { name: "What should you play tonight?" }),
+  ).toBeVisible();
+  expect(screen.getByText("Your real history.")).toBeVisible();
+  expect(screen.queryByRole("link", { name: /play next/i })).toBeNull();
+  expect(screen.queryByRole("link", { name: /profile/i })).toBeNull();
+  expect(screen.getByTestId("account-status")).not.toHaveAttribute("data-steam-id");
+});

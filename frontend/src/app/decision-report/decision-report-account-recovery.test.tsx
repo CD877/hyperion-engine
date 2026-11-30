@@ -539,7 +539,7 @@ it.each(["source age", "unavailable", "update failure"] as const)(
 it("discards interrupted free work after logout even if its old account check completes", async () => {
   const { post, bootstrap, original } = await interruptFree();
   act(() => invalidateClientSession("logout"));
-  await screen.findByText("Connect Steam to get started.");
+  await screen.findByRole("heading", { name: "What should you play tonight?" });
   await act(async () => {
     bootstrap.resolve(response(identityFixture()));
     post.resolve(response(saved(original.body)));

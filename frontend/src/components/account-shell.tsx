@@ -12,6 +12,7 @@ export interface AccountScope {
   epoch: number;
   checking: boolean;
 }
+const KNOWN_ROUTES = ["/", "/decision-report", "/dna", "/recommend"];
 const initial: AccountScope = { steamId: null, accountIncarnation: null, epoch: 0, checking: true };
 const Context = createContext<AccountScope>(initial);
 export function useAccountScope(): AccountScope {
@@ -135,6 +136,10 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
           : "text-slate-300 hover:bg-slate-900 hover:text-slate-50";
     return `inline-flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-2 text-sm transition-colors duration-200 sm:px-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${tone}`;
   };
+  // Signed out, the known private routes show the landing. Any other URL is the
+  // not-found page, which holds no account data, so it may render unfenced.
+  const gated = pathname === null || KNOWN_ROUTES.includes(pathname);
+  const showLanding = !scope.checking && !scope.accountIncarnation && gated;
   return (
     <Context.Provider value={scope}>
       <header className="border-b border-slate-800/70 bg-background">
@@ -147,22 +152,26 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
             <span className="max-[400px]:sr-only">Hyperion</span>
           </Link>
           <nav aria-label="Main navigation" className="flex items-center gap-0.5 sm:gap-1">
-            <Link
-              href="/decision-report"
-              aria-current={pathname === "/decision-report" ? "page" : undefined}
-              className={navClass("/decision-report")}
-            >
-              <Gamepad2 aria-hidden className="h-4 w-4" />
-              Play next
-            </Link>
-            <Link
-              href="/dna"
-              aria-current={pathname === "/dna" ? "page" : undefined}
-              className={navClass("/dna")}
-            >
-              <UserRound aria-hidden className="h-4 w-4" />
-              Profile
-            </Link>
+            {scope.accountIncarnation && (
+              <>
+                <Link
+                  href="/decision-report"
+                  aria-current={pathname === "/decision-report" ? "page" : undefined}
+                  className={navClass("/decision-report")}
+                >
+                  <Gamepad2 aria-hidden className="h-4 w-4" />
+                  Play next
+                </Link>
+                <Link
+                  href="/dna"
+                  aria-current={pathname === "/dna" ? "page" : undefined}
+                  className={navClass("/dna")}
+                >
+                  <UserRound aria-hidden className="h-4 w-4" />
+                  Profile
+                </Link>
+              </>
+            )}
             {scope.accountIncarnation && (
               <button
                 type="button"
@@ -184,7 +193,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
           aria-live="polite"
           data-testid="account-status"
           data-steam-id={!scope.checking && scope.steamId ? scope.steamId : undefined}
-          className="text-xs text-slate-600"
+          className="text-xs text-slate-400"
         >
           {scope.checking ? (
             "Checking Steam connection…"
@@ -194,14 +203,9 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
               Steam connected
             </span>
           ) : (
-            "Connect Steam to get started."
+            <span className="sr-only">Not connected to Steam.</span>
           )}
         </p>
-        {authFailed && !scope.accountIncarnation && (
-          <p className="text-sm text-rose-200">
-            We could not connect your Steam account. Please try connecting again.
-          </p>
-        )}
         {error && (
           <ActionableError
             message={error}
@@ -209,15 +213,9 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
             retryLabel={error.includes("sign out") ? "Try sign out again" : "Try again"}
           />
         )}
-        {!scope.checking && !scope.accountIncarnation && (
-          <a
-            href={steamLoginUrl()}
-            className="inline-block rounded-full bg-indigo-600 px-6 py-3 text-sm font-semibold text-slate-50 hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
-          >
-            Connect Steam
-          </a>
-        )}
+        {showLanding && <Landing authFailed={authFailed} />}
       </div>
+      {!scope.checking && !scope.accountIncarnation && !gated && <div>{children}</div>}
       {scope.accountIncarnation && (
         <div
           key={`${scope.accountIncarnation}:${scope.epoch}`}
@@ -245,5 +243,59 @@ function BrandMark() {
       />
       <path d="M5 18h14" strokeWidth="2.2" strokeLinecap="round" className="stroke-slate-50/60" />
     </svg>
+  );
+}
+
+const POINTS = [
+  {
+    title: "Your real history.",
+    body: "Hyperion reads your library, playtime and achievements.",
+  },
+  {
+    title: "Reasons you can check.",
+    body: "Every pick names the games of yours it is based on.",
+  },
+  {
+    title: "Yours to remove.",
+    body: "Export or delete everything from your profile at any time.",
+  },
+];
+
+function Landing({ authFailed }: { authFailed: boolean }) {
+  return (
+    <section className="space-y-8 pb-24 pt-10 sm:pt-16">
+      <div className="space-y-4">
+        <h1 className="max-w-[18ch] text-4xl font-semibold tracking-tight text-slate-50 sm:text-5xl">
+          What should you play tonight?
+        </h1>
+        <p className="max-w-[52ch] text-lg leading-relaxed text-slate-400">
+          One pick from everything you&apos;ve played on Steam, PlayStation, Xbox and GOG.
+        </p>
+      </div>
+      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        {POINTS.map((point) => (
+          <li key={point.title} className="space-y-1">
+            <p className="text-sm font-medium text-slate-50">{point.title}</p>
+            <p className="text-sm leading-relaxed text-slate-400">{point.body}</p>
+          </li>
+        ))}
+      </ul>
+      <div className="space-y-3">
+        {authFailed && (
+          <p className="rounded-lg border border-rose-400/40 bg-rose-950/30 px-4 py-3 text-sm text-rose-200">
+            We could not connect your Steam account. Please try connecting again.
+          </p>
+        )}
+        <a
+          href={steamLoginUrl()}
+          className="inline-block rounded-full bg-indigo-600 px-6 py-3 text-sm font-semibold text-slate-50 hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+        >
+          Connect Steam
+        </a>
+        <p className="text-sm text-slate-400">
+          You sign in on Steam&apos;s own site. Hyperion never sees your password.
+        </p>
+      </div>
+    </section>
   );
 }
