@@ -140,7 +140,7 @@ export function PrivacyControls() {
       className="space-y-4 rounded-2xl border border-slate-800 p-5 sm:p-6"
     >
       <div className="space-y-1">
-        <h2 id="privacy-title" className="text-lg font-semibold text-slate-200">
+        <h2 id="privacy-title" className="text-xl font-semibold text-slate-50">
           Your data
         </h2>
         <p className="max-w-[70ch] text-sm text-slate-400">

@@ -181,7 +181,7 @@ export function ProfileEvidence({
       )}
       {platforms.length > 0 && (
         <section aria-labelledby="profile-history" className="space-y-3">
-          <h2 id="profile-history" className="text-sm font-medium text-slate-400">
+          <h2 id="profile-history" className="text-xl font-semibold text-slate-50">
             Your gaming history
           </h2>
           <dl className="divide-y divide-slate-800/80 border-y border-slate-800/80">
@@ -206,7 +206,7 @@ export function ProfileEvidence({
         </section>
       )}
       <section aria-labelledby="profile-interests" className="space-y-3">
-        <h2 id="profile-interests" className="text-sm font-medium text-slate-400">
+        <h2 id="profile-interests" className="text-xl font-semibold text-slate-50">
           Strongest interests
         </h2>
         {strongest.length > 0 ? (
@@ -219,7 +219,7 @@ export function ProfileEvidence({
       </section>
       {declared.length > 0 && (
         <section aria-labelledby="profile-declared" className="space-y-3">
-          <h2 id="profile-declared" className="text-sm font-medium text-slate-400">
+          <h2 id="profile-declared" className="text-xl font-semibold text-slate-50">
             You told us
           </h2>
           <Tags interests={declared} />

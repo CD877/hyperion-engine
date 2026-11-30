@@ -321,7 +321,7 @@ export function FavouritesSection({ scope }: { scope: AccountRequestScope }) {
         <h2
           id={SECTION_HEADING_ID}
           tabIndex={-1}
-          className="rounded text-base font-semibold text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          className="rounded text-xl font-semibold text-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           {SECTION_HEADING}
         </h2>

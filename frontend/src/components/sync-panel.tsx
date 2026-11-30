@@ -370,7 +370,7 @@ export function SyncPanel({
       aria-labelledby="sync-title"
       className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-6"
     >
-      <h2 id="sync-title" className="text-xl font-semibold text-slate-100">
+      <h2 id="sync-title" className="text-xl font-semibold text-slate-50">
         Your Steam library
       </h2>
       {statusBlock}

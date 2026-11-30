@@ -92,6 +92,7 @@ const pillByStatus: Partial<Record<ConnectorStatus["kind"], string>> = {
 
 export function ConnectorCard({
   id,
+  as: Heading = "h3",
   tone,
   title,
   identity,
@@ -103,6 +104,8 @@ export function ConnectorCard({
   children,
 }: {
   id: string;
+  /** Heading level of the card title; h3 under a section heading. */
+  as?: "h2" | "h3";
   tone: ConnectorTone;
   title: string;
   identity?: string | null;
@@ -122,9 +125,9 @@ export function ConnectorCard({
     >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex items-center gap-3">
-          <h2 id={`${id}-title`} className="text-xl font-semibold text-slate-100">
+          <Heading id={`${id}-title`} className="text-base font-semibold text-slate-50">
             {title}
-          </h2>
+          </Heading>
           {identity && (
             <span className={`rounded-full px-3 py-1 text-sm ${look.pill}`}>{identity}</span>
           )}

@@ -183,7 +183,7 @@ export function DnaClient({ children }: { children?: ReactNode } = {}) {
         />
       )}
       <details className="group rounded-2xl border border-slate-800/80">
-        <summary className="cursor-pointer rounded-2xl px-5 py-4 font-medium text-slate-100 transition-colors duration-200 hover:bg-slate-900/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+        <summary className="cursor-pointer rounded-2xl px-5 py-4 text-xl font-semibold text-slate-50 transition-colors duration-200 hover:bg-slate-900/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background">
           Your preferences
         </summary>
         {preferences ? (
@@ -198,7 +198,10 @@ export function DnaClient({ children }: { children?: ReactNode } = {}) {
           />
         ) : (
           !preferencesError && (
-            <p role="status" className="text-slate-400">
+            <p
+              role="status"
+              className="border-t border-slate-800/80 px-5 py-5 text-slate-400 sm:px-6"
+            >
               Loading your preferences…
             </p>
           )
