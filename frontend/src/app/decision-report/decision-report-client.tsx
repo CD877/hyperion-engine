@@ -44,6 +44,10 @@ import {
   type DismissalScope,
   type EventReceipt,
 } from "@/lib/feedback-api";
+import { buttonClass } from "@/components/ui/button";
+const LINK_CLASS =
+  "rounded underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+
 function emptyPicks(platform: RunSelection["context"]["platform"]): string {
   if (platform && platform !== "all")
     return `No supported ${PLATFORM_LABELS[platform]} picks for these settings yet. Try All platforms, another library setting, or update your connected history.`;
@@ -501,12 +505,12 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
   };
   return (
     <>
-      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+      <header className="flex flex-col gap-y-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-6">
         <h1 className="text-3xl font-semibold tracking-tight text-slate-50 md:text-4xl">
           What to play next
         </h1>
         {(!historical || quota) && (
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             {quota && !quota.unlimited && (
               <span className="text-xs text-slate-500">
                 {`${quota.remaining} ${quota.remaining === 1 ? "refresh" : "refreshes"} remaining today · resets ${timeLabel(quota.resets_at, timezone)}`}
@@ -518,7 +522,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
                 disabled={busy || !!pending.current}
                 onClick={() => apply(selected.current, true)}
                 title="Changing settings is free. Only a successful refresh uses one."
-                className="inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium text-slate-100 ring-1 ring-slate-700 transition-colors duration-200 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 disabled:opacity-50"
+                className={buttonClass({ variant: "secondary" })}
               >
                 <RotateCw aria-hidden className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} />
                 Refresh picks
@@ -535,7 +539,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
           <select
             id="decision-scope"
             aria-describedby="decision-selection-hint"
-            className="rounded-full bg-slate-900 py-2 pl-4 pr-9 text-sm text-slate-100 ring-1 ring-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50"
+            className="rounded-full bg-slate-900 py-2 pl-4 pr-9 text-sm text-slate-100 ring-1 ring-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50"
             value={selection.scope}
             disabled={controlsDisabled}
             onChange={(e) =>
@@ -555,7 +559,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
           disabled={controlsDisabled}
         />
         <details id="decision-filters" className="group/filters basis-full sm:basis-auto">
-          <summary className="inline-flex w-fit cursor-pointer list-none items-center gap-2 rounded-full px-3.5 py-2 text-sm text-slate-400 ring-1 ring-slate-800 transition-colors duration-200 hover:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 group-open/filters:text-slate-100 [&::-webkit-details-marker]:hidden">
+          <summary className="inline-flex w-fit cursor-pointer list-none items-center gap-2 rounded-full px-3.5 py-2 text-sm text-slate-400 ring-1 ring-slate-800 transition-colors duration-200 hover:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-open/filters:text-slate-100 [&::-webkit-details-marker]:hidden">
             <SlidersHorizontal aria-hidden className="h-4 w-4" />
             Filters
           </summary>
@@ -581,7 +585,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
             type="button"
             onClick={useCurrentProfile}
             disabled={busy}
-            className="rounded-full px-3.5 py-1.5 text-slate-100 ring-1 ring-slate-700 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50"
+            className={buttonClass({ variant: "secondary" })}
           >
             Use current profile
           </button>
@@ -623,18 +627,18 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
           )}
           <div className="flex flex-wrap gap-4">
             {error instanceof ApiError && error.status === 401 ? (
-              <Link href="/" className="underline">
+              <Link href="/" className={LINK_CLASS}>
                 Reconnect Steam
               </Link>
             ) : (
-              <button type="button" onClick={retry} disabled={busy} className="underline">
+              <button type="button" onClick={retry} disabled={busy} className={LINK_CLASS}>
                 Retry
               </button>
             )}
             {error instanceof ApiError && error.noEligible?.suggested_scope && (
               <button
                 type="button"
-                className="underline"
+                className={LINK_CLASS}
                 onClick={() =>
                   apply({ ...selected.current, scope: error.noEligible!.suggested_scope! })
                 }
@@ -642,7 +646,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
                 Try {SCOPE_LABELS[error.noEligible.suggested_scope]}
               </button>
             )}
-            <Link href="/dna" className="underline">
+            <Link href="/dna" className={LINK_CLASS}>
               Review profile and connected history
             </Link>
           </div>
@@ -657,7 +661,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
       {eventError && (
         <p className="text-sm text-amber-200/90">
           Couldn&apos;t restore your feedback history, so a game you skipped may reappear.{" "}
-          <button type="button" className="underline" onClick={() => reloadEvents((v) => v + 1)}>
+          <button type="button" className={LINK_CLASS} onClick={() => reloadEvents((v) => v + 1)}>
             Retry feedback history
           </button>
         </p>

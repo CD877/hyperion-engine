@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import type { ContextAssessment, DecisionContext } from "@/lib/decision-api";
 export const fieldClass =
-  "block rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50";
+  "block rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50";
 export const PLATFORM_LABELS = {
   all: "All platforms",
   playstation: "PlayStation",
@@ -108,7 +108,7 @@ export function DecisionContextControls({
       <button
         type="submit"
         disabled={disabled}
-        className={`rounded-lg px-4 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50 ${
+        className={`rounded-lg px-4 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50 ${
           changed ? "bg-indigo-600 text-white" : "border border-slate-700 text-slate-200"
         }`}
       >

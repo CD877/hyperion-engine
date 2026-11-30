@@ -6,6 +6,7 @@ import { notifyConnectedHistoryChanged, notifyConnectorCompleted } from "@/lib/c
 import { navigateTo } from "@/lib/navigation";
 import { useAccountScope } from "./account-shell";
 import { ConnectorCard, type ConnectorStatus, rewardLine } from "./connector-card";
+import { buttonClass } from "@/components/ui/button";
 
 type Feed = {
   kind: string;
@@ -124,8 +125,8 @@ const feedStates: Record<string, string> = {
   blocked: "Needs attention",
   failed: "Could not update",
 };
-const button =
-  "rounded-lg border border-slate-600 px-3 py-2 text-sm text-slate-100 hover:bg-slate-800 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-400";
+const button = buttonClass({ variant: "secondary" });
+const dangerButton = buttonClass({ variant: "danger" });
 const busyFeed = (feed: Feed) => feed.status === "queued" || feed.status === "running";
 function date(value?: string | null) {
   if (!value || !Number.isFinite(Date.parse(value))) return "Unavailable";
@@ -453,7 +454,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
       )}
       {status?.configured && status.reader?.available && (
         <details className="mt-4 text-sm">
-          <summary className="cursor-pointer rounded text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-400">
+          <summary className="cursor-pointer rounded text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300">
             {status.connected
               ? "Add another gamertag’s public history"
               : "Or sync a gamertag’s public history"}
@@ -480,7 +481,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
               value={gamertag}
               onChange={(e) => setGamertag(e.target.value)}
               disabled={busy}
-              className="w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2 text-slate-100 focus:border-green-400 focus:outline-none"
+              className="w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2 text-slate-100 focus:border-xbox focus:outline-none"
             />
             <button className={button} disabled={busy || !gamertag.trim()}>
               {busy ? "Linking…" : "Sync gamertag"}
@@ -553,7 +554,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                     <p className="font-medium text-slate-200">
                       {achievement.name ?? "Achievement details importing…"}{" "}
                       {achievement.gamerscore != null && (
-                        <span className="text-xs text-green-200">{achievement.gamerscore} G</span>
+                        <span className="text-xs text-xbox-light">{achievement.gamerscore} G</span>
                       )}
                     </p>
                     {achievement.title_name && (
@@ -570,7 +571,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
             </details>
           )}
           <details className="mt-5 border-t border-slate-800 pt-4 text-sm text-slate-400">
-            <summary className="cursor-pointer rounded text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-400">
+            <summary className="cursor-pointer rounded text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300">
               Advanced details
             </summary>
             <div className="mt-3 space-y-3">
@@ -612,7 +613,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
             </div>
           </details>
           <details className="mt-4 border-t border-slate-800 pt-4 text-sm text-slate-400">
-            <summary className="cursor-pointer rounded text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-400">
+            <summary className="cursor-pointer rounded text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300">
               Manage connection
             </summary>
             <div className="mt-3 space-y-4">
@@ -638,7 +639,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                       {identity.id && (
                         <button
                           aria-label={`Remove ${identity.online_id ?? "account"}`}
-                          className={`${button} border-rose-500/40 text-rose-200`}
+                          className={dangerButton}
                           disabled={busy}
                           onClick={() => void mutate("remove_identity", identity.id)}
                         >
@@ -669,7 +670,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                   saved stay as they were.
                 </p>
                 <button
-                  className={`${button} border-rose-500/40 text-rose-200`}
+                  className={dangerButton}
                   disabled={busy}
                   onClick={() => void mutate("disconnect")}
                 >
@@ -682,7 +683,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
       )}
       {status?.reader?.operator && (
         <details className="mt-4 border-t border-slate-800 pt-4 text-sm text-slate-400">
-          <summary className="cursor-pointer rounded text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-400">
+          <summary className="cursor-pointer rounded text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300">
             Hyperion reader account
           </summary>
           <div className="mt-3 space-y-3">
@@ -703,7 +704,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
               </button>
               {status.reader.available && (
                 <button
-                  className={`${button} border-rose-500/40 text-rose-200`}
+                  className={dangerButton}
                   disabled={busy}
                   onClick={() => void mutate("reader_remove")}
                 >

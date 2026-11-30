@@ -6,6 +6,7 @@ import { notifyConnectedHistoryChanged, notifyConnectorCompleted } from "@/lib/c
 import { HYPERION_GAME_ID, HYPERION_RELEASE_ID, HYPERION_SOURCE_ID } from "@/lib/hyperion-ids";
 import { useAccountScope } from "./account-shell";
 import { ConnectorCard, type ConnectorStatus, rewardLine } from "./connector-card";
+import { buttonClass } from "@/components/ui/button";
 
 type Feed = {
   kind: string;
@@ -79,10 +80,9 @@ const feedStates: Record<string, string> = {
   blocked: "Needs attention",
   failed: "Could not update",
 };
-const button =
-  "rounded-lg border border-slate-600 px-3 py-2 text-sm text-slate-100 hover:bg-slate-800 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400";
-const stepLink =
-  "inline-block rounded-lg border border-blue-400/40 px-3 py-1.5 text-sm text-blue-200 hover:bg-blue-400/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400";
+const button = buttonClass({ variant: "secondary" });
+const dangerButton = buttonClass({ variant: "danger" });
+const stepLink = buttonClass({ variant: "secondary" });
 const busyFeed = (feed: Feed) => feed.status === "queued" || feed.status === "running";
 // One concise line per record. Uncertain records never show a candidate as theirs.
 function identityLine(record: RecordIdentity): string | null {
@@ -345,7 +345,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
         >
           <ol className="space-y-3 text-sm text-slate-300">
             <li className="flex gap-3">
-              <span className="font-mono text-xs text-blue-300">1</span>
+              <span className="font-mono text-xs text-playstation-light">1</span>
               <span>
                 <a
                   className={stepLink}
@@ -359,7 +359,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
               </span>
             </li>
             <li className="flex gap-3">
-              <span className="font-mono text-xs text-blue-300">2</span>
+              <span className="font-mono text-xs text-playstation-light">2</span>
               <span>
                 <a
                   className={stepLink}
@@ -375,7 +375,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
               </span>
             </li>
             <li className="flex gap-3">
-              <span className="font-mono text-xs text-blue-300">3</span>
+              <span className="font-mono text-xs text-playstation-light">3</span>
               <span className="min-w-0 flex-1 space-y-2">
                 <label htmlFor="psn-token" className="block font-medium text-slate-200">
                   PlayStation session token
@@ -389,7 +389,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                   onChange={(e) => setToken(e.target.value)}
                   maxLength={128}
                   disabled={busy}
-                  className="w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2 text-slate-100 focus:border-blue-400 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2 text-slate-100 focus:border-playstation focus:outline-none"
                 />
                 <span className="block text-xs leading-relaxed text-slate-400">
                   Sony offers no sign-in button for apps, so this token stands in for one. Hyperion
@@ -483,7 +483,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
             </details>
           )}
           <details className="mt-5 border-t border-slate-800 pt-4 text-sm text-slate-400">
-            <summary className="cursor-pointer rounded text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
+            <summary className="cursor-pointer rounded text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300">
               Advanced details
             </summary>
             <div className="mt-3 space-y-3">
@@ -570,7 +570,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
             </div>
           </details>
           <details className="mt-4 border-t border-slate-800 pt-4 text-sm text-slate-400">
-            <summary className="cursor-pointer rounded text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
+            <summary className="cursor-pointer rounded text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300">
               Manage connection
             </summary>
             <div className="mt-3 space-y-4">
@@ -590,7 +590,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                   already saved stay as they were.
                 </p>
                 <button
-                  className={`${button} border-rose-500/40 text-rose-200`}
+                  className={dangerButton}
                   disabled={busy}
                   onClick={() => void mutate("disconnect")}
                 >

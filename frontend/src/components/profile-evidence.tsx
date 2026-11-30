@@ -11,7 +11,7 @@ const freshnessCopy: Record<EvidenceProfile["freshness"], string | null> = {
     "Steam coverage is not available yet. Other connected history may still contribute below.",
 };
 const link =
-  "rounded text-indigo-300 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400";
+  "rounded text-indigo-300 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
 function validZone(timeZone: string | undefined): string | undefined {
   if (timeZone === undefined) return undefined;

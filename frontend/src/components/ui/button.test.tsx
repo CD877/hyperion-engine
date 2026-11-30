@@ -5,8 +5,8 @@ import { Button, buttonClass } from "./button";
 
 describe("buttonClass", () => {
   it("gives each variant distinct classes with the shared base", () => {
-    const all = (["primary", "secondary", "quiet", "danger"] as const).map(
-      (variant) => buttonClass({ variant }),
+    const all = (["primary", "secondary", "quiet", "danger"] as const).map((variant) =>
+      buttonClass({ variant }),
     );
     expect(new Set(all).size).toBe(4);
     for (const c of all) {
@@ -31,9 +31,6 @@ describe("Button", () => {
 
   it("lets type submit through", () => {
     render(<Button type="submit">Send</Button>);
-    expect(screen.getByRole("button", { name: "Send" })).toHaveAttribute(
-      "type",
-      "submit",
-    );
+    expect(screen.getByRole("button", { name: "Send" })).toHaveAttribute("type", "submit");
   });
 });

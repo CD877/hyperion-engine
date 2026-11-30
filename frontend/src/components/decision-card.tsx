@@ -23,6 +23,7 @@ import {
 import type { Platform, RunItem } from "@/lib/decision-api";
 import { ContextAssessments } from "./decision-context";
 import { POOL_LABELS } from "./decision-options";
+import { buttonClass } from "@/components/ui/button";
 export type DecisionCardVariant = "lead" | "alternative" | "compact";
 export interface DecisionCardProps {
   item: RunItem;
@@ -134,12 +135,10 @@ export function DecisionCard({
       onClick={() => track("store_opened")}
       target="_blank"
       rel="noopener noreferrer"
-      className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 ${
+      className={buttonClass({
         // Only the lead pick gets the filled accent, so the page has one primary action.
-        lead && index === 0
-          ? "bg-indigo-600 text-slate-50 hover:bg-indigo-500"
-          : "text-slate-200 ring-1 ring-slate-700 hover:bg-slate-800"
-      }`}
+        variant: lead && index === 0 ? "primary" : "secondary",
+      })}
     >
       {storeLabel(link.provider)}
     </a>
@@ -215,7 +214,7 @@ export function DecisionCard({
             if (event.currentTarget.open) track("why_opened");
           }}
         >
-          <summary className="w-fit cursor-pointer list-none rounded px-1 text-slate-500 before:mr-1.5 before:inline-block before:transition-transform before:duration-200 before:content-['›'] hover:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 group-open/why:before:rotate-90 [&::-webkit-details-marker]:hidden">
+          <summary className="w-fit cursor-pointer list-none rounded px-1 text-slate-500 before:mr-1.5 before:inline-block before:transition-transform before:duration-200 before:content-['›'] hover:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-open/why:before:rotate-90 [&::-webkit-details-marker]:hidden">
             Why this pick
           </summary>
           <div className="mt-2 max-w-prose space-y-2">
@@ -253,7 +252,7 @@ export function DecisionCard({
                   if (event.currentTarget.open) setEditing(true);
                 }}
               >
-                <summary className="cursor-pointer list-none font-medium text-slate-200 before:mr-2 before:inline-block before:transition-transform before:content-['›'] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 group-open/correct:before:rotate-90 [&::-webkit-details-marker]:hidden">
+                <summary className="cursor-pointer list-none font-medium text-slate-200 before:mr-2 before:inline-block before:transition-transform before:content-['›'] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-open/correct:before:rotate-90 [&::-webkit-details-marker]:hidden">
                   Correct this game or exclude it
                 </summary>
                 {editing && (

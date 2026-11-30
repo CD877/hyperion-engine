@@ -11,6 +11,7 @@ import {
 } from "@/lib/preferences-api";
 import { useAccountScope } from "./account-shell";
 import { ActionableError } from "./actionable-error";
+import { buttonClass } from "@/components/ui/button";
 const weightLabel = (value: number | undefined) =>
   value === undefined
     ? "No preference"
@@ -73,9 +74,9 @@ const facetGroups = otherFacets.length
   ? [...FACET_GROUPS, ["Other", otherFacets] as const]
   : FACET_GROUPS;
 const focusRing =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950";
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 const control = `rounded border border-slate-700 bg-slate-900 p-2 text-slate-200 ${focusRing}`;
-const secondaryButton = `rounded-md border border-slate-700 px-3 py-2 text-sm text-slate-200 hover:bg-slate-800 ${focusRing}`;
+const secondaryButton = buttonClass({ variant: "secondary" });
 function changes(old: Preferences, next: Preferences): string[] {
   const result: string[] = [];
   for (const key of new Set([
@@ -369,7 +370,7 @@ function Editor({
                 <div className="flex flex-wrap gap-3">
                   <button
                     type="button"
-                    className={`rounded-md border border-amber-400 px-3 py-2 text-sm text-amber-100 ${focusRing}`}
+                    className={`${buttonClass({ variant: "secondary" })} text-amber-100`}
                     onClick={() => {
                       if (!current()) return;
                       setWeights((draft) => ({
@@ -414,7 +415,7 @@ function Editor({
         )}
         <button
           type="button"
-          className={`rounded-full bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50 ${focusRing}`}
+          className={buttonClass({ variant: "primary" })}
           disabled={conflict || unknown.length > 0}
           onClick={() => void save()}
         >

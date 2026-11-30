@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { buttonClass } from "@/components/ui/button";
 
 export function NotFoundMessage() {
   return (
@@ -6,10 +7,7 @@ export function NotFoundMessage() {
       <h1 className="text-3xl font-semibold tracking-tight text-slate-50">
         This page doesn&apos;t exist.
       </h1>
-      <Link
-        href="/"
-        className="inline-block rounded-full bg-indigo-600 px-6 py-3 text-sm font-semibold text-slate-50 hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
-      >
+      <Link href="/" className={buttonClass({ variant: "primary", size: "lg" })}>
         Go to the home page
       </Link>
     </main>

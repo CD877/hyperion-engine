@@ -5,9 +5,10 @@ import { ApiError, assertAccountScope } from "@/lib/api";
 import { deleteMyData, exportMyData } from "@/lib/privacy-api";
 import { useAccountScope } from "./account-shell";
 import { ActionableError } from "./actionable-error";
+import { buttonClass } from "@/components/ui/button";
 const EXPORT_FILENAME = "hyperion-owner-export.json";
 const focusRing =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950";
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 export function PrivacyControls() {
   const account = useAccountScope();
   const router = useRouter();
@@ -164,7 +165,7 @@ export function PrivacyControls() {
           <button
             type="button"
             onClick={() => void download()}
-            className={`rounded-md border border-slate-700 px-4 py-2 text-sm text-slate-200 hover:bg-slate-800 disabled:opacity-50 ${focusRing}`}
+            className={buttonClass({ variant: "secondary" })}
           >
             {busy === "export" ? "Preparing private download…" : "Download my data"}
           </button>
@@ -178,7 +179,7 @@ export function PrivacyControls() {
                 setError(null);
                 setStatus(null);
               }}
-              className={`rounded-md border border-rose-500/50 px-4 py-2 text-sm text-rose-200 hover:bg-rose-950/40 disabled:opacity-50 ${focusRing}`}
+              className={buttonClass({ variant: "danger" })}
             >
               Delete my Hyperion data
             </button>
@@ -187,7 +188,7 @@ export function PrivacyControls() {
         {confirming && (
           <section
             aria-labelledby="delete-confirm-title"
-            className="space-y-3 rounded-xl border border-rose-500/40 bg-rose-950/20 p-4"
+            className="space-y-3 rounded-2xl border border-rose-500/40 bg-rose-950/20 p-4"
           >
             <h3 id="delete-confirm-title" className="font-semibold text-rose-200">
               Confirm Hyperion data deletion
@@ -220,7 +221,7 @@ export function PrivacyControls() {
                 type="button"
                 disabled={!confirmed}
                 onClick={() => void erase()}
-                className={`rounded-md bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-600 disabled:opacity-50 ${focusRing}`}
+                className={buttonClass({ variant: "danger" })}
               >
                 Permanently delete my Hyperion data
               </button>
@@ -233,7 +234,7 @@ export function PrivacyControls() {
                   setConfirmed(false);
                   setError(null);
                 }}
-                className={`rounded-md border border-slate-700 px-4 py-2 text-sm text-slate-200 hover:bg-slate-800 ${focusRing}`}
+                className={buttonClass({ variant: "quiet" })}
               >
                 Cancel deletion
               </button>

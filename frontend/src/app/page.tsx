@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { SyncPanel } from "@/components/sync-panel";
+import { buttonClass } from "@/components/ui/button";
 
 export default function HomePage() {
   return (
@@ -12,10 +13,7 @@ export default function HomePage() {
         <p className="max-w-[52ch] text-lg leading-relaxed text-slate-400">
           One pick from everything you&apos;ve played on Steam, PlayStation, Xbox and GOG.
         </p>
-        <Link
-          href="/decision-report"
-          className="inline-flex items-center gap-2 rounded-full bg-indigo-600 px-6 py-3 font-semibold text-slate-50 transition-colors duration-200 hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-        >
+        <Link href="/decision-report" className={buttonClass({ variant: "primary", size: "lg" })}>
           Get my pick
           <ArrowRight aria-hidden className="h-4 w-4" />
         </Link>
@@ -27,7 +25,7 @@ export default function HomePage() {
           </h2>
           <Link
             href="/dna#accounts"
-            className="rounded text-sm text-slate-400 underline-offset-4 hover:text-slate-200 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+            className="rounded text-sm text-slate-400 underline-offset-4 hover:text-slate-200 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             Connect or manage
           </Link>

@@ -44,9 +44,9 @@ import {
   type WriteKind,
 } from "@/lib/favourites-reads";
 import { SECTION_HEADING_ID, focusKey, useFocusHandoff } from "@/lib/use-focus-handoff";
+import { buttonClass } from "@/components/ui/button";
 
-const button =
-  "rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-200 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50";
+const button = buttonClass({ variant: "secondary" });
 // How long a favourite that moved up stays marked.
 const MOVED_MS = 2500;
 
@@ -321,7 +321,7 @@ export function FavouritesSection({ scope }: { scope: AccountRequestScope }) {
         <h2
           id={SECTION_HEADING_ID}
           tabIndex={-1}
-          className="rounded text-base font-semibold text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+          className="rounded text-base font-semibold text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           {SECTION_HEADING}
         </h2>

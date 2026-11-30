@@ -9,9 +9,9 @@ import {
   playedFor,
   type QuickCheckAnswerId,
 } from "@/lib/quick-check";
+import { buttonClass } from "@/components/ui/button";
 
-const button =
-  "rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-200 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50";
+const button = buttonClass({ variant: "secondary" });
 
 // Questions are fixed for the visit: refreshing the report after the last answer must not
 // bring a second set. A game that has meanwhile become one of the report's picks is hidden,

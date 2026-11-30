@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { buttonClass } from "@/components/ui/button";
 
 export default function ErrorPage({ reset }: { error: Error; reset: () => void }) {
   return (
@@ -9,14 +10,11 @@ export default function ErrorPage({ reset }: { error: Error; reset: () => void }
         <button
           type="button"
           onClick={() => reset()}
-          className="rounded-full bg-indigo-600 px-6 py-3 text-sm font-semibold text-slate-50 hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+          className={buttonClass({ variant: "primary", size: "lg" })}
         >
           Try again
         </button>
-        <Link
-          href="/"
-          className="rounded-full px-4 py-3 text-sm text-slate-300 hover:text-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
-        >
+        <Link href="/" className={buttonClass({ variant: "quiet", size: "lg" })}>
           Go to the home page
         </Link>
       </div>

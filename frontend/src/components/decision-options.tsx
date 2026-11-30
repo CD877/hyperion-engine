@@ -52,7 +52,7 @@ export function DecisionOptions({
             disabled={disabled}
             title={MODE_HINTS[m]}
             onClick={() => onModeChange(m)}
-            className={`flex-1 whitespace-nowrap rounded-full px-2 py-1.5 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50 sm:flex-none sm:px-3.5 ${
+            className={`flex-1 whitespace-nowrap rounded-full px-2 py-1.5 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50 sm:flex-none sm:px-3.5 ${
               mode === m ? "bg-slate-50 text-slate-900" : "text-slate-400 hover:text-slate-100"
             }`}
           >
@@ -83,7 +83,7 @@ export function CandidateDetails({
   const total = groups.reduce((sum, [, items]) => sum + Math.min(items.length, 12), 0);
   return (
     <details className="group/candidates">
-      <summary className="w-fit cursor-pointer list-none rounded px-1 text-sm text-slate-400 before:mr-1.5 before:inline-block before:transition-transform before:duration-200 before:content-['›'] hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 group-open/candidates:before:rotate-90 [&::-webkit-details-marker]:hidden">
+      <summary className="w-fit cursor-pointer list-none rounded px-1 text-sm text-slate-400 before:mr-1.5 before:inline-block before:transition-transform before:duration-200 before:content-['›'] hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-open/candidates:before:rotate-90 [&::-webkit-details-marker]:hidden">
         More to consider ({total})
       </summary>
       <div className="mt-4 space-y-6">

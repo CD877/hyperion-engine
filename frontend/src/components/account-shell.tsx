@@ -7,6 +7,7 @@ import { ApiError, nextAccountEpoch, setAccountSession, subscribeClientSession }
 import { getMe, logout, steamLoginUrl } from "@/lib/account-api";
 import { ActionableError } from "./actionable-error";
 import { NotFoundMessage } from "./not-found-message";
+import { buttonClass } from "@/components/ui/button";
 export interface AccountScope {
   steamId: string | null;
   accountIncarnation: string | null;
@@ -135,7 +136,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
         : current
           ? "bg-slate-800 text-slate-50"
           : "text-slate-300 hover:bg-slate-900 hover:text-slate-50";
-    return `inline-flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-2 text-sm transition-colors duration-200 sm:px-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${tone}`;
+    return `inline-flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-2 text-sm transition-colors duration-200 sm:px-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background ${tone}`;
   };
   // Signed out, the known private routes show the landing and any other URL shows
   // the not-found message. Page children never render without an account.
@@ -147,7 +148,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
           <Link
             href="/"
-            className="inline-flex items-center gap-2.5 rounded-md font-semibold tracking-tight text-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+            className="inline-flex items-center gap-2.5 rounded-lg font-semibold tracking-tight text-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             <BrandMark />
             <span className="max-[400px]:sr-only">Hyperion</span>
@@ -179,7 +180,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
                 disabled={scope.checking || busy}
                 onClick={() => void signOut()}
                 title="Sign out"
-                className="ml-1 inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-500 transition-colors duration-200 hover:bg-slate-900 hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50"
+                className="ml-1 inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-500 transition-colors duration-200 hover:bg-slate-900 hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50"
               >
                 <LogOut aria-hidden className="h-4 w-4" />
                 <span className="sr-only">{busy ? "Signing out…" : "Sign out"}</span>
@@ -287,10 +288,7 @@ function Landing({ authFailed }: { authFailed: boolean }) {
             We could not connect your Steam account. Please try connecting again.
           </p>
         )}
-        <a
-          href={steamLoginUrl()}
-          className="inline-block rounded-full bg-indigo-600 px-6 py-3 text-sm font-semibold text-slate-50 hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
-        >
+        <a href={steamLoginUrl()} className={buttonClass({ variant: "primary", size: "lg" })}>
           Connect Steam
         </a>
         <p className="text-sm text-slate-400">

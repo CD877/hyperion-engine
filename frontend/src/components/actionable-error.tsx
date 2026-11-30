@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef } from "react";
+import { buttonClass } from "@/components/ui/button";
 export function ActionableError({
   message,
   onRetry,
@@ -22,7 +23,11 @@ export function ActionableError({
     >
       <p>{message}</p>
       {onRetry && (
-        <button type="button" onClick={onRetry} className="mt-3 rounded border px-3 py-2">
+        <button
+          type="button"
+          onClick={onRetry}
+          className={`mt-3 ${buttonClass({ variant: "secondary" })}`}
+        >
           {retryLabel}
         </button>
       )}

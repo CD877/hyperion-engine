@@ -8,6 +8,7 @@ import { useAccountScope } from "./account-shell";
 import { ActionableError } from "./actionable-error";
 import { ConnectorCard, type ConnectorStatus } from "./connector-card";
 import { formatWhen } from "./profile-evidence";
+import { buttonClass } from "@/components/ui/button";
 const active = (s: string) => s === "queued" || s === "running";
 type StageName = keyof SyncStatus["stages"];
 const stageOrder: readonly StageName[] = ["library", "recent", "achievements", "profile"];
@@ -86,7 +87,7 @@ const errorCopy: Record<string, string> = {
 };
 const fallbackErrorCopy = "Something went wrong while updating from Steam. You can try sync again.";
 const focusRing =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950";
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 const linkClass = `rounded text-indigo-300 underline underline-offset-4 hover:text-indigo-200 ${focusRing}`;
 function keepSuccess(previous: SyncStatus | null, next: SyncStatus): SyncStatus {
   if (!previous) return next;
@@ -272,7 +273,7 @@ export function SyncPanel({
           type="button"
           disabled={busy || account.checking || !status}
           onClick={() => void sync()}
-          className={`rounded-full bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50 ${focusRing}`}
+          className={buttonClass({ variant: "primary" })}
         >
           {busy
             ? "Starting sync…"

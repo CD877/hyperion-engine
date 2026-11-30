@@ -13,6 +13,7 @@ import {
 } from "@/lib/feedback-api";
 import { fieldClass } from "./decision-context";
 import { ReportedOutcome } from "./reported-outcome";
+import { buttonClass } from "@/components/ui/button";
 export interface DecisionFeedbackProps {
   runId: string;
   impressionId: string;
@@ -117,8 +118,7 @@ export function DecisionFeedback({
       }
     }
   }
-  const actionClass =
-    "rounded-full px-3.5 py-2 text-sm text-slate-300 transition-colors duration-200 hover:bg-slate-800/80 hover:text-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50 disabled:hover:bg-transparent";
+  const actionClass = buttonClass({ variant: "quiet" });
   const intents = (
     ownership === "unowned"
       ? [
@@ -163,7 +163,7 @@ export function DecisionFeedback({
           {retry && (
             <button
               type="button"
-              className="underline"
+              className={`rounded underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background`}
               disabled={busy}
               onClick={() => void submit(retry!)}
             >
@@ -173,7 +173,7 @@ export function DecisionFeedback({
         </div>
       )}
       <details className="group/more text-sm">
-        <summary className="w-fit cursor-pointer list-none rounded px-1 text-slate-500 before:mr-1.5 before:inline-block before:transition-transform before:duration-200 before:content-['›'] hover:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 group-open/more:before:rotate-90 [&::-webkit-details-marker]:hidden">
+        <summary className="w-fit cursor-pointer list-none rounded px-1 text-slate-500 before:mr-1.5 before:inline-block before:transition-transform before:duration-200 before:content-['›'] hover:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-open/more:before:rotate-90 [&::-webkit-details-marker]:hidden">
           More options
         </summary>
         <div className="mt-3 space-y-5 rounded-2xl border border-slate-800/80 p-4">

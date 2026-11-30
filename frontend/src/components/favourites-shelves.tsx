@@ -42,9 +42,9 @@ import {
 } from "@/lib/favourites";
 import type { WriteKind } from "@/lib/favourites-reads";
 import { focusKey, useFocusHandoff } from "@/lib/use-focus-handoff";
+import { buttonClass } from "@/components/ui/button";
 
-const button =
-  "rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-200 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50";
+const button = buttonClass({ variant: "secondary" });
 const MIN_QUERY = 2;
 
 // A search for one shelf. It belongs to that shelf: a result can only answer the shelf that
@@ -122,7 +122,7 @@ function ShelfSearch({
           {...focusKey(...(first ? [`search:${shelf}`, `first:${shelf}`] : [`search:${shelf}`]))}
           aria-describedby={showHint ? hintId : undefined}
           onChange={(event) => setQuery(event.target.value)}
-          className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+          className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         />
         <button type="submit" className={button} disabled={busy || trimmed.length < MIN_QUERY}>
           {SEARCH_LABEL}

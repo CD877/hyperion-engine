@@ -7,7 +7,7 @@ export const OUTCOMES = {
   wishlisted_reported: "I added it to a store wishlist",
 } as const;
 export const chipClass =
-  "rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-200 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50 disabled:hover:bg-transparent";
+  "rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-200 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50 disabled:hover:bg-transparent";
 export function ReportedOutcome({
   onReport,
   disabled,

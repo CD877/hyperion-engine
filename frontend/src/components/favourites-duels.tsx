@@ -28,13 +28,13 @@ import {
   savedText,
 } from "@/lib/favourites";
 import type { WriteKind } from "@/lib/favourites-reads";
+import { buttonClass } from "@/components/ui/button";
 
-const button =
-  "rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-200 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50";
+const button = buttonClass({ variant: "secondary" });
 // The two games are the choice, so they are the louder buttons, equal in width and allowed to wrap
 // a long title inside themselves. Can't choose and Skip for now are the quieter ones below.
 const choiceButton =
-  "w-full min-w-0 break-words rounded-lg border border-indigo-500/50 px-3 py-2 text-sm text-indigo-200 hover:bg-indigo-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50";
+  "w-full min-w-0 break-words rounded-lg border border-indigo-500/50 px-3 py-2 text-sm text-indigo-200 hover:bg-indigo-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50";
 const DOSE = 3;
 
 /** What the section is told when an answer was saved: the pair and the choice, nothing else. */

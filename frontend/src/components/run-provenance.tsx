@@ -37,7 +37,7 @@ export function RunProvenance({
       data-run-id={run.run_id}
       className="group/report rounded-xl border border-slate-800 text-sm text-slate-400"
     >
-      <summary className="cursor-pointer list-none rounded-xl px-4 py-3 before:mr-2 before:inline-block before:transition-transform before:content-['›'] hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 group-open/report:before:rotate-90 [&::-webkit-details-marker]:hidden">
+      <summary className="cursor-pointer list-none rounded-xl px-4 py-3 before:mr-2 before:inline-block before:transition-transform before:content-['›'] hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-open/report:before:rotate-90 [&::-webkit-details-marker]:hidden">
         About these picks
       </summary>
       <div className="space-y-4 border-t border-slate-800 px-4 py-4">
@@ -90,7 +90,7 @@ export function RunProvenance({
           and hardware requirements with the store; session fit isn&apos;t checked.
         </p>
         <details className="text-xs">
-          <summary className="cursor-pointer rounded text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
+          <summary className="cursor-pointer rounded text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background">
             Details for support
           </summary>
           <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">

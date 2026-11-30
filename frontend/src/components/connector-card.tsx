@@ -63,7 +63,7 @@ const tones: Record<ConnectorTone, { frame: string; pill: string; reward: string
     pill: "bg-slate-400/10 text-slate-200",
     reward: "border-slate-500/40 bg-slate-400/10",
   },
-  // Brand colours: PlayStation blue and Xbox green, strong enough to read at a glance.
+  // Brand colours: PlayStation blue, Xbox green and GOG violet, strong enough to read at a glance.
   psn: {
     frame: "border-playstation/60 bg-playstation-deep/30",
     pill: "bg-playstation/25 text-playstation-light",
@@ -75,9 +75,9 @@ const tones: Record<ConnectorTone, { frame: string; pill: string; reward: string
     reward: "border-xbox/50 bg-xbox/15",
   },
   gog: {
-    frame: "border-purple-400/25 bg-purple-950/15",
-    pill: "bg-purple-400/10 text-purple-200",
-    reward: "border-purple-400/30 bg-purple-400/10",
+    frame: "border-gog/60 bg-gog-deep/30",
+    pill: "bg-gog/25 text-gog-light",
+    reward: "border-gog/50 bg-gog/15",
   },
 };
 const pillByStatus: Partial<Record<ConnectorStatus["kind"], string>> = {
@@ -130,7 +130,7 @@ export function ConnectorCard({
           )}
         </div>
         <span
-          className={`rounded-full border px-3 py-1 font-mono text-xs ${
+          className={`rounded-full border px-3 py-1 text-xs ${
             pillByStatus[status.kind] ?? "border-slate-700 text-slate-400"
           }`}
         >
@@ -151,13 +151,13 @@ export function ConnectorCard({
         <p
           role="status"
           aria-live="polite"
-          className={`mt-3 rounded-xl border px-3 py-2 text-sm text-slate-100 ${look.reward}`}
+          className={`mt-3 rounded-lg border px-3 py-2 text-sm text-slate-100 ${look.reward}`}
         >
           {reward.text}
           {reward.link && (
             <a
               href={reward.link.href}
-              className="mt-1 block text-xs text-slate-200 underline underline-offset-4"
+              className="mt-1 block rounded text-xs text-slate-200 underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
             >
               {reward.link.label}
             </a>
