@@ -6,6 +6,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ApiError, nextAccountEpoch, setAccountSession, subscribeClientSession } from "@/lib/api";
 import { getMe, logout, steamLoginUrl } from "@/lib/account-api";
 import { ActionableError } from "./actionable-error";
+import { NotFoundMessage } from "./not-found-message";
 export interface AccountScope {
   steamId: string | null;
   accountIncarnation: string | null;
@@ -136,8 +137,8 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
           : "text-slate-300 hover:bg-slate-900 hover:text-slate-50";
     return `inline-flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-2 text-sm transition-colors duration-200 sm:px-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${tone}`;
   };
-  // Signed out, the known private routes show the landing. Any other URL is the
-  // not-found page, which holds no account data, so it may render unfenced.
+  // Signed out, the known private routes show the landing and any other URL shows
+  // the not-found message. Page children never render without an account.
   const gated = pathname === null || KNOWN_ROUTES.includes(pathname);
   const showLanding = !scope.checking && !scope.accountIncarnation && gated;
   return (
@@ -215,7 +216,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
         )}
         {showLanding && <Landing authFailed={authFailed} />}
       </div>
-      {!scope.checking && !scope.accountIncarnation && !gated && <div>{children}</div>}
+      {!scope.checking && !scope.accountIncarnation && !gated && <NotFoundMessage />}
       {scope.accountIncarnation && (
         <div
           key={`${scope.accountIncarnation}:${scope.epoch}`}
