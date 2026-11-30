@@ -173,11 +173,11 @@ export function DecisionFeedback({
         </div>
       )}
       <details className="group/more text-sm">
-        <summary className="w-fit cursor-pointer list-none rounded px-1 text-slate-500 before:mr-1.5 before:inline-block before:transition-transform before:duration-200 before:content-['›'] hover:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-open/more:before:rotate-90 [&::-webkit-details-marker]:hidden">
+        <summary className="w-fit cursor-pointer list-none rounded px-1 text-slate-400 before:mr-1.5 before:inline-block before:transition-transform before:duration-200 before:content-['›'] hover:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-open/more:before:rotate-90 [&::-webkit-details-marker]:hidden">
           More options
         </summary>
         <div className="mt-3 space-y-5 rounded-2xl border border-slate-800/80 p-4">
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-400">
             Plans stay in Hyperion; your store accounts stay unchanged.
           </p>
           <ReportedOutcome
@@ -187,7 +187,7 @@ export function DecisionFeedback({
           />
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium text-slate-200">Skip for now</legend>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-400">
               Skipping doesn&apos;t mark the game as disliked or change your interests. To rule it
               out for good, use the correction below.
             </p>

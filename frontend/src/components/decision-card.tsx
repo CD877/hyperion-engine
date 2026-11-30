@@ -98,7 +98,7 @@ export function DecisionCard({
   // when its shape differs (a landscape header or a square console icon).
   const source = art === "portrait" && artwork.portrait ? artwork.portrait : artwork.cover;
   const frame = `relative aspect-[2/3] overflow-hidden rounded-lg bg-slate-800/60 ${
-    lead ? "w-32 md:w-full md:rounded-xl" : "w-full"
+    lead ? "w-32 md:w-full md:rounded-lg" : "w-full"
   }`;
   const cover =
     art === "broken" || !source ? (
@@ -152,7 +152,7 @@ export function DecisionCard({
       data-variant={variant}
       className={`overflow-hidden ${
         lead
-          ? "rounded-3xl bg-slate-900/70 ring-1 ring-slate-800 md:grid md:grid-cols-[13rem_minmax(0,1fr)] md:items-start"
+          ? "rounded-2xl bg-slate-900/70 ring-1 ring-slate-800 md:grid md:grid-cols-[13rem_minmax(0,1fr)] md:items-start"
           : variant === "alternative"
             ? "grid grid-cols-[5.5rem_minmax(0,1fr)] items-start rounded-2xl ring-1 ring-slate-800/80 sm:grid-cols-[8rem_minmax(0,1fr)]"
             : "grid grid-cols-[4.5rem_minmax(0,1fr)] items-start rounded-2xl ring-1 ring-slate-800/80"
@@ -214,7 +214,7 @@ export function DecisionCard({
             if (event.currentTarget.open) track("why_opened");
           }}
         >
-          <summary className="w-fit cursor-pointer list-none rounded px-1 text-slate-500 before:mr-1.5 before:inline-block before:transition-transform before:duration-200 before:content-['›'] hover:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-open/why:before:rotate-90 [&::-webkit-details-marker]:hidden">
+          <summary className="w-fit cursor-pointer list-none rounded px-1 text-slate-400 before:mr-1.5 before:inline-block before:transition-transform before:duration-200 before:content-['›'] hover:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-open/why:before:rotate-90 [&::-webkit-details-marker]:hidden">
             Why this pick
           </summary>
           <div className="mt-2 max-w-prose space-y-2">
@@ -230,7 +230,7 @@ export function DecisionCard({
           </div>
         </details>
         {played && !steamLibrary && (
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-400">
             Current access on {consoles.join(" or ")} isn&apos;t verified. Check the listed edition
             before buying.
           </p>
@@ -267,7 +267,7 @@ export function DecisionCard({
           links.length > 0 && <div className="flex flex-wrap gap-2">{storeButtons}</div>
         )}
         {telemetryError && (
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-400">
             Some interactions couldn&apos;t be recorded. Store links still work.
           </p>
         )}

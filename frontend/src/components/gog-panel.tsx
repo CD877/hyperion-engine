@@ -417,7 +417,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                     {achievement.game_title && (
                       <p className="text-slate-400">{achievement.game_title}</p>
                     )}
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-slate-400">
                       {achievement.unlock_time_quarantine
                         ? "Unlock time withheld: GOG reported an impossible date."
                         : date(achievement.unlock_time)}
@@ -437,7 +437,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                   <p key={feed.kind} className="text-slate-300">
                     {feedNames[feed.kind] ?? feed.kind}: {feedStates[feed.status] ?? "Checking…"}
                     {feed.last_success_at && (
-                      <span className="block text-xs text-slate-500">
+                      <span className="block text-xs text-slate-400">
                         Last complete update: {date(feed.last_success_at)}
                       </span>
                     )}

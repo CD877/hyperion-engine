@@ -473,7 +473,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                       <span className="text-xs capitalize text-amber-200">{trophy.trophyType}</span>
                     </p>
                     <p className="text-slate-400">{trophy.trophyDetail}</p>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-slate-400">
                       {date(trophy.earnedDateTime)}
                       {trophy.trophyEarnedRate && ` · ${trophy.trophyEarnedRate}% earned rate`}
                     </p>
@@ -492,7 +492,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                   <p key={feed.kind} className="text-slate-300">
                     {feedNames[feed.kind] ?? feed.kind}: {feedStates[feed.status] ?? "Checking…"}
                     {feed.last_success_at && (
-                      <span className="block text-xs text-slate-500">
+                      <span className="block text-xs text-slate-400">
                         Last complete update: {date(feed.last_success_at)}
                       </span>
                     )}
@@ -542,7 +542,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                         {game.name ?? "Unnamed game"}
                         {game.history_source === "trophies" && " · trophy history"}
                         {identityLine(game) && (
-                          <span className="block text-xs text-slate-500">{identityLine(game)}</span>
+                          <span className="block text-xs text-slate-400">{identityLine(game)}</span>
                         )}
                       </li>
                     ))}
@@ -560,7 +560,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                           ? "Matched to the game catalog"
                           : "No game catalog match"}
                         {identityLine(game) && (
-                          <span className="block text-slate-500">{identityLine(game)}</span>
+                          <span className="block text-slate-400">{identityLine(game)}</span>
                         )}
                       </li>
                     ))}

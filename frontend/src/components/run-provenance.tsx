@@ -35,9 +35,9 @@ export function RunProvenance({
     <details
       data-testid="run-provenance"
       data-run-id={run.run_id}
-      className="group/report rounded-xl border border-slate-800 text-sm text-slate-400"
+      className="group/report rounded-2xl border border-slate-800 text-sm text-slate-400"
     >
-      <summary className="cursor-pointer list-none rounded-xl px-4 py-3 before:mr-2 before:inline-block before:transition-transform before:content-['›'] hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-open/report:before:rotate-90 [&::-webkit-details-marker]:hidden">
+      <summary className="cursor-pointer list-none rounded-2xl px-4 py-3 before:mr-2 before:inline-block before:transition-transform before:content-['›'] hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-open/report:before:rotate-90 [&::-webkit-details-marker]:hidden">
         About these picks
       </summary>
       <div className="space-y-4 border-t border-slate-800 px-4 py-4">
@@ -61,17 +61,17 @@ export function RunProvenance({
           </section>
         )}
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-          <dt className="text-slate-500">Choose from</dt>
+          <dt className="text-slate-400">Choose from</dt>
           <dd>{SCOPE_LABELS[run.scope]}</dd>
-          <dt className="text-slate-500">Platform</dt>
+          <dt className="text-slate-400">Platform</dt>
           <dd>{PLATFORM_LABELS[run.context.platform ?? "all"]}</dd>
-          <dt className="text-slate-500">Based on</dt>
+          <dt className="text-slate-400">Based on</dt>
           <dd>{MODE_LABELS[run.mode]}</dd>
-          <dt className="text-slate-500">Adventurousness</dt>
+          <dt className="text-slate-400">Adventurousness</dt>
           <dd>{DISCOVERY_LABELS[run.context.discovery]}</dd>
-          <dt className="text-slate-500">Playing with others</dt>
+          <dt className="text-slate-400">Playing with others</dt>
           <dd>{SOCIAL_LABELS[run.context.social]}</dd>
-          <dt className="text-slate-500">Based on your history as of</dt>
+          <dt className="text-slate-400">Based on your history as of</dt>
           <dd>{timeLabel(run.as_of, timezone)}</dd>
         </dl>
         {run.context_assessments.length > 0 && (
@@ -94,11 +94,11 @@ export function RunProvenance({
             Details for support
           </summary>
           <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-            <dt className="text-slate-500">Reference</dt>
+            <dt className="text-slate-400">Reference</dt>
             <dd className="break-all">{run.run_id}</dd>
             {Object.entries(run.versions).map(([key, value]) => (
               <Fragment key={key}>
-                <dt className="text-slate-500">
+                <dt className="text-slate-400">
                   {VERSION_LABELS[key] ?? key.replaceAll("_", " ")}
                 </dt>
                 <dd className="break-all">{value ?? "not recorded"}</dd>

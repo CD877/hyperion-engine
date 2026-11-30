@@ -225,7 +225,7 @@ export function ProfileEvidence({
           <Tags interests={declared} />
         </section>
       )}
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-slate-400">
         Updated {evidenceDate(profile.computed_at, timezone)}
         {freshness ? ` · ${freshness}` : ""}
       </p>

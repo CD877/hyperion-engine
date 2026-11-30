@@ -158,7 +158,7 @@ export function DnaClient({ children }: { children?: ReactNode } = {}) {
         </p>
       )}
       {profileLoading && quiet && profile && (
-        <p role="status" className="text-sm text-slate-500">
+        <p role="status" className="text-sm text-slate-400">
           Updating your profile…
         </p>
       )}

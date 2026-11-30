@@ -333,7 +333,7 @@ export function SyncPanel({
         </p>
       )}
       {status && (
-        <details className="text-xs text-slate-500">
+        <details className="text-xs text-slate-400">
           <summary className={`cursor-pointer rounded ${focusRing}`}>Advanced details</summary>
           <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
             {stageOrder.map((name) => (

@@ -163,7 +163,7 @@ export function GameStateEditor({
     );
   return (
     <div className="space-y-3 text-sm text-slate-300">
-      <p className="max-w-prose text-xs text-slate-500">
+      <p className="max-w-prose text-xs text-slate-400">
         Your corrections sit alongside your connected gaming history; they don’t change it. Paused
         or dropped doesn’t mean disliked. Excluding only stops future picks. “Not for me” also stops
         this game counting as a positive signal.

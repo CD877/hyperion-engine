@@ -188,7 +188,7 @@ export function PrivacyControls() {
         {confirming && (
           <section
             aria-labelledby="delete-confirm-title"
-            className="space-y-3 rounded-2xl border border-rose-500/40 bg-rose-950/20 p-4"
+            className="space-y-3 rounded-lg border border-rose-500/40 bg-rose-950/20 p-4"
           >
             <h3 id="delete-confirm-title" className="font-semibold text-rose-200">
               Confirm Hyperion data deletion

@@ -75,7 +75,7 @@ const facetGroups = otherFacets.length
   : FACET_GROUPS;
 const focusRing =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background";
-const control = `rounded border border-slate-700 bg-slate-900 p-2 text-slate-200 ${focusRing}`;
+const control = `rounded-lg border border-slate-700 bg-slate-900 p-2 text-slate-200 ${focusRing}`;
 const secondaryButton = buttonClass({ variant: "secondary" });
 function changes(old: Preferences, next: Preferences): string[] {
   const result: string[] = [];
@@ -352,7 +352,7 @@ function Editor({
         {conflict && (
           <section
             aria-label="Review revision conflict"
-            className="space-y-3 rounded-xl border border-amber-500/40 bg-slate-950/40 p-4"
+            className="space-y-3 rounded-lg border border-amber-500/40 bg-slate-950/40 p-4"
           >
             <h3 className="font-semibold text-amber-200">Review saved changes</h3>
             {latest ? (
@@ -434,7 +434,7 @@ function Editor({
       >
         Skip corrections and continue
       </Link>
-      <details className="text-xs text-slate-500">
+      <details className="text-xs text-slate-400">
         <summary className={`cursor-pointer rounded ${focusRing}`}>Details for support</summary>
         <p className="mt-2">
           Preference revision: {base.revision} · Declaration revision:{" "}

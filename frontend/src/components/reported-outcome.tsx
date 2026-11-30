@@ -20,7 +20,7 @@ export function ReportedOutcome({
   return (
     <fieldset className="space-y-2">
       <legend className="text-sm font-medium text-slate-200">Report what happened</legend>
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-slate-400">
         Optional. Opening a store or saving a plan doesn&apos;t count as playing or buying.
       </p>
       <div className="flex flex-wrap gap-2">

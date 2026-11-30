@@ -61,7 +61,7 @@ export function DecisionContextControls({
           ))}
         </select>
       </label>
-      <p id="decision-platform-hint" className="basis-full text-xs text-slate-500">
+      <p id="decision-platform-hint" className="basis-full text-xs text-slate-400">
         Only shows games released on this platform. All connected gaming history still shapes your
         picks.
       </p>
@@ -83,7 +83,7 @@ export function DecisionContextControls({
           ))}
         </select>
       </label>
-      <p id="decision-discovery-hint" className="basis-full text-xs text-slate-500">
+      <p id="decision-discovery-hint" className="basis-full text-xs text-slate-400">
         How far from your usual games to look. &quot;Stay familiar&quot; keeps picks close to what
         you already play.
       </p>
@@ -113,7 +113,7 @@ export function DecisionContextControls({
       >
         Update picks
       </button>
-      <p id="decision-social-hint" className="basis-full text-xs text-slate-500">
+      <p id="decision-social-hint" className="basis-full text-xs text-slate-400">
         This doesn&apos;t filter picks. It only warns you about a game that&apos;s known not to fit.
       </p>
     </form>

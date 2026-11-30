@@ -512,7 +512,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
         {(!historical || quota) && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             {quota && !quota.unlimited && (
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-slate-400">
                 {`${quota.remaining} ${quota.remaining === 1 ? "refresh" : "refreshes"} remaining today · resets ${timeLabel(quota.resets_at, timezone)}`}
               </span>
             )}
@@ -539,7 +539,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
           <select
             id="decision-scope"
             aria-describedby="decision-selection-hint"
-            className="rounded-full bg-slate-900 py-2 pl-4 pr-9 text-sm text-slate-100 ring-1 ring-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50"
+            className="rounded-lg bg-slate-900 py-2 pl-4 pr-9 text-sm text-slate-100 ring-1 ring-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50"
             value={selection.scope}
             disabled={controlsDisabled}
             onChange={(e) =>
@@ -705,7 +705,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
               />
             )}
             {nextReturn && (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-400">
                 {activeDismissals.length === 1
                   ? "1 game skipped until tomorrow"
                   : `${activeDismissals.length} games skipped until tomorrow`}

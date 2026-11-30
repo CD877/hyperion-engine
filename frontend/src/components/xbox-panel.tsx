@@ -531,7 +531,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                             <span className="block text-xs text-slate-400">{title.platform}</span>
                           )}
                           {several && title.online_id && (
-                            <span className="block text-xs text-slate-500">{title.online_id}</span>
+                            <span className="block text-xs text-slate-400">{title.online_id}</span>
                           )}
                         </td>
                         <td className="whitespace-nowrap px-2">{hours(title.minutes_played)}</td>
@@ -560,7 +560,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                     {achievement.title_name && (
                       <p className="text-slate-400">{achievement.title_name}</p>
                     )}
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-slate-400">
                       {achievement.time_unlocked_quarantine
                         ? "Unlock time withheld: Xbox reported an impossible date."
                         : date(achievement.time_unlocked)}
@@ -581,7 +581,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                     {several && feed.online_id ? `${feed.online_id} · ` : ""}
                     {feedNames[feed.kind] ?? feed.kind}: {feedStates[feed.status] ?? "Checking…"}
                     {feed.last_success_at && (
-                      <span className="block text-xs text-slate-500">
+                      <span className="block text-xs text-slate-400">
                         Last complete update: {date(feed.last_success_at)}
                       </span>
                     )}
@@ -627,7 +627,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                       <span className="text-slate-200">
                         {identity.online_id ?? "Unnamed account"}
                       </span>
-                      <span className="text-xs text-slate-500">
+                      <span className="text-xs text-slate-400">
                         {identity.link_mode === "gamertag"
                           ? "Public gamertag history"
                           : "Signed in"}
