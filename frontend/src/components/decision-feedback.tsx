@@ -132,7 +132,7 @@ export function DecisionFeedback({
   ) as [EventKind, string][];
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 max-sm:[&>*]:px-3">
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 max-sm:[&>a]:w-full max-sm:[&>button]:px-2">
         {leadingAction}
         {intents.map(([kind, label]) => (
           <button

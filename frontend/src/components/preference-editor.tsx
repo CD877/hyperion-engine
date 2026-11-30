@@ -431,7 +431,7 @@ function Editor({
         className={`inline-block rounded text-sm text-indigo-300 underline-offset-4 hover:underline ${focusRing}`}
         href="/decision-report"
       >
-        Skip for now
+        Go to my picks
       </Link>
       <details className="text-xs text-slate-400">
         <summary className={disclosureSummary}>Details for support</summary>

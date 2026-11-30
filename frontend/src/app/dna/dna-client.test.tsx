@@ -93,7 +93,7 @@ it("offers corrections and skip even when profile loading fails", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(/could not load your profile/i);
   fireEvent.click(screen.getByText("Your preferences", { selector: "summary" }));
   expect(await screen.findByLabelText("Traditional 2D fighters")).toBeVisible();
-  expect(screen.getByRole("link", { name: /Skip for now/ })).toBeVisible();
+  expect(screen.getByRole("link", { name: /Go to my picks/ })).toBeVisible();
 });
 it("hides a delayed A profile read after same-ID new-incarnation switch", async () => {
   let finish!: (v: Response) => void;
@@ -220,7 +220,7 @@ it("offers real privacy controls alongside a zero-history preferences/skip route
   fireEvent.click(screen.getByRole("link", { name: "Add preferences" }));
   expect(screen.getByLabelText("Traditional 2D fighters")).toBeVisible();
   expect(screen.getByLabelText("Traditional 2D fighters")).toHaveValue("");
-  expect(screen.getByRole("link", { name: /Skip for now/ })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: /Go to my picks/ })).toHaveAttribute(
     "href",
     "/decision-report",
   );

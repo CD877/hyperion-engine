@@ -72,10 +72,14 @@ Landing copy (signed out):
 
 - B7: the page foot has one collapsed "About these picks" (pick settings, history date, data notes) with "Details for support" (reference and versions) nested inside it.
 - C5 not done: the profile carries no GOG observation, so the platform list cannot show a GOG row without a new fetch. Left for the engine.
-- Signed-out landing, auth-failed notice and not-found were looked at in a browser at desktop and phone width against a stub API. Signed-in pages have not been looked at in a browser on this branch.
+- Signed-out landing, auth-failed notice and not-found were looked at in a browser at desktop and phone width against a stub API.
+- Signed-in pages (home, Play next, Profile, with every disclosure open) were captured at 1280 and 375 px on the disposable e2e stack with synthetic data and reviewed. The capture spec was temporary and is not in the tree.
+- Fixed from that walk: one `max-w-4xl` column for header and every page; connector panels say "linking isn't available yet"; one disclosure style (`components/ui/disclosure.ts`); "Save preferences" and "Go to my picks" on the profile; "not checked, because ..." lines; on phones the store button takes its own line with the two plans beside each other under it.
+- Checks at the branch tip: vitest 494, typecheck, lint, format, `pnpm build`, e2e 31 of 31 (30 real specs plus the capture spec).
 
-## Check on the signed-in walk
+## Still open
 
-- Header and landing are `max-w-5xl`; `/`, `/dna`, not-found, error and loading are `max-w-3xl`, Play next is `max-w-4xl`. On a wide window the logo sits left of the page column. Pick one width after seeing the real pages.
-- Connector panels still have an "Advanced details" disclosure. Its content is plain; confirm it reads well or rename it.
-- Favourites shelves at phone width.
+- A walk of the deployed build with a real library: real covers, long titles, PlayStation/Xbox/GOG connected states and the Favourites shelves were only seen with synthetic data or not at all.
+- The preferences form is 21 selects in a grid. It works and is consistent, and it is the least finished-looking part of the profile.
+- Favourites shelves keep the three-button rows; the swipe deck stays out of this release.
+- C5 (GOG row in "Your gaming history").
