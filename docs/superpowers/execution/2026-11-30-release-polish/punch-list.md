@@ -80,6 +80,5 @@ Landing copy (signed out):
 ## Still open
 
 - A walk of the deployed build with a real library: real covers, long titles, PlayStation/Xbox/GOG connected states and the Favourites shelves were only seen with synthetic data or not at all.
-- The preferences form is 21 selects in a grid. It works and is consistent, and it is the least finished-looking part of the profile.
-- Favourites shelves keep the three-button rows; the swipe deck stays out of this release.
+- Done after the first hand-over: the preferences form is a compact list (genre name left, a narrow select right, a hairline between rows, unset values greyed), and each Favourites row has one outlined action ("Yes, a favourite") with the others as quiet text buttons; saved shelf answers are a list with quiet Change/Remove. Looked at in a capture at 1280 and 375 px. The swipe deck stays out of this release.
 - C5 (GOG row in "Your gaming history").

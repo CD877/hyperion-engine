@@ -41,6 +41,7 @@ import { focusKey, useFocusHandoff } from "@/lib/use-focus-handoff";
 import { buttonClass } from "@/components/ui/button";
 
 const button = buttonClass({ variant: "secondary" });
+const quiet = buttonClass({ variant: "quiet" });
 const MAX_GUESSES = 5;
 const MIN_QUERY = 2;
 
@@ -249,16 +250,21 @@ export function FavouritesOpener({
             {shown.map((game) => {
               const lines = basisLines(game);
               return (
-                <li key={game.app_id} className="space-y-2 rounded-lg bg-slate-900/60 p-3">
-                  <p className="text-sm font-medium text-slate-100">{game.name}</p>
-                  {lines.length > 0 && (
-                    <ul className="text-xs text-slate-400">
-                      {lines.map((line) => (
-                        <li key={line}>{line}</li>
-                      ))}
-                    </ul>
-                  )}
-                  <div className="flex flex-wrap gap-2">
+                <li
+                  key={game.app_id}
+                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg bg-slate-900/60 p-3"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-sm font-medium text-slate-100">{game.name}</p>
+                    {lines.length > 0 && (
+                      <ul className="text-xs text-slate-400">
+                        {lines.map((line) => (
+                          <li key={line}>{line}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1">
                     <button
                       type="button"
                       className={button}
@@ -271,7 +277,7 @@ export function FavouritesOpener({
                     </button>
                     <button
                       type="button"
-                      className={button}
+                      className={quiet}
                       disabled={busy}
                       aria-label={notMineName(game.name)}
                       onClick={() => pass(game)}
@@ -280,7 +286,7 @@ export function FavouritesOpener({
                     </button>
                     <button
                       type="button"
-                      className={button}
+                      className={quiet}
                       disabled={busy}
                       aria-label={swapName(game.name)}
                       onClick={() => {

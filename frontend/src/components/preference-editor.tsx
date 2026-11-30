@@ -262,12 +262,15 @@ function Editor({
         {facetGroups.map(([group, keys]) => (
           <fieldset key={group} className="space-y-2">
             <legend className="text-sm font-medium text-slate-300">{group}</legend>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-x-10 sm:grid-cols-2">
               {keys.map((key) => (
-                <label key={key} className="space-y-1 text-sm text-slate-200">
-                  <span className="block">{FACETS[key]}</span>
+                <label
+                  key={key}
+                  className="flex items-center justify-between gap-3 border-b border-slate-800/60 py-2 text-sm text-slate-200"
+                >
+                  <span className="min-w-0">{FACETS[key]}</span>
                   <select
-                    className={`w-full ${control}`}
+                    className={`w-36 shrink-0 ${control} ${weights[key] === undefined ? "text-slate-400" : ""}`}
                     value={weights[key] === undefined ? "" : String(weights[key])}
                     onChange={(e) => {
                       const value = e.target.value;

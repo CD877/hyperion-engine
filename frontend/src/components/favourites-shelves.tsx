@@ -45,6 +45,7 @@ import { focusKey, useFocusHandoff } from "@/lib/use-focus-handoff";
 import { buttonClass } from "@/components/ui/button";
 
 const button = buttonClass({ variant: "secondary" });
+const quiet = buttonClass({ variant: "quiet" });
 const MIN_QUERY = 2;
 
 // A search for one shelf. It belongs to that shelf: a result can only answer the shelf that
@@ -362,7 +363,7 @@ export function FavouritesShelves({
           />
           <button
             type="button"
-            className={button}
+            className={quiet}
             disabled={busy}
             onClick={() => setSkipped(open.prompt_key, true)}
           >
@@ -376,31 +377,33 @@ export function FavouritesShelves({
             const prompt = PROMPTS[answer.prompt_key];
             return (
               <li key={answer.prompt_key} className="space-y-2">
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="text-sm text-slate-100">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-slate-800/60 pb-2">
+                  <span className="min-w-0 text-sm text-slate-100">
                     {shelfAnswerLine(prompt, answer.name)}
                   </span>
-                  <button
-                    type="button"
-                    className={button}
-                    disabled={busy}
-                    aria-label={changeAnswerName(prompt)}
-                    {...focusKey(`change:${answer.prompt_key}`)}
-                    onClick={() =>
-                      setChanging(changing === answer.prompt_key ? null : answer.prompt_key)
-                    }
-                  >
-                    {CHANGE_LABEL}
-                  </button>
-                  <button
-                    type="button"
-                    className={button}
-                    disabled={busy}
-                    aria-label={removeAnswerName(prompt)}
-                    onClick={() => remove(answer)}
-                  >
-                    {REMOVE_LABEL}
-                  </button>
+                  <span className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      className={quiet}
+                      disabled={busy}
+                      aria-label={changeAnswerName(prompt)}
+                      {...focusKey(`change:${answer.prompt_key}`)}
+                      onClick={() =>
+                        setChanging(changing === answer.prompt_key ? null : answer.prompt_key)
+                      }
+                    >
+                      {CHANGE_LABEL}
+                    </button>
+                    <button
+                      type="button"
+                      className={quiet}
+                      disabled={busy}
+                      aria-label={removeAnswerName(prompt)}
+                      onClick={() => remove(answer)}
+                    >
+                      {REMOVE_LABEL}
+                    </button>
+                  </span>
                 </div>
                 {changing === answer.prompt_key && (
                   <ShelfSearch
@@ -445,7 +448,7 @@ export function FavouritesShelves({
                   />
                   <button
                     type="button"
-                    className={button}
+                    className={quiet}
                     disabled={busy}
                     aria-label={askAgainName(PROMPTS[shelf])}
                     onClick={() => setSkipped(shelf, false)}
