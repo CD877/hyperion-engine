@@ -38,7 +38,7 @@ export function RunProvenance({
       className="group/report rounded-xl border border-slate-800 text-sm text-slate-400"
     >
       <summary className="cursor-pointer list-none rounded-xl px-4 py-3 before:mr-2 before:inline-block before:transition-transform before:content-['›'] hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 group-open/report:before:rotate-90 [&::-webkit-details-marker]:hidden">
-        Details for support
+        About these picks
       </summary>
       <div className="space-y-4 border-t border-slate-800 px-4 py-4">
         <p>
@@ -89,16 +89,23 @@ export function RunProvenance({
           Platform labels describe catalog editions, not current access. Confirm price, availability
           and hardware requirements with the store; session fit isn&apos;t checked.
         </p>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
-          <dt className="text-slate-500">Reference</dt>
-          <dd className="break-all">{run.run_id}</dd>
-          {Object.entries(run.versions).map(([key, value]) => (
-            <Fragment key={key}>
-              <dt className="text-slate-500">{VERSION_LABELS[key] ?? key.replaceAll("_", " ")}</dt>
-              <dd className="break-all">{value ?? "not recorded"}</dd>
-            </Fragment>
-          ))}
-        </dl>
+        <details className="text-xs">
+          <summary className="cursor-pointer rounded text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
+            Details for support
+          </summary>
+          <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+            <dt className="text-slate-500">Reference</dt>
+            <dd className="break-all">{run.run_id}</dd>
+            {Object.entries(run.versions).map(([key, value]) => (
+              <Fragment key={key}>
+                <dt className="text-slate-500">
+                  {VERSION_LABELS[key] ?? key.replaceAll("_", " ")}
+                </dt>
+                <dd className="break-all">{value ?? "not recorded"}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        </details>
         <a
           className="inline-block text-indigo-300 underline-offset-4 hover:underline"
           href={`/decision-report?run=${run.run_id}`}

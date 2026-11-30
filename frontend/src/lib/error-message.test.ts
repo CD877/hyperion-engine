@@ -37,4 +37,7 @@ it("keeps already-human 409 and typed account or quota messages", () => {
 it("never includes a status code or backend text", () => {
   const text = userMessage(new ApiError(500, "IntegrityError at /recommend/runs"));
   expect(text).not.toMatch(/\d{3}|Integrity|recommend/);
+  expect(userMessage(new ApiError(409, "Request failed (409). Please try again."))).toBe(
+    COULD_NOT_LOAD,
+  );
 });

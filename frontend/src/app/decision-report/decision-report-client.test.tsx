@@ -458,7 +458,7 @@ it("keeps search diagnostics collapsed while the pick and action stay visible", 
   expect(await screen.findByRole("heading", { name: "Synthetic Example" })).toBeVisible();
   expect(screen.getByRole("link", { name: "Check on Steam" })).toBeVisible();
   expect(screen.getByText(/Some candidate searches hit their limit/)).not.toBeVisible();
-  fireEvent.click(screen.getByText("Details for support"));
+  fireEvent.click(screen.getByText("About these picks"));
   expect(screen.getByText(/Some candidate searches hit their limit/)).toBeVisible();
   expect(screen.getByText(/Similarity matching is limited/)).toBeVisible();
 });

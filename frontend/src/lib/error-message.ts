@@ -15,7 +15,8 @@ const HUMAN_CODES = new Set([
 // backend detail string; only client-authored and typed account/quota messages pass.
 export function userMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return COULD_NOT_LOAD;
-  if (error.status === 409 || (error.code && HUMAN_CODES.has(error.code))) return error.message;
+  // A 409 carries its own wording only when it is typed; a bare one has fallback text.
+  if (error.code && (error.status === 409 || HUMAN_CODES.has(error.code))) return error.message;
   if (error.status === 401) return SESSION_ENDED;
   if (error.status === 429) return TOO_MANY_REQUESTS;
   return COULD_NOT_LOAD;
