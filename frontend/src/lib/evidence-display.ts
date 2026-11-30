@@ -185,13 +185,6 @@ export function reportedState(item: RunItem): ReportedState | null {
   };
 }
 
-export function coveragePercent(item: RunItem): number | null {
-  const coverage = item.explanation.coverage;
-  return typeof coverage === "number" && Number.isFinite(coverage) && coverage >= 0 && coverage <= 1
-    ? Math.round(coverage * 100)
-    : null;
-}
-
 // Stable retrieval note codes → concise product language. Unknown codes collapse
 // into one generic line here; the raw codes stay readable in Report details.
 const NOTE_LABELS: Record<string, string> = {

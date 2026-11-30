@@ -67,3 +67,15 @@ Landing copy (signed out):
 
 - The Favourites swipe deck (`claude/favourites-swipe`). The shelves get Stage C styling only.
 - New features, onboarding flow, public pages.
+
+## As built (2026-11-30)
+
+- B7: the page foot has one collapsed "About these picks" (pick settings, history date, data notes) with "Details for support" (reference and versions) nested inside it.
+- C5 not done: the profile carries no GOG observation, so the platform list cannot show a GOG row without a new fetch. Left for the engine.
+- Signed-out landing, auth-failed notice and not-found were looked at in a browser at desktop and phone width against a stub API. Signed-in pages have not been looked at in a browser on this branch.
+
+## Check on the signed-in walk
+
+- Header and landing are `max-w-5xl`; `/`, `/dna`, not-found, error and loading are `max-w-3xl`, Play next is `max-w-4xl`. On a wide window the logo sits left of the page column. Pick one width after seeing the real pages.
+- Connector panels still have an "Advanced details" disclosure. Its content is plain; confirm it reads well or rename it.
+- Favourites shelves at phone width.
