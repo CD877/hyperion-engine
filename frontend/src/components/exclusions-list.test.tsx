@@ -87,5 +87,5 @@ it("never shows a raw app ID for an unnamed excluded game", async () => {
     screen.getByRole("button", { name: "Review correction for Unnamed game" }),
   ).toHaveAttribute("aria-expanded", "false");
   expect(screen.queryByText(/4242/)).toBeNull();
-  expect(screen.getByRole("heading", { level: 2, name: "Excluded games" })).toBeVisible();
+  expect(screen.getByRole("region", { name: "Excluded games" })).toBeVisible();
 });

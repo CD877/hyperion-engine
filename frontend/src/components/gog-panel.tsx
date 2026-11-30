@@ -6,6 +6,7 @@ import { notifyConnectedHistoryChanged, notifyConnectorCompleted } from "@/lib/c
 import { useAccountScope } from "./account-shell";
 import { ConnectorCard, type ConnectorStatus, rewardLine } from "./connector-card";
 import { buttonClass } from "@/components/ui/button";
+import { disclosureSummary } from "@/components/ui/disclosure";
 
 type Feed = {
   kind: string;
@@ -367,7 +368,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
           </div>
           {status.games.length > 0 && (
             <details className="mt-5">
-              <summary className="cursor-pointer text-sm font-medium text-slate-100">
+              <summary className={`${disclosureSummary} text-sm font-medium text-slate-100`}>
                 Recently played games
               </summary>
               <div className="mt-2 overflow-x-auto">
@@ -397,7 +398,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
           )}
           {!!status.recent_achievements?.length && (
             <details className="mt-4">
-              <summary className="cursor-pointer text-sm font-medium text-slate-100">
+              <summary className={`${disclosureSummary} text-sm font-medium text-slate-100`}>
                 Latest achievements
               </summary>
               <ul className="mt-2 divide-y divide-slate-800">
@@ -428,9 +429,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
             </details>
           )}
           <details className="mt-5 border-t border-slate-800 pt-4 text-sm text-slate-400">
-            <summary className="cursor-pointer rounded text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300">
-              Advanced details
-            </summary>
+            <summary className={`${disclosureSummary} text-slate-300`}>Advanced details</summary>
             <div className="mt-3 space-y-3">
               <div aria-live="polite" className="space-y-2">
                 {status.streams.map((feed) => (
@@ -470,9 +469,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
             </div>
           </details>
           <details className="mt-4 border-t border-slate-800 pt-4 text-sm text-slate-400">
-            <summary className="cursor-pointer rounded text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300">
-              Manage connection
-            </summary>
+            <summary className={`${disclosureSummary} text-slate-300`}>Manage connection</summary>
             <div className="mt-3 space-y-4">
               <button className={button} disabled={busy} onClick={() => setRenew(true)}>
                 Change username

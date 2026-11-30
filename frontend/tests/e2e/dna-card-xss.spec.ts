@@ -68,7 +68,7 @@ for (const width of [375, 1280]) {
       const preference = page.getByRole("combobox", { name: /^Traditional 2D fighters/ });
       await preference.focus();
       await page.keyboard.press("End");
-      const save = page.getByRole("button", { name: "Save corrections", exact: true });
+      const save = page.getByRole("button", { name: "Save preferences", exact: true });
       await save.focus();
       await page.keyboard.press("Enter");
       await expect(page.getByText(/corrections saved/i)).toBeVisible();
@@ -117,7 +117,7 @@ test("until-tomorrow expiry uses confirmed zone and restores eligible choices wi
   await page
     .getByRole("textbox", { name: "Confirmed IANA timezone", exact: true })
     .fill("Europe/London");
-  await page.getByRole("button", { name: "Save corrections", exact: true }).click();
+  await page.getByRole("button", { name: "Save preferences", exact: true }).click();
   await expect(page.getByText(/corrections saved/i)).toBeVisible();
   await page.goto("/decision-report");
   await expect(page.getByTestId("run-provenance")).toBeVisible();

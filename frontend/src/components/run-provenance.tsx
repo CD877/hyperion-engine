@@ -9,6 +9,7 @@ import {
   PLATFORM_LABELS,
 } from "./decision-context";
 import { MODE_LABELS, SCOPE_LABELS } from "./decision-options";
+import { disclosureSummary } from "@/components/ui/disclosure";
 const VERSION_LABELS: Record<string, string> = {
   ingestion_revision: "Imported history",
   preferences_revision: "Preferences",
@@ -90,9 +91,7 @@ export function RunProvenance({
           and hardware requirements with the store; session fit isn&apos;t checked.
         </p>
         <details className="text-xs">
-          <summary className="cursor-pointer rounded text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background">
-            Details for support
-          </summary>
+          <summary className={`${disclosureSummary} text-slate-400`}>Details for support</summary>
           <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
             <dt className="text-slate-400">Reference</dt>
             <dd className="break-all">{run.run_id}</dd>

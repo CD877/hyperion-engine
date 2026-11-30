@@ -7,6 +7,7 @@ import { HYPERION_GAME_ID, HYPERION_RELEASE_ID, HYPERION_SOURCE_ID } from "@/lib
 import { useAccountScope } from "./account-shell";
 import { ConnectorCard, type ConnectorStatus, rewardLine } from "./connector-card";
 import { buttonClass } from "@/components/ui/button";
+import { disclosureSummary } from "@/components/ui/disclosure";
 
 type Feed = {
   kind: string;
@@ -56,7 +57,7 @@ type Status = {
 const messages: Record<string, string> = {
   invalid_npsso: "Paste only the 64-character token value from Sony’s page.",
   reauth_required: "Your PlayStation session needs renewing. Connect again with a fresh token.",
-  connector_not_configured: "PlayStation linking needs its server encryption key configured.",
+  connector_not_configured: "PlayStation linking isn't available yet.",
   private_or_unavailable:
     "Sony could not provide this data. Check your PlayStation privacy settings and try again.",
   provider_rate_limited: "Sony is limiting requests. Hyperion will retry after a pause.",
@@ -333,7 +334,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
       action={action}
     >
       {status && !status.configured && (
-        <p className="mt-4 text-sm text-amber-200">{messages.connector_not_configured}</p>
+        <p className="mt-4 text-sm text-slate-400">{messages.connector_not_configured}</p>
       )}
       {showForm && (
         <form
@@ -419,7 +420,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
           </div>
           {status.games.length > 0 && (
             <details className="mt-5">
-              <summary className="cursor-pointer text-sm font-medium text-slate-100">
+              <summary className={`${disclosureSummary} text-sm font-medium text-slate-100`}>
                 Recently played games
               </summary>
               <div className="mt-2 overflow-x-auto">
@@ -462,7 +463,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
           )}
           {!!status.recent_trophies?.length && (
             <details className="mt-4">
-              <summary className="cursor-pointer text-sm font-medium text-slate-100">
+              <summary className={`${disclosureSummary} text-sm font-medium text-slate-100`}>
                 Latest earned trophies
               </summary>
               <ul className="mt-2 divide-y divide-slate-800">
@@ -483,9 +484,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
             </details>
           )}
           <details className="mt-5 border-t border-slate-800 pt-4 text-sm text-slate-400">
-            <summary className="cursor-pointer rounded text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300">
-              Advanced details
-            </summary>
+            <summary className={`${disclosureSummary} text-slate-300`}>Advanced details</summary>
             <div className="mt-3 space-y-3">
               <div aria-live="polite" className="space-y-2">
                 {status.streams.map((feed) => (
@@ -551,7 +550,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
               )}
               {status.games.length > 0 && (
                 <details>
-                  <summary className="cursor-pointer">Imported record details</summary>
+                  <summary className={`${disclosureSummary}`}>Imported record details</summary>
                   <ul className="mt-2 space-y-1 text-xs">
                     {status.games.map((game) => (
                       <li key={game.source_key}>
@@ -570,9 +569,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
             </div>
           </details>
           <details className="mt-4 border-t border-slate-800 pt-4 text-sm text-slate-400">
-            <summary className="cursor-pointer rounded text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300">
-              Manage connection
-            </summary>
+            <summary className={`${disclosureSummary} text-slate-300`}>Manage connection</summary>
             <div className="mt-3 space-y-4">
               <button
                 className={button}

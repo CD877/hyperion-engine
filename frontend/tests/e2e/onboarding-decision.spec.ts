@@ -69,7 +69,7 @@ test("saved/history reloads are free, preferences cause one free current update"
   await page.goto("/dna");
   await openDisclosure(page, "Your preferences");
   await page.getByRole("combobox", { name: /^Traditional 2D fighters/ }).selectOption("1.5");
-  await page.getByRole("button", { name: "Save corrections", exact: true }).click();
+  await page.getByRole("button", { name: "Save preferences", exact: true }).click();
   await expect(page.getByText(/corrections saved/i)).toBeVisible();
   await page.getByRole("link", { name: "Help me choose", exact: true }).first().click();
   await expect(page.getByTestId("run-provenance")).not.toHaveAttribute(
@@ -309,13 +309,13 @@ test("preference revision conflict retains draft and explicit review causes one 
     typical_available_minutes: null,
   });
   expect(write.status).toBe(200);
-  await page.getByRole("button", { name: "Save corrections", exact: true }).click();
+  await page.getByRole("button", { name: "Save preferences", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "Review revision conflict", exact: true }),
   ).toBeVisible();
   await expect(facet).toHaveValue("0.5");
   await page.getByRole("button", { name: "Keep my edits", exact: true }).click();
-  await page.getByRole("button", { name: "Save corrections", exact: true }).click();
+  await page.getByRole("button", { name: "Save preferences", exact: true }).click();
   await expect(page.getByText(/corrections saved/i)).toBeVisible();
   const stored = (await evidence(request)).preferences.A;
   expect(stored.revision).toBe(2);

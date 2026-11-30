@@ -54,7 +54,7 @@ it("saves the full replacement using actual revision and reloads persisted value
   fireEvent.change(screen.getByLabelText("Confirmed IANA timezone"), {
     target: { value: "Europe/London" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
   await screen.findByText(/Corrections saved/);
   expect(patches).toEqual([
     {
@@ -74,7 +74,7 @@ it("retains the user's draft after a failed save and uses safe actionable copy",
   failStatus = 503;
   mount();
   await edit();
-  fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(/could not save.*try again/i);
   expect(screen.getByLabelText("Traditional 2D fighters")).toHaveValue("0.5");
 });
@@ -83,10 +83,10 @@ it("retains conflicts and requires deliberate reapply against the newly read rev
   mount();
   await edit();
   stored = preferencesFixture({ revision: 4, timezone: "UTC", facet_weights: { jrpg: 2 } });
-  fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(/changed.*review/i);
   expect(screen.getByLabelText("Traditional 2D fighters")).toHaveValue("0.5");
-  expect(screen.getByRole("button", { name: "Save corrections" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Save preferences" })).toBeDisabled();
   expect(await screen.findByText(/Timezone: Not confirmed → UTC/)).toBeVisible();
   expect(screen.getByText("JRPGs: No preference → Prefer more (custom)")).toBeVisible();
   expect(
@@ -97,7 +97,7 @@ it("retains conflicts and requires deliberate reapply against the newly read rev
   expect(patches).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Keep my edits" }));
   failStatus = 0;
-  fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
   await screen.findByText(/Corrections saved/);
   expect(patches[1].expected_revision).toBe(4);
   expect(patches[1].facet_weights).toEqual({ traditional_2d_fighter: 0.5 });
@@ -108,7 +108,7 @@ it("resets facet overrides to a genuinely neutral empty map without guessing tim
   await screen.findByLabelText("JRPGs");
   expect(screen.getByLabelText("JRPGs")).toHaveValue("1.6");
   fireEvent.click(screen.getByRole("button", { name: "Clear all genre preferences" }));
-  fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
   await screen.findByText(/Corrections saved/);
   expect(patches[0]).toMatchObject({ expected_revision: 8, facet_weights: {}, timezone: null });
 });
@@ -124,7 +124,7 @@ it("disables saves during checking and discards an A save result after switching
           finish = r;
         }),
     );
-  fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
   await waitFor(() => expect(finish).toBeTypeOf("function"));
   me = { ...me, account_incarnation: "00000000-0000-0000-0000-000000000002" };
   fireEvent.focus(window);
@@ -151,20 +151,20 @@ it("allows a fresh save after a pending save is cancelled during same-account ch
       });
     return reply(stored);
   });
-  fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
   await waitFor(() => expect(finishSave).toBeTypeOf("function"));
   fireEvent.focus(window);
-  expect(screen.getByRole("button", { name: "Saving corrections…", hidden: true })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Saving preferences…", hidden: true })).toBeDisabled();
   await act(async () => finishSave(reply(preferencesFixture({ revision: 4 }))));
   await act(async () => finishCheck(reply(me)));
-  expect(screen.getByRole("button", { name: "Save corrections" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Save preferences" })).toBeEnabled();
   expect(screen.getByLabelText("Traditional 2D fighters")).toHaveValue("0.5");
 });
 it("keeps unknown saved facets safe and blocks silent replacement", async () => {
   stored = preferencesFixture({ facet_weights: { future_facet: 1.3 } });
   mount();
   expect(await screen.findByRole("alert")).toHaveTextContent(/future_facet.*retained/i);
-  expect(screen.getByRole("button", { name: "Save corrections" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Save preferences" })).toBeDisabled();
   expect(patches).toHaveLength(0);
 });
 it("reloads latest saved preferences only after deliberate conflict review", async () => {
@@ -172,7 +172,7 @@ it("reloads latest saved preferences only after deliberate conflict review", asy
   mount();
   await edit();
   stored = preferencesFixture({ revision: 4, facet_weights: { jrpg: 2 } });
-  fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
   fireEvent.click(await screen.findByRole("button", { name: "Reload saved preferences" }));
   expect(screen.getByLabelText("Traditional 2D fighters")).toHaveValue("");
   expect(screen.getByLabelText("JRPGs")).toHaveValue("2");
@@ -184,14 +184,14 @@ it("keeps invalid timezone drafts local and records time only as an explicit dec
   fireEvent.change(screen.getByLabelText("Confirmed IANA timezone"), {
     target: { value: "Not/AZone" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(/valid IANA/);
   expect(screen.getByLabelText("Confirmed IANA timezone")).toHaveValue("Not/AZone");
   expect(patches).toHaveLength(0);
   fireEvent.change(screen.getByLabelText("Confirmed IANA timezone"), { target: { value: "UTC" } });
   fireEvent.click(screen.getByText("How much time you usually have"));
   fireEvent.change(screen.getByLabelText("Typical time available"), { target: { value: "30" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
   await screen.findByText(/Corrections saved/);
   expect(patches[0]).toMatchObject({ timezone: "UTC", typical_available_minutes: 30 });
   expect(screen.getByText(/does not use it to filter picks/)).toBeVisible();
@@ -201,16 +201,16 @@ it("retains a latest-only unknown facet across reapply until a deliberate reset"
   mount();
   await edit();
   stored = preferencesFixture({ revision: 4, facet_weights: { future_facet: 1.3 } });
-  fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
   fireEvent.click(await screen.findByRole("button", { name: "Keep my edits" }));
   expect(screen.getByLabelText("Traditional 2D fighters")).toHaveValue("0.5");
-  expect(screen.getByRole("button", { name: "Save corrections" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Save preferences" })).toBeDisabled();
   expect(screen.getByRole("alert")).toHaveTextContent(/future_facet.*retained/i);
   expect(patches).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Clear all genre preferences" }));
-  expect(screen.getByRole("button", { name: "Save corrections" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Save preferences" })).toBeEnabled();
   failStatus = 0;
-  fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
   await screen.findByText(/Corrections saved/);
   expect(patches).toHaveLength(2);
   expect(patches[1]).toMatchObject({ expected_revision: 4, facet_weights: {} });
@@ -221,7 +221,7 @@ it("retains an offset timezone draft with named-zone guidance and sends no PATCH
   fireEvent.change(screen.getByLabelText("Confirmed IANA timezone"), {
     target: { value: "+01:00" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(/Europe\/London or UTC/);
   expect(screen.getByLabelText("Confirmed IANA timezone")).toHaveValue("+01:00");
   expect(patches).toHaveLength(0);

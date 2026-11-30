@@ -29,12 +29,9 @@ export function ExclusionsList() {
   const scope = Object.freeze({ accountIncarnation: view.accountIncarnation, epoch: view.epoch });
   return (
     <section
-      aria-labelledby="exclusions-title"
+      aria-label="Excluded games"
       className="space-y-3 border-t border-slate-800/80 px-5 py-5 sm:px-6"
     >
-      <h2 id="exclusions-title" className="text-xl font-semibold text-slate-50">
-        Excluded games
-      </h2>
       <p className="max-w-[70ch] text-sm text-slate-400">
         Games you&rsquo;ve asked Hyperion not to suggest. Changing these doesn&rsquo;t alter your
         recorded playtime or past picks.

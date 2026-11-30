@@ -9,6 +9,7 @@ import { ActionableError } from "./actionable-error";
 import { ConnectorCard, type ConnectorStatus } from "./connector-card";
 import { formatWhen } from "./profile-evidence";
 import { buttonClass } from "@/components/ui/button";
+import { disclosureSummary } from "@/components/ui/disclosure";
 const active = (s: string) => s === "queued" || s === "running";
 type StageName = keyof SyncStatus["stages"];
 const stageOrder: readonly StageName[] = ["library", "recent", "achievements", "profile"];
@@ -334,7 +335,7 @@ export function SyncPanel({
       )}
       {status && (
         <details className="text-xs text-slate-400">
-          <summary className={`cursor-pointer rounded ${focusRing}`}>Advanced details</summary>
+          <summary className={disclosureSummary}>Advanced details</summary>
           <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
             {stageOrder.map((name) => (
               <div key={name} className="contents">

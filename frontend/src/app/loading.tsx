@@ -3,7 +3,7 @@ export default function Loading() {
     <main
       role="status"
       aria-label="Loading"
-      className="mx-auto w-full max-w-3xl space-y-4 px-4 pb-24 pt-16"
+      className="mx-auto w-full max-w-4xl space-y-4 px-4 pb-24 pt-16"
     >
       <div className="h-9 w-2/3 animate-pulse rounded-lg bg-slate-800" />
       <div className="h-5 w-full max-w-md animate-pulse rounded-lg bg-slate-800" />

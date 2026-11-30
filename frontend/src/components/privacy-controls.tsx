@@ -137,15 +137,15 @@ export function PrivacyControls() {
   return (
     <section
       aria-labelledby="privacy-title"
-      className="space-y-4 rounded-2xl border border-slate-800 p-5 sm:p-6"
+      className="space-y-4 rounded-2xl bg-slate-900/70 p-4 ring-1 ring-slate-800"
     >
       <div className="space-y-1">
         <h2 id="privacy-title" className="text-xl font-semibold text-slate-50">
           Your data
         </h2>
         <p className="max-w-[70ch] text-sm text-slate-400">
-          Download a copy of what Hyperion stores about you (history, preferences, saved suggestions
-          and feedback) as a JSON file. It contains personal data, so keep it private.
+          Download a copy of what Hyperion stores about you (history, preferences, saved picks and
+          feedback) as a JSON file. It contains personal data, so keep it private.
         </p>
       </div>
       {error && <ActionableError message={error} />}

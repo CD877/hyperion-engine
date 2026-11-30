@@ -129,9 +129,9 @@ const FIELD_LABELS: Record<ContextAssessment["field"], string> = {
 // Copy keyed on typed field/status. Only conflicts carry server reasons into
 // the default view, because they ask the player to make a deliberate choice.
 const STATUS_COPY: Partial<Record<`${ContextAssessment["field"]}:${string}`, string>> = {
-  "available_minutes:not_assessed": "not checked; game data doesn't measure session length",
-  "energy:not_assessed": "not checked; game data doesn't measure energy demand",
-  "social:not_assessed": "not checked; reliable game-mode data isn't available",
+  "available_minutes:not_assessed": "not checked, because game data doesn't measure session length",
+  "energy:not_assessed": "not checked, because game data doesn't measure energy demand",
+  "social:not_assessed": "not checked, because reliable game-mode data isn't available",
   "discovery:assessed": "applied to how widely Hyperion looked",
 };
 export function assessmentLine(a: ContextAssessment): string {

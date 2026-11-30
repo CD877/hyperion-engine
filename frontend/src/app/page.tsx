@@ -5,7 +5,7 @@ import { buttonClass } from "@/components/ui/button";
 
 export default function HomePage() {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-16 px-4 pb-24 pt-16 sm:pt-24">
+    <main className="mx-auto flex w-full max-w-4xl flex-col gap-16 px-4 pb-24 pt-16 sm:pt-24">
       <section className="space-y-6">
         <h1 className="max-w-[18ch] text-4xl font-semibold tracking-tight text-slate-50 sm:text-5xl">
           What should you play tonight?

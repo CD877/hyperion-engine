@@ -7,6 +7,7 @@ import { navigateTo } from "@/lib/navigation";
 import { useAccountScope } from "./account-shell";
 import { ConnectorCard, type ConnectorStatus, rewardLine } from "./connector-card";
 import { buttonClass } from "@/components/ui/button";
+import { disclosureSummary } from "@/components/ui/disclosure";
 
 type Feed = {
   kind: string;
@@ -61,8 +62,7 @@ type Status = {
 
 const MICROSOFT_SIGN_IN = "https://login.live.com";
 const messages: Record<string, string> = {
-  connector_not_configured:
-    "Xbox linking needs its Microsoft app registration and server encryption key configured.",
+  connector_not_configured: "Xbox linking isn't available yet.",
   reauth_required: "Your Xbox sign-in needs renewing. Connect again.",
   session_required: "Your Hyperion session ended during sign-in. Sign in and connect again.",
   xbox_profile_required:
@@ -443,7 +443,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
       action={action}
     >
       {status && !status.configured && (
-        <p className="mt-4 text-sm text-amber-200">{messages.connector_not_configured}</p>
+        <p className="mt-4 text-sm text-slate-400">{messages.connector_not_configured}</p>
       )}
       {status?.configured && !status.connected && (
         <p className="mt-3 text-xs leading-relaxed text-slate-400">
@@ -454,7 +454,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
       )}
       {status?.configured && status.reader?.available && (
         <details className="mt-4 text-sm">
-          <summary className="cursor-pointer rounded text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300">
+          <summary className={`${disclosureSummary} text-slate-200`}>
             {status.connected
               ? "Add another gamertag’s public history"
               : "Or sync a gamertag’s public history"}
@@ -507,7 +507,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
           </div>
           {status.titles.length > 0 && (
             <details className="mt-5">
-              <summary className="cursor-pointer text-sm font-medium text-slate-100">
+              <summary className={`${disclosureSummary} text-sm font-medium text-slate-100`}>
                 Recently played games
               </summary>
               <div className="mt-2 overflow-x-auto">
@@ -545,7 +545,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
           )}
           {!!status.recent_achievements?.length && (
             <details className="mt-4">
-              <summary className="cursor-pointer text-sm font-medium text-slate-100">
+              <summary className={`${disclosureSummary} text-sm font-medium text-slate-100`}>
                 Latest achievements
               </summary>
               <ul className="mt-2 divide-y divide-slate-800">
@@ -571,9 +571,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
             </details>
           )}
           <details className="mt-5 border-t border-slate-800 pt-4 text-sm text-slate-400">
-            <summary className="cursor-pointer rounded text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300">
-              Advanced details
-            </summary>
+            <summary className={`${disclosureSummary} text-slate-300`}>Advanced details</summary>
             <div className="mt-3 space-y-3">
               <div aria-live="polite" className="space-y-2">
                 {status.streams.map((feed) => (
@@ -613,9 +611,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
             </div>
           </details>
           <details className="mt-4 border-t border-slate-800 pt-4 text-sm text-slate-400">
-            <summary className="cursor-pointer rounded text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300">
-              Manage connection
-            </summary>
+            <summary className={`${disclosureSummary} text-slate-300`}>Manage connection</summary>
             <div className="mt-3 space-y-4">
               {several && (
                 <div className="space-y-2">
@@ -683,7 +679,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
       )}
       {status?.reader?.operator && (
         <details className="mt-4 border-t border-slate-800 pt-4 text-sm text-slate-400">
-          <summary className="cursor-pointer rounded text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300">
+          <summary className={`${disclosureSummary} text-slate-300`}>
             Hyperion reader account
           </summary>
           <div className="mt-3 space-y-3">

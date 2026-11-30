@@ -125,7 +125,7 @@ it("shows the sign-in outcome carried back in the URL once and then clears it", 
 it("explains that linking is unavailable until the server is configured", async () => {
   mocks.request.mockResolvedValue({ ...disconnected, configured: false });
   render(<XboxPanel />);
-  expect(await screen.findByText(/needs its Microsoft app registration/)).toBeVisible();
+  expect(await screen.findByText(/linking isn't available yet/)).toBeVisible();
   expect(screen.queryByRole("button", { name: "Connect Xbox" })).toBeNull();
 });
 

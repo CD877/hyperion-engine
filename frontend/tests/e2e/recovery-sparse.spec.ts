@@ -122,7 +122,7 @@ for (const scenario of ["blocked", "empty"] as const) {
       await openDisclosure(page, "Your preferences");
       await page.getByRole("combobox", { name: /^Traditional 2D fighters/ }).selectOption("1.5");
       await page.getByRole("combobox", { name: /^JRPGs/ }).selectOption("1.5");
-      await page.getByRole("button", { name: "Save corrections", exact: true }).click();
+      await page.getByRole("button", { name: "Save preferences", exact: true }).click();
       await expect(page.getByText(/corrections saved/i)).toBeVisible();
       expect((await evidence(request)).preferences.A.facet_weights).toMatchObject({
         traditional_2d_fighter: 1.5,

@@ -145,7 +145,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
   return (
     <Context.Provider value={scope}>
       <header className="border-b border-slate-800/70 bg-background">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-4 py-3">
           <Link
             href="/"
             className="inline-flex items-center gap-2.5 rounded-lg font-semibold tracking-tight text-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
@@ -189,7 +189,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
           </nav>
         </div>
       </header>
-      <div className="mx-auto max-w-5xl space-y-3 px-4 pt-3">
+      <div className="mx-auto max-w-4xl space-y-3 px-4 pt-3">
         <p
           role="status"
           aria-live="polite"

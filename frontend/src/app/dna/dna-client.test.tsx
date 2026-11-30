@@ -93,7 +93,7 @@ it("offers corrections and skip even when profile loading fails", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(/could not load your profile/i);
   fireEvent.click(screen.getByText("Your preferences", { selector: "summary" }));
   expect(await screen.findByLabelText("Traditional 2D fighters")).toBeVisible();
-  expect(screen.getByRole("link", { name: /Skip corrections/ })).toBeVisible();
+  expect(screen.getByRole("link", { name: /Skip for now/ })).toBeVisible();
 });
 it("hides a delayed A profile read after same-ID new-incarnation switch", async () => {
   let finish!: (v: Response) => void;
@@ -149,7 +149,7 @@ it("cannot replace a saved timezone with an older same-account preference read",
   fireEvent.change(screen.getByLabelText("Confirmed IANA timezone"), {
     target: { value: "Europe/London" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
   await screen.findByText(/Corrections saved/);
   await act(async () => finishOld(reply(preferencesFixture())));
   await screen.findByText("Strongest interests");
@@ -197,7 +197,7 @@ it("adopts reloaded persisted timezone and declarations in DNA without another P
     typical_available_minutes: 30,
   });
   fireEvent.change(screen.getByLabelText("Traditional 2D fighters"), { target: { value: "0.5" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
   fireEvent.click(await screen.findByRole("button", { name: "Reload saved preferences" }));
   expect(screen.getByLabelText("Confirmed IANA timezone")).toHaveValue("Europe/London");
   await waitFor(() => expect(profileReads).toBe(2));
@@ -220,7 +220,7 @@ it("offers real privacy controls alongside a zero-history preferences/skip route
   fireEvent.click(screen.getByRole("link", { name: "Add preferences" }));
   expect(screen.getByLabelText("Traditional 2D fighters")).toBeVisible();
   expect(screen.getByLabelText("Traditional 2D fighters")).toHaveValue("");
-  expect(screen.getByRole("link", { name: /Skip corrections/ })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: /Skip for now/ })).toHaveAttribute(
     "href",
     "/decision-report",
   );

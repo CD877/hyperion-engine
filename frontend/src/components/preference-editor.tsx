@@ -12,6 +12,7 @@ import {
 import { useAccountScope } from "./account-shell";
 import { ActionableError } from "./actionable-error";
 import { buttonClass } from "@/components/ui/button";
+import { disclosureSummary } from "@/components/ui/disclosure";
 const weightLabel = (value: number | undefined) =>
   value === undefined
     ? "No preference"
@@ -319,9 +320,7 @@ function Editor({
           </span>
         </label>
         <details className="space-y-2 text-sm text-slate-200">
-          <summary className={`cursor-pointer rounded ${focusRing}`}>
-            How much time you usually have
-          </summary>
+          <summary className={disclosureSummary}>How much time you usually have</summary>
           <p className="max-w-[70ch] py-2 text-slate-400">
             Hyperion saves this answer but does not use it to filter picks yet, because it
             can&rsquo;t check how much time each game needs.
@@ -419,23 +418,23 @@ function Editor({
           disabled={conflict || unknown.length > 0}
           onClick={() => void save()}
         >
-          {busy ? "Saving corrections…" : "Save corrections"}
+          {busy ? "Saving preferences…" : "Save preferences"}
         </button>
       </fieldset>
       {saved && (
         <p role="status" className="max-w-[70ch] text-sm text-slate-200">
           Corrections saved. Genre preferences shape your next picks. Timezone changes how dates are
-          shown; available time is saved for reference. Earlier reports stay unchanged.
+          shown; available time is saved for reference. Earlier picks stay unchanged.
         </p>
       )}
       <Link
         className={`inline-block rounded text-sm text-indigo-300 underline-offset-4 hover:underline ${focusRing}`}
         href="/decision-report"
       >
-        Skip corrections and continue
+        Skip for now
       </Link>
       <details className="text-xs text-slate-400">
-        <summary className={`cursor-pointer rounded ${focusRing}`}>Details for support</summary>
+        <summary className={disclosureSummary}>Details for support</summary>
         <p className="mt-2">
           Preference revision: {base.revision} · Declaration revision:{" "}
           {base.declared_input_revision}

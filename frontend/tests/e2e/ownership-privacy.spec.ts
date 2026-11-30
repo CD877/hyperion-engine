@@ -48,7 +48,7 @@ test("plans, visibility and store telemetry are not reported outcomes; exact eve
   expect((await evidence(request)).workflow.A.events.intended_play).toBe(1);
   await lead.getByText("More options", { exact: true }).click();
   await lead.getByRole("button", { name: "I started it", exact: true }).click();
-  await expect(lead.getByText(/report was saved/).first()).toBeVisible();
+  await expect(lead.getByText(/answer was saved/).first()).toBeVisible();
   proof = (await evidence(request)).workflow.A;
   expect(proof.events.started_reported).toBe(1);
   expect(proof.events.enjoyed_reported ?? 0).toBe(0);
@@ -168,7 +168,7 @@ test("real export and guarded deletion reject a surviving stale Redis session af
   const updatedProfile = page.waitForResponse(
     (r) => r.url() === `${API}/profile` && r.status() === 200,
   );
-  await page.getByRole("button", { name: "Save corrections", exact: true }).click();
+  await page.getByRole("button", { name: "Save preferences", exact: true }).click();
   await expect(page.getByText(/corrections saved/i)).toBeVisible();
   await (await updatedProfile).finished();
   await expect(
@@ -299,7 +299,7 @@ test("export overlapping real post-correction profile activity completes without
     .selectOption("1.5");
   await control(request, "export_race", { phase: "arm" });
   try {
-    await page.getByRole("button", { name: "Save corrections", exact: true }).click();
+    await page.getByRole("button", { name: "Save preferences", exact: true }).click();
     await expect
       .poll(async () => (await control(request, "export_race", { phase: "status" })).profile_held)
       .toBe(true);
