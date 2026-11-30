@@ -104,7 +104,7 @@ it("labels source freshness separately and offers deliberate retry on provider f
   expect(stage("Game library")).toHaveTextContent(/^Out of date · last updated .*11 May/);
   expect(stage("Achievements")).toHaveTextContent("Not synced yet");
   expect(screen.getByText(/Recent activity: Steam is temporarily unavailable/)).toBeVisible();
-  expect(screen.queryByText(/provider_unavailable/)).not.toBeVisible();
+  expect(screen.queryByText(/provider_unavailable/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /try sync again/i }));
   await waitFor(() => expect(mocks.start).toHaveBeenCalledTimes(1));
   expect(mocks.start.mock.calls[0][1]).toMatch(/^[a-f0-9-]{36}$/);
@@ -255,8 +255,7 @@ it("keeps raw codes, versions and the Steam ID out of the default view", async (
   expect(stage("Achievements")).toHaveTextContent("Partly updated");
   expect(screen.getByRole("status").textContent).not.toMatch(RAW);
   expect(screen.getByText(/Achievements: Steam sent incomplete data/)).toBeVisible();
-  expect(screen.getByText(/pv-123/)).not.toBeVisible();
-  expect(screen.getByText(/malformed_response/)).not.toBeVisible();
+  expect(document.body.textContent).not.toMatch(/pv-123|malformed_response|Profile version/);
   expect(screen.queryByText(/76561198000000001/)).toBeNull();
   expect(screen.getByRole("heading", { name: "Steam" })).toBeVisible();
   expect(screen.queryByRole("link", { name: /review my profile/i })).toBeNull();

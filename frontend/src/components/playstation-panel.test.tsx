@@ -47,7 +47,7 @@ it("counts all included games separately from records and hides matching diagnos
   render(<PlaystationPanel />);
   expect(await screen.findByText("99 games in your profile")).toBeVisible();
   expect(screen.getByText(/101 game records/)).not.toBeVisible();
-  expect(screen.getByText(/20 games without a recommendation catalog match/)).not.toBeVisible();
+  expect(screen.getByText(/20 games without a game catalog match/)).not.toBeVisible();
   fireEvent.click(screen.getByText("Advanced details"));
   expect(screen.getByText(/101 game records/)).toBeVisible();
   expect(screen.getByText(/10 media records excluded/)).toBeVisible();
@@ -263,7 +263,7 @@ it("explains trophy-only history separately from game-record totals in advanced 
   expect(screen.getByText(/FIFA 15.*trophy history/)).toBeVisible();
 });
 
-it("shows record identities only inside advanced details and keeps uncertainty explicit", async () => {
+it("describes record identities in plain words inside advanced details and keeps uncertainty explicit", async () => {
   const game = "hyp_g_00000000-0000-4000-8000-000000000001";
   const release = "hyp_r_00000000-0000-4000-8000-000000000002";
   const source = "hyp_s_00000000-0000-4000-8000-000000000003";
@@ -303,12 +303,12 @@ it("shows record identities only inside advanced details and keeps uncertainty e
     ],
   });
   render(<PlaystationPanel />);
-  const releaseText = await screen.findByText(new RegExp(release));
+  const releaseText = await screen.findByText("Matched to this edition in the game catalog");
   expect(releaseText).not.toBeVisible();
   fireEvent.click(screen.getByText("Advanced details"));
   fireEvent.click(screen.getByText("Imported record details"));
   expect(releaseText).toBeVisible();
-  expect(screen.getByText(new RegExp(`Hyperion game ${game}`))).toBeVisible();
+  expect(document.body.textContent).not.toMatch(/hyp_[grs]_|CUSA\d+_00|ps4_game|Hyperion game/);
   expect(
     screen.getByText(/Release not confirmed: conflicting edition or platform evidence/),
   ).toBeVisible();

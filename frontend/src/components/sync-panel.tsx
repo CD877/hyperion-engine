@@ -344,16 +344,6 @@ export function SyncPanel({
               </div>
             ))}
           </dl>
-          <p className="mt-2 break-all">
-            Status: {status.status} ·{" "}
-            {stageOrder
-              .map((name) => {
-                const stage = status.stages[name];
-                return `${name}: ${stage.status}${stage.error_code ? ` (${stage.error_code})` : ""}`;
-              })
-              .join(" · ")}{" "}
-            · Profile version: {status.profile_version ?? "none"}
-          </p>
         </details>
       )}
     </>

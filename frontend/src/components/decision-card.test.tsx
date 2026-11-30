@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import wire from "../../../docs/contracts/fixtures/private-api-v1.json";
 import { runFixture } from "@/test-fixtures/private-api";
-import type { CatalogIdentity, RunItem } from "@/lib/decision-api";
+import type { RunItem } from "@/lib/decision-api";
 import { DecisionCard } from "./decision-card";
 const item = () => runFixture().run.items[0] as RunItem;
 it("labels PlayStation history without claiming Steam ownership or purchase need", () => {
@@ -151,35 +151,16 @@ const nativeItem = (): RunItem => ({
     { provider: "playstation", url: "https://www.playstation.com/en-gb/games/bloodborne/" },
   ],
 });
-const identity = () => structuredClone(wire.catalog_identity) as CatalogIdentity;
-it("keeps Hyperion identity rows inside the collapsed Advanced details", () => {
-  const value = identity();
-  const { container } = render(
-    <DecisionCard item={item()} runId="identity" catalogIdentity={value} />,
-  );
-  const id = screen.getByText(value.hyperion_game_id);
-  expect(id).not.toBeVisible();
-  expect(screen.getByText("Advanced details").closest("details")).not.toHaveAttribute("open");
+it("prints no internal ids, coverage line or Advanced details inside a pick", () => {
+  const { container } = render(<DecisionCard item={item()} runId="identity" />);
   fireEvent.click(screen.getByText("Why this pick"));
-  fireEvent.click(screen.getByText("Advanced details"));
-  expect(id).toBeVisible();
-  expect(screen.getByText(value.releases[0].hyperion_release_id)).toBeVisible();
-  expect(screen.getByText(/Steam app 10/)).toBeVisible();
-  expect(screen.getByText(/Hyperion PlayStation catalog alias/)).toBeVisible();
-  // IDs are text only: identity rows never construct store links.
-  expect(container.querySelectorAll("[data-testid='catalog-identity'] a")).toHaveLength(0);
+  expect(screen.queryByText("Advanced details")).not.toBeInTheDocument();
+  expect(container.querySelector("code")).toBeNull();
+  expect(container.innerHTML).not.toMatch(/hg_|hyperion_game_id|Catalog data covers/);
 });
 it("never turns a native identity into a Steam link or Sony claim", () => {
-  const value = identity();
-  value.legacy_app_ids = [-101];
-  value.releases = [value.releases[1]];
-  const { container } = render(
-    <DecisionCard item={nativeItem()} runId="native-identity" catalogIdentity={value} />,
-  );
+  const { container } = render(<DecisionCard item={nativeItem()} runId="native-identity" />);
   fireEvent.click(screen.getByText("Why this pick"));
-  fireEvent.click(screen.getByText("Advanced details"));
-  expect(screen.getByText(value.hyperion_game_id)).toBeVisible();
-  expect(screen.getByText(/PS5/, { selector: "[data-testid='catalog-identity'] *" })).toBeVisible();
   expect(container.innerHTML).not.toMatch(/steampowered|steamstatic|Sony product/);
 });
 it("renders a native console card with verified availability and no invented Steam assets", () => {

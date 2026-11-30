@@ -1,3 +1,5 @@
+import { Fragment } from "react";
+import Link from "next/link";
 import type { SavedRun } from "@/lib/decision-api";
 import { timeLabel } from "@/lib/evidence-display";
 import {
@@ -7,6 +9,17 @@ import {
   PLATFORM_LABELS,
 } from "./decision-context";
 import { MODE_LABELS, SCOPE_LABELS } from "./decision-options";
+const VERSION_LABELS: Record<string, string> = {
+  ingestion_revision: "Imported history",
+  preferences_revision: "Preferences",
+  declared_input_revision: "Playing-with-others setting",
+  state_revision: "Game states",
+  feedback_revision: "Feedback",
+  catalog_version: "Game catalog",
+  profile_version: "Profile",
+  builder_version: "Profile builder",
+  policy_version: "Pick rules",
+};
 export function RunProvenance({
   run,
   historical,
@@ -25,11 +38,11 @@ export function RunProvenance({
       className="group/report rounded-xl border border-slate-800 text-sm text-slate-400"
     >
       <summary className="cursor-pointer list-none rounded-xl px-4 py-3 before:mr-2 before:inline-block before:transition-transform before:content-['›'] hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 group-open/report:before:rotate-90 [&::-webkit-details-marker]:hidden">
-        Advanced details
+        Details for support
       </summary>
       <div className="space-y-4 border-t border-slate-800 px-4 py-4">
         <p>
-          {historical ? "Saved report" : "Report created"} · {timeLabel(run.created_at, timezone)}
+          {historical ? "Saved picks" : "Picks created"} · {timeLabel(run.created_at, timezone)}
         </p>
         {notes.length > 0 && (
           <section data-testid="notes-banner" className="space-y-2">
@@ -39,12 +52,12 @@ export function RunProvenance({
                 <li key={note}>{note}</li>
               ))}
             </ul>
-            <a
+            <Link
               href="/dna"
               className="inline-block text-indigo-300 underline-offset-4 hover:underline"
             >
               Check connected accounts
-            </a>
+            </Link>
           </section>
         )}
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
@@ -58,7 +71,7 @@ export function RunProvenance({
           <dd>{DISCOVERY_LABELS[run.context.discovery]}</dd>
           <dt className="text-slate-500">Playing with others</dt>
           <dd>{SOCIAL_LABELS[run.context.social]}</dd>
-          <dt className="text-slate-500">Evidence as of</dt>
+          <dt className="text-slate-500">Based on your history as of</dt>
           <dd>{timeLabel(run.as_of, timezone)}</dd>
         </dl>
         {run.context_assessments.length > 0 && (
@@ -76,25 +89,21 @@ export function RunProvenance({
           Platform labels describe catalog editions, not current access. Confirm price, availability
           and hardware requirements with the store; session fit isn&apos;t checked.
         </p>
-        <details className="text-xs">
-          <summary className="cursor-pointer text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
-            Technical details
-          </summary>
-          <div className="mt-2 space-y-1 font-mono text-slate-500">
-            <p>Report: {run.run_id}</p>
-            {run.notes.length > 0 && <p>Data notes: {run.notes.join(", ")}</p>}
-            {Object.entries(run.versions).map(([key, value]) => (
-              <p key={key}>
-                {key.replaceAll("_", " ")}: {value ?? "unknown"}
-              </p>
-            ))}
-          </div>
-        </details>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+          <dt className="text-slate-500">Reference</dt>
+          <dd className="break-all">{run.run_id}</dd>
+          {Object.entries(run.versions).map(([key, value]) => (
+            <Fragment key={key}>
+              <dt className="text-slate-500">{VERSION_LABELS[key] ?? key.replaceAll("_", " ")}</dt>
+              <dd className="break-all">{value ?? "not recorded"}</dd>
+            </Fragment>
+          ))}
+        </dl>
         <a
           className="inline-block text-indigo-300 underline-offset-4 hover:underline"
           href={`/decision-report?run=${run.run_id}`}
         >
-          Open this saved report
+          Open these saved picks
         </a>
       </div>
     </details>

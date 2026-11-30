@@ -86,22 +86,20 @@ const stepLink =
 const busyFeed = (feed: Feed) => feed.status === "queued" || feed.status === "running";
 // One concise line per record. Uncertain records never show a candidate as theirs.
 function identityLine(record: RecordIdentity): string | null {
-  const game = HYPERION_GAME_ID.test(record.hyperion_game_id ?? "") && record.hyperion_game_id;
-  const release =
-    HYPERION_RELEASE_ID.test(record.hyperion_release_id ?? "") && record.hyperion_release_id;
-  const source =
-    HYPERION_SOURCE_ID.test(record.hyperion_source_id ?? "") && record.hyperion_source_id;
+  const game = HYPERION_GAME_ID.test(record.hyperion_game_id ?? "");
+  const release = HYPERION_RELEASE_ID.test(record.hyperion_release_id ?? "");
+  const source = HYPERION_SOURCE_ID.test(record.hyperion_source_id ?? "");
   switch (record.identity_status) {
     case "release":
-      return game && release ? `Hyperion game ${game} · release ${release}` : null;
+      return game && release ? "Matched to this edition in the game catalog" : null;
     case "game":
-      return game ? `Hyperion game ${game} · edition not confirmed` : null;
+      return game ? "Matched to the game; edition not confirmed" : null;
     case "title_match":
-      return game ? `Hyperion game ${game} · matched by title` : null;
+      return game ? "Matched by title" : null;
     case "uncertain":
       return "Release not confirmed: conflicting edition or platform evidence";
     case "unmatched":
-      return source ? `Hyperion source ${source} · no catalog match` : null;
+      return source ? "Not matched to the game catalog" : null;
     default:
       return null;
   }
@@ -325,7 +323,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
       status={connectorStatus(status, loadError)}
       body={
         status?.connected
-          ? "Your played games help shape your profile and suggestions. Updates run daily."
+          ? "Your played games help shape your profile and picks. Updates run daily."
           : "Adds your played games and trophies to your profile. Nothing to install."
       }
       alert={alert}
@@ -395,8 +393,8 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                 />
                 <span className="block text-xs leading-relaxed text-slate-400">
                   Sony offers no sign-in button for apps, so this token stands in for one. Hyperion
-                  exchanges it, encrypts the renewable credentials and discards what you pasted.
-                  Keep it private.
+                  exchanges it, encrypts the credentials it gets and discards what you pasted, so
+                  keep the token private.
                 </span>
               </span>
             </li>
@@ -440,7 +438,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                         className="border-t border-slate-800 text-slate-300"
                       >
                         <td className="py-3">
-                          {game.name ?? game.source_key}
+                          {game.name ?? "Unnamed game"}
                           <span className="block text-xs text-slate-400">
                             {game.profile_included === true
                               ? "Included in your profile"
@@ -505,7 +503,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                 <p>
                   {status.counts.profile_game_records} game records contribute to your profile.{" "}
                   {status.counts.native_games !== undefined &&
-                    `${status.counts.native_games} games without a recommendation catalog match. `}
+                    `${status.counts.native_games} games without a game catalog match. `}
                   {status.counts.media_records !== undefined &&
                     `${status.counts.media_records} media records excluded.`}
                 </p>
@@ -519,15 +517,15 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
               )}
               {status.counts.matched_games !== undefined && (
                 <p>
-                  {status.counts.matched_games} games matched to the recommendation catalog from{" "}
+                  {status.counts.matched_games} games matched to the game catalog from{" "}
                   {status.counts.matched_game_records} imported records.
                 </p>
               )}
               <p>
-                PlayStation games can be suggested from the recommendation catalog, including
-                console exclusives. All connected history helps shape your picks. Available game
-                descriptions and tags determine how much each title can contribute; metadata for
-                unfamiliar titles may be limited.
+                PlayStation games can be picked from the game catalog, including console exclusives.
+                All connected history helps shape your picks. Available game descriptions and tags
+                determine how much each title can contribute; metadata for unfamiliar titles may be
+                limited.
               </p>
               <p>
                 Playtime comes from Sony and may be incomplete. Trophy dates are unlock events, not
@@ -536,12 +534,12 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
               {!!status.unmatched_games?.length && (
                 <div>
                   <h3 className="font-medium text-slate-200">
-                    History without a recommendation catalog match
+                    History without a game catalog match
                   </h3>
                   <ul className="mt-2 space-y-1">
                     {status.unmatched_games.map((game) => (
                       <li key={game.source_key}>
-                        {game.name ?? game.source_key}
+                        {game.name ?? "Unnamed game"}
                         {game.history_source === "trophies" && " · trophy history"}
                         {identityLine(game) && (
                           <span className="block text-xs text-slate-500">{identityLine(game)}</span>
@@ -557,8 +555,10 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                   <ul className="mt-2 space-y-1 text-xs">
                     {status.games.map((game) => (
                       <li key={game.source_key}>
-                        {game.name ?? game.source_key} · Category: {game.category ?? "unknown"} ·
-                        recommendation catalog: {game.catalog_app_id ?? "no match"}
+                        {game.name ?? "Unnamed game"} ·{" "}
+                        {game.catalog_app_id != null
+                          ? "Matched to the game catalog"
+                          : "No game catalog match"}
                         {identityLine(game) && (
                           <span className="block text-slate-500">{identityLine(game)}</span>
                         )}
@@ -586,8 +586,8 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
               </button>
               <div className="space-y-2 border-t border-slate-800 pt-4">
                 <p>
-                  Disconnecting removes imported PlayStation data from future suggestions.
-                  Previously saved reports remain as historical records.
+                  Disconnecting removes imported PlayStation data from future picks. Picks you
+                  already saved stay as they were.
                 </p>
                 <button
                   className={`${button} border-rose-500/40 text-rose-200`}

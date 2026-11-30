@@ -80,13 +80,13 @@ const messages: Record<string, string> = {
   connection_changed: "The sign-in could not be matched to this session. Please try again.",
   account_context_changed: "Your account changed. Please try again from the current page.",
   reader_not_configured:
-    "Gamertag sync isn’t available until Hyperion’s reader account is signed in.",
+    "Gamertag sync isn’t available until Hyperion’s gamertag reader is signed in.",
   reader_reauth_required:
-    "Hyperion’s reader account needs renewing before gamertag syncs can continue.",
+    "Hyperion’s gamertag reader needs renewing before gamertag syncs can continue.",
   gamertag_not_found: "No Xbox profile has that gamertag.",
   invalid_gamertag:
     "Enter the gamertag as Xbox shows it: letters, numbers, spaces and an optional #number.",
-  operator_required: "Only Hyperion’s operator can change the reader account.",
+  operator_required: "Only the person who runs Hyperion can change the gamertag reader.",
 };
 // A gamertag link reads what the profile shows to everyone, so privacy failures mean one thing.
 const gamertagMessages: Record<string, string> = {
@@ -94,7 +94,7 @@ const gamertagMessages: Record<string, string> = {
     "This gamertag’s game history isn’t visible to everyone. On xbox.com set “Others can see your game and app history” to Everybody, or sign in instead.",
 };
 const WARNING =
-  "Reads only what this gamertag shows to everyone on Xbox, using Hyperion’s own account. It works when the Xbox privacy setting “Others can see your game and app history” is Everybody; playtime is usually unavailable; and it does not prove the account is yours. Signing in gives the fuller set.";
+  "Reads only what this gamertag shows to everyone on Xbox, using a Hyperion reader sign-in, not yours. It works when the Xbox privacy setting “Others can see your game and app history” is Everybody; playtime is usually unavailable; and it does not prove the account is yours. Signing in gives the fuller set.";
 type Action =
   | "connect"
   | "sync"
@@ -525,7 +525,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                         className="border-t border-slate-800 text-slate-300"
                       >
                         <td className="py-3">
-                          {title.name ?? title.source_key}
+                          {title.name ?? "Unnamed game"}
                           {title.platform && (
                             <span className="block text-xs text-slate-400">{title.platform}</span>
                           )}
@@ -606,8 +606,8 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                 events, not play sessions. Played history does not confirm current access.
               </p>
               <p>
-                Catalog matching for Xbox titles arrives with the shared game-identity layer; until
-                then this history is shown but not yet used for suggestions.
+                Xbox titles are not matched to the game catalog yet, so this history is shown but
+                not yet used for picks.
               </p>
             </div>
           </details>
@@ -665,8 +665,8 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
               </p>
               <div className="space-y-2 border-t border-slate-800 pt-4">
                 <p>
-                  Disconnecting removes imported Xbox data from future suggestions. Previously saved
-                  reports remain as historical records.
+                  Disconnecting removes imported Xbox data from future picks. Picks you already
+                  saved stay as they were.
                 </p>
                 <button
                   className={`${button} border-rose-500/40 text-rose-200`}

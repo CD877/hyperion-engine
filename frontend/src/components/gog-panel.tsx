@@ -384,7 +384,7 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                         key={game.source_key}
                         className="border-t border-slate-800 text-slate-300"
                       >
-                        <td className="py-3">{game.title ?? game.source_key}</td>
+                        <td className="py-3">{game.title ?? "Unnamed game"}</td>
                         <td className="whitespace-nowrap px-2">{hours(game.playtime_minutes)}</td>
                         <td className="whitespace-nowrap px-2">{date(game.last_session)}</td>
                       </tr>
@@ -463,8 +463,8 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
                 current ownership.
               </p>
               <p>
-                Catalog matching for GOG games arrives with the shared game-identity layer; until
-                then this history is shown but not yet used for suggestions.
+                GOG games are not matched to the game catalog yet, so this history is shown but not
+                yet used for picks.
               </p>
             </div>
           </details>
@@ -478,8 +478,8 @@ function Connection({ scope: initialScope }: { scope: AccountRequestScope }) {
               </button>
               <div className="space-y-2 border-t border-slate-800 pt-4">
                 <p>
-                  Disconnecting removes imported GOG data from future suggestions. Previously saved
-                  reports remain as historical records.
+                  Disconnecting removes imported GOG data from future picks. Picks you already saved
+                  stay as they were.
                 </p>
                 <button
                   className={`${button} border-rose-500/40 text-rose-200`}

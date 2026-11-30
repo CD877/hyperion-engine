@@ -123,7 +123,7 @@ export function PrivacyControls() {
     } catch {
       if (alive.current && !own.signal.aborted)
         setError(
-          "Deletion could not be confirmed. The request may already have revoked this Hyperion account. Check your connection and try the deletion again. If you are asked to sign in, the old session has ended. Contact whoever runs this Hyperion instance if you need help checking.",
+          "Deletion could not be confirmed. The request may already have revoked this Hyperion account. Check your connection and try the deletion again. If you are asked to sign in, the old session has ended. Contact support if you need help checking.",
         );
     } finally {
       if (alive.current && controller.current === own) {
@@ -194,17 +194,16 @@ export function PrivacyControls() {
             </h3>
             <p className="max-w-[70ch] text-sm text-slate-200">
               This removes your active Hyperion account data: imported history, profile,
-              preferences, game corrections, saved recommendations and feedback. It also signs you
-              out of Hyperion.
+              preferences, game corrections, saved picks and feedback. It also signs you out of
+              Hyperion.
             </p>
             <p className="max-w-[70ch] text-sm text-slate-200">
               Your Steam account and games are not deleted. Shared game catalog data is kept.
             </p>
             <p className="max-w-[70ch] text-sm text-slate-400">
               Existing offline backups are not immediately erased. They may keep copies until the
-              operator&rsquo;s backup retention period ends. A minimal deletion record is kept for
-              at least as long as backups can be restored, so a restore cannot bring erased data
-              back.
+              backup retention period ends. A minimal deletion record is kept for at least as long
+              as backups can be restored, so a restore cannot bring erased data back.
             </p>
             <label className="flex items-start gap-2 text-sm text-slate-200">
               <input
