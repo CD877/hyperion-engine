@@ -68,6 +68,11 @@ const config: Config = {
           deep: "oklch(0.36 0.12 142 / <alpha-value>)",
           light: "oklch(0.85 0.1 142 / <alpha-value>)",
         },
+        gog: {
+          DEFAULT: "oklch(0.55 0.15 305 / <alpha-value>)",
+          deep: "oklch(0.36 0.12 305 / <alpha-value>)",
+          light: "oklch(0.84 0.08 305 / <alpha-value>)",
+        },
         border: token("border"),
         input: token("input"),
         ring: token("ring"),
