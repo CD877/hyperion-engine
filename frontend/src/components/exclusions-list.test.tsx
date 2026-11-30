@@ -54,7 +54,7 @@ it("lists exclusions with explicit account scope and corrects D2 state without d
     screen.getByRole("button", { name: "Review correction for Synthetic Exclusion" }),
   );
   await screen.findByLabelText("Game status");
-  await userEvent.click(screen.getByLabelText("Exclude from future suggestions"));
+  await userEvent.click(screen.getByLabelText("Exclude from future picks"));
   await userEvent.click(screen.getByRole("button", { name: "Save game correction" }));
   await screen.findByText("No games are explicitly excluded.");
   expect(patches).toEqual([

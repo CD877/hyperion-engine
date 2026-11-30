@@ -105,7 +105,7 @@ test("saved/history reloads are free, preferences cause one free current update"
   );
   expect((await evidence(request)).workflow.A.runs).toHaveLength(before + 1);
   await page.goto(`/decision-report?run=${original.run.run_id}`);
-  await expect(page.getByText(/viewing a saved report/)).toBeVisible();
+  await expect(page.getByText(/viewing saved picks/)).toBeVisible();
   await focus(page);
   await expect(page.getByTestId("run-provenance")).toHaveAttribute(
     "data-run-id",
@@ -223,7 +223,7 @@ test("server failure does not spend; typed CSRF retry and duplicate force preser
   page.on("request", (r) => {
     if (r.url() === `${API}/recommend/runs` && r.method() === "POST") bodies.push(r.postData()!);
   });
-  await page.getByRole("button", { name: "Refresh suggestions", exact: true }).click();
+  await page.getByRole("button", { name: "Refresh picks", exact: true }).click();
   await expect(page.getByText(/2 refreshes remaining/)).toBeVisible();
   expect(bodies).toHaveLength(2);
   expect(bodies[0]).toBe(bodies[1]);
@@ -250,7 +250,7 @@ test("two tabs and UTC midnight expose live quota on the same historical content
   await page.goto(`/decision-report?run=${original.run.run_id}`);
   const second = await context.newPage();
   await second.goto("/decision-report");
-  await second.getByRole("button", { name: "Refresh suggestions", exact: true }).click();
+  await second.getByRole("button", { name: "Refresh picks", exact: true }).click();
   await expect(second.getByText(/2 refreshes remaining/)).toBeVisible();
   await focus(page);
   await expect(page.getByText(/2 refreshes remaining/)).toBeVisible();

@@ -418,7 +418,7 @@ it("opens the open shelves and puts the game on the one chosen, saying what it c
   expect(own.getByRole("button", { name: PROMPTS.story })).toBeVisible();
   await userEvent.click(own.getByRole("button", { name: PROMPTS.world }));
   expect(await screen.findByRole("status")).toHaveTextContent(
-    "Game 5 now shapes your suggestions through JRPGs. The catalog has 38 others, 12 of them in your library.",
+    "Game 5 now shapes your picks through JRPGs. The catalog has 38 others, 12 of them in your library.",
   );
   expect(onWritten).toHaveBeenCalledTimes(1);
   expect(sent).toEqual(["PUT /favourites/declared/world/5"]);

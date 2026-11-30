@@ -458,7 +458,7 @@ it.each([
       await screen.findByRole("heading", { name: "Synthetic Example" });
     }
     if (scenario === "unresolved paid operation") {
-      await userEvent.click(screen.getByRole("button", { name: "Refresh suggestions" }));
+      await userEvent.click(screen.getByRole("button", { name: "Refresh picks" }));
       await waitFor(() => expect(generated).toHaveLength(1));
       await act(async () => paid.reject(new TypeError("uncertain paid result")));
       await screen.findByRole("button", { name: "Retry" });
@@ -482,7 +482,7 @@ it.each([
     } else if (scenario === "unresolved paid operation") {
       await waitFor(() => expect(reads()).toBe(before + 1));
       expect(generated).toHaveLength(1);
-      expect(screen.getByRole("button", { name: "Refresh suggestions" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Refresh picks" })).toBeDisabled();
       await userEvent.click(screen.getByRole("button", { name: "Retry" }));
       await waitFor(() => expect(generated).toHaveLength(2));
       expect(generated[1].json).toBe(generated[0].json);

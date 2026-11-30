@@ -127,7 +127,7 @@ it("a chip declares that game for that shelf and says what it changed", async ()
   const { onWritten } = hall();
   await userEvent.click(within(group("first_time_again")).getByRole("button", { name: "Game 4" }));
   expect(await screen.findByRole("status")).toHaveTextContent(
-    "Game 4 now shapes your suggestions through JRPGs. The catalog has 38 others, 12 of them in your library.",
+    "Game 4 now shapes your picks through JRPGs. The catalog has 38 others, 12 of them in your library.",
   );
   expect(onWritten).toHaveBeenCalledTimes(1);
   // The component only writes; the section reads again.
@@ -148,7 +148,7 @@ it("a search result declares that game for the shelf it was searched on", async 
   await userEvent.click(shelf.getByRole("button", { name: "Search" }));
   await userEvent.click(await shelf.findByRole("button", { name: "Choose Persona 5" }));
   expect(await screen.findByRole("status")).toHaveTextContent(
-    "Persona 5 now shapes your suggestions through JRPGs.",
+    "Persona 5 now shapes your picks through JRPGs.",
   );
   expect(onWritten).toHaveBeenCalledTimes(1);
   expect(sent).toEqual(["GET /favourites/search?q=persona", "PUT /favourites/declared/comfort/8"]);
@@ -258,7 +258,7 @@ it("Remove takes the game off its shelf and says what changed", async () => {
     screen.getByRole("button", { name: `Remove your answer: ${PROMPTS.story}` }),
   );
   expect(await screen.findByRole("status")).toHaveTextContent(
-    "Disco Elysium no longer shapes your suggestions.",
+    "Disco Elysium no longer shapes your picks.",
   );
   expect(onWritten).toHaveBeenCalledTimes(1);
   expect(sent).toEqual(["DELETE /favourites/declared/story/8"]);

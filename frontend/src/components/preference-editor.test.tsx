@@ -194,7 +194,7 @@ it("keeps invalid timezone drafts local and records time only as an explicit dec
   fireEvent.click(screen.getByRole("button", { name: "Save corrections" }));
   await screen.findByText(/Corrections saved/);
   expect(patches[0]).toMatchObject({ timezone: "UTC", typical_available_minutes: 30 });
-  expect(screen.getByText(/does not use it to filter suggestions/)).toBeVisible();
+  expect(screen.getByText(/does not use it to filter picks/)).toBeVisible();
 });
 it("retains a latest-only unknown facet across reapply until a deliberate reset", async () => {
   failStatus = 409;

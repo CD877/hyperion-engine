@@ -12,13 +12,13 @@ it("stages social/discovery changes and applies once without active unavailable 
   render(<DecisionContextControls context={context} onApply={apply} />);
   fireEvent.change(screen.getByLabelText("Playing with others"), { target: { value: "solo" } });
   expect(apply).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Update suggestions" }));
+  fireEvent.click(screen.getByRole("button", { name: "Update picks" }));
   expect(apply).toHaveBeenCalledWith({ ...context, social: "solo" });
   expect(screen.queryByLabelText("Time available")).not.toBeInTheDocument();
   expect(screen.queryByLabelText(/energy/i)).not.toBeInTheDocument();
   // The unsupported declaration must not look like a filter.
   expect(screen.getByLabelText("Playing with others")).toHaveAccessibleDescription(
-    /doesn't filter suggestions/i,
+    /doesn't filter picks/i,
   );
 });
 const assessments = [
@@ -62,6 +62,6 @@ it("stages a platform filter with all connected history retained and defaults ol
   expect(screen.getByLabelText("Platform")).toHaveAccessibleDescription(/all connected.*history/i);
   fireEvent.change(screen.getByLabelText("Platform"), { target: { value: "playstation" } });
   expect(apply).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Update suggestions" }));
+  fireEvent.click(screen.getByRole("button", { name: "Update picks" }));
   expect(apply).toHaveBeenCalledWith({ ...context, platform: "playstation" });
 });

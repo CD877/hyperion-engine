@@ -78,7 +78,7 @@ it("renders the heading and says favourites are the owner's own words", async ()
     screen.getByText("Favourites are your own words. They don't change your play history."),
   ).toBeVisible();
   await waitFor(() => expect(seen).toContain("GET /favourites/guesses"));
-  expect(screen.queryByText("Your next Decision Report uses these.")).toBeNull();
+  expect(screen.queryByText("Your next picks use these.")).toBeNull();
 });
 
 it("lists each favourite with what it shapes, and says the next report uses them", async () => {
@@ -93,13 +93,13 @@ it("lists each favourite with what it shapes, and says the next report uses them
     });
   render(<FavouritesSection scope={scope} />);
   expect(await screen.findByText("Persona 5")).toBeVisible();
-  expect(screen.getByText("Shapes suggestions through JRPGs")).toBeVisible();
+  expect(screen.getByText("Shapes your picks through JRPGs")).toBeVisible();
   expect(
-    screen.getByText("Saved. No tags or description yet, so it can't shape suggestions"),
+    screen.getByText("Saved. No tags or description yet, so it can't shape your picks"),
   ).toBeVisible();
-  expect(screen.getByText("Shapes suggestions through games similar to it")).toBeVisible();
-  expect(screen.getByText("Not shaping suggestions: you marked it Not for me")).toBeVisible();
-  expect(screen.getByText("Your next Decision Report uses these.")).toBeVisible();
+  expect(screen.getByText("Shapes your picks through games similar to it")).toBeVisible();
+  expect(screen.getByText("Not shaping your picks: you marked it Not for me")).toBeVisible();
+  expect(screen.getByText("Your next picks use these.")).toBeVisible();
 });
 
 it("shows the opener, then the refreshed list, after a favourite is declared", async () => {
@@ -113,11 +113,11 @@ it("shows the opener, then the refreshed list, after a favourite is declared", a
   render(<FavouritesSection scope={scope} />);
   await userEvent.click(await screen.findByRole("button", { name: "Yes, a favourite: Persona 5" }));
   expect(await screen.findByRole("status")).toHaveTextContent(
-    "Persona 5 now shapes your suggestions through JRPGs.",
+    "Persona 5 now shapes your picks through JRPGs.",
   );
   // The list came back from the server; nothing was added locally.
-  expect(await screen.findByText("Shapes suggestions through JRPGs")).toBeVisible();
-  expect(screen.getByText("Your next Decision Report uses these.")).toBeVisible();
+  expect(await screen.findByText("Shapes your picks through JRPGs")).toBeVisible();
+  expect(screen.getByText("Your next picks use these.")).toBeVisible();
   // A top-five favourite can change every list, so every list is read again, once.
   expect(reads()).toEqual({ favourites: 2, guesses: 2, shelves: 2, duels: 2 });
 });
@@ -155,9 +155,9 @@ it("removes a favourite and says what changed", async () => {
   render(<FavouritesSection scope={scope} />);
   await userEvent.click(await screen.findByRole("button", { name: "Remove Persona 5" }));
   expect(await screen.findByRole("status")).toHaveTextContent(
-    "Persona 5 no longer shapes your suggestions.",
+    "Persona 5 no longer shapes your picks.",
   );
-  await waitFor(() => expect(screen.queryByText("Shapes suggestions through JRPGs")).toBeNull());
+  await waitFor(() => expect(screen.queryByText("Shapes your picks through JRPGs")).toBeNull());
 });
 
 const openShelves = (extra: Record<string, unknown> = {}) => ({
@@ -212,7 +212,7 @@ it("answers a shelf from the hall, then reloads only the free reads", async () =
   const shelf = await screen.findByRole("group", { name: "The one that made you a gamer" });
   await userEvent.click(within(shelf).getByRole("button", { name: "Hades" }));
   expect(await screen.findByText("The one that made you a gamer: Hades")).toBeVisible();
-  expect(screen.getByRole("status")).toHaveTextContent("Hades now shapes your suggestions");
+  expect(screen.getByRole("status")).toHaveTextContent("Hades now shapes your picks");
   // A shelf answer can change the list, the shelves and the nominations; the guesses are drawn
   // from the top five and the person's history, which it never touches.
   expect(reads()).toEqual({ favourites: 2, guesses: 1, shelves: 2, duels: 2 });
@@ -451,7 +451,7 @@ it("nominates a game, puts it on a shelf, and reloads the free reads again", asy
   await userEvent.click(card.getByRole("button", { name: "Choose a shelf" }));
   await userEvent.click(card.getByRole("button", { name: "The one that made you a gamer" }));
   expect(await screen.findByRole("status")).toHaveTextContent(
-    "Game 7 now shapes your suggestions through JRPGs.",
+    "Game 7 now shapes your picks through JRPGs.",
   );
   await waitFor(() => expect(screen.queryByText(line)).toBeNull());
   expect(reads()).toEqual({ favourites: 3, guesses: 1, shelves: 3, duels: 3 });
@@ -574,7 +574,7 @@ it("drops the answer to a declare made by a previous incarnation", async () => {
   release(json({ changed: true, consequence: shaping }));
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(screen.queryByRole("status")).toBeNull();
-  expect(screen.queryByText(/now shapes your suggestions/)).toBeNull();
+  expect(screen.queryByText(/now shapes your picks/)).toBeNull();
 });
 
 const unshaped = { ...shaping, shapes: false, property: null, catalog_count: null };

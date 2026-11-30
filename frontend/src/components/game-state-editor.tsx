@@ -165,8 +165,8 @@ export function GameStateEditor({
     <div className="space-y-3 text-sm text-slate-300">
       <p className="max-w-prose text-xs text-slate-500">
         Your corrections sit alongside your connected gaming history; they don’t change it. Paused
-        or dropped doesn’t mean disliked. Excluding only stops future suggestions. “Not for me” also
-        stops this game counting as a positive signal.
+        or dropped doesn’t mean disliked. Excluding only stops future picks. “Not for me” also stops
+        this game counting as a positive signal.
       </p>
       <label className="block">
         Game status
@@ -206,7 +206,7 @@ export function GameStateEditor({
           checked={draft.input.excluded}
           onChange={(e) => change({ excluded: e.target.checked })}
         />
-        Exclude from future suggestions
+        Exclude from future picks
       </label>
       <label className="block">
         Platform (optional)

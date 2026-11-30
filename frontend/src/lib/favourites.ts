@@ -30,7 +30,7 @@ export const GUESS_HEADING = "Games your history points at";
 
 export const SECTION_HEADING = "Favourites";
 export const OWN_WORDS_LINE = "Favourites are your own words. They don't change your play history.";
-export const NEXT_REPORT_LINE = "Your next Decision Report uses these.";
+export const NEXT_REPORT_LINE = "Your next picks use these.";
 export const NO_HISTORY_LINE =
   "Hyperion has no play history to guess from yet. Search for a game instead.";
 export const NO_RESULTS_LINE = "No games found.";
@@ -149,22 +149,22 @@ function countSentence(catalog: number | null, library: number | null): string {
 export function consequenceText(consequence: Consequence, name: string): string {
   const { property } = consequence;
   if (consequence.still_elsewhere)
-    return `${name} is still on another shelf, so it still shapes your suggestions.`;
+    return `${name} is still on another shelf, so it still shapes your picks.`;
   if (consequence.already && consequence.shapes && property)
-    return `Already shaping your suggestions through ${through(property)}.`;
+    return `Already shaping your picks through ${through(property)}.`;
   if (consequence.shapes && property) {
     const counts =
       property.kind === "similar"
         ? ""
         : countSentence(consequence.catalog_count, consequence.library_count);
-    return `${name} now shapes your suggestions through ${through(property)}.${counts}`;
+    return `${name} now shapes your picks through ${through(property)}.${counts}`;
   }
-  if (consequence.shapes) return `${name} now shapes your suggestions.`;
+  if (consequence.shapes) return `${name} now shapes your picks.`;
   if (consequence.reason === "no_anchor")
-    return `Saved as a favourite. Hyperion has no tags or description for ${name} yet, so it can't shape suggestions.`;
+    return `Saved as a favourite. Hyperion has no tags or description for ${name} yet, so it can't shape your picks.`;
   if (consequence.reason === "not_for_me")
-    return "Not shaping suggestions: you marked it Not for me.";
-  return `${name} no longer shapes your suggestions.`;
+    return "Not shaping your picks: you marked it Not for me.";
+  return `${name} no longer shapes your picks.`;
 }
 
 /** The one-line form shown against each favourite in the list. */
@@ -172,13 +172,13 @@ export function shortConsequence(
   consequence: Pick<Consequence, "shapes" | "property" | "reason">,
 ): string {
   if (consequence.shapes && consequence.property)
-    return `Shapes suggestions through ${through(consequence.property)}`;
-  if (consequence.shapes) return "Shapes suggestions";
+    return `Shapes your picks through ${through(consequence.property)}`;
+  if (consequence.shapes) return "Shapes your picks";
   if (consequence.reason === "not_for_me")
-    return "Not shaping suggestions: you marked it Not for me";
+    return "Not shaping your picks: you marked it Not for me";
   if (consequence.reason === "no_anchor")
-    return "Saved. No tags or description yet, so it can't shape suggestions";
-  return "Not shaping suggestions";
+    return "Saved. No tags or description yet, so it can't shape your picks";
+  return "Not shaping your picks";
 }
 
 /** Why a game was guessed, in a fixed order. A report outranks a cited unlock record. */

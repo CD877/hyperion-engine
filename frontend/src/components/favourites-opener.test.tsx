@@ -81,7 +81,7 @@ it("Yes, a favourite declares into the top five and says what it changed", async
   const onWritten = opener();
   await userEvent.click(screen.getByRole("button", { name: "Yes, a favourite: Game 1" }));
   expect(await screen.findByRole("status")).toHaveTextContent(
-    "Game 1 now shapes your suggestions through JRPGs. The catalog has 38 others, 12 of them in your library.",
+    "Game 1 now shapes your picks through JRPGs. The catalog has 38 others, 12 of them in your library.",
   );
   expect(sent).toEqual(["PUT /favourites/declared/top_five/1"]);
   expect(onWritten).toHaveBeenCalledTimes(1);
@@ -112,7 +112,7 @@ it("Swap in another searches, then declares the chosen game and passes the guess
   await userEvent.click(screen.getByRole("button", { name: "Search" }));
   await userEvent.click(await screen.findByRole("button", { name: "Choose Persona 5" }));
   expect(await screen.findByRole("status")).toHaveTextContent(
-    "Persona 5 now shapes your suggestions through JRPGs.",
+    "Persona 5 now shapes your picks through JRPGs.",
   );
   // The chosen game is declared first, so a failed declare never silences the guess.
   expect(sent).toEqual([
@@ -200,7 +200,7 @@ it("keeps the answer on screen after the guess has left the list and the top fiv
   );
   await userEvent.click(screen.getByRole("button", { name: "Yes, a favourite: Game 1" }));
   const saved =
-    "Saved as a favourite. Hyperion has no tags or description for Game 1 yet, so it can't shape suggestions.";
+    "Saved as a favourite. Hyperion has no tags or description for Game 1 yet, so it can't shape your picks.";
   expect(await screen.findByRole("status")).toHaveTextContent(saved);
   view.rerender(
     <FavouritesOpener

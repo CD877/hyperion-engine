@@ -94,7 +94,7 @@ export function DecisionFeedback({
             ? "Plan saved. Tell us after you try it."
             : kind === "dismissed"
               ? "Skipped. This doesn't mark the game as disliked."
-              : "Thanks, your report was saved.",
+              : "Thanks, your answer was saved.",
       );
       if (kind === "dismissed") onDismiss?.(impressionId, op.payload.scope ?? "this_run", receipt);
     } catch {

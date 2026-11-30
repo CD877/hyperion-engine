@@ -196,7 +196,7 @@ export function coveragePercent(item: RunItem): number | null {
 // into one generic line here; the raw codes stay readable in Report details.
 const NOTE_LABELS: Record<string, string> = {
   refresh_limited_alternatives:
-    "There aren't enough new supported alternatives in this pool, so some previous suggestions remain. Try another scope or match setting.",
+    "There aren't enough new supported alternatives in this pool, so some previous picks remain. Try another scope or match setting.",
   recent_unavailable:
     "Recent-activity data isn't available, so these picks lean on your longer play history.",
   recent_stale:
@@ -214,8 +214,8 @@ const NOTE_LABELS: Record<string, string> = {
 };
 const BUDGET_NOTE =
   "Some candidate searches hit their limit, so parts of the catalog weren't considered this time.";
-const EMPTY_CHANNEL_NOTE = "Some suggestion sources had no eligible games this time.";
-const GENERIC_NOTE = "Some data sources were limited for this report.";
+const EMPTY_CHANNEL_NOTE = "Some places picks come from had no eligible games this time.";
+const GENERIC_NOTE = "Some data sources were limited for these picks.";
 
 export function noteMessages(notes: readonly string[]): string[] {
   const messages: string[] = [];

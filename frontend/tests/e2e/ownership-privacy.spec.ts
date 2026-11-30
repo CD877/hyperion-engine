@@ -263,9 +263,7 @@ test("held permanent correction survives this-run dismissal unmount and regenera
   const card = page.getByTestId("decision-card").first();
   await card.getByText("More options", { exact: true }).click();
   await card.getByText("Correct this game or exclude it", { exact: true }).click();
-  await card
-    .getByRole("checkbox", { name: "Exclude from future suggestions", exact: true })
-    .check();
+  await card.getByRole("checkbox", { name: "Exclude from future picks", exact: true }).check();
   await waitControl(request, "state", "arm", { app_id: app });
   await card.getByRole("button", { name: "Save game correction", exact: true }).click();
   await expect.poll(async () => (await waitControl(request, "state", "status")).held).toBe(true);

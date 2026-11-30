@@ -115,7 +115,7 @@ it("applies social/context, scope and literal secondary modes freely; only expli
   await screen.findByRole("heading", { name: "Synthetic Example" });
   await userEvent.selectOptions(screen.getByLabelText("Playing with others"), "coop");
   expect(posts).toHaveLength(0);
-  await userEvent.click(screen.getByRole("button", { name: "Update suggestions" }));
+  await userEvent.click(screen.getByRole("button", { name: "Update picks" }));
   await waitFor(() => expect(posts).toHaveLength(1));
   expect(posts[0]).toMatchObject({
     context: { social: "coop" },
@@ -127,7 +127,7 @@ it("applies social/context, scope and literal secondary modes freely; only expli
   await userEvent.click(screen.getByRole("button", { name: "Recent play" }));
   await waitFor(() => expect(posts).toHaveLength(3));
   expect(posts[2]).toMatchObject({ mode: "mood", scope: "either", force_refresh: false });
-  await userEvent.click(screen.getByRole("button", { name: "Refresh suggestions" }));
+  await userEvent.click(screen.getByRole("button", { name: "Refresh picks" }));
   await waitFor(() => expect(posts).toHaveLength(4));
   expect(posts[3].force_refresh).toBe(true);
   expect(screen.queryByLabelText("Time available")).not.toBeInTheDocument();
@@ -150,10 +150,10 @@ it("regenerates changed inputs once and does not loop on repeated stale GETs", a
 });
 it("source age warning alone never regenerates and later actual input change does", async () => {
   const old = sample();
-  old.run.notes = ["Library source is older than seven days. Sync Steam to update it."];
+  old.run.notes = ["recent_stale"];
   current = async () => response(old);
   render(<DecisionReportClient />);
-  await screen.findByText(/older than seven days/);
+  await screen.findByText(/Recent-activity data is out of date/);
   fireEvent.focus(window);
   await waitFor(() => expect(gets).toBe(2));
   expect(posts).toHaveLength(0);
@@ -167,7 +167,7 @@ it("keeps old cards and exact operation ID through network Retry", async () => {
   generate = async () => {
     throw new TypeError("offline");
   };
-  await userEvent.click(screen.getByRole("button", { name: "Refresh suggestions" }));
+  await userEvent.click(screen.getByRole("button", { name: "Refresh picks" }));
   await screen.findByRole("alert");
   expect(screen.getByRole("heading", { name: "Synthetic Example" })).toBeVisible();
   const id = posts[0].request_id;
@@ -180,7 +180,7 @@ it("applies producer 429 live quota/reset/retry while preserving the immutable r
   render(<DecisionReportClient />);
   await screen.findByRole("heading", { name: "Synthetic Example" });
   generate = async () => response({ detail: wire.errors.quota }, 429);
-  await userEvent.click(screen.getByRole("button", { name: "Refresh suggestions" }));
+  await userEvent.click(screen.getByRole("button", { name: "Refresh picks" }));
   await screen.findByRole("alert");
   expect(screen.getByText(/0 refreshes remaining/)).toBeVisible();
   expect(screen.getByText(/Try again in about 12 hours/)).toBeVisible();
@@ -324,7 +324,7 @@ it("shows an empty lead without inventing alternatives", async () => {
   };
   current = async () => response(v);
   render(<DecisionReportClient />);
-  await screen.findByText(/No supported lead yet/);
+  await screen.findByText(/No pick yet/);
   expect(screen.queryAllByTestId("decision-card")).toHaveLength(0);
   expect(posts).toHaveLength(0);
 });
@@ -358,7 +358,7 @@ it("keeps an uncertain refresh Retry available after focus revalidation", async 
   generate = async () => {
     throw new TypeError("offline");
   };
-  await userEvent.click(screen.getByRole("button", { name: "Refresh suggestions" }));
+  await userEvent.click(screen.getByRole("button", { name: "Refresh picks" }));
   await screen.findByRole("alert");
   const id = posts[0].request_id;
   fireEvent.focus(window);
@@ -424,7 +424,7 @@ it("renders supplied lead and two alternatives in producer order with separate o
   ).toEqual([wire.run.run.items[0].impression_id, a.impression_id, b.impression_id]);
   expect(screen.getByText("Not sure if you have it")).toBeVisible();
 });
-it("labels retained cards as the previous report when a new scope cannot generate", async () => {
+it("labels retained cards as the previous picks when a new scope cannot generate", async () => {
   render(<DecisionReportClient />);
   await screen.findByRole("heading", { name: "Synthetic Example" });
   generate = async () => {
@@ -432,22 +432,19 @@ it("labels retained cards as the previous report when a new scope cannot generat
   };
   await userEvent.selectOptions(screen.getByLabelText("Choose from"), "discovery");
   await screen.findByRole("alert");
-  expect(screen.getByText(/Showing your previous report for My games/)).toBeVisible();
+  expect(screen.getByText(/Showing your previous picks for My games/)).toBeVisible();
 });
 
-it("passes live catalog identities to cards and keeps IDs inside Advanced details", async () => {
+it("keeps catalog ids off the card and inside no pick detail", async () => {
   const run = sample();
   run.catalog_identities = { "10": structuredClone(wire.catalog_identity) as CatalogIdentity };
   current = async () => response(run);
   render(<DecisionReportClient />);
   const [heading] = await screen.findAllByRole("heading", { name: "Synthetic Example" });
   const card = heading.closest("article")!;
-  const id = within(card).getByText(wire.catalog_identity.hyperion_game_id);
-  expect(id).not.toBeVisible();
+  expect(within(card).queryByText(wire.catalog_identity.hyperion_game_id)).toBeNull();
+  expect(within(card).queryByText("Advanced details")).toBeNull();
   expect(within(card).getByRole("link", { name: "Check on Steam" })).toBeVisible();
-  fireEvent.click(within(card).getByText("Why this pick"));
-  fireEvent.click(within(card).getByText("Advanced details"));
-  expect(id).toBeVisible();
 });
 
 it("keeps search diagnostics collapsed while the pick and action stay visible", async () => {
@@ -461,7 +458,7 @@ it("keeps search diagnostics collapsed while the pick and action stay visible", 
   expect(await screen.findByRole("heading", { name: "Synthetic Example" })).toBeVisible();
   expect(screen.getByRole("link", { name: "Check on Steam" })).toBeVisible();
   expect(screen.getByText(/Some candidate searches hit their limit/)).not.toBeVisible();
-  fireEvent.click(screen.getByText("Advanced details"));
+  fireEvent.click(screen.getByText("Details for support"));
   expect(screen.getByText(/Some candidate searches hit their limit/)).toBeVisible();
   expect(screen.getByText(/Similarity matching is limited/)).toBeVisible();
 });
@@ -471,13 +468,13 @@ it("keeps platform selection in requests across scope changes and refreshes", as
   await screen.findByRole("heading", { name: "Synthetic Example" });
   expect(screen.getByLabelText("Platform")).toHaveValue("all");
   await userEvent.selectOptions(screen.getByLabelText("Platform"), "playstation");
-  await userEvent.click(screen.getByRole("button", { name: "Update suggestions" }));
+  await userEvent.click(screen.getByRole("button", { name: "Update picks" }));
   await waitFor(() => expect(posts).toHaveLength(1));
   expect(posts[0]).toMatchObject({ context: { platform: "playstation" }, force_refresh: false });
   await userEvent.selectOptions(screen.getByLabelText("Choose from"), "discovery");
   await waitFor(() => expect(posts).toHaveLength(2));
   expect(posts[1]).toMatchObject({ context: { platform: "playstation" }, scope: "discovery" });
-  await userEvent.click(screen.getByRole("button", { name: "Refresh suggestions" }));
+  await userEvent.click(screen.getByRole("button", { name: "Refresh picks" }));
   await waitFor(() => expect(posts).toHaveLength(3));
   expect(posts[2]).toMatchObject({ context: { platform: "playstation" }, force_refresh: true });
   expect(screen.getByTestId("run-provenance")).not.toHaveAttribute("open");
@@ -502,7 +499,7 @@ it("explains an empty platform-filtered report without promising current availab
   expect(screen.getByText(/Try All platforms/)).toBeVisible();
 });
 
-it("shows unlimited testing refreshes and can refresh after the ordinary allowance is spent", async () => {
+it("shows no quota line when refreshes are unlimited and can refresh after the ordinary allowance is spent", async () => {
   const unlimited = () => {
     const v = sample();
     v.quota = { ...v.quota, used: 5, remaining: 0, unlimited: true };
@@ -511,17 +508,15 @@ it("shows unlimited testing refreshes and can refresh after the ordinary allowan
   current = async () => response(unlimited());
   generate = async () => response(unlimited());
   render(<DecisionReportClient />);
-  expect(await screen.findByText("Unlimited refreshes while testing")).toBeVisible();
+  await screen.findByRole("heading", { name: "Synthetic Example" });
   expect(
-    screen.queryByText(/remaining today|Only a successful refresh uses one/),
+    screen.queryByText(/Unlimited|remaining today|Only a successful refresh uses one/),
   ).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "Refresh suggestions" }));
+  await userEvent.click(screen.getByRole("button", { name: "Refresh picks" }));
   await waitFor(() => expect(posts).toHaveLength(1));
   expect(posts[0].force_refresh).toBe(true);
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Refresh suggestions" })).toBeEnabled(),
-  );
-  expect(screen.getByText("Unlimited refreshes while testing")).toBeVisible();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Refresh picks" })).toBeEnabled());
+  expect(screen.queryByText(/Unlimited|remaining today/)).not.toBeInTheDocument();
 });
 
 it("asks the Quick check beside the report and refreshes for free once the last answer closes it", async () => {

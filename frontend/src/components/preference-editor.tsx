@@ -322,7 +322,7 @@ function Editor({
             How much time you usually have
           </summary>
           <p className="max-w-[70ch] py-2 text-slate-400">
-            Hyperion saves this answer but does not use it to filter suggestions yet, because it
+            Hyperion saves this answer but does not use it to filter picks yet, because it
             can&rsquo;t check how much time each game needs.
           </p>
           <label className="flex flex-wrap items-center gap-3">
@@ -423,8 +423,8 @@ function Editor({
       </fieldset>
       {saved && (
         <p role="status" className="max-w-[70ch] text-sm text-slate-200">
-          Corrections saved. Genre preferences shape your next suggestions. Timezone changes how
-          dates are shown; available time is saved for reference. Earlier reports stay unchanged.
+          Corrections saved. Genre preferences shape your next picks. Timezone changes how dates are
+          shown; available time is saved for reference. Earlier reports stay unchanged.
         </p>
       )}
       <Link
@@ -434,7 +434,7 @@ function Editor({
         Skip corrections and continue
       </Link>
       <details className="text-xs text-slate-500">
-        <summary className={`cursor-pointer rounded ${focusRing}`}>Technical details</summary>
+        <summary className={`cursor-pointer rounded ${focusRing}`}>Details for support</summary>
         <p className="mt-2">
           Preference revision: {base.revision} · Declaration revision:{" "}
           {base.declared_input_revision}

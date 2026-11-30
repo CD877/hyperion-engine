@@ -31,7 +31,7 @@ it("keeps status, explicit exclusion and enjoyment independent and uses revision
   render(<GameStateEditor appId={10} scope={scope} onSaved={changed} />);
   await screen.findByLabelText("Game status");
   await userEvent.selectOptions(screen.getByLabelText("Game status"), "dropped");
-  await userEvent.click(screen.getByLabelText("Exclude from future suggestions"));
+  await userEvent.click(screen.getByLabelText("Exclude from future picks"));
   await userEvent.click(screen.getByRole("button", { name: "Save game correction" }));
   expect(sent[0]).toEqual({
     expected_revision: 0,

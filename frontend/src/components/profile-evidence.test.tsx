@@ -57,7 +57,7 @@ describe("gaming profile summary", () => {
     profile.evidence.observations.push({
       ...sample,
       id: "xbox_catalog_matches",
-      label: "Xbox games matched to the recommendation catalog",
+      label: "Xbox games matched to the game catalog",
       source: "xbox_history",
       value: 14,
       sample_size: 19,

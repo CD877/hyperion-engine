@@ -50,7 +50,7 @@ test("paid response during real AccountShell checking is recovered with its orig
   const responsePending = page.waitForResponse(
     (r) => r.url() === `${API}/recommend/runs` && r.request().method() === "POST",
   );
-  await page.getByRole("button", { name: "Refresh suggestions", exact: true }).click();
+  await page.getByRole("button", { name: "Refresh picks", exact: true }).click();
   await expect.poll(async () => (await waitControl(request, "run", "status")).held).toBe(true);
   await waitControl(request, "me", "arm");
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -76,7 +76,7 @@ test("late paid A response cannot rebind B or charge B", async ({ page, context,
   const responsePending = page.waitForResponse(
     (r) => r.url() === `${API}/recommend/runs` && r.request().method() === "POST",
   );
-  await page.getByRole("button", { name: "Refresh suggestions", exact: true }).click();
+  await page.getByRole("button", { name: "Refresh picks", exact: true }).click();
   await expect.poll(async () => (await waitControl(request, "run", "status")).held).toBe(true);
   const second = await context.newPage();
   const b = await switchAccount(second, "B");

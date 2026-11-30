@@ -48,12 +48,12 @@ const NOT_SHAPING: Consequence = {
 describe("consequenceText", () => {
   it("names a curated subgenre by its display name with both counts", () => {
     expect(consequenceText(shaping(facet("jrpg")), "Persona 5")).toBe(
-      "Persona 5 now shapes your suggestions through JRPGs. The catalog has 38 others, 12 of them in your library.",
+      "Persona 5 now shapes your picks through JRPGs. The catalog has 38 others, 12 of them in your library.",
     );
   });
   it("names a tag by the catalog's own casing", () => {
     expect(consequenceText(shaping(tag("Roguelike")), "Hades")).toBe(
-      "Hades now shapes your suggestions through games tagged Roguelike. The catalog has 38 others, 12 of them in your library.",
+      "Hades now shapes your picks through games tagged Roguelike. The catalog has 38 others, 12 of them in your library.",
     );
   });
   it("falls back to the label then the key for a facet this page does not know", () => {
@@ -66,7 +66,7 @@ describe("consequenceText", () => {
   });
   it("says only what is known about the library and a singular catalog count", () => {
     expect(consequenceText(shaping(facet("jrpg"), { library_count: null }), "A")).toBe(
-      "A now shapes your suggestions through JRPGs. The catalog has 38 others.",
+      "A now shapes your picks through JRPGs. The catalog has 38 others.",
     );
     expect(
       consequenceText(shaping(facet("jrpg"), { catalog_count: 1, library_count: 1 }), "A"),
@@ -81,45 +81,43 @@ describe("consequenceText", () => {
   it("describes a vector-only favourite without a count", () => {
     expect(
       consequenceText(shaping(SIMILAR, { catalog_count: null, library_count: null }), "Tetris"),
-    ).toBe("Tetris now shapes your suggestions through games similar to it.");
+    ).toBe("Tetris now shapes your picks through games similar to it.");
   });
-  it("says when there is nothing to shape suggestions with", () => {
+  it("says when there is nothing to shape your picks with", () => {
     expect(consequenceText({ ...NOT_SHAPING, reason: "no_anchor" }, "Obscure Game")).toBe(
-      "Saved as a favourite. Hyperion has no tags or description for Obscure Game yet, so it can't shape suggestions.",
+      "Saved as a favourite. Hyperion has no tags or description for Obscure Game yet, so it can't shape your picks.",
     );
   });
   it("says it already shapes suggestions, and removal in both forms", () => {
     expect(consequenceText(shaping(facet("jrpg"), { already: true }), "A")).toBe(
-      "Already shaping your suggestions through JRPGs.",
+      "Already shaping your picks through JRPGs.",
     );
-    expect(consequenceText(NOT_SHAPING, "Old Game")).toBe(
-      "Old Game no longer shapes your suggestions.",
-    );
+    expect(consequenceText(NOT_SHAPING, "Old Game")).toBe("Old Game no longer shapes your picks.");
     expect(consequenceText(shaping(facet("jrpg"), { still_elsewhere: true }), "Old Game")).toBe(
-      "Old Game is still on another shelf, so it still shapes your suggestions.",
+      "Old Game is still on another shelf, so it still shapes your picks.",
     );
   });
   it("explains a Not for me favourite", () => {
     expect(consequenceText({ ...NOT_SHAPING, reason: "not_for_me" }, "A")).toBe(
-      "Not shaping suggestions: you marked it Not for me.",
+      "Not shaping your picks: you marked it Not for me.",
     );
   });
 });
 
 describe("shortConsequence", () => {
   it("is the one-line form for the list", () => {
-    expect(shortConsequence(shaping(facet("jrpg")))).toBe("Shapes suggestions through JRPGs");
+    expect(shortConsequence(shaping(facet("jrpg")))).toBe("Shapes your picks through JRPGs");
     expect(shortConsequence(shaping(tag("Roguelike")))).toBe(
-      "Shapes suggestions through games tagged Roguelike",
+      "Shapes your picks through games tagged Roguelike",
     );
     expect(shortConsequence(shaping(SIMILAR))).toBe(
-      "Shapes suggestions through games similar to it",
+      "Shapes your picks through games similar to it",
     );
     expect(shortConsequence({ ...NOT_SHAPING, reason: "not_for_me" })).toBe(
-      "Not shaping suggestions: you marked it Not for me",
+      "Not shaping your picks: you marked it Not for me",
     );
     expect(shortConsequence({ ...NOT_SHAPING, reason: "no_anchor" })).toBe(
-      "Saved. No tags or description yet, so it can't shape suggestions",
+      "Saved. No tags or description yet, so it can't shape your picks",
     );
   });
 });

@@ -83,7 +83,7 @@ it.each(["scope", "context", "mode"] as const)(
       await userEvent.selectOptions(screen.getByLabelText("Choose from"), "discovery");
     if (field === "context") {
       await userEvent.selectOptions(screen.getByLabelText("Playing with others"), "coop");
-      await userEvent.click(screen.getByRole("button", { name: "Update suggestions" }));
+      await userEvent.click(screen.getByRole("button", { name: "Update picks" }));
     }
     if (field === "mode") {
       await userEvent.click(screen.getByRole("button", { name: "Recent play" }));
@@ -103,14 +103,14 @@ it.each(["scope", "context", "mode"] as const)(
         "aria-pressed",
         "true",
       );
-    expect(screen.getByText(/Showing your previous report/)).toBeVisible();
+    expect(screen.getByText(/Showing your previous picks/)).toBeVisible();
     expect(posts).toHaveLength(1);
     generate = async (body) => response(saved(body));
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(posts).toHaveLength(2));
     expect(posts[1].json).toBe(original.json);
     await waitFor(() =>
-      expect(screen.queryByText(/Showing your previous report/)).not.toBeInTheDocument(),
+      expect(screen.queryByText(/Showing your previous picks/)).not.toBeInTheDocument(),
     );
   },
 );
@@ -119,7 +119,7 @@ it("recovers a failed refresh after real checking and retries the exact scoped b
   generate = () => post.promise;
   mount();
   await screen.findByRole("heading", { name: "Synthetic Example" });
-  await userEvent.click(screen.getByRole("button", { name: "Refresh suggestions" }));
+  await userEvent.click(screen.getByRole("button", { name: "Refresh picks" }));
   await waitFor(() => expect(posts).toHaveLength(1));
   const original = posts[0];
   const bootstrap = deferred<Response>();
@@ -136,23 +136,21 @@ it("recovers a failed refresh after real checking and retries the exact scoped b
   });
   await waitFor(() => expect(gets).toBeGreaterThan(1));
   expect(await screen.findByRole("button", { name: "Retry" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Refresh suggestions" })).toBeDisabled();
-  await userEvent.click(screen.getByRole("button", { name: "Refresh suggestions" }));
+  expect(screen.getByRole("button", { name: "Refresh picks" })).toBeDisabled();
+  await userEvent.click(screen.getByRole("button", { name: "Refresh picks" }));
   expect(posts).toHaveLength(1);
   generate = async (body) => response(saved(body));
   await userEvent.click(screen.getByRole("button", { name: "Retry" }));
   await waitFor(() => expect(posts).toHaveLength(2));
   expect(posts[1]).toEqual(original);
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Refresh suggestions" })).toBeEnabled(),
-  );
+  await waitFor(() => expect(screen.getByRole("button", { name: "Refresh picks" })).toBeEnabled());
 });
 it("recovers a successful but fenced refresh during checking using the same operation ID without consuming its late response", async () => {
   const post = deferred<Response>();
   generate = () => post.promise;
   mount();
   await screen.findByRole("heading", { name: "Synthetic Example" });
-  await userEvent.click(screen.getByRole("button", { name: "Refresh suggestions" }));
+  await userEvent.click(screen.getByRole("button", { name: "Refresh picks" }));
   await waitFor(() => expect(posts).toHaveLength(1));
   const original = posts[0];
   const bootstrap = deferred<Response>();
@@ -169,7 +167,7 @@ it("recovers a successful but fenced refresh during checking using the same oper
     bootstrap.resolve(response(identityFixture()));
   });
   await screen.findByRole("button", { name: "Retry" });
-  expect(screen.getByRole("button", { name: "Refresh suggestions" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Refresh picks" })).toBeDisabled();
   expect(posts).toHaveLength(1);
   generate = async () => response(committed);
   await userEvent.click(screen.getByRole("button", { name: "Retry" }));
@@ -183,7 +181,7 @@ it("does not replay an old paid operation or consume its late response after acc
   generate = () => post.promise;
   mount();
   await screen.findByRole("heading", { name: "Synthetic Example" });
-  await userEvent.click(screen.getByRole("button", { name: "Refresh suggestions" }));
+  await userEvent.click(screen.getByRole("button", { name: "Refresh picks" }));
   await waitFor(() => expect(posts).toHaveLength(1));
   const original = posts[0];
   const replacement = identityFixture({
@@ -192,12 +190,10 @@ it("does not replay an old paid operation or consume its late response after acc
   me = async () => response(replacement);
   fireEvent.focus(window);
   await waitFor(() => expect(gets).toBeGreaterThan(1));
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Refresh suggestions" })).toBeEnabled(),
-  );
+  await waitFor(() => expect(screen.getByRole("button", { name: "Refresh picks" })).toBeEnabled());
   expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
   generate = async (body) => response(saved(body));
-  await userEvent.click(screen.getByRole("button", { name: "Refresh suggestions" }));
+  await userEvent.click(screen.getByRole("button", { name: "Refresh picks" }));
   await waitFor(() => expect(posts).toHaveLength(2));
   expect(posts[1].body.request_id).not.toBe(original.body.request_id);
   expect(posts.map((p) => p.incarnation)).toEqual([
@@ -235,7 +231,7 @@ it("keeps free scope correction available after a definitive quota429 and same-a
   generate = async () => response({ detail: wire.errors.quota }, 429);
   mount();
   await screen.findByRole("heading", { name: "Synthetic Example" });
-  await userEvent.click(screen.getByRole("button", { name: "Refresh suggestions" }));
+  await userEvent.click(screen.getByRole("button", { name: "Refresh picks" }));
   await screen.findByRole("alert");
   fireEvent.focus(window);
   await waitFor(() => expect(gets).toBeGreaterThan(1));
@@ -294,12 +290,14 @@ it.each(["settled", "uncertain"] as const)(
       expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument(),
     );
     await waitFor(() =>
-      expect(screen.queryByText(/This report uses earlier inputs/)).not.toBeInTheDocument(),
+      expect(
+        screen.queryByText(/These picks are from before your library or settings last changed/),
+      ).not.toBeInTheDocument(),
     );
     me = async () => response(identityFixture());
     fireEvent.focus(window);
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Refresh suggestions" })).toBeEnabled(),
+      expect(screen.getByRole("button", { name: "Refresh picks" })).toBeEnabled(),
     );
     expect(posts).toHaveLength(3);
   },
@@ -344,7 +342,7 @@ it("preserves the applied selection when resolving free work before a different 
     fireEvent.focus(window);
     await waitFor(() => expect(gets).toBeGreaterThan(before));
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Refresh suggestions" })).toBeEnabled(),
+      expect(screen.getByRole("button", { name: "Refresh picks" })).toBeEnabled(),
     );
   }
   // The unchanged stale snapshot cannot launch another update on every focus.
@@ -403,9 +401,7 @@ it("replays the exact operation once more when checking fences the automatic rep
     return response(fresh);
   };
   await act(async () => second.resolve(response(identityFixture())));
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Refresh suggestions" })).toBeEnabled(),
-  );
+  await waitFor(() => expect(screen.getByRole("button", { name: "Refresh picks" })).toBeEnabled());
   expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
   expect(posts).toHaveLength(4);
   expect(posts[1]).toEqual(original);
@@ -413,7 +409,9 @@ it("replays the exact operation once more when checking fences the automatic rep
   expect(posts[3].body.request_id).not.toBe(original.body.request_id);
   expect(posts[3].body.scope).toBe("discovery");
   expect(posts.every((p) => !p.body.force_refresh)).toBe(true);
-  expect(screen.queryByText(/This report uses earlier inputs/)).not.toBeInTheDocument();
+  expect(
+    screen.queryByText(/These picks are from before your library or settings last changed/),
+  ).not.toBeInTheDocument();
 });
 
 it("keeps a later deliberate selection when the old automatic replay finishes", async () => {
@@ -426,13 +424,11 @@ it("keeps a later deliberate selection when the old automatic replay finishes", 
   generate = async (body) => response(saved(body));
   await userEvent.selectOptions(screen.getByLabelText("Choose from"), "either");
   await waitFor(() => expect(posts).toHaveLength(3));
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Refresh suggestions" })).toBeEnabled(),
-  );
+  await waitFor(() => expect(screen.getByRole("button", { name: "Refresh picks" })).toBeEnabled());
   const before = gets;
   await act(async () => replay.resolve(response(saved(original.body))));
   expect(screen.getByLabelText("Choose from")).toHaveValue("either");
-  expect(screen.queryByText(/Showing your previous report/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Showing your previous picks/)).not.toBeInTheDocument();
   expect(gets).toBe(before);
   expect(posts).toHaveLength(3);
 });
@@ -447,7 +443,7 @@ it.each([false, true])(
     });
     await act(async () => bootstrap.resolve(response(replacement)));
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Refresh suggestions" })).toBeEnabled(),
+      expect(screen.getByRole("button", { name: "Refresh picks" })).toBeEnabled(),
     );
     await act(async () => post.resolve(response(saved(posts[0].body))));
     expect(posts).toHaveLength(1);
@@ -483,7 +479,7 @@ it("joins a still-running original free request after revalidation without anoth
   };
   current = async () => response(changed);
   await act(async () => bootstrap.resolve(response(identityFixture())));
-  await screen.findByText(/Updating suggestions/);
+  await screen.findByText(/Updating picks/);
   expect(posts).toHaveLength(1);
   generate = async (body) => response(saved(body));
   await act(async () => post.resolve(response(changed, 201)));
@@ -517,16 +513,14 @@ it.each(["source age", "unavailable", "update failure"] as const)(
     if (outcome !== "source age") await screen.findByRole("button", { name: "Retry" });
     else
       await waitFor(() =>
-        expect(screen.getByRole("button", { name: "Refresh suggestions" })).toBeEnabled(),
+        expect(screen.getByRole("button", { name: "Refresh picks" })).toBeEnabled(),
       );
     me = async () => response(identityFixture());
     for (let i = 0; i < 3; i++) {
       const before = gets;
       fireEvent.focus(window);
       await waitFor(() => expect(gets).toBeGreaterThan(before));
-      await waitFor(() =>
-        expect(screen.queryByText(/Updating suggestions/)).not.toBeInTheDocument(),
-      );
+      await waitFor(() => expect(screen.queryByText(/Updating picks/)).not.toBeInTheDocument());
     }
     expect(posts).toHaveLength(count);
     expect(screen.getByRole("heading", { name: "Synthetic Example" })).toBeVisible();
@@ -584,9 +578,7 @@ it("preserves the exact free recovery body through the one typed CSRF retry", as
     posts.length === 2 ? response(wire.errors.csrf_failed, 403) : response(saved(body));
   current = async () => response(saved(original.body));
   await act(async () => bootstrap.resolve(response(identityFixture())));
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Refresh suggestions" })).toBeEnabled(),
-  );
+  await waitFor(() => expect(screen.getByRole("button", { name: "Refresh picks" })).toBeEnabled());
   expect(posts).toHaveLength(3);
   expect(posts[1]).toEqual(original);
   expect(posts[2]).toEqual(original);

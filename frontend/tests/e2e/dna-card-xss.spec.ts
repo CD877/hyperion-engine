@@ -33,14 +33,10 @@ for (const width of [375, 1280]) {
       await page.keyboard.press("Home");
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Tab");
-      await expect(
-        page.getByRole("button", { name: "Update suggestions", exact: true }),
-      ).toBeFocused();
+      await expect(page.getByRole("button", { name: "Update picks", exact: true })).toBeFocused();
       await page.keyboard.press("Enter");
       await expect.poll(async () => (await current(page)).run.context.social).toBe("solo");
-      await expect(
-        page.getByRole("button", { name: "Refresh suggestions", exact: true }),
-      ).toBeEnabled();
+      await expect(page.getByRole("button", { name: "Refresh picks", exact: true })).toBeEnabled();
       await noOverflow(page);
       await screenshot(page, `lead-${width}-synthetic`);
       const links = page.locator('a[href*="store.steampowered.com"]');
@@ -126,9 +122,7 @@ test("until-tomorrow expiry uses confirmed zone and restores eligible choices wi
   await page.goto("/decision-report");
   await expect(page.getByTestId("run-provenance")).toBeVisible();
   await expect.poll(async () => (await current(page)).freshness.matches_current_inputs).toBe(true);
-  await expect(
-    page.getByRole("button", { name: "Refresh suggestions", exact: true }),
-  ).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Refresh picks", exact: true })).toBeEnabled();
   const before = await current(page);
   const card = page.getByTestId("decision-card").first();
   await card.getByText("More options", { exact: true }).click();
@@ -149,9 +143,7 @@ test("until-tomorrow expiry uses confirmed zone and restores eligible choices wi
   expect(localHour).toBe("00");
   // Settle the real dismissal-triggered free update before isolating its later expiry.
   await expect.poll(async () => (await current(page)).freshness.matches_current_inputs).toBe(true);
-  await expect(
-    page.getByRole("button", { name: "Refresh suggestions", exact: true }),
-  ).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Refresh picks", exact: true })).toBeEnabled();
   const dismissed = await current(page);
   expect(dismissed.run.run_id).not.toBe(before.run.run_id);
   expect(dismissed.run.items.some((item) => item.app_id === before.run.lead!.app_id)).toBe(false);

@@ -21,6 +21,7 @@ import { QuickCheckCard } from "@/components/quick-check-card";
 import { RunProvenance } from "@/components/run-provenance";
 import { durationLabel, noteMessages, timeLabel } from "@/lib/evidence-display";
 import { fetchPreferences } from "@/lib/preferences-api";
+import { userMessage } from "@/lib/error-message";
 import { ApiError, subscribeClientSession, type AccountRequestScope } from "@/lib/api";
 import {
   DEFAULT_SELECTION,
@@ -46,18 +47,8 @@ import {
 function emptyPicks(platform: RunSelection["context"]["platform"]): string {
   if (platform && platform !== "all")
     return `No supported ${PLATFORM_LABELS[platform]} picks for these settings yet. Try All platforms, another library setting, or update your connected history.`;
-  return "No supported lead yet. Review your profile, update your connected history, or try another library setting.";
+  return "No pick yet. Review your profile, update your connected history, or try another library setting.";
 }
-const freshnessLabels = {
-  account_changed: "Account changed",
-  profile_changed: "Profile changed",
-  catalog_changed: "Catalog changed",
-  policy_changed: "Recommendation policy changed",
-  preferences_changed: "Preferences changed",
-  game_state_changed: "Game state changed",
-  as_of_day_changed: "Evidence day changed",
-  dismissal_changed: "Dismissals changed",
-};
 export function DecisionReportClient({ runId }: { runId?: string }) {
   const view = useAccountScope();
   const liveScope = useRef(view);
@@ -144,7 +135,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
         return true;
       } catch (failure) {
         if (own !== sequence.current || !active(scope)) return false;
-        const e = failure instanceof Error ? failure : new Error("Could not load suggestions.");
+        const e = failure instanceof Error ? failure : new Error("Could not load picks.");
         setError(e);
         setNeedsRecovery(!(e instanceof ApiError) || e.status >= 500);
         if (e instanceof ApiError && e.quota) setQuota(e.quota);
@@ -211,7 +202,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
         ) {
           await generate(runOperation(selected.current, scope, "initial"), scope);
         } else
-          setError(failure instanceof Error ? failure : new Error("Could not load this report."));
+          setError(failure instanceof Error ? failure : new Error("Could not load these picks."));
       } finally {
         if (own === sequence.current && active(scope)) setBusy(false);
       }
@@ -472,7 +463,14 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
   }, [promotedId, events.length, view.checking, view.accountIncarnation]);
   const disabled = view.checking || !view.accountIncarnation || invalidated;
   if (disabled)
-    return <p role="status">Checking your current account before showing saved suggestions…</p>;
+    return (
+      <div role="status" className="space-y-4">
+        <span className="sr-only">Checking your current account before showing your picks…</span>
+        <div aria-hidden className="h-9 w-2/3 animate-pulse rounded-lg bg-slate-800" />
+        <div aria-hidden className="h-5 w-full max-w-md animate-pulse rounded-lg bg-slate-800" />
+        <div aria-hidden className="h-32 w-full animate-pulse rounded-2xl bg-slate-900" />
+      </div>
+    );
   const stale = data && !data.freshness.matches_current_inputs;
   const waitingForRefresh = !!pending.current?.request.force_refresh && (busy || needsRecovery);
   const citedTitles = data?.cited_titles ?? {};
@@ -491,7 +489,6 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
       onDismiss={onDismiss}
       onInputsChanged={onInputsChanged}
       citedTitles={citedTitles}
-      catalogIdentity={data?.catalog_identities?.[String(item.app_id)]}
       variant={variant}
       platform={data?.run.context.platform ?? "all"}
     />
@@ -510,13 +507,11 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
         </h1>
         {(!historical || quota) && (
           <div className="flex items-center gap-3">
-            <span className="text-xs text-slate-500">
-              {quota?.unlimited
-                ? "Unlimited refreshes while testing"
-                : quota
-                  ? `${quota.remaining} ${quota.remaining === 1 ? "refresh" : "refreshes"} remaining today · resets ${timeLabel(quota.resets_at, timezone)}`
-                  : null}
-            </span>
+            {quota && !quota.unlimited && (
+              <span className="text-xs text-slate-500">
+                {`${quota.remaining} ${quota.remaining === 1 ? "refresh" : "refreshes"} remaining today · resets ${timeLabel(quota.resets_at, timezone)}`}
+              </span>
+            )}
             {!historical && (
               <button
                 type="button"
@@ -526,13 +521,13 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
                 className="inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium text-slate-100 ring-1 ring-slate-700 transition-colors duration-200 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 disabled:opacity-50"
               >
                 <RotateCw aria-hidden className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} />
-                Refresh suggestions
+                Refresh picks
               </button>
             )}
           </div>
         )}
       </header>
-      <section aria-label="Suggestion settings" className="flex flex-wrap items-center gap-3">
+      <section aria-label="Pick settings" className="flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-2 text-sm">
           <label htmlFor="decision-scope" className="text-slate-400">
             Choose from
@@ -579,8 +574,8 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
       {historical && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-900/70 p-4 text-sm text-slate-200 ring-1 ring-slate-800">
           <p className="max-w-prose">
-            You&apos;re viewing a saved report. Its picks and evidence stay as they were issued;
-            skipping only hides games in this view.
+            You&apos;re viewing saved picks. They stay as they were when they were made; skipping
+            only hides games in this view.
           </p>
           <button
             type="button"
@@ -595,23 +590,20 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
       {busy && (
         <p role="status" className="text-sm text-slate-400">
           {data
-            ? "Updating suggestions… your previous picks stay visible until the new ones arrive."
-            : "Loading your suggestions…"}
+            ? "Updating picks… your previous picks stay visible until the new ones arrive."
+            : "Loading your picks…"}
         </p>
       )}
       {stale && (
         <div className="space-y-1 text-sm text-amber-200/90">
-          <p>
-            These picks use earlier inputs (
-            {data.freshness.stale_reasons.map((reason) => freshnessLabels[reason]).join(", ")}).
-          </p>
+          <p>These picks are from before your library or settings last changed.</p>
           {historical ? (
-            <p>Use current profile when you want new suggestions.</p>
+            <p>Use current profile when you want new picks.</p>
           ) : (
             <p>
               {busy
-                ? "Updating from your current inputs…"
-                : "Your previous suggestions remain visible. Retry if an update failed."}
+                ? "Updating from your current library and settings…"
+                : "Your previous picks remain visible. Retry if an update failed."}
             </p>
           )}
         </div>
@@ -624,9 +616,7 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
           <p>
             {error instanceof ApiError && error.noEligible
               ? error.noEligible.reason
-              : error instanceof ApiError
-                ? error.message
-                : "Could not load suggestions. Check your connection and retry."}
+              : userMessage(error)}
           </p>
           {error instanceof ApiError && error.retryAfterSeconds !== undefined && (
             <p>Try again in {durationLabel(error.retryAfterSeconds)}.</p>
@@ -652,16 +642,16 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
                 Try {SCOPE_LABELS[error.noEligible.suggested_scope]}
               </button>
             )}
-            <a href="/dna" className="underline">
+            <Link href="/dna" className="underline">
               Review profile and connected history
-            </a>
+            </Link>
           </div>
         </div>
       )}
       {data && selectionKey(data.run) !== selectionKey(selection) && (
         <p role="status" className="text-sm text-amber-200/90">
-          Showing your previous report for {SCOPE_LABELS[data.run.scope]}. The requested selection
-          has not replaced it.
+          Showing your previous picks for {SCOPE_LABELS[data.run.scope]}. The requested selection
+          has not replaced them.
         </p>
       )}
       {eventError && (
@@ -683,9 +673,9 @@ export function DecisionReportClient({ runId }: { runId?: string }) {
               assessments={data.run.context_assessments}
               onChangeContext={openFilters}
             />
-            <section className="space-y-4" aria-label="Suggested next">
+            <section className="space-y-4" aria-label="Next pick">
               <h2 id="suggested-next-heading" tabIndex={-1} className="sr-only focus:outline-none">
-                Suggested next · {SCOPE_LABELS[data.run.scope]} ·{" "}
+                Next pick · {SCOPE_LABELS[data.run.scope]} ·{" "}
                 {PLATFORM_LABELS[data.run.context.platform ?? "all"]} · {MODE_LABELS[data.run.mode]}
               </h2>
               {visibleRun.lead ? (

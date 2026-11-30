@@ -112,11 +112,10 @@ export function DecisionContextControls({
           changed ? "bg-indigo-600 text-white" : "border border-slate-700 text-slate-200"
         }`}
       >
-        Update suggestions
+        Update picks
       </button>
       <p id="decision-social-hint" className="basis-full text-xs text-slate-500">
-        This doesn&apos;t filter suggestions. It only warns you about a game that&apos;s known not
-        to fit.
+        This doesn&apos;t filter picks. It only warns you about a game that&apos;s known not to fit.
       </p>
     </form>
   );
