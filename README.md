@@ -141,6 +141,10 @@ docs/                                   SECURITY.md, PM_BRIEF.md, runbooks, spec
 
 Internal build status in the project's own gate vocabulary: [`docs/private-build-status.md`](docs/private-build-status.md). Development handoff for agents and humans: [`CLAUDE.md`](CLAUDE.md).
 
+## Security
+
+Please report vulnerabilities privately through GitHub's **Report a vulnerability** button; see [`.github/SECURITY.md`](.github/SECURITY.md). The full posture, with each defence and its tests, is in [`docs/SECURITY.md`](docs/SECURITY.md).
+
 ## License
 
 Source-visible, all rights reserved. The code is published so it can be read and evaluated; it is not open source, and copying, modifying, redistributing or running it as a service requires written permission. See [`LICENSE`](LICENSE). Third-party dependencies keep their own licences.

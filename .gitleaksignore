@@ -1,0 +1,6 @@
+# Reviewed findings that are not Hyperion secrets. One gitleaks fingerprint per line.
+#
+# The PlayStation mobile app's public OAuth client constant, the same value every
+# PSN client library ships. It identifies Sony's app, not this project or any account.
+# Reviewed 2026-12-09.
+cb5546243bf96db8e943ad2ae9b2801d4c5ef0f3:backend/src/hyperion/ingestion/psn/client.py:generic-api-key:44
