@@ -105,3 +105,6 @@ backend/evaluation/local/
 
 # Synthetic-only sanitized browser screenshots and counters
 /frontend/artifacts/e2e/
+
+# sops recipient config: per-user (holds your own age public key); copy from .sops.yaml.example
+.sops.yaml

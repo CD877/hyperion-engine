@@ -59,7 +59,7 @@ export SOPS_AGE_KEY_FILE="$age_key_path"
 
 # --- .sops.yaml check ---
 if [[ ! -f ".sops.yaml" ]]; then
-    err "No .sops.yaml found. Copy .sops.yaml.example to .sops.yaml and add your age public key."
+    err "No .sops.yaml found (it is per-user and not tracked). Run: cp .sops.yaml.example .sops.yaml, then replace the placeholder recipient with your age public key (grep '^# public key:' \"$age_key_path\"). See docs/secrets.md step 3."
 fi
 
 if grep -q "REPLACE_ME_WITH_YOUR_AGE_PUBLIC_KEY" .sops.yaml; then

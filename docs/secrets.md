@@ -10,8 +10,8 @@ After installing the prerequisite tools (below), four commands get you from a fr
 
 ```bash
 just bootstrap          # 1. verifies tooling, seeds encrypted .env with placeholders
-just edit-secrets       # 2. fill in STEAM_API_KEY, STEAM_ID, POSTGRES_PASSWORD, REDIS_PASSWORD,
-                        #    ENCODER_DIRECTORY, ERASURE_JOURNAL_PATH, ERASURE_JOURNAL_COPY_PATH
+just edit-secrets       # 2. fill in STEAM_API_KEY, STEAM_ID, POSTGRES_PASSWORD, REDIS_PASSWORD
+                        #    (`just gen-password` mints one), ENCODER_DIRECTORY and the two journal paths
 just bootstrap          # 3. decrypts root .env and splits into per-tier files
 just dev                # 4. start services
 ```
@@ -56,7 +56,7 @@ Your public key is printed on the line beginning `# public key:` inside `keys.tx
 ### 3. Configure `.sops.yaml`
 
 ```bash
-cp .sops.yaml.example .sops.yaml
+cp .sops.yaml.example .sops.yaml    # .sops.yaml is per-user and git-ignored
 # edit .sops.yaml, replace the placeholder line under `age:` with your age public key
 ```
 
@@ -66,7 +66,7 @@ cp .sops.yaml.example .sops.yaml
 just bootstrap
 ```
 
-On first run with no encrypted `.env`, this creates one from `.env.example`, auto-generates strong values for `SESSION_SECRET`, `NONCE_SECRET`, `CSRF_SECRET`, `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, encrypts the file in place, and tells you to edit.
+On first run with no encrypted `.env`, this creates one from `.env.example`, auto-generates strong values for `SESSION_SECRET`, `NONCE_SECRET`, `CSRF_SECRET` only, encrypts the file in place, and tells you to edit. `POSTGRES_PASSWORD` and `REDIS_PASSWORD` are shared with the datastores and are left empty on purpose: set them in the next step (`just gen-password` prints a suitable value).
 
 ### 5. Fill in real values
 
@@ -125,7 +125,7 @@ just bootstrap       # regenerates per-tier files
 1. The collaborator generates their own age keypair (step 2 above) and shares the public key only.
 2. Add their public key to `.sops.yaml` under `key_groups.age:`.
 3. Re-encrypt the root `.env` for the new recipient list: `just rekey`.
-4. Commit `.sops.yaml` and `.env`.
+4. Share the updated recipient list (`.sops.yaml` is git-ignored, so each contributor keeps their own copy) and commit the re-encrypted `.env` if you version it.
 
 They can now run `just bootstrap` with their own private key. Revoke by removing their public key and running `just rekey` plus rotating any leaked secrets.
 
@@ -153,6 +153,7 @@ Never assume a leaked secret is not being exploited. Treat any exposure as compr
 | Problem | Likely cause | Fix |
 |---|---|---|
 | `bootstrap error: No age key at …` | Step 2 skipped | Run `age-keygen -o <path>` at the expected path. |
+| `No .sops.yaml found` | Step 3 skipped (the file is per-user and not in the repo) | `cp .sops.yaml.example .sops.yaml`, then paste your age public key. |
 | `.sops.yaml still has the placeholder recipient` | Step 3 skipped | Edit `.sops.yaml`, paste your age public key, re-run `just bootstrap`. |
 | `sops: Failed to get the data key` | Your age public key isn't on the recipient list | Ask the owner to add it via `just rekey`. |
 | pre-commit: env drift detected | You edited `backend/.env` directly | Copy the change into the root via `just edit-secrets`, then `just bootstrap`. |
