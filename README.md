@@ -1,5 +1,3 @@
-<!-- Portfolio-facing overview. The internal build-status page lives at docs/private-build-status.md -->
-
 # Hyperion
 
 **A game recommendation engine that tells you what to play next, and shows its evidence.**
