@@ -5,6 +5,10 @@ on:
   push:
     branches: [main]
 
+# Least privilege for every job; the gitleaks job widens only what it needs.
+permissions:
+  contents: read
+
 concurrency:
   group: security-${{ github.ref }}
   cancel-in-progress: true
