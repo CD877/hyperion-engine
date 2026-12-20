@@ -4,8 +4,8 @@
 
 Hyperion builds a player profile from what you have actually done across Steam, PlayStation, Xbox and GOG, ranks candidates against it, and returns decisions rather than a feed: play this next, buy or wishlist that, wait on this one, you already played that elsewhere. Every pick carries the facts that support it. Anything the data cannot support is shown as unknown, not guessed.
 
-[![ci](https://github.com/CD877/Hyperion/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/CD877/Hyperion/actions/workflows/ci.yml)
-[![security](https://github.com/CD877/Hyperion/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/CD877/Hyperion/actions/workflows/security.yml)
+[![ci](https://github.com/CD877/hyperion-engine/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/CD877/hyperion-engine/actions/workflows/ci.yml)
+[![security](https://github.com/CD877/hyperion-engine/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/CD877/hyperion-engine/actions/workflows/security.yml)
 
 Python 3.12 · FastAPI · SQLAlchemy async · PostgreSQL 16 + pgvector · Redis · sentence-transformers · Next.js 15 · React 19 · TypeScript
 
