@@ -119,7 +119,7 @@ just frontend       # Next.js on :3000, in a second terminal
 
 The backend refuses to download its model: `ENCODER_DIRECTORY` must point at the verified MiniLM snapshot. Login fails closed without the two erasure journals. Both are deliberate.
 
-Ports `8000` (API), `3000` (web), `5432` (Postgres) and `6379` (Redis), all on 127.0.0.1, must be free. The compose project is fixed: it is named `hyperion` and its containers are `hyperion-postgres` and `hyperion-redis`, so `just dev` will collide with, or reuse, an existing stack that uses those names or their host ports.
+Ports `8000` (API), `3000` (web), `5432` (Postgres) and `6379` (Redis), all on 127.0.0.1, must be free. The compose project is fixed: it is named `hyperion` and its containers are `hyperion-postgres` and `hyperion-redis`, so `just dev` will collide with, or reuse, an existing stack that uses those names or their host ports. If you move the API off `8000`, also change `NEXT_PUBLIC_API_URL`, `STEAM_OPENID_REALM` and `XBOX_REDIRECT_URI` to match.
 
 ### First run: encoder snapshot and erasure journals
 
@@ -132,7 +132,7 @@ cd backend
 uv run python -c "from hyperion.catalog.encoder import verify_artifact; print(verify_artifact(r'/absolute/path/to/model'))"   # must print True
 ```
 
-**Erasure journals.** `ERASURE_JOURNAL_PATH` and `ERASURE_JOURNAL_COPY_PATH` are two journal file paths in two different, not yet existing directories whose parent already exists (for example `/data/hyp-a/journal` and `/data/hyp-b/journal`), ideally on separate storage and outside any database backup. Set both with `just edit-secrets`, run `just bootstrap` so they reach `backend/.env`, then initialise them once:
+**Erasure journals.** `ERASURE_JOURNAL_PATH` and `ERASURE_JOURNAL_COPY_PATH` are two journal file paths in two different, not yet existing directories whose parent already exists (for example `/data/hyp-a/journal` and `/data/hyp-b/journal`), ideally on separate storage and outside any database backup. In that example the file is called `journal`, its directory (`hyp-a`, `hyp-b`) must not exist yet and `/data` must; any other shape makes the initialise step fail with `privacy_unavailable`. Set both with `just edit-secrets`, run `just bootstrap` so they reach `backend/.env`, then initialise them once:
 
 ```bash
 cd backend

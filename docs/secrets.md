@@ -57,7 +57,8 @@ Your public key is printed on the line beginning `# public key:` inside `keys.tx
 
 ```bash
 cp .sops.yaml.example .sops.yaml    # .sops.yaml is per-user and git-ignored
-# edit .sops.yaml, replace the placeholder line under `age:` with your age public key
+# edit .sops.yaml: replace the whole `age1REPLACE_ME_WITH_YOUR_AGE_PUBLIC_KEY` string
+# (including its `age1` prefix) with your age public key
 ```
 
 ### 4. First bootstrap
