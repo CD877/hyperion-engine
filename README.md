@@ -119,7 +119,7 @@ just frontend       # Next.js on :3000, in a second terminal
 
 The backend refuses to download its model: `ENCODER_DIRECTORY` must point at the verified MiniLM snapshot. Login fails closed without the two erasure journals. Both are deliberate.
 
-Ports `8000` (API) and `3000` (web) must be free. The compose project is fixed: it is named `hyperion` and its containers are `hyperion-postgres` and `hyperion-redis`, so `just dev` will collide with, or reuse, an existing stack that uses those names or their host ports.
+Ports `8000` (API), `3000` (web), `5432` (Postgres) and `6379` (Redis), all on 127.0.0.1, must be free. The compose project is fixed: it is named `hyperion` and its containers are `hyperion-postgres` and `hyperion-redis`, so `just dev` will collide with, or reuse, an existing stack that uses those names or their host ports.
 
 ### First run: encoder snapshot and erasure journals
 
