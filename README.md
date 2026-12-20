@@ -119,6 +119,30 @@ just frontend       # Next.js on :3000, in a second terminal
 
 The backend refuses to download its model: `ENCODER_DIRECTORY` must point at the verified MiniLM snapshot. Login fails closed without the two erasure journals. Both are deliberate.
 
+Ports `8000` (API) and `3000` (web) must be free. The compose project is fixed: it is named `hyperion` and its containers are `hyperion-postgres` and `hyperion-redis`, so `just dev` will collide with, or reuse, an existing stack that uses those names or their host ports.
+
+### First run: encoder snapshot and erasure journals
+
+Neither is created for you by `just bootstrap`; both must exist before login and recommendations work.
+
+**Encoder.** `ENCODER_DIRECTORY` is the absolute path of a directory holding exactly the 11 files of the public `sentence-transformers/all-MiniLM-L6-v2` snapshot at revision `c9745ed1d9f207416be6d2e6f8de32d1f16199bf` (file list and sizes in [`docs/superpowers/execution/2026-10-15-hyperion/encoder-artifact-preflight.md`](docs/superpowers/execution/2026-10-15-hyperion/encoder-artifact-preflight.md)): no extra files, no symlinks. The code verifies it against a pinned manifest hash (`MANIFEST_SHA256` in `backend/src/hyperion/catalog/encoder.py`) and never downloads. The repository does not ship the model and has no download script, so you fetch those 11 files yourself from Hugging Face (the pinned revision, not `main`), copy them into one clean directory, then check it:
+
+```bash
+cd backend
+uv run python -c "from hyperion.catalog.encoder import verify_artifact; print(verify_artifact(r'/absolute/path/to/model'))"   # must print True
+```
+
+**Erasure journals.** `ERASURE_JOURNAL_PATH` and `ERASURE_JOURNAL_COPY_PATH` are two journal file paths in two different, not yet existing directories whose parent already exists (for example `/data/hyp-a/journal` and `/data/hyp-b/journal`), ideally on separate storage and outside any database backup. Set both with `just edit-secrets`, run `just bootstrap` so they reach `backend/.env`, then initialise them once:
+
+```bash
+cd backend
+uv run python -m hyperion.privacy initialize --quarantined --empty-backup-set-confirmed
+```
+
+This refuses to touch paths that already exist. Never re-run it to "fix" a missing journal on a stack that holds data; see [`docs/runbooks/private-data-lifecycle.md`](docs/runbooks/private-data-lifecycle.md).
+
+Then apply the schema once with `just migrate` (migrations never run at startup) and start with `just dev` and `just frontend`.
+
 ## Repository map
 
 ```
