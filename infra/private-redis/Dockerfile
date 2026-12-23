@@ -1,4 +1,4 @@
-FROM redis:7.4.11-alpine@sha256:ca0acbb137c1dc3339c8b147a58fd6f42775d4599327b50e7b116c23de501af2
+FROM redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
 ARG OS_SECURITY_DATE=2026-10-16
 RUN apk upgrade --no-cache
 ARG REVISION
