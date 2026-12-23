@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM docker.io/library/node:22.23.5-bookworm-slim@sha256:47725aca53d3295ec2d3be8f62726599b3033cc262edc2c7e429909b3ac599fc AS build
+FROM docker.io/library/node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS build
 RUN npm install --global pnpm@9.15.9 --ignore-scripts --no-audit --no-fund
 WORKDIR /opt/hyperion/frontend
 COPY package.json pnpm-lock.yaml ./
@@ -9,7 +9,7 @@ ARG NEXT_PUBLIC_API_URL=http://127.0.0.1:8000
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL NEXT_TELEMETRY_DISABLED=1
 RUN pnpm build && pnpm prune --prod
 
-FROM docker.io/library/node:22.23.5-bookworm-slim@sha256:47725aca53d3295ec2d3be8f62726599b3033cc262edc2c7e429909b3ac599fc
+FROM docker.io/library/node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f
 ARG OS_SECURITY_DATE=2026-10-16
 RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* && groupadd --gid 10001 hyperion && useradd --uid 10001 --gid 10001 --create-home --no-log-init hyperion
 COPY --from=build /usr/local/lib/node_modules/pnpm /usr/local/lib/node_modules/pnpm
